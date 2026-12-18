@@ -16,6 +16,7 @@ import {
   fmtPct,
   fmtUsd,
   esc,
+  isBrowserBlocked,
   mapPool,
   materialize,
   PILLARS,
@@ -61,6 +62,10 @@ const state = {
   window: "all",
   view: location.hash.replace("#", "") || "digest",
   pageSize: 100,
+  feedStatus: "all",
+  feedDesk: "all",
+  feedShown: {},
+  feedOpen: {},
   cacheMode: "memory",
   nextSweep: Date.now() + SWEEP_MS,
   sweeping: false,
@@ -86,7 +91,9 @@ function scheduleRender() {
   requestAnimationFrame(() => {
     renderQueued = false;
     const active = document.activeElement;
-    if (active && (active.matches("input[type=range], input[type=search], select"))) return;
+    // The header search lives outside #main. Skipping every search input
+    // froze Explore results until blur or Enter.
+    if (active && main().contains(active) && active.matches("input, textarea, select")) return;
     render();
   });
 }
@@ -248,20 +255,28 @@ function tick() {
   if (!state.sweeping && remain <= 0 && document.visibilityState === "visible") refreshStale();
 }
 
+function serveSnapshot(adapter) {
+  const existing = state.health.get(adapter.id);
+  setHealth({
+    sourceId: adapter.id,
+    name: adapter.name,
+    status: "snapshot",
+    fetchedAt: existing?.fetchedAt || state.seedGeneratedAt,
+    ttlMinutes: adapter.ttlMinutes,
+    count: (state.bySource.get(adapter.id) || []).length,
+    latencyMs: null,
+    error: null,
+    delivery: "snapshot_json",
+  });
+}
+
+function adapterIsSnapshotOnly(adapter) {
+  return adapter.delivery !== "browser_direct" || isBrowserBlocked(adapter.url);
+}
+
 async function runAdapter(adapter, { force = false } = {}) {
-  if (adapter.delivery !== "browser_direct") {
-    const existing = state.health.get(adapter.id);
-    setHealth({
-      sourceId: adapter.id,
-      name: adapter.name,
-      status: "snapshot",
-      fetchedAt: existing?.fetchedAt || state.seedGeneratedAt,
-      ttlMinutes: adapter.ttlMinutes,
-      count: (state.bySource.get(adapter.id) || []).length,
-      latencyMs: null,
-      error: null,
-      delivery: "snapshot_json",
-    });
+  if (adapterIsSnapshotOnly(adapter)) {
+    serveSnapshot(adapter);
     return;
   }
   const cached = cache.get(adapter.id);
@@ -325,28 +340,43 @@ function sortSweepQueue(adapters) {
   });
 }
 
-async function refreshStale() {
-  if (state.sweeping) return;
-  state.sweeping = true;
-  scheduleRender();
-  const queue = sortSweepQueue(ADAPTERS);
-  await mapPool(queue, (adapter) => runAdapter(adapter, { force: false }), { concurrency: 4 });
+let sweepLock = false;
+
+function showCountdown() {
   state.sweeping = false;
+  const node = document.querySelector("#countdown");
+  if (!node) return;
+  node.textContent = `Next sweep ${fmtClock(state.nextSweep - Date.now())}`;
+}
+
+async function runSweep(forceLive) {
+  if (sweepLock) return;
+  sweepLock = true;
+  state.sweeping = true;
   state.nextSweep = Date.now() + SWEEP_MS;
-  localStorage.setItem(LS_SWEEP, String(Date.now()));
-  scheduleRender();
+  const countdown = document.querySelector("#countdown");
+  if (countdown) countdown.textContent = "Sweeping…";
+  // Snapshot-only sources return immediately. Release the header on the
+  // next frame so a slow live source cannot pin "Sweeping…" for the queue.
+  requestAnimationFrame(showCountdown);
+  try {
+    const queue = sortSweepQueue(ADAPTERS);
+    await mapPool(queue, (adapter) => runAdapter(adapter, { force: forceLive && !adapterIsSnapshotOnly(adapter) }), { concurrency: 4 });
+    state.nextSweep = Date.now() + SWEEP_MS;
+    localStorage.setItem(LS_SWEEP, String(Date.now()));
+  } finally {
+    sweepLock = false;
+    showCountdown();
+    scheduleRender();
+  }
+}
+
+async function refreshStale() {
+  return runSweep(false);
 }
 
 async function refreshAll() {
-  if (state.sweeping) return;
-  state.sweeping = true;
-  scheduleRender();
-  const queue = sortSweepQueue(ADAPTERS);
-  await mapPool(queue, (adapter) => runAdapter(adapter, { force: adapter.delivery === "browser_direct" }), { concurrency: 4 });
-  state.sweeping = false;
-  state.nextSweep = Date.now() + SWEEP_MS;
-  localStorage.setItem(LS_SWEEP, String(Date.now()));
-  scheduleRender();
+  return runSweep(true);
 }
 
 function haystack(signal) {
@@ -358,11 +388,60 @@ function haystack(signal) {
   return signal._hay;
 }
 
-function visibleSignals() {
-  const query = state.query.trim().toLowerCase();
-  const terms = query ? query.split(/\s+/).filter(Boolean) : [];
-  let rows = state.signals;
-  if (state.pillar !== "all") rows = rows.filter((signal) => signal.categoryId === state.pillar);
+const GDELT_GENERIC = /^(actor|media|university|chamber|government|police|citizen|official|employee|student|civilian|lawyer|business|company|men|women|people|group|minister|spokesman|organization|organisation)$/i;
+
+function noisyGdelt(signal) {
+  if (signal.sourceId !== "gdelt_events_15m") return false;
+  const title = String(signal.title || "");
+  const parts = title.split(/\s*↔\s*/);
+  if (parts.length < 2) return false;
+  const left = parts[0].trim();
+  const right = parts[1].trim().split(/\s+/)[0] || "";
+  if (/^actor$/i.test(left)) return true;
+  return GDELT_GENERIC.test(left) && GDELT_GENERIC.test(right);
+}
+
+function sameText(left, right) {
+  const norm = (value) => String(value || "").toLowerCase().replace(/\s+/g, " ").trim();
+  const a = norm(left);
+  const b = norm(right);
+  return Boolean(a) && a === b;
+}
+
+function cardCopy(signal) {
+  const title = String(signal.title || "").trim();
+  for (const candidate of [signal.soundByte, signal.summary]) {
+    const text = String(candidate || "").trim();
+    if (!text || sameText(text, title)) continue;
+    if (text.toLowerCase().startsWith(title.toLowerCase()) && text.length < title.length + 16) continue;
+    return text;
+  }
+  return "";
+}
+
+function rundownText(signal) {
+  if (noisyGdelt(signal)) return "";
+  const metrics = signal.metrics || {};
+  if (signal.categoryId === "markets") {
+    const move = metrics.change_pct != null && metrics.change_pct !== "" ? fmtPct(Number(metrics.change_pct)) : "";
+    const price = metrics.price_usd != null ? fmtUsd(metrics.price_usd) : metrics.tvl_usd != null ? `${fmtUsd(metrics.tvl_usd)} TVL` : "";
+    const sentence = String(signal.soundByte || "").trim();
+    const title = String(signal.title || "").trim();
+    if (sentence && !sameText(sentence, title) && sentence.length > title.length + 8) return sentence;
+    const name = metrics.symbol && !title.toUpperCase().includes(String(metrics.symbol).toUpperCase()) ? `${title} (${metrics.symbol})` : title;
+    return [name, price, move].filter(Boolean).join(" · ");
+  }
+  return signal.title;
+}
+
+function exploreTerms() {
+  return state.query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+}
+
+function visibleSignals({ pillar = state.pillar } = {}) {
+  const terms = exploreTerms();
+  let rows = state.signals.filter((signal) => !noisyGdelt(signal));
+  if (pillar !== "all") rows = rows.filter((signal) => signal.categoryId === pillar);
   if (state.source !== "all") rows = rows.filter((signal) => signal.sourceId === state.source);
   if (state.window !== "all") {
     const span = state.window === "24h" ? 864e5 : state.window === "7d" ? 7 * 864e5 : 30 * 864e5;
@@ -376,6 +455,22 @@ function visibleSignals() {
     rows.sort((a, b) => relevance(b, terms) - relevance(a, terms) || b.score - a.score);
   } else rows.sort((a, b) => b.score - a.score || Date.parse(b.timestamp) - Date.parse(a.timestamp));
   return rows;
+}
+
+function filtersAreActive() {
+  return Boolean(state.query.trim()) || state.pillar !== "all" || state.source !== "all" || state.window !== "all" || state.sort !== "score";
+}
+
+function clearExploreFilters() {
+  state.query = "";
+  state.pillar = "all";
+  state.source = "all";
+  state.window = "all";
+  state.sort = "score";
+  state.pageSize = 100;
+  const input = document.querySelector("#search");
+  if (input) input.value = "";
+  render();
 }
 
 function relevance(signal, terms) {
@@ -1417,14 +1512,20 @@ function buildSignalIndexExport() {
 function renderDeskRundown() {
   const section = h("section", { class: "desk-rundown panel tight" }, [
     h("h2", {}, "Desk rundown"),
-    h("p", { class: "muted" }, "Top scored titles per desk — switch Desk to drill in."),
+    h("p", { class: "muted" }, "Top stories and moves per desk. Markets show the price or TVL move, not a bare ticker."),
   ]);
   const grid = h("div", { class: "desk-rundown-grid" });
   for (const pillar of PILLARS) {
-    const top = state.signals
-      .filter((signal) => signal.categoryId === pillar.id)
-      .sort((a, b) => b.score - a.score || Date.parse(b.timestamp) - Date.parse(a.timestamp))
-      .slice(0, 3);
+    const ranked = state.signals
+      .filter((signal) => signal.categoryId === pillar.id && !noisyGdelt(signal))
+      .sort((a, b) => b.score - a.score || Date.parse(b.timestamp) - Date.parse(a.timestamp));
+    const top = [];
+    for (const signal of ranked) {
+      const text = rundownText(signal);
+      if (!text) continue;
+      top.push({ signal, text });
+      if (top.length === 3) break;
+    }
     grid.append(
       h("article", { class: `desk-rundown-col pillar-${pillar.id}` }, [
         h("h3", {}, pillar.label),
@@ -1432,7 +1533,7 @@ function renderDeskRundown() {
           "ol",
           {},
           top.length
-            ? top.map((signal) =>
+            ? top.map(({ signal, text }) =>
                 h("li", {}, [
                   signal.url
                     ? h(
@@ -1443,9 +1544,9 @@ function renderDeskRundown() {
                           rel: "noreferrer",
                           onClick: (event) => event.stopPropagation(),
                         },
-                        signal.title,
+                        text,
                       )
-                    : signal.title,
+                    : text,
                 ]),
               )
             : [h("li", { class: "muted" }, "No signals yet")],
@@ -1459,9 +1560,14 @@ function renderDeskRundown() {
 
 function renderExplore() {
   const rows = visibleSignals();
+  const pool = visibleSignals({ pillar: "all" });
+  const deskCounts = Object.fromEntries(PILLARS.map((pillar) => [pillar.id, 0]));
+  for (const signal of pool) {
+    if (deskCounts[signal.categoryId] != null) deskCounts[signal.categoryId] += 1;
+  }
   const shown = rows.slice(0, state.pageSize);
-  const total = state.signals.length;
-  const hiddenByFilters = total - rows.length;
+  const baseline = state.signals.filter((signal) => !noisyGdelt(signal)).length;
+  const hiddenByFilters = baseline - rows.length;
   const wrap = h("div", { class: "view" });
   const sources = [...new Set(state.signals.map((signal) => signal.sourceId))].sort();
   const controls = h("div", { class: "filters" }, [
@@ -1469,7 +1575,7 @@ function renderExplore() {
       "Desk",
       select(
         "pillar",
-        [["all", "All desks"], ...PILLARS.map((pillar) => [pillar.id, pillar.label])],
+        [["all", "All desks"], ...PILLARS.map((pillar) => [pillar.id, `${pillar.label} (${deskCounts[pillar.id].toLocaleString("en-US")})`])],
         state.pillar,
         (value) => {
           state.pillar = value;
@@ -1522,6 +1628,24 @@ function renderExplore() {
       ),
     ]),
   ]);
+  const countLine = h("p", { class: "desk-counts" });
+  for (const pillar of PILLARS) {
+    countLine.append(
+      h(
+        "button",
+        {
+          type: "button",
+          class: state.pillar === pillar.id ? "chip on" : "chip",
+          onClick: () => {
+            state.pillar = state.pillar === pillar.id ? "all" : pillar.id;
+            state.pageSize = 100;
+            render();
+          },
+        },
+        `${pillar.label} ${deskCounts[pillar.id].toLocaleString("en-US")}`,
+      ),
+    );
+  }
   wrap.append(
     h("div", { class: "view-head" }, [
       h("h1", {}, "Signal explorer"),
@@ -1535,6 +1659,16 @@ function renderExplore() {
     ]),
   );
   wrap.append(controls);
+  wrap.append(countLine);
+  if (filtersAreActive()) {
+    wrap.append(
+      h(
+        "button",
+        { type: "button", class: "chip", onClick: clearExploreFilters },
+        "Clear filters",
+      ),
+    );
+  }
   if (state.pillar === "all" && !state.query.trim()) {
     wrap.append(renderDeskRundown());
   }
@@ -1588,7 +1722,7 @@ function signalCard(signal) {
       ]),
       h("h3", {}, signal.title),
       h("p", { class: "metric-line" }, primaryMetric(signal) || signal.kind),
-      h("p", {}, signal.soundByte),
+      cardCopy(signal) ? h("p", {}, cardCopy(signal)) : null,
       h("footer", {}, [
         h("span", {}, signal.source),
         signal.url
@@ -1628,15 +1762,159 @@ function renderChartView() {
   return wrap;
 }
 
+function looksLikeUrl(value) {
+  return /^https?:\/\//i.test(String(value || "").trim());
+}
+
+function readableFeedTitle(signal, adapter) {
+  const title = String(signal?.title || "").replace(/\s+/g, " ").trim();
+  const summary = String(signal?.summary || "").replace(/\s+/g, " ").trim();
+  if (title && !looksLikeUrl(title) && !title.includes("api.weather.gov/alerts/")) return title;
+  if (summary && !looksLikeUrl(summary) && !summary.includes("api.weather.gov/alerts/")) return summary;
+  const source = adapter?.name || signal?.source || "Feed";
+  if (/nws|weather/i.test(source)) return `Weather alert · ${source.replace(/^NWS active alerts:\s*/i, "")}`;
+  return source;
+}
+
+function readableFeedBlurb(signal, title) {
+  const raw = String(signal?.soundByte || signal?.summary || "").replace(/\s+/g, " ").trim();
+  if (!raw || looksLikeUrl(raw) || raw.includes("api.weather.gov/alerts/")) return "";
+  if (sameText(raw, title)) return "";
+  return raw;
+}
+
+function explainFeedError(message) {
+  const text = String(message || "");
+  if (/snapshot-only|mixed content|cors|failed to fetch|networkerror|typeerror/i.test(text)) {
+    return "The browser cannot reach this source. The last committed snapshot is kept instead.";
+  }
+  if (/HTTP 401|HTTP 403/i.test(text)) return "The source refused the browser request.";
+  if (/HTTP 404/i.test(text)) return "The source URL no longer exists.";
+  if (/HTTP 429/i.test(text)) return "The source asked us to slow down.";
+  if (/HTTP 5\d\d/i.test(text)) return "The source is temporarily unavailable.";
+  if (/abort|timed out|timeout/i.test(text)) return "The source did not answer in time.";
+  if (/no items parsed/i.test(text)) return "The source answered, but nothing could be read from it.";
+  if (/not json/i.test(text)) return "The source answered in an unexpected format.";
+  if (!text) return "This feed has not returned a reading.";
+  return text.length > 160 ? `${text.slice(0, 157)}…` : text;
+}
+
+function feedCard(adapter) {
+  const row = state.health.get(adapter.id);
+  const status = adapterHealthStatus(adapter);
+  const silent = adapterIsSilent(adapter);
+  const signals = state.bySource.get(adapter.id) || [];
+  const latest = [...signals].sort((a, b) => Date.parse(b.timestamp || 0) - Date.parse(a.timestamp || 0))[0];
+  const remain = row?.fetchedAt ? adapter.ttlMinutes * 60000 - (Date.now() - Date.parse(row.fetchedAt)) : null;
+  const title = latest ? readableFeedTitle(latest, adapter) : "";
+  const blurb = latest ? readableFeedBlurb(latest, title) : "";
+  const problem = status === "error" ? explainFeedError(row?.error) : "";
+  const snapshotNote = adapterIsSnapshotOnly(adapter);
+  return h("article", { class: `health health-${status}${silent ? " health-silent" : ""}` }, [
+    h("header", {}, [
+      h("strong", {}, adapter.name),
+      h("span", { class: `status status-${status}` }, status),
+      silent ? h("span", { class: "status status-silent" }, "silent") : null,
+    ]),
+    latest
+      ? h("p", {}, [
+          h("a", { href: latest.url || "#", target: "_blank", rel: "noreferrer" }, title),
+        ])
+      : h("p", { class: "muted" }, problem || "No data in this pull yet."),
+    blurb ? h("p", { class: "muted feed-blurb" }, blurb) : null,
+    problem && latest ? h("p", { class: "feed-reason" }, problem) : null,
+    h("p", { class: "muted" }, [
+      latest?.timestamp ? `${latest.timestamp.slice(0, 16).replace("T", " ")}Z` : "",
+      remain != null ? `${latest?.timestamp ? " · " : ""}${remain > 0 ? `${fmtClock(remain)} left` : "due"}` : "",
+    ]),
+    snapshotNote
+      ? h("span", { class: "muted" }, "Served from the committed snapshot.")
+      : h(
+          "button",
+          {
+            type: "button",
+            class: "text-btn",
+            onClick: () => runAdapter(adapter, { force: true }),
+          },
+          "Refresh source",
+        ),
+  ]);
+}
+
 function renderSources() {
-  const wrap = h("div", { class: "view" });
+  const wrap = h("div", { class: "view feeds-view" });
   const query = (state.sourceQuery || "").trim().toLowerCase();
+  const counts = { all: ADAPTERS.length, ok: 0, snapshot: 0, error: 0 };
+  for (const adapter of ADAPTERS) {
+    const status = adapterHealthStatus(adapter);
+    if (status === "ok") counts.ok += 1;
+    else if (status === "snapshot") counts.snapshot += 1;
+    else if (status === "error") counts.error += 1;
+  }
   wrap.append(
     h("div", { class: "view-head" }, [
       h("h1", {}, "Feeds"),
-      h("p", {}, "Newest reading from each live feed in this browser session. Search filters the list."),
+      h("p", {}, "Newest reading from each feed. Desks stay collapsed so the page can be scanned."),
     ]),
   );
+  const chips = h("div", { class: "feed-chips" });
+  for (const [id, label] of [
+    ["all", `All ${counts.all}`],
+    ["ok", `Live ${counts.ok}`],
+    ["snapshot", `Snapshot ${counts.snapshot}`],
+    ["error", `Problem ${counts.error}`],
+  ]) {
+    chips.append(
+      h(
+        "button",
+        {
+          type: "button",
+          class: state.feedStatus === id ? "chip on" : "chip",
+          onClick: () => {
+            state.feedStatus = id;
+            state.focusSourceSearch = true;
+            render();
+          },
+        },
+        label,
+      ),
+    );
+  }
+  wrap.append(chips);
+  const desks = h("div", { class: "feed-chips" });
+  desks.append(
+    h(
+      "button",
+      {
+        type: "button",
+        class: state.feedDesk === "all" ? "chip on" : "chip",
+        onClick: () => {
+          state.feedDesk = "all";
+          state.focusSourceSearch = true;
+          render();
+        },
+      },
+      "All desks",
+    ),
+  );
+  for (const pillar of PILLARS) {
+    desks.append(
+      h(
+        "button",
+        {
+          type: "button",
+          class: state.feedDesk === pillar.id ? "chip on" : "chip",
+          onClick: () => {
+            state.feedDesk = pillar.id;
+            state.focusSourceSearch = true;
+            render();
+          },
+        },
+        pillar.label,
+      ),
+    );
+  }
+  wrap.append(desks);
   wrap.append(
     h("div", { class: "filters" }, [
       h("label", {}, [
@@ -1656,58 +1934,62 @@ function renderSources() {
     ]),
   );
 
-  const wired = h("div", { class: "health-list" });
-  const ordered = [...ADAPTERS]
-    .filter((adapter) => {
-      if (!query) return true;
-      return `${adapter.name} ${adapter.id} ${adapter.categoryLabel}`.toLowerCase().includes(query);
-    })
-    .sort((a, b) => {
-      const aN = (state.bySource.get(a.id) || []).length ? 0 : 1;
-      const bN = (state.bySource.get(b.id) || []).length ? 0 : 1;
-      return aN - bN || a.name.localeCompare(b.name);
-    });
-  for (const adapter of ordered) {
-    const row = state.health.get(adapter.id);
+  const matches = (adapter) => {
     const status = adapterHealthStatus(adapter);
-    const silent = adapterIsSilent(adapter);
-    const signals = state.bySource.get(adapter.id) || [];
-    const latest = [...signals].sort((a, b) => Date.parse(b.timestamp || 0) - Date.parse(a.timestamp || 0))[0];
-    const remain = row?.fetchedAt ? adapter.ttlMinutes * 60000 - (Date.now() - Date.parse(row.fetchedAt)) : null;
-    wired.append(
-      h("article", { class: `health health-${status}${silent ? " health-silent" : ""}` }, [
-        h("header", {}, [
-          h("strong", {}, adapter.name),
-          h("span", { class: `status status-${status}` }, status),
-          silent ? h("span", { class: "status status-silent" }, "silent") : null,
-        ]),
-        latest
-          ? h("p", {}, [
-              h("a", { href: latest.url || "#", target: "_blank", rel: "noreferrer" }, latest.title),
-            ])
-          : h("p", { class: "muted" }, row?.error ? `No data — ${row.error}` : "No data in this pull yet."),
-        latest?.soundByte || latest?.summary
-          ? h("p", { class: "muted" }, latest.soundByte || latest.summary)
-          : null,
-        h("p", { class: "muted" }, [
-          latest?.timestamp ? `${latest.timestamp.slice(0, 16).replace("T", " ")}Z` : "",
-          remain != null ? `${latest?.timestamp ? " · " : ""}${remain > 0 ? `${fmtClock(remain)} left` : "due"}` : "",
-        ]),
-        adapter.delivery === "browser_direct"
-          ? h(
-              "button",
-              {
-                type: "button",
-                class: "text-btn",
-                onClick: () => runAdapter(adapter, { force: true }),
-              },
-              "Refresh source",
-            )
-          : h("span", { class: "muted" }, "Served from the committed snapshot."),
-      ]),
-    );
+    if (state.feedStatus !== "all" && status !== state.feedStatus) return false;
+    if (state.feedDesk !== "all" && adapter.categoryId !== state.feedDesk) return false;
+    if (!query) return true;
+    return `${adapter.name} ${adapter.id} ${adapter.categoryLabel}`.toLowerCase().includes(query);
+  };
+  const groups = [
+    ...PILLARS.map((pillar) => ({ ...pillar, items: [] })),
+    { id: "other", label: "Other", items: [] },
+  ];
+  let matched = 0;
+  for (const adapter of [...ADAPTERS].sort((a, b) => a.name.localeCompare(b.name))) {
+    if (!matches(adapter)) continue;
+    matched += 1;
+    const group = groups.find((item) => item.id === adapter.categoryId) || groups[groups.length - 1];
+    group.items.push(adapter);
   }
-  wrap.append(h("section", {}, [h("h2", {}, `Readings · ${ordered.length}`), wired]));
+  const filtering = state.feedStatus !== "all" || state.feedDesk !== "all" || Boolean(query);
+  wrap.append(h("h2", { class: "feed-count" }, `Readings · ${matched}`));
+  if (!matched) wrap.append(h("p", { class: "empty" }, "No feeds match these filters."));
+  for (const group of groups) {
+    if (!group.items.length) continue;
+    const limit = state.feedShown[group.id] || 18;
+    const visible = group.items.slice(0, limit);
+    const list = h("div", { class: "health-list" });
+    for (const adapter of visible) list.append(feedCard(adapter));
+    const open = filtering || state.feedDesk === group.id || state.feedOpen[group.id];
+    const details = h("details", {
+      class: "feed-group",
+      open: open ? "" : null,
+      onToggle: (event) => {
+        state.feedOpen[group.id] = event.currentTarget.open;
+      },
+    }, [
+      h("summary", {}, `${group.label} · ${group.items.length}`),
+      list,
+      group.items.length > visible.length
+        ? h(
+            "button",
+            {
+              type: "button",
+              class: "text-btn",
+              onClick: (event) => {
+                event.preventDefault();
+                state.feedShown[group.id] = limit + 18;
+                state.focusSourceSearch = true;
+                render();
+              },
+            },
+            `Show more · ${group.items.length - visible.length} left`,
+          )
+        : null,
+    ]);
+    wrap.append(details);
+  }
   if (state.focusSourceSearch) {
     queueMicrotask(() => {
       const field = document.querySelector("#source-search");
@@ -1971,12 +2253,13 @@ function bindShell() {
     state.pageSize = 100;
     render();
   });
+  let searchTimer = 0;
   const onSearchInput = () => {
     state.query = input.value;
-    if (state.view === "explore") {
-      state.pageSize = 100;
-      scheduleRender();
-    }
+    if (state.view !== "explore") return;
+    state.pageSize = 100;
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(() => render(), 140);
   };
   input.addEventListener("input", onSearchInput);
   input.addEventListener("search", onSearchInput);

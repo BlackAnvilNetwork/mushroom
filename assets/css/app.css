@@ -204,7 +204,24 @@ main { padding: 0 16px 24px; max-width: 1680px; margin: 0 auto; }
 }
 .pillar-grid, .bulk-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: 14px; }
 .chart-grid { grid-template-columns: 1fr 1fr; margin-top: 14px; }
-.health-list, .directory { grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
+.health-list, .directory { grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); }
+.feeds-view, .health, .health p, .health a, .health strong, .feed-blurb {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.health a { word-break: break-word; }
+.feed-chips, .desk-counts { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+.feed-group {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  margin: 10px 0;
+  background: var(--panel);
+  min-width: 0;
+}
+.feed-group summary { cursor: pointer; padding: 10px 12px; font-weight: 560; }
+.feed-group .health-list { padding: 0 12px 12px; }
+.feed-count { margin: 12px 0 0; font-size: 1rem; }
+.feed-reason { color: var(--danger); margin: 6px 0; font-size: 0.85rem; }
 .pillar, .bulk-card, .health, .dir-card, .chart { padding: 14px; }
 .pillar { border-top: 3px solid var(--accent); }
 .pillar-business { border-top-color: #e4b15a; }
