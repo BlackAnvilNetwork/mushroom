@@ -262,122 +262,157 @@ export function hostOf(url) {
   }
 }
 
-const GENERIC_ACTORS = new Set([
-  "actor",
-  "agnostic",
-  "armed gang",
-  "authorities",
-  "business",
-  "citizen",
-  "citizens",
-  "civilian",
-  "civilians",
-  "college",
-  "community",
-  "companies",
-  "company",
-  "criminal",
-  "criminals",
-  "demonstrator",
-  "demonstrators",
-  "employee",
-  "employees",
-  "farmer",
-  "farmers",
-  "gang",
-  "government",
-  "gunmen",
-  "hospital",
-  "investor",
-  "investors",
-  "journalist",
-  "journalists",
-  "media",
-  "militant",
-  "militants",
-  "military",
-  "militia",
-  "muslim",
-  "brahmin",
-  "narco terrorist",
-  "official",
-  "officials",
-  "opposition party",
-  "police",
-  "police officer",
-  "protester",
-  "protesters",
-  "rebel",
-  "rebels",
-  "resident",
-  "residents",
-  "ruling party",
-  "school",
-  "separatist",
-  "separatists",
-  "settlement",
-  "student",
-  "students",
-  "terrorist",
-  "transport worker",
-  "university",
-  "villager",
-  "villagers",
-  "worker",
-  "workers",
-  "ymca",
-]);
 
-const JUNK_ACTORS = new Set(["actor", "agnostic", "criminal", "criminals", "gunmen", "media", "narco terrorist", "terrorist", "transport worker"]);
+const NOISY_URL_RE = /\/(tv|entertainment|celebrity|movies?|music|sports?|football|soccer|basketball|baseball|cricket|tennis|golf|racing|recipes?|cooking|lifestyle|fashion|horoscope|crossword|puzzles?|masterchef|reality-tv)\b/i;
+const NOISY_TITLE_RE = /^(actor\s*[↔⇄]|unspecified\b|unknown\b)/i;
 
-const ACTION_TAIL =
-  /\s+(?:made a statement|appealed|expressed intent to cooperate|consulted(?: \/ met)?|engaged diplomatically|materially cooperated|provided aid|yielded(?: \/ conceded)?|investigated|demanded|disapproved|rejected(?: \/ refused)?|threatened|protested|exhibited military posture|showed military force|reduced relations|coerced|assaulted|fought|used(?: unconventional)? mass violence)\b[\s\S]*$/i;
+export function cleanPlace(place, countryCode = "") {
+  const country = countryName(countryCode);
+  const raw = String(place || "")
+    .replace(/\s*\(general\)\s*/gi, "")
+    .replace(/,\s*City of\b/gi, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  const parts = raw
+    .split(",")
+    .map((p) => p.trim())
+    .filter(Boolean);
+  const deduped = [];
+  for (const part of parts) {
+    const low = part.toLowerCase();
+    if (deduped.some((existing) => existing.toLowerCase() === low)) continue;
+    deduped.push(part);
+  }
+  if (country && !deduped.some((p) => p.toLowerCase() === country.toLowerCase())) {
+    deduped.push(country);
+  }
+  return deduped.slice(0, 2).join(", ");
+}
 
-function normActor(value) {
+export function cleanActor(actor) {
+  const text = String(actor || "").trim();
+  if (!text || /^(actor|unspecified|unknown|media|citizen|people)$/i.test(text)) return "";
+  return titleCaseActor(text);
+}
+
+export function isNoisyGdeltUrl(url) {
+  return NOISY_URL_RE.test(String(url || ""));
+}
+
+const SYNTHETIC_ACTION_RE =
+  /\b(made a statement|appealed|expressed intent to cooperate|consulted|engaged diplomatically|materially cooperated|provided aid|yielded|investigated|demanded|disapproved|rejected|threatened|protested|showed military force|reduced relations|coerced|assaulted|fought|used mass violence|reported)\b/i;
+
+const GENERIC_ACTOR_RE =
+  /^(media|government|police|military|citizen|citizens|people|actor|unspecified|unknown|civilian|civilians|protester|protesters|opposition|rebel|rebels|insurgent|insurgents|terrorist|terrorists|narco terrorist|criminal|criminals|student|students|worker|workers|business|company|journalist|journalists|refugee|refugees|migrant|migrants|security forces?|armed forces?|transport worker|health worker|education|religious|ethnic|party member|gunmen|gunman|militant|militants)$/i;
+
+function actorKey(value) {
   return String(value || "")
-    .replace(ACTION_TAIL, "")
     .toLowerCase()
-    .replace(/[^a-z0-9]+/g, " ")
+    .replace(/[^a-z0-9 ]+/g, " ")
     .replace(/\s+/g, " ")
     .trim();
 }
 
-function actorsOf(event) {
-  const explicit = [event?.actor1, event?.actor2].map(normActor).filter(Boolean);
-  if (explicit.length) return explicit;
-  const title = String(event?.title || "");
-  const parts = title.split(/\s*[↔⇄]\s*/);
-  if (parts.length >= 2) return [normActor(parts[0]), normActor(parts.slice(1).join(" "))].filter(Boolean);
-  const one = normActor(title);
-  return one ? [one] : [];
+function isGenericActor(value) {
+  const key = actorKey(value);
+  if (!key) return true;
+  if (GENERIC_ACTOR_RE.test(key)) return true;
+  // GDELT category labels such as "narco terrorist" or "rebel group", not a named person or place.
+  return /^(narco |rebel |insurgent |criminal |armed )/.test(key) && key.split(" ").length <= 3;
 }
 
-/** Generic GDELT actor codes ("MEDIA", "GUNMEN", a literal "Actor") are not a named event. */
-export function isNoisyGdeltEvent(event = {}) {
-  const actors = actorsOf(event);
-  if (!actors.length) return false;
-  if (actors.some((actor) => JUNK_ACTORS.has(actor))) return true;
-  return actors.every((actor) => GENERIC_ACTORS.has(actor));
+/** Drop synthetic GDELT actor-pair sentences such as "Narco Terrorist & Media fought in Washington". */
+export function isNoisyGdeltEvent(eventOrTitle) {
+  const event = typeof eventOrTitle === "string" ? { title: eventOrTitle } : eventOrTitle || {};
+  const rawTitle = String(event.title || event.headline || "");
+  const title = cleanGdeltTitle(rawTitle, event.url || "", event.country || "");
+  const actor1 = event.actor1 || event.metrics?.actor1 || "";
+  const actor2 = event.actor2 || event.metrics?.actor2 || "";
+  const paired = title.match(/^(.+?)\s+(?:and|&|↔|⇄)\s+(.+?)\s+/i);
+  const synthetic = SYNTHETIC_ACTION_RE.test(title) || SYNTHETIC_ACTION_RE.test(rawTitle);
+  if (!synthetic) return false;
+  const left = paired?.[1] || actor1;
+  const right = paired?.[2] || actor2;
+  if (isGenericActor(left) || isGenericActor(right)) return true;
+  if (actor1 && actor2 && isGenericActor(actor1) && isGenericActor(actor2)) return true;
+  return false;
 }
+
+export function cleanGdeltTitle(title, url = "", countryCode = "") {
+  const fromUrl = headlineFromUrl(url);
+  if (fromUrl && fromUrl.length >= 20) return fromUrl;
+  let text = String(title || "")
+    .replace(/\s*\(general\)\s*/gi, "")
+    .replace(/\bActor\s*[↔⇄]\s*/gi, "")
+    .replace(/\s*[↔⇄]\s*/g, " & ")
+    .replace(/,\s*City of\b/gi, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  // Remove duplicated consecutive place segments like "Belfast, Belfast" or "Tehran, Tehran"
+  text = text.replace(/\b([A-Za-z][A-Za-z' -]{2,}),\s*\1\b/gi, "$1");
+  // Title-case ALL-CAPS actor words at start of GDELT synthetic sentences
+  text = text.replace(/\b([A-Z]{3,})\b/g, (word) => {
+    if (["US", "UK", "UN", "EU", "NATO", "FBI", "CIA", "WHO", "IMF", "WTO", "GDP", "AI", "CEO", "PM"].includes(word)) return word;
+    return word.charAt(0) + word.slice(1).toLowerCase();
+  });
+  if (NOISY_TITLE_RE.test(text)) {
+    text = text.replace(NOISY_TITLE_RE, "").trim();
+  }
+  if (!text && countryCode) return `Event in ${countryName(countryCode)}`;
+  return text;
+}
+
+function headlineTokens(text) {
+  return new Set(
+    String(text || "")
+      .toLowerCase()
+      .replace(/[^a-z0-9 ]+/g, " ")
+      .split(/\s+/)
+      .filter((w) => w.length >= 4 && !HEADLINE_SMALL.has(w)),
+  );
+}
+
+function jaccard(a, b) {
+  if (!a.size || !b.size) return 0;
+  let inter = 0;
+  for (const w of a) if (b.has(w)) inter += 1;
+  return inter / (a.size + b.size - inter);
+}
+
+export function dedupeGdeltEvents(events) {
+  const seenUrl = new Set();
+  const keptTokens = [];
+  const out = [];
+  for (const event of events) {
+    if (!event) continue;
+    const urlKey = String(event.url || "").split("#")[0].split("?")[0].toLowerCase().trim();
+    if (urlKey && seenUrl.has(urlKey)) continue;
+    const headline = event.readable?.headline || cleanGdeltTitle(event.title, event.url, event.country);
+    const toks = headlineTokens(headline);
+    if (toks.size >= 3 && keptTokens.some((prev) => jaccard(prev, toks) >= 0.65)) continue;
+    if (urlKey) seenUrl.add(urlKey);
+    if (toks.size >= 3) keptTokens.push(toks);
+    out.push(event);
+  }
+  return out;
+}
+
 
 export function readableEvent(event) {
-  const actor1 = titleCaseActor(event.actor1 || "");
-  const actor2 = titleCaseActor(event.actor2 || "");
+  const actor1 = cleanActor(event.actor1 || "");
+  const actor2 = cleanActor(event.actor2 || "");
   const action = event.action || "";
-  const place = event.place || "";
   const country = countryName(event.country);
-  const who = [actor1, actor2].filter(Boolean).join(" and ");
-  const city = String(place || "")
-    .split(",")[0]
-    .trim();
-  const where = [city, country].filter(Boolean).filter((part, index, list) => list.indexOf(part) === index).join(", ") || place;
-  const sentence = [who || "Reported event", action, where ? `in ${where}` : ""].filter(Boolean).join(" ");
+  const who = [actor1, actor2].filter(Boolean).filter((v, i, a) => a.indexOf(v) === i).join(" and ");
+  const where = cleanPlace(event.place || "", event.country);
+  const sentence = [who || (where ? `Activity in ${where}` : "Reported event"), action, who && where ? `in ${where}` : ""].filter(Boolean).join(" ");
   const articleTitle =
     (event.articles || []).map((article) => presentHeadline(article.title)).find((title) => usableHeadline(title)) ||
     headlineFromUrl(event.url);
+  const fallbackTitle = cleanGdeltTitle(event.title, event.url, event.country);
   return {
-    headline: articleTitle || sentence || event.title,
-    sentence: sentence || event.title,
+    headline: articleTitle || fallbackTitle || sentence,
+    sentence: sentence || fallbackTitle,
     place: where,
     country,
     who,
@@ -451,6 +486,7 @@ export function parseExportRows(rows, stamp, limit = 80) {
     const lon = num(p[57]);
     const url = (p[60] || "").trim();
     if (!/^https?:/i.test(url)) continue;
+    if (isNoisyGdeltUrl(url) || isNoisyGdeltEvent({ title: `${actor1}${actor2 ? ` and ${actor2}` : ""} ${action}${place ? ` in ${place}` : ""}`.trim(), actor1, actor2, url, country })) continue;
     const rank = Math.abs(goldstein) * Math.max(mentions, 1) + articles * 0.5 + Math.abs(tone);
     scored.push({
       rank,
@@ -478,10 +514,7 @@ export function parseExportRows(rows, stamp, limit = 80) {
     });
   }
   scored.sort((a, b) => b.rank - a.rank);
-  return scored
-    .map((row) => row.event)
-    .filter((event) => !isNoisyGdeltEvent(event))
-    .slice(0, limit);
+  return scored.slice(0, limit).map((row) => row.event);
 }
 
 export function parseMentions(rows) {

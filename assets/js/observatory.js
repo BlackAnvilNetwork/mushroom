@@ -1,7 +1,7 @@
 /** Observatory intelligence: actual events, research, finance, knowledge, software, space. */
 
-import { enhanceWorldMap, getQuakeIndex, setQuakeIndex } from "./atlas-map.js";
-import { attachArticles, headlineFromUrl, isNoisyGdeltEvent, normalizeArchiveEvent, readableEvent } from "./gdelt-live.js";
+import { attachArticles, dedupeGdeltEvents, headlineFromUrl, isNoisyGdeltEvent, isNoisyGdeltUrl, normalizeArchiveEvent, readableEvent } from "./gdelt-live.js";
+import { upgradeAtlasMap } from "./atlas-map.js";
 
 const CAMEO = {
   "01": "diplomacy",
@@ -36,88 +36,6 @@ const TECH_TOPICS = [
 function num(value) {
   const n = Number(value);
   return Number.isFinite(n) ? n : null;
-}
-
-function haversineKm(lat1, lon1, lat2, lon2) {
-  const radius = 6371;
-  const dLat = ((lat2 - lat1) * Math.PI) / 180;
-  const dLon = ((lon2 - lon1) * Math.PI) / 180;
-  const a =
-    Math.sin(dLat / 2) ** 2 +
-    Math.cos((lat1 * Math.PI) / 180) * Math.cos((lat2 * Math.PI) / 180) * Math.sin(dLon / 2) ** 2;
-  return 2 * radius * Math.asin(Math.min(1, Math.sqrt(a)));
-}
-
-function normQuakeTitle(title) {
-  return String(title || "")
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, " ")
-    .trim();
-}
-
-function quakeScore(item) {
-  const title = item.title || "";
-  let score = 0;
-  if (/\d+\s*km\b/i.test(title)) score += 5;
-  if (/[a-z]/.test(title)) score += 3;
-  if (/usgs/i.test(item.sourceId || "")) score += 2;
-  if (/emsc/i.test(item.sourceId || "")) score -= 2;
-  return score;
-}
-
-function sameQuake(a, b) {
-  if (a?.mag == null || b?.mag == null) return false;
-  if (Math.abs(a.mag - b.mag) > 0.2) return false;
-  if (normQuakeTitle(a.title) && normQuakeTitle(a.title) === normQuakeTitle(b.title)) return true;
-  if (a.lat == null || b.lat == null || a.lon == null || b.lon == null) return false;
-  if (a.time && b.time) {
-    const hours = Math.abs(Date.parse(a.time) - Date.parse(b.time)) / 36e5;
-    if (Number.isFinite(hours) && hours > 18) return false;
-  }
-  const limit = Math.max(a.mag, b.mag) >= 7 ? 400 : Math.max(a.mag, b.mag) >= 6 ? 220 : 90;
-  return haversineKm(a.lat, a.lon, b.lat, b.lon) <= limit;
-}
-
-export function indexQuakes(items) {
-  const count = items.length;
-  const parent = Array.from({ length: count }, (_, index) => index);
-  const find = (index) => {
-    let cursor = index;
-    while (parent[cursor] !== cursor) {
-      parent[cursor] = parent[parent[cursor]];
-      cursor = parent[cursor];
-    }
-    return cursor;
-  };
-  const union = (left, right) => {
-    const a = find(left);
-    const b = find(right);
-    if (a !== b) parent[b] = a;
-  };
-  for (let i = 0; i < count; i += 1) {
-    for (let j = i + 1; j < count; j += 1) {
-      if (sameQuake(items[i], items[j])) union(i, j);
-    }
-  }
-  const best = new Map();
-  for (let i = 0; i < count; i += 1) {
-    const root = find(i);
-    const current = best.get(root);
-    if (current == null || quakeScore(items[i]) > quakeScore(items[current])) best.set(root, i);
-  }
-  const keep = new Set(best.values());
-  const titleToId = new Map();
-  const keepTitle = new Map();
-  for (let i = 0; i < count; i += 1) {
-    const root = find(i);
-    const title = items[i].title || "";
-    if (title) {
-      titleToId.set(title, root);
-      titleToId.set(title.replace(/\s+/g, " ").trim(), root);
-    }
-    keepTitle.set(root, items[best.get(root)].title || "");
-  }
-  return { keep, titleToId, keepTitle };
 }
 
 function cameoKind(code) {
@@ -228,12 +146,17 @@ export function worldIntel(signals, windowIndex, selectedWindow, loadedEvents, m
       lat: num(event.lat ?? event.geo?.lat),
       lon: num(event.lon ?? event.geo?.lon),
     }))
-    .filter((event) => event.url && !isNoisyGdeltEvent(event));
-  const events = attachArticles(sourceEvents, mentions).map((event) => ({
-    ...event,
-    readable: readableEvent(event),
-    headline: readableEvent(event).headline,
-  }));
+    .filter((event) => event.url && !isNoisyGdeltUrl(event.url) && !isNoisyGdeltEvent(event));
+  const events = dedupeGdeltEvents(
+    attachArticles(sourceEvents, mentions).map((event) => {
+      const readable = readableEvent(event);
+      return {
+        ...event,
+        readable,
+        headline: readable.headline,
+      };
+    }),
+  );
   const byKind = {};
   for (const event of events) byKind[event.kind] = (byKind[event.kind] || 0) + 1;
   const countries = selected?.top_countries
@@ -426,23 +349,9 @@ export function healthJobsIntel(signals) {
   return { trials: trials.slice(0, 10), jobs: jobs.slice(0, 10), salaries };
 }
 
-function uniqueSatellites(rows) {
-  const seen = new Set();
-  const out = [];
-  for (const row of rows) {
-    const key = String(row?.NORAD_CAT_ID || row?.norad || row?.OBJECT_NAME || row?.name || "")
-      .toUpperCase()
-      .replace(/\s+/g, "");
-    if (!key || seen.has(key)) continue;
-    seen.add(key);
-    out.push(row);
-  }
-  return out;
-}
-
 export function spaceIntel(signals, starlinkRows) {
   const catalog = signals.find((signal) => signal.sourceId === "celestrak_starlink");
-  const rows = uniqueSatellites(Array.isArray(starlinkRows) ? starlinkRows : []);
+  const rows = Array.isArray(starlinkRows) ? starlinkRows : [];
   const incl = rows.map((row) => num(row.INCLINATION)).filter((v) => v != null);
   const motion = rows.map((row) => num(row.MEAN_MOTION)).filter((v) => v != null);
   const newest = [...rows]
@@ -740,23 +649,34 @@ export function buildObservatory(signals, windowIndex, selectedWindow, live, win
   }
   const health = healthJobsIntel(signals);
   const space = spaceIntel(signals, live?.starlink);
-  const quakeItems = signals
-    .filter((signal) => /usgs_|quake_emsc/.test(signal.sourceId) && httpUrl(signal.url) && num(signal.metrics?.magnitude) >= 4.5)
-    .map((signal) => ({
-      title: signal.title,
-      mag: num(signal.metrics?.magnitude),
-      lat: num(signal.geo?.lat),
-      lon: num(signal.geo?.lon),
-      time: signal.timestamp || "",
-      sourceId: signal.sourceId || "",
-      signal,
-    }));
-  const quakeClusters = indexQuakes(quakeItems);
-  setQuakeIndex(quakeClusters);
-  const quakes = quakeItems
-    .filter((_, index) => quakeClusters.keep.has(index))
-    .map((item) => item.signal)
-    .sort((a, b) => (b.metrics?.magnitude || 0) - (a.metrics?.magnitude || 0));
+  const quakeSeen = new Set();
+  const keptQuakes = [];
+  const quakes = signals
+    .filter((signal) => /usgs_|quake_emsc/.test(signal.sourceId) && httpUrl(signal.url) && num(signal.metrics?.magnitude) >= 5)
+    .sort((a, b) => {
+      const usgs = Number(/usgs_/i.test(b.sourceId)) - Number(/usgs_/i.test(a.sourceId));
+      return (b.metrics?.magnitude || 0) - (a.metrics?.magnitude || 0) || usgs;
+    })
+    .filter((signal) => {
+      if (quakeSeen.has(signal.url)) return false;
+      const lat = num(signal.geo?.lat);
+      const lon = num(signal.geo?.lon);
+      const mag = num(signal.metrics?.magnitude) || 0;
+      const ts = Date.parse(signal.timestamp || "") || 0;
+      const dup = keptQuakes.some((prev) => {
+        if (lat != null && prev.lat != null && lon != null && prev.lon != null) {
+          if (Math.abs(lat - prev.lat) <= 1.0 && Math.abs(lon - prev.lon) <= 1.0 && Math.abs(mag - prev.mag) <= 0.5) {
+            if (!ts || !prev.ts || Math.abs(ts - prev.ts) <= 15 * 60 * 1000) return true;
+          }
+        }
+        return false;
+      });
+      if (dup) return false;
+      quakeSeen.add(signal.url);
+      keptQuakes.push({ lat, lon, mag, ts });
+      return true;
+    });
+  cachePinMetadata(signals, world.events);
   const detections = detectIntelligence({
     world,
     research,
@@ -771,244 +691,289 @@ export function buildObservatory(signals, windowIndex, selectedWindow, live, win
   return { world, research, finance, knowledge, tech, health, space, quakes, detections, liveTopics: live?.liveTopics || [] };
 }
 
+
+/* === Observatory Track 2 DOM Enhancer (Cards grouping/dedupe/collapse + World Map unmount & upgrade) === */
+
+const latestPinMeta = new Map();
+
+function cachePinMetadata(signals, worldEvents) {
+  latestPinMeta.clear();
+  for (const event of worldEvents || []) {
+    const id = `event:${event.id || event.url}`;
+    latestPinMeta.set(id, {
+      mentions: num(event.mentions) || num(event.articlesCount) || 1,
+      goldstein: num(event.goldstein),
+    });
+  }
+  for (const signal of signals || []) {
+    if (!signal?.id) continue;
+    const mag = num(signal.metrics?.magnitude);
+    if (mag != null) {
+      latestPinMeta.set(`sig:${signal.id}`, { mag });
+    }
+  }
+}
+
 const CARD_GROUPS = [
-  { id: "world", label: "World", titles: ["World stories", "Earthquakes", "Earth", "News", "World"] },
-  { id: "security", label: "Security", titles: ["Exploited", "Vulnerabilities", "Threat intel", "Security news"] },
-  { id: "attention", label: "Attention", titles: ["Across platforms", "Trend analysis", "Creators", "Content charts", "Attention", "Trending"] },
-  { id: "markets", label: "Markets", titles: ["Markets", "Filings", "Business", "Jobs"] },
-  { id: "science", label: "Science", titles: ["Research", "Field science", "Trials"] },
-  { id: "technology", label: "Technology", titles: ["Software", "Tech", "Orbit"] },
+  { id: "all", label: "All" },
+  { id: "world", label: "World & Security" },
+  { id: "markets", label: "Markets & Finance" },
+  { id: "tech", label: "Tech & Software" },
+  { id: "science", label: "Science & Health" },
+  { id: "earth", label: "Earth & Space" },
+  { id: "culture", label: "Culture & Media" },
 ];
 
-function groupState() {
-  try {
-    const raw = JSON.parse(sessionStorage.getItem("mushroom.obsGroups") || "{}");
-    return raw && typeof raw === "object" ? raw : {};
-  } catch {
-    return {};
-  }
+const cardsUiState = {
+  activeGroup: "all",
+  collapsed: new Set(),
+};
+
+function classifyPanelGroup(title) {
+  const t = String(title || "").toLowerCase();
+  if (/world|exploit|vuln|threat|security|cve|geopolit|politic|diplom|conflict|policy|news/.test(t)) return "world";
+  if (/market|crypto|defi|finance|treasury|fx|macro|filing|sec|corp|econom|rate|bond|coin/.test(t)) return "markets";
+  if (/software|tech|dev|ai|github|open source|cloud|infra|hacker|code|package|npm|pypi/.test(t)) return "tech";
+  if (/science|research|paper|health|clinic|bio|med|who|trial|arxiv|pubmed/.test(t)) return "science";
+  if (/quake|seism|earth|weather|space|orbit|sat|climate|volcano|solar|hazard|water/.test(t)) return "earth";
+  return "culture";
 }
 
-function saveGroupState(state) {
-  try {
-    sessionStorage.setItem("mushroom.obsGroups", JSON.stringify(state));
-  } catch {
-    /* ignore */
-  }
-}
+function dedupeCardsAcrossColumns(boardEl) {
+  const seenCve = new Set();
+  const seenUrl = new Set();
+  const seenTitle = new Set();
+  const panels = [...boardEl.querySelectorAll(".dense-panel:not(.dense-world)")];
+  let totalRows = 0;
 
-function rowTitle(row) {
-  return row.querySelector("strong")?.textContent?.replace(/\s+/g, " ").trim() || "";
-}
-
-function preferTitle(title, prefer) {
-  if (prefer && title === prefer) return 100;
-  let score = 0;
-  if (/\d+\s*km\b/i.test(title)) score += 5;
-  if (/[a-z]/.test(title)) score += 3;
-  return score;
-}
-
-function dedupeCardRows(view) {
-  const index = getQuakeIndex();
-  const rows = [...view.querySelectorAll(".dense-board .dense-row")];
-  const cveSeen = new Set();
-  const satSeen = new Set();
-  const quakeGroups = new Map();
-  for (const row of rows) {
-    const title = rowTitle(row);
-    const meta = row.querySelector("span")?.textContent?.replace(/\s+/g, " ").trim() || "";
-    const column = row.closest(".dense-panel")?.querySelector("h2")?.textContent?.trim() || "";
-    if (title) row.querySelector("strong")?.setAttribute("title", title);
-    if (meta) row.querySelector("span")?.setAttribute("title", meta);
-    const cve = title.match(/CVE-\d{4}-\d+/i)?.[0]?.toUpperCase();
-    if (cve) {
-      if (cveSeen.has(cve)) {
-        row.remove();
-        continue;
-      }
-      cveSeen.add(cve);
-    }
-    const quakeId = index?.titleToId?.get(title);
-    const looksQuake = /^M\s?\d/i.test(title);
-    if (quakeId != null || looksQuake) {
-      const id = quakeId != null ? `q:${quakeId}` : `t:${title.toLowerCase()}`;
-      if (!quakeGroups.has(id)) quakeGroups.set(id, []);
-      quakeGroups.get(id).push(row);
-      continue;
-    }
-    if (column === "Orbit" || /starlink/i.test(title)) {
-      const norad = meta.match(/NORAD\s+(\d+)/i)?.[1];
-      const key = norad ? `n:${norad}` : `s:${title.toLowerCase().replace(/[^a-z0-9]+/g, "")}`;
-      if (!key || key === "s:") continue;
-      if (satSeen.has(key)) {
-        row.remove();
-        continue;
-      }
-      satSeen.add(key);
-    }
-  }
-  for (const [id, group] of quakeGroups) {
-    if (group.length < 2) continue;
-    const root = String(id).startsWith("q:") ? Number(String(id).slice(2)) : null;
-    const prefer = root == null ? "" : index?.keepTitle?.get(root) || "";
-    group.sort((a, b) => preferTitle(rowTitle(b), prefer) - preferTitle(rowTitle(a), prefer));
-    group.slice(1).forEach((row) => row.remove());
-  }
-  for (const panel of [...view.querySelectorAll(".dense-panel")]) {
-    if (panel.querySelector(".dense-row, .story-tile, .story-card")) continue;
-    panel.remove();
-  }
-}
-
-function groupCards(view, board) {
-  if (board.dataset.obsGrouped === "1") return;
-  board.dataset.obsGrouped = "1";
-  board.classList.add("obs-grouped");
-  const panels = [...board.children];
-  const byTitle = new Map();
   for (const panel of panels) {
-    const title = panel.querySelector("h2")?.textContent?.trim() || "";
-    if (title) byTitle.set(title, panel);
-  }
-  const used = new Set();
-  const collapsed = groupState();
-  const groups = [];
-  for (const spec of CARD_GROUPS) {
-    const members = spec.titles.map((title) => byTitle.get(title)).filter(Boolean);
-    if (!members.length) continue;
-    members.forEach((panel) => used.add(panel));
-    groups.push({ ...spec, members });
-  }
-  const rest = panels.filter((panel) => panel.classList?.contains("dense-panel") && !used.has(panel));
-  if (rest.length) groups.push({ id: "more", label: "More", members: rest });
-  if (!groups.length) return;
+    const rows = [...panel.querySelectorAll(".dense-row")];
+    let kept = 0;
+    for (const row of rows) {
+      const titleText = (row.querySelector("strong")?.textContent || row.textContent || "").trim();
+      const href = (row.getAttribute("href") || "").split("#")[0].split("?")[0].toLowerCase().trim();
+      const cveMatch = titleText.match(/CVE-\d{4}-\d{4,}/i);
+      const cveKey = cveMatch ? cveMatch[0].toUpperCase() : "";
+      const normTitle = titleText.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 
-  const tools = document.createElement("div");
-  tools.className = "obs-card-tools";
-  const setAll = (closed) => {
-    const next = {};
-    for (const group of groups) next[group.id] = closed;
-    saveGroupState(next);
-    view.querySelectorAll(".obs-group").forEach((node) => {
-      node.classList.toggle("is-collapsed", closed);
-      const button = node.querySelector(".obs-group-head");
-      if (button) button.setAttribute("aria-expanded", closed ? "false" : "true");
-    });
-    tools.querySelectorAll("[data-group]").forEach((button) => button.classList.toggle("on", !closed));
-  };
-  const all = document.createElement("button");
-  all.type = "button";
-  all.className = "chip";
-  all.textContent = "Expand all";
-  all.addEventListener("click", () => setAll(false));
-  const none = document.createElement("button");
-  none.type = "button";
-  none.className = "chip";
-  none.textContent = "Collapse all";
-  none.addEventListener("click", () => setAll(true));
-  tools.append(all, none);
-
-  board.textContent = "";
-  for (const group of groups) {
-    const closed = Boolean(collapsed[group.id]);
-    const section = document.createElement("section");
-    section.className = closed ? "obs-group is-collapsed" : "obs-group";
-    section.dataset.group = group.id;
-    const head = document.createElement("button");
-    head.type = "button";
-    head.className = "obs-group-head";
-    head.setAttribute("aria-expanded", closed ? "false" : "true");
-    const label = document.createElement("strong");
-    label.textContent = group.label;
-    const meta = document.createElement("span");
-    meta.textContent = `${group.members.length} column${group.members.length === 1 ? "" : "s"}`;
-    head.append(label, meta);
-    head.addEventListener("click", () => {
-      const now = section.classList.toggle("is-collapsed");
-      head.setAttribute("aria-expanded", now ? "false" : "true");
-      const state = groupState();
-      state[group.id] = now;
-      saveGroupState(state);
-      const chip = tools.querySelector(`[data-group="${group.id}"]`);
-      if (chip) chip.classList.toggle("on", !now);
-    });
-    const grid = document.createElement("div");
-    grid.className = "obs-group-grid";
-    grid.append(...group.members);
-    section.append(head, grid);
-    board.append(section);
-
-    const chip = document.createElement("button");
-    chip.type = "button";
-    chip.className = closed ? "chip" : "chip on";
-    chip.dataset.group = group.id;
-    chip.textContent = group.label;
-    chip.addEventListener("click", () => {
-      section.classList.remove("is-collapsed");
-      head.setAttribute("aria-expanded", "true");
-      const state = groupState();
-      state[group.id] = false;
-      saveGroupState(state);
-      chip.classList.add("on");
-      section.scrollIntoView({ block: "start", behavior: "smooth" });
-    });
-    tools.append(chip);
-  }
-  board.before(tools);
-}
-
-function upgradeObservatory() {
-  const view = document.querySelector("#main .observatory");
-  if (!view) return;
-  if (view.querySelector("#world-atlas")) {
-    view.querySelectorAll(".dense-board").forEach((node) => node.remove());
-    view.querySelectorAll(".obs-card-tools").forEach((node) => node.remove());
-    enhanceWorldMap(view);
-    return;
-  }
-  const board = view.querySelector(".dense-board");
-  if (!board || view.querySelector(".world-board")) return;
-  dedupeCardRows(view);
-  groupCards(view, board);
-}
-
-let upgradeQueued = false;
-function scheduleObservatoryUpgrade() {
-  if (upgradeQueued) return;
-  upgradeQueued = true;
-  queueMicrotask(() => {
-    upgradeQueued = false;
-    try {
-      upgradeObservatory();
-    } catch (error) {
-      console.error(error);
+      if (cveKey && seenCve.has(cveKey)) {
+        row.remove();
+        continue;
+      }
+      if (href && href !== "#" && seenUrl.has(href)) {
+        row.remove();
+        continue;
+      }
+      if (normTitle.length >= 16 && seenTitle.has(normTitle)) {
+        row.remove();
+        continue;
+      }
+      if (cveKey) seenCve.add(cveKey);
+      if (href && href !== "#") seenUrl.add(href);
+      if (normTitle.length >= 16) seenTitle.add(normTitle);
+      kept += 1;
+      totalRows += 1;
     }
+    panel.dataset.itemCount = String(kept);
+    if (rows.length > 0 && kept === 0) {
+      panel.remove();
+    }
+  }
+  return totalRows;
+}
+
+function applyCardsVisibility(boardEl) {
+  const panels = [...boardEl.querySelectorAll(".dense-panel")];
+  for (const panel of panels) {
+    const group = panel.dataset.cardGroup || "culture";
+    const key = panel.dataset.panelKey || "";
+    const hiddenByGroup = cardsUiState.activeGroup !== "all" && group !== cardsUiState.activeGroup;
+    panel.classList.toggle("is-group-hidden", hiddenByGroup);
+    const collapsed = cardsUiState.collapsed.has(key);
+    panel.classList.toggle("is-collapsed", collapsed);
+    const toggleBtn = panel.querySelector(".dense-col-toggle");
+    if (toggleBtn) {
+      toggleBtn.textContent = collapsed ? "▸" : "▾";
+      toggleBtn.setAttribute("aria-expanded", collapsed ? "false" : "true");
+    }
+  }
+  boardEl.querySelectorAll(".cards-group-tab").forEach((btn) => {
+    btn.classList.toggle("on", btn.dataset.groupId === cardsUiState.activeGroup);
   });
 }
 
-function ensureObservatoryCss() {
-  if (document.querySelector("link[data-obs-upgrades]")) return;
+function enhanceCardsBoard(boardEl) {
+  if (!boardEl || boardEl.dataset.cardsEnhanced === "1") return;
+  boardEl.dataset.cardsEnhanced = "1";
+
+  const totalRows = dedupeCardsAcrossColumns(boardEl);
+  const panels = [...boardEl.querySelectorAll(".dense-panel")];
+  const groupCounts = { all: panels.length };
+
+  for (const panel of panels) {
+    const h2 = panel.querySelector("h2");
+    const title = (h2?.textContent || "Panel").trim();
+    const group = panel.classList.contains("dense-world") ? "world" : classifyPanelGroup(title);
+    panel.dataset.cardGroup = group;
+    panel.dataset.panelKey = title.toLowerCase();
+    groupCounts[group] = (groupCounts[group] || 0) + 1;
+
+    const itemCount = panel.classList.contains("dense-world")
+      ? panel.querySelectorAll(".story-tile").length
+      : Number(panel.dataset.itemCount ?? panel.querySelectorAll(".dense-row").length);
+
+    if (h2 && !h2.parentElement?.classList.contains("dense-panel-head")) {
+      const head = document.createElement("div");
+      head.className = "dense-panel-head";
+      const meta = document.createElement("span");
+      meta.className = "dense-col-meta";
+
+      const countBadge = document.createElement("span");
+      countBadge.className = "dense-col-count";
+      countBadge.textContent = String(itemCount);
+
+      const toggleBtn = document.createElement("button");
+      toggleBtn.type = "button";
+      toggleBtn.className = "dense-col-toggle";
+      toggleBtn.textContent = "▾";
+      toggleBtn.setAttribute("aria-label", `Toggle ${title} column`);
+      toggleBtn.setAttribute("aria-expanded", "true");
+
+      meta.append(countBadge, toggleBtn);
+      h2.replaceWith(head);
+      head.append(h2, meta);
+
+      const toggle = () => {
+        const key = panel.dataset.panelKey;
+        if (cardsUiState.collapsed.has(key)) cardsUiState.collapsed.delete(key);
+        else cardsUiState.collapsed.add(key);
+        applyCardsVisibility(boardEl);
+      };
+      head.addEventListener("click", (event) => {
+        if (event.target.closest("a")) return;
+        toggle();
+      });
+    }
+  }
+
+  // Group filter + collapse/expand toolbar
+  const bar = document.createElement("div");
+  bar.className = "cards-group-bar";
+  bar.setAttribute("role", "toolbar");
+  bar.setAttribute("aria-label", "Column groups and collapse controls");
+
+  const tabs = document.createElement("div");
+  tabs.className = "cards-group-tabs";
+  for (const grp of CARD_GROUPS) {
+    const count = groupCounts[grp.id] || 0;
+    if (grp.id !== "all" && count === 0) continue;
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = `chip cards-group-tab${cardsUiState.activeGroup === grp.id ? " on" : ""}`;
+    btn.dataset.groupId = grp.id;
+    btn.textContent = `${grp.label} (${count})`;
+    btn.addEventListener("click", () => {
+      cardsUiState.activeGroup = grp.id;
+      applyCardsVisibility(boardEl);
+    });
+    tabs.append(btn);
+  }
+
+  const actions = document.createElement("div");
+  actions.className = "cards-group-actions";
+
+  const metaSpan = document.createElement("span");
+  metaSpan.className = "cards-group-meta";
+  metaSpan.textContent = `${panels.length} cols · ${totalRows} items`;
+
+  const collapseAllBtn = document.createElement("button");
+  collapseAllBtn.type = "button";
+  collapseAllBtn.className = "chip";
+  collapseAllBtn.textContent = "Collapse all";
+  collapseAllBtn.addEventListener("click", () => {
+    for (const p of panels) cardsUiState.collapsed.add(p.dataset.panelKey);
+    applyCardsVisibility(boardEl);
+  });
+
+  const expandAllBtn = document.createElement("button");
+  expandAllBtn.type = "button";
+  expandAllBtn.className = "chip";
+  expandAllBtn.textContent = "Expand all";
+  expandAllBtn.addEventListener("click", () => {
+    cardsUiState.collapsed.clear();
+    applyCardsVisibility(boardEl);
+  });
+
+  actions.append(metaSpan, collapseAllBtn, expandAllBtn);
+  bar.append(tabs, actions);
+  boardEl.prepend(bar);
+
+  applyCardsVisibility(boardEl);
+}
+
+let enhancing = false;
+
+function runObservatoryEnhancements() {
+  if (enhancing || typeof document === "undefined") return;
+  const view = document.querySelector(".view.observatory");
+  if (!view) return;
+  enhancing = true;
+  try {
+    const mapWorkspace = view.querySelector(".map-workspace");
+    if (mapWorkspace) {
+      // World Map active: unmount Cards DOM completely so 0 card nodes bloat DOM or page height
+      view.querySelectorAll(".dense-board").forEach((node) => node.remove());
+      const atlasHost = mapWorkspace.querySelector("#world-atlas");
+      if (atlasHost && atlasHost.querySelector("svg") && atlasHost.dataset.atlasUpgraded !== "1") {
+        upgradeAtlasMap(atlasHost, latestPinMeta);
+      }
+    } else {
+      // Cards view active
+      const denseBoard = view.querySelector(".dense-board");
+      if (denseBoard && denseBoard.dataset.cardsEnhanced !== "1") {
+        enhanceCardsBoard(denseBoard);
+      }
+    }
+  } finally {
+    enhancing = false;
+  }
+}
+
+function ensureObservatoryUpgradesCss() {
+  if (typeof document === "undefined") return;
+  if (document.getElementById("observatory-upgrades-css")) return;
   const link = document.createElement("link");
+  link.id = "observatory-upgrades-css";
   link.rel = "stylesheet";
   link.href = "./assets/css/observatory-upgrades.css";
-  link.dataset.obsUpgrades = "1";
   document.head.append(link);
 }
 
-function installObservatoryUpgrades() {
+function initObservatoryDomEnhancer() {
   if (typeof document === "undefined") return;
-  ensureObservatoryCss();
-  const start = () => {
-    const main = document.getElementById("main");
-    if (!main || main.dataset.obsWatch === "1") return;
-    main.dataset.obsWatch = "1";
-    const observer = new MutationObserver(() => scheduleObservatoryUpgrade());
-    observer.observe(main, { childList: true, subtree: true });
-    scheduleObservatoryUpgrade();
+  ensureObservatoryUpgradesCss();
+  if (window.__observatoryUpgradesObserver) return;
+  let scheduled = false;
+  const schedule = () => {
+    if (scheduled) return;
+    scheduled = true;
+    queueMicrotask(() => {
+      scheduled = false;
+      runObservatoryEnhancements();
+    });
   };
-  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);
-  else start();
+  const observer = new MutationObserver(schedule);
+  const start = () => {
+    if (!document.body) return;
+    observer.observe(document.body, { childList: true, subtree: true });
+    runObservatoryEnhancements();
+  };
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", start, { once: true });
+  } else {
+    start();
+  }
+  window.__observatoryUpgradesObserver = observer;
 }
 
-installObservatoryUpgrades();
+initObservatoryDomEnhancer();

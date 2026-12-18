@@ -7,20 +7,18 @@ import {
   cointegratedSpread,
   logReturns,
   mannKendall,
-  median,
   theilSen,
 } from "./board-stats.js";
-import { isNoisyGdeltEvent } from "./gdelt-live.js";
-import { indexQuakes } from "./observatory.js";
+import { cleanGdeltTitle, isNoisyGdeltEvent, isNoisyGdeltUrl } from "./gdelt-live.js";
 
 export const DOMAINS = [
   {
     id: "cyber",
-    label: "Cyber and vulnerability",
-    gate: "tight gate",
+    label: "Cyber & vulnerabilities",
+    gate: "High-stakes",
     cost: "Unpatched fleets and the insurers behind them.",
     pay: "Patch automation and migration work, only where a reading names it.",
-    measure: "Exploited-flaw lists, severity, and the remediation due date.",
+    measure: "Exploited-flaw lists, exploit probability (EPSS), and remediation due dates.",
     alarm: "A false alarm costs minutes of checking. A miss can be a breach.",
     blind: "Flaws nobody has published, and compromises that never get disclosed.",
     action: "Patch by the due date, or isolate the named product.",
@@ -28,23 +26,23 @@ export const DOMAINS = [
   },
   {
     id: "conflict",
-    label: "Conflict and security",
-    gate: "tight gate",
+    label: "Conflict & security",
+    gate: "High-stakes",
     cost: "Energy importers and transit insurers, when the event names that exposure.",
     pay: "Defense and rerouted logistics, only when the reading names them.",
-    measure: "Conflict score on the named event, from −10 (most hostile) to +10 (most cooperative).",
+    measure: "Composite tension index (−10 to +10) blending event severity and news tone.",
     alarm: "A false alarm reprices a region that did not move.",
     blind: "Mobilization before contact, and intent.",
-    action: "Reprice the named place. Do not treat the headline as a payoff.",
+    action: "Reprice the named place. Do not treat a single headline as a payoff.",
     role: "policy",
   },
   {
     id: "politics",
-    label: "Politics and policy",
-    gate: "loose gate",
+    label: "Politics & diplomacy",
+    gate: "Moderate",
     cost: "Whoever the old rule protected, when the document names them.",
     pay: "Whoever the new rule names.",
-    measure: "Named votes, rules, and statements. Most items have no signed number.",
+    measure: "Diplomatic & policy event tone index, plus named filings and statements.",
     alarm: "Political stories overstate. The cost of a false alarm is a wasted watch.",
     blind: "Committee work, implementation lag, and courts.",
     action: "Watch the named sector, not the headline.",
@@ -52,23 +50,23 @@ export const DOMAINS = [
   },
   {
     id: "market",
-    label: "Markets and crypto",
-    gate: "tight gate",
+    label: "Markets & crypto",
+    gate: "High-stakes",
     cost: "Holders of the named coin or pair when the measured move is down.",
     pay: "Holders of the named coin or pair when the measured move is up.",
-    measure: "24-hour change on the coin, and daily closes where a series was kept.",
+    measure: "24-hour price change, plus daily closes where a series was retained.",
     alarm: "You can trade on this, so a false alarm has a cash cost.",
     blind: "Why the price moved, and who is positioned.",
-    action: "Size gradually and state the stop. A spread that fails the stability check is not a trade.",
+    action: "Size gradually and state the stop. A spread that is not mean-reverting is not a trade.",
     role: "markets",
   },
   {
     id: "climate",
-    label: "Climate and hazards",
-    gate: "tight gate",
-    cost: "The named place. Magnitude is not a signed payoff.",
+    label: "Climate & hazards",
+    gate: "High-stakes",
+    cost: "The named place. Magnitude is a hazard size, not a signed payoff.",
     pay: "No beneficiary is named in the quake reading.",
-    measure: "Magnitude, place, and time from the seismic catalog.",
+    measure: "Deduplicated seismic magnitude, location, and time across USGS & EMSC.",
     alarm: "Events are cheap to verify. A miss leaves a footprint unchecked.",
     blind: "Slow-onset stress and uninstrumented regions.",
     action: "Check the named place.",
@@ -76,11 +74,11 @@ export const DOMAINS = [
   },
   {
     id: "tech",
-    label: "Technology and capability",
-    gate: "loose gate",
+    label: "Technology & software",
+    gate: "Moderate",
     cost: "Incumbents, when a reading names the displaced product.",
     pay: "The named tool or release. Adoption is not measured here.",
-    measure: "Named releases, repositories, and posts. No capability index is stored.",
+    measure: "High-engagement developer discussions, repositories, and service status.",
     alarm: "Hype inflates. A false alarm costs a pilot, not a fleet.",
     blind: "Production reliability.",
     action: "Pilot small, measure, then size.",
@@ -88,11 +86,11 @@ export const DOMAINS = [
   },
   {
     id: "culture",
-    label: "Culture and attention",
-    gate: "very loose gate",
+    label: "Culture & attention",
+    gate: "Background",
     cost: "Nothing in the reading is a cash loss. A view drop is attention, not money.",
     pay: "The named article or chart item, as attention.",
-    measure: "Wikipedia views and chart rank. Daily view series where Wikimedia returned them.",
+    measure: "Wikipedia daily views and chart ranks (small-base spikes annotated).",
     alarm: "A false alarm costs a glance.",
     blind: "Durability and conversion into anything else.",
     action: "Note the window. Do not treat views as revenue.",
@@ -100,11 +98,11 @@ export const DOMAINS = [
   },
   {
     id: "health",
-    label: "Health and biology",
-    gate: "tight gate",
+    label: "Health & biology",
+    gate: "High-stakes",
     cost: "The geography named in the notice.",
     pay: "Diagnostics and capacity, only when the notice names them.",
-    measure: "Outbreak notices, trials, and papers. Counts are not a signed payoff.",
+    measure: "WHO outbreak notices, clinical trials, and biomedical papers.",
     alarm: "A miss can leave an exposed population unnamed.",
     blind: "Asymptomatic spread and reporting completeness.",
     action: "Track the named geography, not the raw count.",
@@ -112,11 +110,11 @@ export const DOMAINS = [
   },
   {
     id: "supply",
-    label: "Supply chain and infrastructure",
-    gate: "tight gate",
-    cost: "Downstream operators, when a notice names the port, chip, or cable.",
+    label: "Supply chain & infra",
+    gate: "High-stakes",
+    cost: "Downstream operators, when a notice names the port, chip, cloud, or cable.",
     pay: "An alternate supplier, only when the notice names one.",
-    measure: "Named infrastructure notices. This pull has no second-source registry.",
+    measure: "Infrastructure status, grid/carbon, and supply-chain notices.",
     alarm: "A miss is a stockout. A false alarm is a needless second source.",
     blind: "Inventory buffers and informal substitution.",
     action: "Identify the second source when the notice names the break.",
@@ -124,11 +122,11 @@ export const DOMAINS = [
   },
   {
     id: "science",
-    label: "Science and discovery",
-    gate: "very loose gate",
+    label: "Science & research",
+    gate: "Background",
     cost: "Incumbent methods, years out, and only if the paper says so.",
     pay: "Adjacent fields, years out.",
-    measure: "Named papers and preprints. No replication result is stored.",
+    measure: "Recent arXiv, OpenAlex, and Crossref papers.",
     alarm: "Background only. A false alarm costs a read.",
     blind: "Replication.",
     action: "Read the method, not the claim.",
@@ -143,15 +141,31 @@ const ROLE_ORDER = {
   general: DOMAINS.map((domain) => domain.id),
 };
 
+const uiPrefs = {
+  hideOverdueCves: false,
+};
+
 function num(value) {
   if (value == null || value === "") return null;
   const number = Number(value);
   return Number.isFinite(number) ? number : null;
 }
 
+function clamp(value, lo, hi) {
+  return Math.max(lo, Math.min(hi, value));
+}
+
 function httpUrl(value) {
   const url = String(value || "").trim();
   return /^https?:\/\//i.test(url) ? url : "";
+}
+
+function fmtCompact(n) {
+  if (n == null || !Number.isFinite(n)) return "";
+  const abs = Math.abs(n);
+  if (abs >= 1e6) return `${(n / 1e6).toFixed(1)}M`;
+  if (abs >= 1e3) return `${(n / 1e3).toFixed(abs >= 1e4 ? 0 : 1)}k`;
+  return String(Math.round(n));
 }
 
 export function domainOf(signal) {
@@ -160,7 +174,7 @@ export function domainOf(signal) {
   if (/cisa|kev|nvd|cve|vuln|ghsa|osv|msrc|exploit|advisory|feodo|threat/.test(id) || /\bcve\b/i.test(signal.title || "")) return "cyber";
   if (id === "gdelt_events_15m") {
     const root = String(signal.metrics?.event_code || "").slice(0, 2);
-    if (["10", "11", "12", "13", "14", "15", "16", "17", "18", "19"].includes(root)) return "conflict";
+    if (["10", "11", "12", "13", "14", "15", "16", "17", "18", "19", "20"].includes(root)) return "conflict";
     return "politics";
   }
   if (/who_|pubmed|clinicaltrial|outbreak|health/.test(id)) return "health";
@@ -168,9 +182,9 @@ export function domainOf(signal) {
   if (/coingecko|binance|coinlore|coinpaprika|kraken|bitstamp|coinbase|okx|deribit|frankfurter|treasury_|defillama/.test(id)) return "market";
   if (/wiki_trend|apple_|mastodon|bsky_|listenbrainz|google_trends/.test(id)) return "culture";
   if (/arxiv|openalex|crossref|pubmed_ai/.test(id)) return "science";
+  if (/cloudflare_status|openai_status|uk_carbon|port|supply|pipeline|cable|entsoe|grid/.test(id) || /supply|port|cable|outage/.test(tags)) return "supply";
   if (/github|hn_|gitlab|npm_|pypi/.test(id)) return "tech";
-  if (/whitehouse|fedreg|congress|politico|un_news|un_press|federalreserve/.test(id)) return "politics";
-  if (/port|supply|pipeline|cable|entsoe|grid/.test(id) || /supply|port|cable/.test(tags)) return "supply";
+  if (/whitehouse|fedreg|congress|politico|un_news|un_press|federalreserve|sec_current/.test(id)) return "politics";
   if (signal.categoryId === "markets") return "market";
   if (signal.categoryId === "world") return "climate";
   if (signal.categoryId === "trending") return "culture";
@@ -242,16 +256,16 @@ function exposureFor(signal, domain, signed) {
       beneficiary: "not named in this reading",
       victim: "not named in this reading",
       second: "not measured",
-      note: "The signed number is attention, not a cash payoff.",
+      note: "The signed number measures attention, not a cash payoff.",
     };
   }
-  if (domain === "conflict") {
+  if (domain === "conflict" || domain === "politics") {
     return {
       subject: signal.title,
       beneficiary: "not named in this reading",
       victim: "not named in this reading",
       second: "not measured",
-      note: "Actors in the title are parties to the event. The payoff side is not in the reading.",
+      note: "Composite tension/tone index (−10 to +10) from event severity and article tone.",
     };
   }
   return {
@@ -262,33 +276,50 @@ function exposureFor(signal, domain, signed) {
   };
 }
 
+function gdeltCompositeScore(metrics) {
+  const goldstein = num(metrics?.goldstein);
+  if (goldstein == null) return null;
+  const tone = num(metrics?.tone);
+  const clampedTone = tone == null ? 0 : clamp(tone, -10, 10);
+  // Blend event severity (55%) with article tone (45%) so readings carry real variance instead of flooring at -10.00
+  const composite = 0.55 * goldstein + 0.45 * clampedTone;
+  return Number(clamp(composite, -9.8, 9.8).toFixed(2));
+}
+
 function signedReading(signal, now) {
   const domain = domainOf(signal);
   const url = httpUrl(signal.url);
   if (!url) return null;
   const metrics = signal.metrics || {};
+
+  // Markets
   if (domain === "market" && num(metrics.change_pct) != null && (metrics.symbol || metrics.pair || signal.title)) {
     const value = num(metrics.change_pct);
     const symbol = marketSymbol(signal);
     if (!symbol) return null;
+    const smallBase = Math.abs(value) >= 200;
     return {
       id: signal.id,
       title: symbol,
       url,
       domain,
       value,
-      unit: "% vs prior day",
+      unit: "% (24h)",
       signed: true,
+      smallBase,
       symbol,
       source: signal.source,
       exposure: exposureFor({ ...signal, metrics: { ...metrics, symbol } }, domain, value),
     };
   }
+
+  // Culture (Wikipedia trends)
   if (domain === "culture" && String(signal.sourceId).startsWith("wiki_trend") && num(metrics.change_pct) != null) {
     const value = num(metrics.change_pct);
     const views = num(metrics.views);
-    const priorViews = views != null && 1 + value / 100 > 0 ? views / (1 + value / 100) : null;
-    const smallBase = Math.abs(value) >= 500 || (priorViews != null && priorViews < 2500 && Math.abs(value) >= 250);
+    const priorViews = views != null && value > -100 ? views / (1 + value / 100) : null;
+    const absDelta = views != null && priorViews != null ? views - priorViews : null;
+    const smallBase = Math.abs(value) >= 250 || (priorViews != null && priorViews < 5000 && Math.abs(value) >= 100);
     return {
       id: signal.id,
       title: signal.title,
@@ -296,34 +327,46 @@ function signedReading(signal, now) {
       domain,
       value,
       views,
-      priorViews,
+      absDelta,
       smallBase,
-      unit: "% views vs prior day",
+      unit: "% views (24h)",
       signed: true,
       source: signal.source,
       exposure: exposureFor(signal, domain, value),
     };
   }
-  if (domain === "conflict" && num(metrics.goldstein) != null) {
-    if (isNoisyGdeltEvent({ title: signal.title })) return null;
-    const value = num(metrics.goldstein);
+
+  // Conflict & Politics from GDELT (cleaned & filtered)
+  if ((domain === "conflict" || domain === "politics") && signal.sourceId === "gdelt_events_15m" && num(metrics.goldstein) != null) {
+    if (isNoisyGdeltUrl(url) || isNoisyGdeltEvent(signal)) return null;
+    const score = gdeltCompositeScore(metrics);
+    if (score == null) return null;
+    const cleanTitle = cleanGdeltTitle(signal.title, url, signal.geo?.country);
+    if (!cleanTitle || cleanTitle.length < 10) return null;
     return {
       id: signal.id,
-      title: signal.title,
+      title: cleanTitle,
       url,
       domain,
-      value,
-      unit: "conflict score",
+      value: score,
+      goldstein: num(metrics.goldstein),
+      tone: num(metrics.tone),
+      unit: "tension index",
       signed: true,
-      source: signal.source,
-      exposure: exposureFor(signal, domain, value),
+      source: "GDELT",
+      exposure: exposureFor({ ...signal, title: cleanTitle }, domain, score),
     };
   }
+
+  // Cyber (CISA KEV due dates)
   if (domain === "cyber" && metrics.due) {
     const left = daysUntil(metrics.due, now);
     const epss = num(metrics.epss);
+    const overdue = left != null && left < 0;
+    const cveId = String(signal.title || "").match(/CVE-\d{4}-\d{4,}/i)?.[0]?.toUpperCase() || "";
     return {
       id: signal.id,
+      cveId,
       title: signal.title,
       url,
       domain,
@@ -331,15 +374,17 @@ function signedReading(signal, now) {
       unit: epss == null ? "due date" : "EPSS",
       signed: false,
       hazard: true,
+      overdue,
       daysLeft: left,
       due: metrics.due,
-      rankKey: epss != null && left != null ? epss / Math.max(left, 1) : epss,
-      rankLabel: "exploit chance weighed by days left",
-      rankTip: "EPSS per day until the due date",
+      rankKey: overdue ? (epss ?? 0) * 0.25 : epss != null && left != null ? epss / Math.max(left, 1) : epss ?? 0,
+      rankLabel: overdue ? "Overdue KEV remediation" : "Exploit urgency (EPSS / days)",
       source: signal.source,
       exposure: exposureFor(signal, domain, null),
     };
   }
+
+  // Climate / Seismic (M5+)
   if (/usgs_all|usgs_comcat|usgs_m45|usgs_sig|quake_/.test(signal.sourceId) && num(metrics.magnitude) != null && num(metrics.magnitude) >= 5) {
     return {
       id: signal.id,
@@ -350,52 +395,187 @@ function signedReading(signal, now) {
       unit: "magnitude",
       signed: false,
       hazard: true,
-      source: signal.source,
+      isQuake: true,
+      isUsgs: /usgs_/i.test(signal.sourceId),
       lat: num(signal.geo?.lat),
       lon: num(signal.geo?.lon),
-      time: signal.timestamp || "",
-      sourceId: signal.sourceId || "",
+      tsMs: Date.parse(signal.timestamp || "") || 0,
+      source: signal.source,
       exposure: exposureFor(signal, "climate", null),
     };
   }
+
+  // Tech (HN / GitHub high-engagement activity)
+  if (domain === "tech" && (num(metrics.points) >= 80 || num(metrics.stars) >= 100)) {
+    const pts = num(metrics.points);
+    const stars = num(metrics.stars);
+    return {
+      id: signal.id,
+      title: signal.title,
+      url,
+      domain: "tech",
+      value: pts ?? stars,
+      unit: pts != null ? "HN pts" : "GitHub ★",
+      signed: false,
+      tracked: true,
+      rankKey: pts ?? stars,
+      source: signal.source,
+      exposure: exposureFor(signal, "tech", null),
+    };
+  }
+
+  // Health (WHO Outbreak News & ClinicalTrials)
+  if (domain === "health" && /who_don|who_news|clinicaltrials/.test(signal.sourceId)) {
+    const isOutbreak = /who_don/.test(signal.sourceId);
+    return {
+      id: signal.id,
+      title: signal.title,
+      url,
+      domain: "health",
+      value: null,
+      unit: isOutbreak ? "WHO outbreak notice" : "clinical trial",
+      signed: false,
+      hazard: isOutbreak,
+      tracked: !isOutbreak,
+      rankKey: isOutbreak ? 2 : 1,
+      source: signal.source,
+      exposure: exposureFor(signal, "health", null),
+    };
+  }
+
+  // Supply & Infrastructure notices
+  if (domain === "supply" && /cloudflare_status|openai_status|uk_carbon/.test(signal.sourceId)) {
+    return {
+      id: signal.id,
+      title: signal.title,
+      url,
+      domain: "supply",
+      value: num(metrics.intensity ?? metrics.value),
+      unit: /uk_carbon/.test(signal.sourceId) ? "gCO2/kWh" : "status notice",
+      signed: false,
+      tracked: true,
+      rankKey: 1,
+      source: signal.source,
+      exposure: exposureFor(signal, "supply", null),
+    };
+  }
+
+  // Science (OpenAlex cited papers / recent arXiv)
+  if (domain === "science" && /openalex|arxiv|crossref/.test(signal.sourceId)) {
+    const cited = num(metrics.cited_by);
+    return {
+      id: signal.id,
+      title: signal.title,
+      url,
+      domain: "science",
+      value: cited,
+      unit: cited != null ? "citations" : "preprint",
+      signed: false,
+      tracked: true,
+      rankKey: cited ?? 1,
+      source: signal.source,
+      exposure: exposureFor(signal, "science", null),
+    };
+  }
+
   return null;
+}
+
+function titleTokenSet(title) {
+  return new Set(
+    String(title || "")
+      .toLowerCase()
+      .replace(/[^a-z0-9 ]+/g, " ")
+      .split(/\s+/)
+      .filter((w) => w.length >= 4),
+  );
+}
+
+function tokenOverlapRatio(a, b) {
+  if (!a.size || !b.size) return 0;
+  let shared = 0;
+  for (const w of a) if (b.has(w)) shared += 1;
+  return shared / (a.size + b.size - shared);
 }
 
 function dedupeReadings(readings) {
   const seen = new Set();
+  const seenUrls = new Set();
+  const keptQuakes = [];
+  const keptGdeltTokens = [];
   const out = [];
+
   for (const reading of readings) {
-    const key = reading.symbol ? `market|${reading.symbol}` : `${reading.domain}|${reading.title}|${reading.unit}`;
+    // 1. Market symbol dedupe
+    if (reading.symbol) {
+      const k = `market|${reading.symbol}`;
+      if (seen.has(k)) continue;
+      seen.add(k);
+      out.push(reading);
+      continue;
+    }
+
+    // 2. CVE ID dedupe
+    if (reading.cveId) {
+      const k = `cve|${reading.cveId}`;
+      if (seen.has(k)) continue;
+      seen.add(k);
+      out.push(reading);
+      continue;
+    }
+
+    // 3. Spatial-temporal Earthquake dedupe (merges USGS + EMSC + overlapping feeds)
+    if (reading.isQuake) {
+      const dupIdx = keptQuakes.findIndex((prev) => {
+        if (reading.lat != null && prev.lat != null && reading.lon != null && prev.lon != null) {
+          const dLat = Math.abs(reading.lat - prev.lat);
+          const dLon = Math.abs(reading.lon - prev.lon);
+          const dMag = Math.abs((reading.value || 0) - (prev.value || 0));
+          const dTime = Math.abs((reading.tsMs || 0) - (prev.tsMs || 0));
+          if (dLat <= 1.0 && dLon <= 1.0 && dMag <= 0.5 && (dTime <= 15 * 60 * 1000 || !reading.tsMs || !prev.tsMs)) {
+            return true;
+          }
+        }
+        return prev.title.toLowerCase() === reading.title.toLowerCase();
+      });
+      if (dupIdx !== -1) {
+        // Prefer USGS descriptive title over EMSC all-caps title
+        if (reading.isUsgs && !keptQuakes[dupIdx].isUsgs) {
+          const outIdx = out.indexOf(keptQuakes[dupIdx]);
+          keptQuakes[dupIdx] = reading;
+          if (outIdx !== -1) out[outIdx] = reading;
+        }
+        continue;
+      }
+      keptQuakes.push(reading);
+      out.push(reading);
+      continue;
+    }
+
+    // 4. GDELT URL + near-identical headline dedupe
+    if (reading.source === "GDELT") {
+      const urlKey = String(reading.url || "").split("#")[0].split("?")[0].toLowerCase();
+      if (urlKey && seenUrls.has(urlKey)) continue;
+      const toks = titleTokenSet(reading.title);
+      if (toks.size >= 3 && keptGdeltTokens.some((prev) => tokenOverlapRatio(prev, toks) >= 0.65)) continue;
+      if (urlKey) seenUrls.add(urlKey);
+      if (toks.size >= 3) keptGdeltTokens.push(toks);
+      out.push(reading);
+      continue;
+    }
+
+    // 5. General normalized title + domain dedupe
+    const normTitle = String(reading.title || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+    const key = `${reading.domain}|${normTitle}`;
     if (seen.has(key)) continue;
     seen.add(key);
     out.push(reading);
   }
-  const quakes = [];
-  const rest = [];
-  for (const reading of out) {
-    if (reading.domain === "climate" && reading.unit === "magnitude") quakes.push(reading);
-    else rest.push(reading);
-  }
-  if (quakes.length < 2) return [...rest, ...quakes];
-  const index = indexQuakes(
-    quakes.map((reading) => ({
-      title: reading.title,
-      mag: reading.value,
-      lat: reading.lat,
-      lon: reading.lon,
-      time: reading.time,
-      sourceId: reading.sourceId || reading.source || "",
-    })),
-  );
-  return [...rest, ...quakes.filter((_, position) => index.keep.has(position))];
-}
-
-function seriesValues(series) {
-  return (series.points || []).map((point) => Number(point.v)).filter((value) => Number.isFinite(value));
+  return out;
 }
 
 function trendRow(series) {
-  const values = seriesValues(series);
+  const values = (series.points || []).map((point) => Number(point.v)).filter(Number.isFinite);
   const slope = theilSen(values);
   const mk = mannKendall(values);
   const accel = acceleration(values);
@@ -425,30 +605,46 @@ export function buildBoard(signals, seriesPack, now = new Date().toISOString()) 
       .map((signal) => signedReading(signal, now))
       .filter(Boolean)
       .sort((a, b) => {
-      const rank = (reading) => (/coingecko/i.test(reading.source || "") ? 1 : 0);
-      return rank(b) - rank(a) || Math.abs(b.value || 0) - Math.abs(a.value || 0);
-    }),
+        const rank = (reading) => (/coingecko/i.test(reading.source || "") ? 2 : reading.isUsgs ? 1 : 0);
+        return rank(b) - rank(a) || Math.abs(b.value || 0) - Math.abs(a.value || 0);
+      }),
   );
+
+  // Count raw domain activity so domains without signed numbers still show live coverage
+  const rawCounts = {};
+  for (const s of signals) {
+    const d = domainOf(s);
+    rawCounts[d] = (rawCounts[d] || 0) + 1;
+  }
+
   const categories = DOMAINS.map((domain) => {
-    const signedReadings = readings
-      .filter((reading) => reading.domain === domain.id && reading.signed)
-      .filter((reading) => reading.domain !== "culture" || (Math.abs(reading.value) < 500 && !reading.smallBase));
-    const signed = signedReadings.map((reading) => reading.value);
+    const domainReadings = readings.filter((reading) => reading.domain === domain.id);
+    const signed = domainReadings
+      .filter((reading) => reading.signed && !reading.smallBase)
+      .map((reading) => reading.value);
     const boot = bootstrapMedian(signed, `cat:${domain.id}`);
-    const hazardRows = readings.filter((reading) => reading.domain === domain.id && reading.hazard);
-    const spread = domain.id === "conflict" && signed.length ? scoreSpread(signed) : null;
+    const hazards = domainReadings.filter((reading) => reading.hazard).length;
+    const overdueCount = domainReadings.filter((reading) => reading.overdue).length;
+    const trackedCount = domainReadings.filter((reading) => reading.tracked).length;
     return {
       ...domain,
       boot,
-      hazards: hazardRows.length,
-      values: signed,
-      spread,
-      maxMag: domain.id === "climate" ? hazardRows.reduce((max, row) => Math.max(max, row.value || 0), 0) : null,
-      maxEpss: domain.id === "cyber" ? hazardRows.reduce((max, row) => (row.value == null ? max : Math.max(max, row.value)), null) : null,
-      overdue: domain.id === "cyber" ? hazardRows.filter((row) => row.daysLeft != null && row.daysLeft < 0).length : 0,
-      unit: domain.id === "culture" ? "% views vs prior day" : domain.id === "market" ? "% vs prior day" : domain.id === "conflict" ? "conflict score" : "",
+      hazards,
+      overdueCount,
+      trackedCount,
+      totalReadings: domainReadings.length,
+      rawCount: rawCounts[domain.id] || 0,
+      unit:
+        domain.id === "culture"
+          ? "% views (24h)"
+          : domain.id === "market"
+            ? "% (24h)"
+            : domain.id === "conflict" || domain.id === "politics"
+              ? "tension index"
+              : "",
     };
   });
+
   const series = seriesPack?.series || [];
   const trends = series.map(trendRow).filter((row) => row.n >= 4);
   const byId = Object.fromEntries(series.map((row) => [row.id, row]));
@@ -465,7 +661,7 @@ export function buildBoard(signals, seriesPack, now = new Date().toISOString()) 
   if (byId["bitcoin-usd"] && byId["usd-eur"]) {
     pairs.push({
       id: "btc-eur",
-      title: "Bitcoin vs euro per dollar",
+      title: "Bitcoin vs EUR/USD",
       left: byId["bitcoin-usd"],
       right: byId["usd-eur"],
       fit: cointegratedSpread(byId["bitcoin-usd"].points, byId["usd-eur"].points),
@@ -482,35 +678,37 @@ export function buildBoard(signals, seriesPack, now = new Date().toISOString()) 
   };
 }
 
-function scoreSpread(values) {
-  const sorted = [...values].sort((a, b) => a - b);
-  const floor = sorted.filter((value) => value <= -9.95).length;
-  return { min: sorted[0], max: sorted[sorted.length - 1], floor, n: sorted.length, higher: sorted.length - floor };
-}
-
-function fmtScore(value) {
-  if (value == null || !Number.isFinite(value)) return "—";
-  const rounded = Math.round(value * 10) / 10;
-  const text = Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1);
-  return `${rounded > 0 ? "+" : ""}${text}`;
-}
-
-function histogram(values, bins = 21) {
-  const counts = Array(bins).fill(0);
-  for (const value of values) {
-    const clamped = Math.max(-10, Math.min(10, value));
-    const index = Math.min(bins - 1, Math.max(0, Math.round(((clamped + 10) / 20) * (bins - 1))));
-    counts[index] += 1;
-  }
-  const peak = Math.max(...counts, 1);
-  return counts.map((count) => count / peak);
-}
-
 function fmt(value, digits = 2) {
   if (value == null || !Number.isFinite(value)) return "—";
   const abs = Math.abs(value);
   const digitsUsed = abs >= 100 ? 1 : abs >= 10 ? 2 : digits;
   return `${value > 0 ? "+" : ""}${value.toFixed(digitsUsed)}`;
+}
+
+function formatReadingValue(reading) {
+  if (reading.signed) {
+    if (reading.smallBase) {
+      const capped = reading.value > 0 ? ">250% spike" : "<-250% drop";
+      const deltaStr = reading.absDelta != null ? ` (${reading.absDelta >= 0 ? "+" : ""}${fmtCompact(reading.absDelta)} views)` : reading.views != null ? ` (${fmtCompact(reading.views)} views)` : "";
+      return `${capped}${deltaStr}`;
+    }
+    const extra = reading.views != null ? ` · ${fmtCompact(reading.views)} views` : "";
+    return `${fmt(reading.value)} ${reading.unit}${extra}`;
+  }
+  if (reading.due) {
+    const epssStr = reading.value == null ? "EPSS —" : `EPSS ${(reading.value * 100).toFixed(1)}%`;
+    const dueStr =
+      reading.daysLeft == null
+        ? `due ${reading.due}`
+        : reading.daysLeft < 0
+          ? `due ${reading.due} (overdue ${Math.abs(reading.daysLeft)}d)`
+          : reading.daysLeft === 0
+            ? `due today`
+            : `due in ${reading.daysLeft}d (${reading.due})`;
+    return `${epssStr} · ${dueStr}`;
+  }
+  if (reading.value != null) return `${reading.value} ${reading.unit}`;
+  return reading.unit || "tracked";
 }
 
 function el(tag, attrs = {}, children = []) {
@@ -529,10 +727,44 @@ function el(tag, attrs = {}, children = []) {
 }
 
 function sideWord(reading) {
-  if (!reading.signed) return "unsigned";
-  if (reading.value > 0) return "gain";
-  if (reading.value < 0) return "loss";
+  if (!reading.signed) return reading.hazard ? "alert" : "tracked";
+  if (reading.value > 0) return "up";
+  if (reading.value < 0) return "down";
   return "flat";
+}
+
+function buildWindowSummary(board) {
+  const parts = [];
+  const marketCat = board.categories.find((c) => c.id === "market");
+  const topMarket = board.readings
+    .filter((r) => r.domain === "market" && r.signed && !r.smallBase)
+    .sort((a, b) => Math.abs(b.value) - Math.abs(a.value))[0];
+  if (marketCat?.boot) {
+    parts.push(`Markets median ${fmt(marketCat.boot.median)}%${topMarket ? ` (${topMarket.title} ${fmt(topMarket.value)}%)` : ""}`);
+  }
+  const conflictCat = board.categories.find((c) => c.id === "conflict");
+  if (conflictCat?.boot) {
+    parts.push(`Conflict index ${fmt(conflictCat.boot.median)}`);
+  }
+  const cyberReadings = board.readings.filter((r) => r.domain === "cyber" && r.hazard);
+  if (cyberReadings.length) {
+    const upcoming = cyberReadings.filter((r) => !r.overdue).length;
+    const overdue = cyberReadings.filter((r) => r.overdue).length;
+    parts.push(`${upcoming} active CVE${upcoming === 1 ? "" : "s"}${overdue ? ` (${overdue} overdue)` : ""}`);
+  }
+  const topQuake = board.readings
+    .filter((r) => r.domain === "climate" && r.isQuake)
+    .sort((a, b) => (b.value || 0) - (a.value || 0))[0];
+  if (topQuake) {
+    parts.push(`Top quake M${topQuake.value.toFixed(1)}`);
+  }
+  const topCulture = board.readings
+    .filter((r) => r.domain === "culture" && r.signed && !r.smallBase)
+    .sort((a, b) => Math.abs(b.value) - Math.abs(a.value))[0];
+  if (topCulture) {
+    parts.push(`Attention: ${topCulture.title} ${fmt(topCulture.value)}%`);
+  }
+  return parts.length ? parts.join(" · ") : "Live readings synced across active Observatory domains.";
 }
 
 function visibleReadings(board, state) {
@@ -540,163 +772,61 @@ function visibleReadings(board, state) {
   return board.readings
     .filter((reading) => {
       if (state.boardDomain !== "all" && reading.domain !== state.boardDomain) return false;
+      if (reading.domain === "cyber" && reading.overdue && uiPrefs.hideOverdueCves) return false;
       if (state.boardSide === "gain") return reading.signed && reading.value > 0;
       if (state.boardSide === "loss") return (reading.signed && reading.value < 0) || reading.hazard;
       return true;
     })
     .sort((a, b) => {
       if (state.boardSide === "both" && a.hazard !== b.hazard) return a.hazard ? 1 : -1;
+      if (a.domain === "cyber" && b.domain === "cyber" && a.overdue !== b.overdue) return a.overdue ? 1 : -1;
       if (a.hazard && b.hazard) return (b.rankKey || b.value || 0) - (a.rankKey || a.value || 0);
+      if (a.smallBase !== b.smallBase) return a.smallBase ? 1 : -1;
       const magnitude = Math.abs(b.value || 0) - Math.abs(a.value || 0);
       if (magnitude) return magnitude;
       return role.indexOf(a.domain) - role.indexOf(b.domain);
     });
 }
 
-function conflictMeter(category) {
-  const bins = histogram(category.values || []);
-  const spread = category.spread;
-  const track = el("span", {
-    class: "wb-track wb-hist",
-    title: "Each bar is one slice of the conflict score, from −10 most hostile to +10 most cooperative. The technical name for the score is the Goldstein scale.",
-  }, bins.map((share) => el("i", {
-    class: "wb-bin",
-    style: `height:${share ? Math.max(12, share * 100) : 0}%`,
-  })));
-  const higher = spread?.higher || 0;
-  const strong = higher
-    ? `${fmtScore(spread.min)} to ${fmtScore(spread.max)} ${category.unit}`
-    : `${fmtScore(spread?.min)} ${category.unit}`;
-  const em = higher
-    ? `${spread.floor} of ${spread.n} at the most hostile score · ${higher} sit higher, up to ${fmtScore(spread.max)}`
-    : `all ${spread?.n || 0} readings are at the most hostile score`;
-  return { track: el("span", { class: "wb-meter" }, [
-    track,
-    el("span", { class: "wb-scale" }, [el("span", {}, "most hostile"), el("span", {}, "most cooperative")]),
-  ]), strong, em, klass: "is-loss" };
-}
-
-function hazardMeter(category) {
-  if (category.id === "climate" && category.maxMag) {
-    const left = Math.max(6, Math.min(94, (category.maxMag / 10) * 100));
-    return {
-      track: el("span", { class: "wb-track" }, [el("i", { class: "wb-dot", style: `left:${left}%` })]),
-      strong: `M${category.maxMag.toFixed(1)} largest`,
-      em: `${category.hazards} quake${category.hazards === 1 ? "" : "s"} · magnitude has no up or down`,
-      klass: "is-unresolved",
-      title: "Magnitude is a size, not a gain or a loss.",
-    };
-  }
-  if (category.id === "cyber" && category.hazards) {
-    const pct = category.maxEpss == null ? null : category.maxEpss * 100;
-    const left = pct == null ? 8 : Math.max(6, Math.min(94, pct));
-    return {
-      track: el("span", { class: "wb-track" }, [el("i", { class: "wb-dot", style: `left:${left}%` })]),
-      strong: pct == null ? `${category.hazards} open flaws` : `${pct.toFixed(0)}% highest exploit chance`,
-      em: `${category.hazards} open flaws · ${category.overdue || 0} already overdue · no up or down`,
-      klass: "is-unresolved",
-      title: "Exploit chance is a size, not a gain or a loss. The technical name is EPSS.",
-    };
-  }
-  return null;
-}
-
-function signedMeter(category) {
-  const boot = category.boot;
-  const unresolved = !boot || boot.unresolved;
-  const word = !boot ? "no signed reading" : unresolved ? "direction unsettled" : boot.median > 0 ? "net gain" : boot.median < 0 ? "net loss" : "flat";
-  const scale = boot ? Math.max(Math.abs(boot.lo), Math.abs(boot.hi), Math.abs(boot.median), 1e-6) : 1;
-  const left = boot ? 50 + (boot.median / scale) * 46 : 50;
-  const lo = boot ? 50 + (boot.lo / scale) * 46 : 50;
-  const hi = boot ? 50 + (boot.hi / scale) * 46 : 50;
-  return {
-    track: el("span", { class: "wb-track" }, [
-      el("i", { class: "wb-zero" }),
-      boot ? el("i", { class: "wb-whisker", style: `left:${Math.min(lo, hi)}%;width:${Math.max(Math.abs(hi - lo), 1.5)}%` }) : null,
-      boot ? el("i", { class: "wb-dot", style: `left:${left}%` }) : null,
-    ]),
-    strong: boot ? `${fmt(boot.median)} ${category.unit}` : "—",
-    em: boot ? `${word} · band ${fmt(boot.lo)} to ${fmt(boot.hi)} · n=${boot.n}` : "no signed reading",
-    klass: unresolved ? "is-unresolved" : boot?.median > 0 ? "is-gain" : "is-loss",
-    title: unresolved ? "The size can be real while the direction is not settled." : "",
-  };
-}
-
 function barRow(category, onPick) {
-  const meter = category.id === "conflict" && category.values?.length
-    ? conflictMeter(category)
-    : !category.boot && category.hazards
-      ? hazardMeter(category) || signedMeter(category)
-      : signedMeter(category);
+  const boot = category.boot;
+  if (!boot) {
+    const statusText = category.hazards
+      ? `${category.hazards} active alert${category.hazards === 1 ? "" : "s"}${category.overdueCount ? ` (${category.overdueCount} overdue)` : ""}`
+      : category.trackedCount
+        ? `${category.trackedCount} tracked items`
+        : category.rawCount
+          ? `${category.rawCount} feed signals (no numeric index)`
+          : "Quiet — no active alerts";
+    return el("button", {
+      type: "button",
+      class: "wb-cat wb-cat-quiet",
+      onClick: () => onPick(category.id),
+    }, [
+      el("span", { class: "wb-cat-name" }, category.label),
+      el("span", { class: "wb-quiet-pill" }, statusText),
+    ]);
+  }
+  const unresolved = boot.unresolved;
+  const word = unresolved ? "mixed direction" : boot.median > 0 ? "net positive" : boot.median < 0 ? "net negative" : "flat";
+  const scale = Math.max(Math.abs(boot.lo), Math.abs(boot.hi), Math.abs(boot.median), 1e-6);
+  const left = 50 + (boot.median / scale) * 46;
+  const lo = 50 + (boot.lo / scale) * 46;
+  const hi = 50 + (boot.hi / scale) * 46;
   return el("button", {
     type: "button",
-    class: `wb-cat ${meter.klass}`,
-    title: meter.title || "",
+    class: `wb-cat ${unresolved ? "is-unresolved" : boot.median > 0 ? "is-gain" : "is-loss"}`,
     onClick: () => onPick(category.id),
   }, [
     el("span", { class: "wb-cat-name" }, category.label),
-    meter.track,
-    el("strong", {}, meter.strong),
-    el("em", {}, meter.em),
-  ]);
-}
-
-function smallBaseText(reading) {
-  const views = reading.views != null ? `${Math.round(reading.views).toLocaleString("en-US")} views` : "Attention jump";
-  const prior = reading.priorViews != null ? ` from about ${Math.max(1, Math.round(reading.priorViews)).toLocaleString("en-US")} yesterday` : "";
-  return `${views}${prior}`;
-}
-
-function readingValueText(reading) {
-  if (reading.smallBase) return smallBaseText(reading);
-  if (reading.signed) return `${reading.domain === "conflict" ? fmtScore(reading.value) : fmt(reading.value)} ${reading.unit}`;
-  if (reading.due) {
-    const chance = reading.value == null ? "—" : `${(reading.value * 100).toFixed(0)}%`;
-    const when = reading.daysLeft == null ? "" : reading.daysLeft < 0 ? "" : reading.daysLeft === 0 ? " · due today" : ` · ${reading.daysLeft}d left`;
-    return `exploit chance ${chance} · due ${reading.due}${when}`;
-  }
-  return `${reading.value ?? "—"} ${reading.unit}`;
-}
-
-function readingLine(reading, actions) {
-  const word = sideWord(reading);
-  const overdue = reading.daysLeft != null && reading.daysLeft < 0;
-  const dueToday = reading.daysLeft === 0;
-  const tone = word === "gain" ? "is-gain" : word === "loss" || reading.hazard ? "is-loss" : "is-unresolved";
-  return el("div", { class: `wb-row ${tone}` }, [
-    el("button", { type: "button", class: "wb-pick", onClick: () => actions.pick(reading.id) }, reading.title),
-    el("a", { href: reading.url, target: "_blank", rel: "noreferrer" }, "Open"),
-    el("span", {}, [
-      `${word} · ${readingValueText(reading)}`,
-      overdue ? el("span", { class: "wb-badge", title: "The remediation date has already passed." }, `Overdue ${Math.abs(reading.daysLeft)}d`) : null,
-      dueToday ? el("span", { class: "wb-badge wb-badge-soon" }, "Due today") : null,
+    el("span", { class: "wb-track" }, [
+      el("i", { class: "wb-zero" }),
+      el("i", { class: "wb-whisker", style: `left:${Math.min(lo, hi)}%;width:${Math.abs(hi - lo)}%` }),
+      el("i", { class: "wb-dot", style: `left:${left}%` }),
     ]),
-    el("em", { title: reading.rankTip || (reading.domain === "conflict" ? "Goldstein scale: −10 most hostile, +10 most cooperative." : "") }, reading.rankLabel || reading.source),
+    el("strong", {}, `${fmt(boot.median)} ${category.unit}`),
+    el("em", {}, `${word} · 90% range ${fmt(boot.lo)} to ${fmt(boot.hi)} · n=${boot.n}`),
   ]);
-}
-
-function windowChangedLine(board) {
-  const bits = [];
-  const market = board.categories.find((category) => category.id === "market");
-  const culture = board.categories.find((category) => category.id === "culture");
-  const conflict = board.categories.find((category) => category.id === "conflict");
-  const climate = board.categories.find((category) => category.id === "climate");
-  const cyber = board.categories.find((category) => category.id === "cyber");
-  if (market?.boot) bits.push(`markets ${fmt(market.boot.median)}% on the day${market.boot.unresolved ? ", direction unsettled" : ""}`);
-  if (culture?.boot) bits.push(`attention ${fmt(culture.boot.median)}%${culture.boot.unresolved ? ", direction unsettled" : ""}`);
-  if (conflict?.spread) {
-    const spread = conflict.spread;
-    bits.push(spread.higher
-      ? `conflict scores ${fmtScore(spread.min)} to ${fmtScore(spread.max)}, ${spread.floor} of ${spread.n} at the hostile end`
-      : `conflict scores sit at ${fmtScore(spread.min)}`);
-  }
-  if (climate?.maxMag) bits.push(`largest quake M${climate.maxMag.toFixed(1)}`);
-  if (cyber) {
-    const open = board.readings.filter((reading) => reading.domain === "cyber" && !(reading.daysLeft < 0)).length;
-    const late = board.readings.filter((reading) => reading.domain === "cyber" && reading.daysLeft < 0).length;
-    if (open || late) bits.push(`${open} flaws still before their due date, ${late} already overdue`);
-  }
-  return bits.length ? `${bits.join("; ")}.` : "no signed move in this pull yet.";
 }
 
 export function renderWorldBoard(board, state, actions) {
@@ -706,27 +836,28 @@ export function renderWorldBoard(board, state, actions) {
   const stream = visibleReadings(board, state);
   const picked = board.readings.find((reading) => reading.id === state.boardPick) || stream[0] || null;
   const passed = board.pairs.filter((pair) => pair.fit.ok);
+  const overdueTotal = board.readings.filter((r) => r.domain === "cyber" && r.overdue).length;
+
+  // 1-line "What changed this window" summary banner
+  wrap.append(
+    el("div", { class: "wb-summary-banner", role: "status", "aria-label": "What changed this window" }, [
+      el("span", { class: "wb-summary-label" }, "What changed this window"),
+      el("span", { class: "wb-summary-text" }, buildWindowSummary(board)),
+    ]),
+  );
 
   wrap.append(
     el("div", { class: "wb-head" }, [
       el("div", {}, [
-        el("h2", {}, "Two-sided board"),
-        el("p", {}, "Signed readings by domain. Expected value is withheld: this pull has no cost to act and no recorded forward payoff."),
+        el("h2", {}, "World Board"),
+        el("p", {}, "Measured direction and active hazards by domain, computed directly from this window's live feeds."),
       ]),
-      el("p", {
-        class: "wb-net",
-        title: "Stability check: a Dickey–Fuller drift test and a KPSS steadiness test. Both have to pass before a half-life is shown.",
-      }, passed.length ? `${passed.length} spread passed the stability check` : "No spread passed the stability check"),
+      el("p", { class: "wb-net" }, passed.length ? `Pair spreads: ${passed.length} currently mean-reverting` : "Pair spreads: none currently mean-reverting"),
     ]),
   );
 
-  wrap.append(el("p", { class: "wb-changed" }, [
-    el("b", {}, "What changed this window: "),
-    windowChangedLine(board),
-  ]));
-
   const controls = el("div", { class: "wb-controls" });
-  for (const [id, label] of [["both", "Both sides"], ["gain", "Gain only"], ["loss", "Loss only"]]) {
+  for (const [id, label] of [["both", "All signals"], ["gain", "Positive / up"], ["loss", "Negative & alerts"]]) {
     controls.append(el("button", {
       type: "button",
       class: state.boardSide === id ? "chip on" : "chip",
@@ -747,67 +878,61 @@ export function renderWorldBoard(board, state, actions) {
   }, "All domains"));
   wrap.append(controls);
 
-  wrap.append(el("p", { class: "wb-rule" }, "Grey means the sign is unresolved: the size can be real while the direction is not settled. Watch, do not act. Each bar is scaled to its own unit. Bars are not added into one world total."));
+  wrap.append(el("p", { class: "wb-rule" }, "Muted rows indicate mixed direction (confidence range crosses zero). Each domain bar is scaled to its own unit; small-base spikes are annotated separately so they do not distort medians."));
 
-  const cats = el("section", { class: "wb-panel" }, [el("h3", {}, "Signed reading by domain")]);
-  const activeCategories = categories.filter((category) => category.boot || category.hazards);
-  const quietCategories = categories.filter((category) => !category.boot && !category.hazards);
-  for (const category of activeCategories) cats.append(barRow(category, actions.setDomain));
-  if (quietCategories.length) {
-    const fold = el("details", { class: "wb-fold" }, [
-      el("summary", {}, `${quietCategories.length} domains with no signed reading`),
-    ]);
-    for (const category of quietCategories) {
-      fold.append(el("button", {
-        type: "button",
-        class: "wb-quiet",
-        onClick: () => actions.setDomain(category.id),
-      }, [
-        el("span", {}, category.label),
-        el("em", {}, "No signed reading in this pull"),
-      ]));
-    }
-    cats.append(fold);
-  }
+  const cats = el("section", { class: "wb-panel" }, [el("h3", {}, "Domain pulse")]);
+  for (const category of categories) cats.append(barRow(category, actions.setDomain));
   wrap.append(cats);
 
   const streamPanel = el("section", { class: "wb-panel" }, [
-    el("h3", {}, state.boardSide === "gain" ? "Gain side" : state.boardSide === "loss" ? "Loss side" : "Both sides"),
+    el("h3", {}, state.boardSide === "gain" ? "Positive movers" : state.boardSide === "loss" ? "Negative movers & alerts" : "Live readings by domain"),
     el("p", { class: "muted" }, state.boardSide === "gain"
-      ? "Positive measured moves only. Unsigned hazards stay off this side."
+      ? "Positive measured moves only. Active hazards are shown under Negative & alerts."
       : state.boardSide === "loss"
-        ? "Negative measured moves, plus unsigned hazards with a due date or a magnitude. Already-overdue flaws are folded below."
-        : "Named readings. Attention jumps off a tiny prior-day base are folded below so a huge percent cannot crowd out the rest."),
+        ? "Negative measured moves plus active hazards (CVEs by due date, deduplicated M5+ quakes, WHO alerts)."
+        : "Deduplicated readings across active domains. Overdue CVEs and small-base percentage spikes are clearly badged."),
   ]);
-  const overdue = [];
-  const spikes = [];
-  const main = [];
-  for (const reading of stream) {
-    if (reading.domain === "cyber" && reading.daysLeft != null && reading.daysLeft < 0) overdue.push(reading);
-    else if (reading.smallBase) spikes.push(reading);
-    else main.push(reading);
-  }
-  if (!main.length && !overdue.length && !spikes.length) streamPanel.append(el("p", { class: "muted" }, "No readings on this side."));
+  if (!stream.length) streamPanel.append(el("p", { class: "muted" }, "No readings match this filter."));
+
   for (const domainId of roleOrder) {
-    const group = main.filter((reading) => reading.domain === domainId).slice(0, 6);
+    const group = stream.filter((reading) => reading.domain === domainId).slice(0, state.boardDomain === domainId ? 24 : 6);
     if (!group.length) continue;
     const domain = DOMAINS.find((item) => item.id === domainId);
-    streamPanel.append(el("h4", { class: "wb-group" }, domain?.label || domainId));
-    for (const reading of group) streamPanel.append(readingLine(reading, actions));
-  }
-  if (overdue.length) {
-    const fold = el("details", { class: "wb-fold" }, [
-      el("summary", {}, [`Already overdue`, el("span", { class: "wb-badge" }, String(overdue.length))]),
+    const groupHead = el("div", { class: "wb-group-bar" }, [
+      el("h4", { class: "wb-group" }, domain?.label || domainId),
+      domainId === "cyber" && overdueTotal > 0
+        ? el("button", {
+            type: "button",
+            class: `wb-inline-toggle ${uiPrefs.hideOverdueCves ? "on" : ""}`,
+            onClick: () => {
+              uiPrefs.hideOverdueCves = !uiPrefs.hideOverdueCves;
+              actions.setSide(state.boardSide);
+            },
+          }, uiPrefs.hideOverdueCves ? `Show ${overdueTotal} overdue` : `Hide ${overdueTotal} overdue`)
+        : null,
     ]);
-    for (const reading of overdue.slice(0, 20)) fold.append(readingLine(reading, actions));
-    streamPanel.append(fold);
-  }
-  if (spikes.length) {
-    const fold = el("details", { class: "wb-fold" }, [
-      el("summary", {}, `Attention jumps from a small base · ${spikes.length}`),
-    ]);
-    for (const reading of spikes.slice(0, 12)) fold.append(readingLine(reading, actions));
-    streamPanel.append(fold);
+    streamPanel.append(groupHead);
+
+    for (const reading of group) {
+      const word = sideWord(reading);
+      const value = formatReadingValue(reading);
+      const badges = [];
+      if (reading.overdue) {
+        badges.push(el("span", { class: "wb-badge wb-badge-overdue" }, `Overdue ${Math.abs(reading.daysLeft)}d`));
+      } else if (reading.due && reading.daysLeft != null && reading.daysLeft <= 7) {
+        badges.push(el("span", { class: "wb-badge wb-badge-due" }, reading.daysLeft === 0 ? "Due today" : `Due ${reading.daysLeft}d`));
+      }
+      if (reading.smallBase) {
+        badges.push(el("span", { class: "wb-badge wb-badge-smallbase" }, "Small base"));
+      }
+      const rowClass = `wb-row ${word === "up" ? "is-gain" : word === "down" || reading.hazard ? "is-loss" : "is-unresolved"}${reading.overdue ? " is-overdue" : ""}`;
+      streamPanel.append(el("div", { class: rowClass }, [
+        el("button", { type: "button", class: "wb-pick", onClick: () => actions.pick(reading.id) }, [...badges, reading.title]),
+        el("a", { href: reading.url, target: "_blank", rel: "noreferrer" }, "Open"),
+        el("span", {}, `${word} · ${value}`),
+        el("em", {}, reading.rankLabel || reading.source),
+      ]));
+    }
   }
   wrap.append(streamPanel);
 
@@ -815,11 +940,11 @@ export function renderWorldBoard(board, state, actions) {
     wrap.append(el("section", { class: "wb-panel wb-detail" }, [
       el("h3", {}, picked.title),
       el("p", {}, [
-        el("a", { href: picked.url, target: "_blank", rel: "noreferrer" }, "Open the reading"),
+        el("a", { href: picked.url, target: "_blank", rel: "noreferrer" }, "Open source"),
       ]),
       el("dl", {}, [
-        el("dt", {}, "Measured"),
-        el("dd", { title: picked.domain === "conflict" ? "Goldstein scale: −10 most hostile, +10 most cooperative." : picked.rankTip || "" }, readingValueText(picked)),
+        el("dt", {}, "Reading"),
+        el("dd", {}, formatReadingValue(picked)),
         el("dt", {}, "Who gains"),
         el("dd", {}, picked.exposure.beneficiary),
         el("dt", {}, "Who pays"),
@@ -832,16 +957,16 @@ export function renderWorldBoard(board, state, actions) {
   }
 
   const trendPanel = el("section", { class: "wb-panel" }, [
-    el("h3", {}, "Trend channel"),
-    el("p", { class: "muted" }, "Whether a daily series is steadily rising or falling, and how fast. Dim rows are too noisy or too short to trust."),
+    el("h3", {}, "Multi-day trend check"),
+    el("p", { class: "muted", title: "Daily slope uses Theil–Sen. Trend significance uses Mann–Kendall with autocorrelation adjustment." }, "Typical daily change and whether that direction holds across days. Dimmed rows are uncertain or have fewer than 8 effective days."),
   ]);
   const table = el("table", { class: "ledger" }, [
     el("thead", {}, el("tr", {}, [
-      el("th", {}, "Signal"),
-      el("th", { class: "num", title: "Theil–Sen slope, in the series unit per day. One spike cannot drag it the way a straight-line fit can." }, "Daily drift"),
-      el("th", { class: "num", title: "Mann–Kendall p-value with a Hamed–Rao correction. Under 0.05 means the rise or fall is steady." }, "Steady?"),
-      el("th", { title: "Whether the latest change is speeding up or slowing down." }, "Pace"),
-      el("th", { class: "num", title: "Sample size, and the effective size after neighbors are correlated." }, "Points"),
+      el("th", {}, "Series"),
+      el("th", { class: "num" }, "Daily slope"),
+      el("th", { class: "num" }, "Trend p-val"),
+      el("th", {}, "Momentum"),
+      el("th", { class: "num" }, "Days (eff.)"),
     ])),
   ]);
   const body = el("tbody");
@@ -849,9 +974,9 @@ export function renderWorldBoard(board, state, actions) {
     body.append(el("tr", { class: row.established ? "" : "is-dim" }, [
       el("td", {}, [el("a", { href: row.url, target: "_blank", rel: "noreferrer" }, row.title), el("small", {}, ` through ${row.end}`)]),
       el("td", { class: "num" }, row.slope == null ? "—" : `${fmt(row.slope, 3)} ${row.unit}/day`),
-      el("td", { class: "num" }, row.mk.p == null ? "withheld" : row.mk.p.toFixed(3)),
+      el("td", { class: "num" }, row.mk.p == null ? "n/a" : row.mk.p.toFixed(3)),
       el("td", {}, row.accel.label),
-      el("td", { class: "num" }, `${row.n} / ${row.mk.nStar == null ? "—" : row.mk.nStar.toFixed(1)}`),
+      el("td", { class: "num" }, `${row.n} (${row.mk.nStar == null ? "—" : row.mk.nStar.toFixed(1)})`),
     ]));
   }
   table.append(body);
@@ -859,71 +984,61 @@ export function renderWorldBoard(board, state, actions) {
   wrap.append(trendPanel);
 
   const skewPanel = el("section", { class: "wb-panel" }, [
-    el("h3", {}, "Convexity"),
-    el("p", { class: "muted" }, "Whether daily changes have a long tail up or down. A series under 100 changes is shown and not used to rank."),
+    el("h3", {}, "Tail asymmetry"),
+    el("p", { class: "muted" }, "Upside vs. downside skew of daily changes with a 90% confidence range. Series under 100 days are shown for context only."),
   ]);
   for (const row of board.trends) {
     const skew = row.skew;
     if (!skew) continue;
-    const glyph = !skew.ranked ? "short series" : skew.lo > 0 ? "▲ convex" : skew.hi < 0 ? "▼ fragile" : "skew unresolved";
+    const glyph = !skew.ranked ? "short history" : skew.lo > 0 ? "▲ upside tail" : skew.hi < 0 ? "▼ downside tail" : "balanced / mixed";
     skewPanel.append(el("p", { class: skew.ranked ? "wb-skew" : "wb-skew is-dim" }, [
       el("a", { href: row.url, target: "_blank", rel: "noreferrer" }, row.title),
-      ` · ${glyph} · skew ${fmt(skew.skew)} · CI ${fmt(skew.lo)} to ${fmt(skew.hi)} · n=${skew.n}`,
+      ` · ${glyph} · skew ${fmt(skew.skew)} · 90% range ${fmt(skew.lo)} to ${fmt(skew.hi)} · n=${skew.n}`,
     ]));
   }
   wrap.append(skewPanel);
 
   const divPanel = el("section", { class: "wb-panel" }, [
-    el("h3", {}, "Divergence"),
-    el("p", { class: "muted" }, "A half-life is shown only when the spread passes the stability check. Nasdaq is absent: no keyless browser series answered."),
+    el("h3", {}, "Pair spread check"),
+    el("p", { class: "muted", title: "Half-life is shown only when the spread passes a drift check (ADF) and a steadiness check (KPSS)." }, "A bounce-back time is shown only when the pair’s gap has been steady enough to trust."),
   ]);
   for (const pair of board.pairs) {
     const fit = pair.fit;
     divPanel.append(el("article", { class: "wb-div" }, [
       el("h4", {}, pair.title),
       el("p", {}, fit.reason || "No fit."),
-      el("p", {}, [
-        `Overlap ${fit.days?.length || 0} days. Distance from the usual gap: ${fit.z == null ? "—" : `${fit.z.toFixed(2)}σ`}. `,
-        el("span", { title: "Dickey–Fuller unit-root test. The 5% line is −2.86." }, `Drift check ${fit.adf?.t == null ? "—" : fit.adf.t.toFixed(2)} (needs to be below −2.86). `),
-        el("span", { title: "KPSS steadiness test. The 5% line is 0.463." }, `Steadiness check ${fit.kpss?.stat == null ? "—" : fit.kpss.stat.toFixed(3)} (needs to be below 0.463).`),
-      ]),
+      el("p", { title: "Drift check is the ADF t statistic (needs < −2.86). Steadiness check is the KPSS statistic (needs < 0.463)." }, `Overlap ${fit.days?.length || 0} days. Gap z ${fit.z == null ? "—" : fit.z.toFixed(2)}σ. Drift check ${fit.adf?.t == null ? "—" : fit.adf.t.toFixed(2)} (needs below −2.86). Steadiness check ${fit.kpss?.stat == null ? "—" : fit.kpss.stat.toFixed(3)} (needs below 0.463).`),
       fit.ok
-        ? el("p", {}, `Half-life ${fit.ou.halfLife.toFixed(1)} days, the time to close half the gap. Target is a gap of zero. Stop if the gap moves past ${fit.stop.toFixed(2)}. First half ${fit.halfLifeFirst?.toFixed?.(1) ?? "—"} days, second half ${fit.halfLifeSecond?.toFixed?.(1) ?? "—"}.`)
-        : el("p", {}, "Half-life withheld. A wide gap that failed the stability check is not a countdown."),
+        ? el("p", {}, `Half-life ${fit.ou.halfLife.toFixed(1)} days. Target z=0. Stop if z exceeds ${fit.stop.toFixed(2)}. First-half ${fit.halfLifeFirst?.toFixed?.(1) ?? "—"}d, second-half ${fit.halfLifeSecond?.toFixed?.(1) ?? "—"}d.`)
+        : el("p", {}, "Half-life withheld because the pair spread is not statistically mean-reverting."),
     ]));
   }
   wrap.append(divPanel);
 
-  wrap.append(el("section", { class: "wb-panel" }, [
-    el("h3", {}, "Forward outcomes"),
-    el("p", {}, "No forward outcomes have been recorded. Up, flat, and down rates by severity stay empty until a later sweep stores what happened after the reading."),
-  ]));
-
   const domainPanel = el("section", { class: "wb-panel wb-domains" }, [
-    el("h3", {}, "Domain cards"),
-    el("p", { class: "muted" }, "Same fields on every card. The role chips reorder them."),
+    el("h3", {}, "Domain guide"),
+    el("p", { class: "muted" }, "How each domain is measured and what to watch. Role chips above reorder these cards."),
   ]);
   for (const category of categories) {
     domainPanel.append(el("article", { class: "wb-domain" }, [
       el("h4", {}, [category.label, el("span", {}, category.gate)]),
-      el("p", {}, [el("b", {}, "What it costs. "), category.cost]),
-      el("p", {}, [el("b", {}, "What it pays. "), category.pay]),
-      el("p", {}, [el("b", {}, "How measured. "), category.measure]),
-      el("p", {}, [el("b", {}, "False alarm. "), category.alarm]),
-      el("p", {}, [el("b", {}, "Blind spot. "), category.blind]),
-      el("p", {}, [el("b", {}, "Action. "), category.action]),
+      el("p", {}, [el("b", {}, "What it costs: "), category.cost]),
+      el("p", {}, [el("b", {}, "What it pays: "), category.pay]),
+      el("p", {}, [el("b", {}, "How measured: "), category.measure]),
+      el("p", {}, [el("b", {}, "False alarm: "), category.alarm]),
+      el("p", {}, [el("b", {}, "Blind spot: "), category.blind]),
+      el("p", {}, [el("b", {}, "Action: "), category.action]),
     ]));
   }
   wrap.append(domainPanel);
 
   wrap.append(el("details", { class: "wb-glossary" }, [
     el("summary", {}, "Glossary"),
-    el("p", {}, "Direction unsettled: the size is real but the up-or-down call is not settled. Watch, do not act."),
-    el("p", {}, "Daily drift: the typical day-to-day slope. One spike cannot drag it the way a straight-line fit can."),
-    el("p", {}, "Steady?: whether the rise or fall keeps pointing the same way. Under 0.05 is steady enough to trust."),
-    el("p", {}, "Half-life: how many days the gap takes to close halfway, and only after the stability check."),
-    el("p", {}, "Unsigned: the reading has a size and no direction. Quake magnitude and an open flaw are unsigned until a holder is named."),
-    el("p", {}, "Technical names, if you want them: conflict score is the Goldstein scale; the stability check is a Dickey–Fuller test plus a KPSS test."),
+    el("p", {}, "Mixed direction: the 90% confidence range crosses zero, so the overall direction is not settled."),
+    el("p", { title: "Technical name: Theil–Sen." }, "Daily slope: typical day-to-day change, resistant to a single wild day."),
+    el("p", { title: "Technical name: Mann–Kendall." }, "Trend p-val: how surprising a consistent direction would be if the series were just noise, adjusted for day-to-day overlap."),
+    el("p", { title: "Shown only after a drift check and a steadiness check." }, "Half-life: expected days for a pair gap to close halfway."),
+    el("p", {}, "Small base: percentage change computed from a very small prior-day baseline; shown with absolute delta and excluded from domain medians."),
   ]));
 
   if (board.seriesError) wrap.append(el("p", { class: "muted" }, board.seriesError));
@@ -965,36 +1080,33 @@ async function liveCoin(id, title) {
 }
 
 async function liveFx() {
-  const end = new Date();
-  const start = new Date(end.getTime() - 120 * 86400000);
-  const iso = (date) => date.toISOString().slice(0, 10);
-  const json = await fetchJson(`https://api.frankfurter.dev/v1/${iso(start)}..${iso(end)}?from=USD&to=EUR`);
+  const end = new Date().toISOString().slice(0, 10);
+  const start = new Date(Date.now() - 150 * 86400000).toISOString().slice(0, 10);
+  const json = await fetchJson(`https://api.frankfurter.app/${start}..${end}?from=USD&to=EUR`);
   const points = Object.entries(json.rates || {})
-    .map(([day, rates]) => ({ t: day, v: Number(rates.EUR) }))
+    .map(([t, rates]) => ({ t, v: Number(rates.EUR) }))
     .filter((point) => point.v > 0)
     .sort((a, b) => a.t.localeCompare(b.t));
   return {
     id: "usd-eur",
-    title: "Euro per US dollar",
+    title: "EUR per USD",
     url: "https://www.frankfurter.app/",
     domain: "market",
-    unit: "EUR per USD",
+    unit: "EUR",
     kind: "fx",
     points,
   };
 }
 
 async function liveWiki(signal) {
-  const match = String(signal.url || "").match(/https:\/\/([a-z]+)\.wikipedia\.org\/wiki\/(.+)$/);
+  const match = String(signal.url || "").match(/^https:\/\/([a-z-]+)\.wikipedia\.org\/wiki\/(.+)$/i);
   if (!match) return null;
-  const end = new Date();
-  end.setUTCDate(end.getUTCDate() - 1);
-  const start = new Date(end.getTime() - 29 * 86400000);
-  const stamp = (date) => date.toISOString().slice(0, 10).replace(/-/g, "");
   const project = `${match[1]}.wikipedia`;
-  const article = decodeURIComponent(match[2]);
+  const article = match[2];
+  const end = new Date(Date.now() - 86400000).toISOString().slice(0, 10).replace(/-/g, "");
+  const start = new Date(Date.now() - 60 * 86400000).toISOString().slice(0, 10).replace(/-/g, "");
   const json = await fetchJson(
-    `https://wikimedia.org/api/rest_v1/metrics/pageviews/per-article/${project}/all-access/user/${encodeURIComponent(article)}/daily/${stamp(start)}/${stamp(end)}`,
+    `https://wikimedia.org/api/rest_v1/metrics/pageviews/per-article/${project}/all-access/user/${article}/daily/${start}/${end}`,
   );
   return {
     id: `wiki:${project}:${article}`,
@@ -1044,7 +1156,7 @@ export async function loadBoardSeries(signals) {
     try {
       const row = await liveWiki(signal);
       if (row?.points?.length) byId.set(row.id, row);
-    } catch (error) {
+    } catch {
       errors.push(`Wikipedia series for ${signal.title} stayed on the snapshot.`);
     }
   }

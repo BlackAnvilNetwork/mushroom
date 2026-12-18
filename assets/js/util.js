@@ -5,6 +5,60 @@ export const UA =
 
 const NODE = typeof window === "undefined";
 
+/**
+ * Endpoints that cannot succeed from an HTTPS static page.
+ * Mixed-content HTTP and CORS-blocked third parties stay on the committed snapshot.
+ * Seed tooling runs in Node and is not blocked.
+ */
+const BROWSER_BLOCKED_PREFIXES = [
+  "http://api.open-notify.org/",
+  "https://www.federalregister.gov/documents/current.rss",
+  "https://api.tech.ec.europa.eu/",
+  "https://api.crossref.org/funders",
+  "https://api.crossref.org/members",
+  "https://api.crossref.org/journals",
+  "https://gtr.ukri.org/",
+  "https://data.sec.gov/submissions/",
+  "https://api.spacexdata.com/",
+  "https://api.coingecko.com/api/v3/exchanges",
+  "https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&order=market_cap_desc&per_page=25&page=2",
+  "https://api.coingecko.com/api/v3/nfts/",
+  "https://api.coingecko.com/api/v3/coins/bitcoin/market_chart",
+  "https://api.coingecko.com/api/v3/coins/ethereum/market_chart",
+  "https://www.theregister.com/headlines.atom",
+  "https://www.nasa.gov/rss/",
+  "https://api.worldbank.org/",
+  "https://www.openml.org/",
+  "https://api.figshare.com/",
+  "https://api.tidesandcurrents.noaa.gov/",
+  "https://data.humdata.org/",
+  "https://data.gdeltproject.org/gdeltv2/masterfilelist.txt",
+  "https://api.artic.edu/",
+  "https://crt.sh/",
+  "https://musicbrainz.org/ws/",
+  "https://celestrak.org/NORAD/elements/gp.php?GROUP=starlink",
+];
+
+export function isBrowserBlocked(url) {
+  if (NODE) return false;
+  const value = String(url || "");
+  if (!value) return false;
+  if (typeof location !== "undefined" && location.protocol === "https:" && value.startsWith("http://")) return true;
+  return BROWSER_BLOCKED_PREFIXES.some((prefix) => value.startsWith(prefix));
+}
+
+if (!NODE && typeof window !== "undefined" && !window.__mushroomFetchGuard) {
+  const nativeFetch = window.fetch.bind(window);
+  window.fetch = (input, init) => {
+    const target = typeof input === "string" ? input : input instanceof URL ? input.href : input?.url || "";
+    if (isBrowserBlocked(target)) {
+      return Promise.reject(new TypeError("snapshot-only"));
+    }
+    return nativeFetch(input, init);
+  };
+  window.__mushroomFetchGuard = true;
+}
+
 export const PILLARS = [
   { id: "business", label: "Business", catalog: "business" },
   { id: "tech", label: "Tech / AI", catalog: "technology_ai_startups_oss" },
@@ -96,6 +150,11 @@ export async function makeId(sourceId, key) {
 }
 
 export async function fetchText(url, { timeout = 22000, headers = {} } = {}) {
+  if (isBrowserBlocked(url)) {
+    const error = new Error("snapshot-only");
+    error.snapshotOnly = true;
+    throw error;
+  }
   const requestHeaders = {
     Accept: "application/json, application/xml, text/xml, text/csv, text/plain, */*",
     ...headers,
@@ -393,13 +452,71 @@ export function applyClusterBoost(signals) {
   return signals;
 }
 
+function urlDedupeKey(url) {
+  const canon = canonicalUrl(url);
+  if (!canon) return "";
+  try {
+    const parsed = new URL(canon);
+    if ((parsed.pathname === "/" || parsed.pathname === "") && !parsed.search) return "";
+    return `${parsed.host}${parsed.pathname}${parsed.search}`.replace(/\/$/, "").toLowerCase();
+  } catch {
+    return "";
+  }
+}
+
+function quakeClusterKey(signal) {
+  if (!/usgs_|quake_|emsc/.test(signal.sourceId || "")) return "";
+  const mag = Number(signal.metrics?.magnitude);
+  if (!Number.isFinite(mag)) return "";
+  const lat = Number(signal.geo?.lat);
+  const lon = Number(signal.geo?.lon);
+  if (!Number.isFinite(lat) || !Number.isFinite(lon)) return "";
+  const day = String(signal.timestamp || "").slice(0, 10);
+  const places = mag >= 6 ? 0 : 1;
+  return `q|${mag.toFixed(1)}|${lat.toFixed(places)}|${lon.toFixed(places)}|${day}`;
+}
+
+function alertClusterKey(signal) {
+  if (!/nws_|gdacs/.test(signal.sourceId || "")) return "";
+  const title = String(signal.title || "")
+    .toLowerCase()
+    .replace(/https?:\/\/\S+/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (title.length < 12) return "";
+  return `a|${title.slice(0, 140)}`;
+}
+
 export function dedupeSignals(signals) {
   const byId = new Map();
   for (const signal of signals) {
     const prev = byId.get(signal.id);
     if (!prev || signal.score > prev.score) byId.set(signal.id, signal);
   }
-  return [...byId.values()];
+  const ranked = [...byId.values()].sort((a, b) => (b.score || 0) - (a.score || 0) || String(a.sourceId).localeCompare(String(b.sourceId)));
+  const seenUrl = new Set();
+  const seenQuake = new Set();
+  const seenAlert = new Set();
+  const out = [];
+  for (const signal of ranked) {
+    const urlKey = urlDedupeKey(signal.url);
+    if (urlKey) {
+      if (seenUrl.has(urlKey)) continue;
+      seenUrl.add(urlKey);
+    }
+    const quakeKey = quakeClusterKey(signal);
+    if (quakeKey) {
+      if (seenQuake.has(quakeKey)) continue;
+      seenQuake.add(quakeKey);
+    }
+    const alertKey = alertClusterKey(signal);
+    if (alertKey) {
+      if (seenAlert.has(alertKey)) continue;
+      seenAlert.add(alertKey);
+    }
+    out.push(signal);
+  }
+  return out;
 }
 
 export function hostOf(url) {
