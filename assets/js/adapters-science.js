@@ -392,7 +392,7 @@ export const SCIENCE_ADAPTERS = [
           tags: ["rcsb", "pdb", "structural-biology"],
           kind: "metric",
           metrics: { entries: total },
-          key: `rcsb-total-${new Date().toISOString().slice(0, 10)}`,
+          key: "rcsb-total",
         },
       ];
     },
@@ -759,7 +759,7 @@ export const SCIENCE_ADAPTERS = [
           tags: ["gemini", "ethereum", "eth"],
           kind: "metric",
           metrics: { price_usd: close, change_24h_pct: pct },
-          key: `gemini-ethusd-${Math.floor(Date.now() / 300000)}`,
+          key: "gemini-ethusd",
         },
       ];
     },
@@ -788,7 +788,7 @@ export const SCIENCE_ADAPTERS = [
             tags: ["deribit", "ethereum", "futures"],
             kind: "metric",
             metrics: { mark_usd: num(r.mark_price), open_interest: num(r.open_interest), volume_usd: num(r.volume_usd) },
-            key: `${r.instrument_name}-${Math.floor(Date.now() / 900000)}`,
+            key: String(r.instrument_name || "deribit-eth"),
           };
         });
     },

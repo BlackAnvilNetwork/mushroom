@@ -1,0 +1,552 @@
+{
+  "version": 1,
+  "description": "Deterministic JSON golden fixtures for Mushroom PR A (Lean 4 & ES module 1:1 parity).",
+  "referenceNowIso": "2026-12-18T09:39:37.456Z",
+  "constants": {
+    "MAD_SCALE_CONSTANT": 0.6744897501960817,
+    "MIN_COHORT_SIZE": 5
+  },
+  "urlHygiene": [
+    {
+      "input": "https://www.cisa.gov/known-exploited-vulnerabilities-catalog",
+      "expected": "https://www.cisa.gov/known-exploited-vulnerabilities-catalog"
+    },
+    {
+      "input": "  http://earthquake.usgs.gov/earthquakes/eventpage/us7000  ",
+      "expected": "http://earthquake.usgs.gov/earthquakes/eventpage/us7000"
+    },
+    {
+      "input": "60ed4fac-3833-4495-9b0f-75e6dfe4b36c",
+      "expected": null
+    },
+    {
+      "input": "Newtonsoft.Json",
+      "expected": null
+    },
+    {
+      "input": "javascript:alert(1)",
+      "expected": null
+    },
+    {
+      "input": "data:text/html,<h1>x</h1>",
+      "expected": null
+    },
+    {
+      "input": "/relative/path",
+      "expected": null
+    },
+    {
+      "input": "",
+      "expected": null
+    },
+    {
+      "input": null,
+      "expected": null
+    }
+  ],
+  "numericMetrics": [
+    {
+      "val": 7.4,
+      "opts": {},
+      "expected": 7.4
+    },
+    {
+      "val": "9.8",
+      "opts": {
+        "min": 0,
+        "max": 10
+      },
+      "expected": 9.8
+    },
+    {
+      "val": 0,
+      "opts": {
+        "disallowZero": true
+      },
+      "expected": null
+    },
+    {
+      "val": 0,
+      "opts": {
+        "disallowZero": false
+      },
+      "expected": 0
+    },
+    {
+      "val": 0,
+      "opts": {
+        "min": 1000
+      },
+      "expected": null
+    },
+    {
+      "val": null,
+      "opts": {},
+      "expected": null
+    },
+    {
+      "val": "",
+      "opts": {},
+      "expected": null
+    },
+    {
+      "val": true,
+      "opts": {},
+      "expected": null
+    },
+    {
+      "val": "not-a-number",
+      "opts": {},
+      "expected": null
+    }
+  ],
+  "futureCountdowns": [
+    {
+      "sourceId": "nasa_neo",
+      "timestamp": "2026-12-20T12:00:00Z",
+      "expected": true
+    },
+    {
+      "sourceId": "ll2_upcoming",
+      "timestamp": "2026-12-19T18:00:00Z",
+      "expected": true
+    },
+    {
+      "sourceId": "spacedevs_events",
+      "timestamp": "2026-12-25T00:00:00Z",
+      "expected": true
+    },
+    {
+      "sourceId": "nager_holidays_us",
+      "timestamp": "2026-12-25T00:00:00Z",
+      "expected": true
+    },
+    {
+      "sourceId": "polymarket_us",
+      "timestamp": "2027-01-15T00:00:00Z",
+      "expected": true
+    },
+    {
+      "sourceId": "ripe_atlas",
+      "timestamp": "2034-01-01T00:00:00Z",
+      "expected": false
+    },
+    {
+      "sourceId": "openalex_recent",
+      "timestamp": "2027-12-17T00:00:00Z",
+      "expected": false
+    },
+    {
+      "sourceId": "pubmed_ai",
+      "timestamp": "2027-12-31T00:00:00Z",
+      "expected": false
+    },
+    {
+      "sourceId": "openfda_drugs",
+      "timestamp": "2029-05-30T00:00:00Z",
+      "expected": false
+    },
+    {
+      "sourceId": "apple_podcasts_us",
+      "timestamp": "2027-01-25T00:00:00Z",
+      "expected": false
+    },
+    {
+      "sourceId": "cve_circl",
+      "timestamp": "2027-07-09T00:00:00Z",
+      "expected": false
+    },
+    {
+      "sourceId": "bbc_world_rss",
+      "timestamp": "2026-12-25T00:00:00Z",
+      "expected": false
+    }
+  ],
+  "dueDeadlines": [
+    {
+      "due": "2026-12-14",
+      "expectedStatus": "overdue",
+      "expectedDaysDelta": -4,
+      "expectedLabel": "OVERDUE"
+    },
+    {
+      "due": "2026-12-18",
+      "expectedStatus": "due_today",
+      "expectedDaysDelta": 0,
+      "expectedLabel": "DUE TODAY"
+    },
+    {
+      "due": "2026-12-20",
+      "expectedStatus": "upcoming",
+      "expectedDaysDelta": 2,
+      "expectedLabel": "DUE IN 2d"
+    }
+  ],
+  "freshness": [
+    {
+      "ts": "2026-12-18T08:39:37.456Z",
+      "sourceId": "usgs_all_day",
+      "expectedStatus": "fresh",
+      "expectedStale": false,
+      "expectedLabel": "1h"
+    },
+    {
+      "ts": "2026-12-17T21:39:37.456Z",
+      "sourceId": "bbc_world_rss",
+      "expectedStatus": "recent",
+      "expectedStale": false,
+      "expectedLabel": "12h"
+    },
+    {
+      "ts": "2026-12-16T09:39:37.456Z",
+      "sourceId": "bbc_world_rss",
+      "expectedStatus": "stale",
+      "expectedStale": true,
+      "expectedLabel": "2d"
+    },
+    {
+      "ts": "2026-12-01T09:39:37.456Z",
+      "sourceId": "bbc_world_rss",
+      "expectedStatus": "archived",
+      "expectedStale": true,
+      "expectedLabel": "17d"
+    },
+    {
+      "ts": "2026-12-20T09:39:37.456Z",
+      "sourceId": "nasa_neo",
+      "expectedStatus": "future",
+      "expectedStale": false,
+      "expectedLabel": "IN 2d"
+    },
+    {
+      "ts": "2034-01-01T00:00:00Z",
+      "sourceId": "ripe_atlas",
+      "expectedStatus": "future_blocked",
+      "expectedStale": false,
+      "expectedLabel": null
+    }
+  ],
+  "cohortStats": {
+    "medianCases": [
+      {
+        "values": [
+          10,
+          2,
+          8,
+          4,
+          6
+        ],
+        "expected": 6
+      },
+      {
+        "values": [
+          1,
+          2,
+          3,
+          4
+        ],
+        "expected": 2.5
+      },
+      {
+        "values": [],
+        "expected": null
+      }
+    ],
+    "madCases": [
+      {
+        "values": [
+          1,
+          1,
+          2,
+          2,
+          4,
+          6,
+          9
+        ],
+        "expectedMedian": 2,
+        "expectedMad": 1
+      },
+      {
+        "values": [
+          5,
+          5,
+          5,
+          5,
+          5
+        ],
+        "expectedMedian": 5,
+        "expectedMad": 0
+      },
+      {
+        "values": [],
+        "expectedMedian": null,
+        "expectedMad": null
+      }
+    ],
+    "robustZCases": [
+      {
+        "value": 9,
+        "med": 2,
+        "madVal": 1,
+        "cohortSize": 7,
+        "expected": 4.721428251372572
+      },
+      {
+        "value": 5,
+        "med": 5,
+        "madVal": 0,
+        "cohortSize": 5,
+        "expected": 0
+      },
+      {
+        "value": 7,
+        "med": 5,
+        "madVal": 0,
+        "cohortSize": 5,
+        "expected": null
+      },
+      {
+        "value": 9,
+        "med": 2,
+        "madVal": 1,
+        "cohortSize": 4,
+        "expected": null
+      }
+    ],
+    "assignCohortCases": [
+      {
+        "signal": {
+          "sourceId": "crypto_top100",
+          "symbol": "BTC",
+          "market_cap": 1000000000000,
+          "change_24h": 2.5
+        },
+        "expected": "crypto_top100"
+      },
+      {
+        "signal": {
+          "sourceId": "binance_ticker24"
+        },
+        "expected": "crypto_spot"
+      },
+      {
+        "signal": {
+          "sourceId": "bls_cpi"
+        },
+        "expected": "equities_macro"
+      },
+      {
+        "signal": {
+          "sourceId": "mastodon_trending_tags"
+        },
+        "expected": "social_velocity"
+      },
+      {
+        "signal": {
+          "sourceId": "usgs_m45_month"
+        },
+        "expected": "earth_seismic"
+      },
+      {
+        "signal": {
+          "sourceId": "cisa_kev"
+        },
+        "expected": "cyber_vuln"
+      },
+      {
+        "signal": {
+          "sourceId": "bbc_world_rss"
+        },
+        "expected": "general_news"
+      }
+    ]
+  },
+  "publisherFamilies": [
+    {
+      "signal": {
+        "sourceId": "hn_algolia_front",
+        "url": "https://news.ycombinator.com/item?id=1"
+      },
+      "expected": "hackernews"
+    },
+    {
+      "signal": {
+        "sourceId": "news_hn_frontpage",
+        "url": "https://example.org/post"
+      },
+      "expected": "hackernews"
+    },
+    {
+      "signal": {
+        "sourceId": "usgs_m45_month",
+        "url": "https://earthquake.usgs.gov/fdsnws"
+      },
+      "expected": "usgs"
+    },
+    {
+      "signal": {
+        "sourceId": "volcano_usgs",
+        "url": "https://volcanoes.usgs.gov/"
+      },
+      "expected": "usgs"
+    },
+    {
+      "signal": {
+        "sourceId": "news_verge_tech",
+        "url": "https://www.theverge.com/123"
+      },
+      "expected": "theverge"
+    },
+    {
+      "signal": {
+        "sourceId": "binance_vision_ticker24",
+        "url": "https://data-api.binance.vision"
+      },
+      "expected": "binance"
+    },
+    {
+      "signal": {
+        "sourceId": "custom_feed",
+        "url": "https://www.bbc.co.uk/news/world-123"
+      },
+      "expected": "bbc"
+    },
+    {
+      "signal": {
+        "sourceId": "custom_feed",
+        "url": "https://sub.example.co.uk/article"
+      },
+      "expected": "example.co.uk"
+    }
+  ],
+  "entityRegistry": {
+    "countries": [
+      {
+        "input": "United States",
+        "expected": "US"
+      },
+      {
+        "input": "USA",
+        "expected": "US"
+      },
+      {
+        "input": "Britain",
+        "expected": "GB"
+      },
+      {
+        "input": "UK",
+        "expected": "GB"
+      },
+      {
+        "input": "Canada",
+        "expected": "CA"
+      }
+    ],
+    "assets": [
+      {
+        "input": "Bitcoin",
+        "expected": "BTC"
+      },
+      {
+        "input": "ETH",
+        "expected": "ETH"
+      },
+      {
+        "input": "Solana",
+        "expected": "SOL"
+      },
+      {
+        "input": "S&P 500",
+        "expected": "SPX"
+      }
+    ],
+    "vulnerabilities": [
+      {
+        "text": "Patch cve-2026-12345 and CVE-2026-12345 plus ghsa-ab12-CD34-ef56 immediately",
+        "expectedCves": [
+          "CVE-2026-12345"
+        ],
+        "expectedGhsas": [
+          "GHSA-ab12-cd34-ef56"
+        ]
+      }
+    ]
+  },
+  "classifierInvariants": [
+    {
+      "signal": {
+        "sourceId": "usgs_water",
+        "title": "USGS Water Gauge 09512500"
+      },
+      "expectedType": "news"
+    },
+    {
+      "signal": {
+        "sourceId": "volcano_usgs",
+        "title": "USGS Volcano Observatory Notice"
+      },
+      "expectedType": "news"
+    },
+    {
+      "signal": {
+        "sourceId": "usgs_m45_month",
+        "title": "M 5.9 - Ende, Indonesia",
+        "metrics": {
+          "magnitude": 5.9
+        }
+      },
+      "expectedType": "earthquakes"
+    },
+    {
+      "signal": {
+        "sourceId": "news_hrw",
+        "title": "Human Rights Watch: Flood Warning in Region"
+      },
+      "expectedType": "news"
+    },
+    {
+      "signal": {
+        "sourceId": "marketwatch_top_rss",
+        "title": "MarketWatch: Storm Warning for Tech Stocks"
+      },
+      "expectedType": "markets"
+    },
+    {
+      "signal": {
+        "sourceId": "nws_alerts",
+        "title": "Severe Thunderstorm Warning",
+        "metrics": {
+          "severity": "Severe"
+        }
+      },
+      "expectedType": "weather"
+    },
+    {
+      "signal": {
+        "sourceId": "hf_datasets_trending",
+        "title": "Cybersecurity Benchmark Dataset"
+      },
+      "expectedType": "social"
+    },
+    {
+      "signal": {
+        "sourceId": "cisa_kev",
+        "title": "CVE-2026-0001 Actively Exploited",
+        "metrics": {
+          "due": "2026-12-14"
+        }
+      },
+      "expectedType": "cybersecurity"
+    },
+    {
+      "signal": {
+        "sourceId": "polymarket_macro",
+        "title": "Fed rate cut in Q1?",
+        "metrics": {
+          "probability": 0.68
+        }
+      },
+      "expectedType": "prediction"
+    }
+  ]
+}
