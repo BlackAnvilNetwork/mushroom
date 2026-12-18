@@ -21,6 +21,7 @@ import { sanitizeSignal, sanitizeSignalUrl } from "./signal-hygiene.js";
 import { applyHashParams, renderRadioView, setRadioHostView } from "./radio-map.js";
 import { buildMarketIndex, matchMarketsForSignal, refreshPolymarketLive } from "./prediction-markets.js";
 import { closeMarketCorrelationModal, isMarketCorrelationModalOpen, mountSignalMarketStrip } from "./prediction-markets-ui.js";
+import { installMushroomAgent, renderAgentHub } from "./agent-hub.js";
 import { announceViewSwitch, beginSweep, emitEvent, endSweep, initLiveMotion, reconcileLiveNumbers, triggerRecalc, updateSweepProgress } from "./live-motion.js";
 import {
   applyClusterBoost,
@@ -70,6 +71,8 @@ const state = {
   marketIndex: null,
   marketMatches: new Map(),
   marketMeta: null,
+  marketTelemetryCache: null,
+  radioStations: null,
   top100Ui: { query: "", sector: "all", tier: "all", sort: "mcap" },
   feedRankTier: "all",
   feedRankSort: "rank",
@@ -192,8 +195,55 @@ function getSignalMarketMatch(signal) {
   return match;
 }
 
+function getCachedMarketTelemetry() {
+  if (!state.marketIndex || !state.signals.length) return null;
+  const sigCount = state.signals.length;
+  const mktCount = state.marketIndex.markets ? state.marketIndex.markets.length : 0;
+  if (
+    state.marketTelemetryCache &&
+    state.marketTelemetryCache.sigCount === sigCount &&
+    state.marketTelemetryCache.mktCount === mktCount
+  ) {
+    return state.marketTelemetryCache;
+  }
+  let matchedSignals = 0;
+  let dualVenueSignals = 0;
+  for (const sig of state.signals) {
+    const m = getSignalMarketMatch(sig);
+    if (!m) continue;
+    matchedSignals++;
+    if (m.polymarket && m.kalshi) dualVenueSignals++;
+  }
+  state.marketTelemetryCache = { sigCount, mktCount, matchedSignals, dualVenueSignals };
+  return state.marketTelemetryCache;
+}
+
+function agentRuntimeState() {
+  return {
+    signals: state.signals,
+    cohortCtx: state.cohortCtx,
+    marketIndex: state.marketIndex,
+    marketMatches: state.marketMatches,
+    getSignalMarketMatch,
+    getMarketTelemetry: getCachedMarketTelemetry,
+    cryptoTop100: state.cryptoTop100,
+    radioStations: state.radioStations,
+    seedGeneratedAt: state.seedGeneratedAt || null,
+    wasmStatus: getWasmStatus(),
+  };
+}
+
 async function boot() {
   bindShell();
+  installMushroomAgent(agentRuntimeState);
+  loadJson("./data/radio-stations.json")
+    .then((snap) => {
+      if (snap && Array.isArray(snap.stations)) {
+        state.radioStations = snap.stations;
+        if (state.view === "agent") scheduleRender();
+      }
+    })
+    .catch(() => {});
   const wasmPromise = initMushroomWasm();
   try {
     const savedMode = localStorage.getItem("mushroom.worldMode");
@@ -211,11 +261,13 @@ async function boot() {
       state.marketIndex = buildMarketIndex(snap.markets);
       state.marketMeta = snap.venues || null;
       state.marketMatches.clear();
+      state.marketTelemetryCache = null;
       scheduleRender();
       refreshPolymarketLive(state.marketIndex)
         .then((res) => {
           if (res && res.updatedCount > 0) {
             state.marketMatches.clear();
+      state.marketTelemetryCache = null;
             scheduleRender();
           }
         })
@@ -2834,64 +2886,7 @@ function renderBulk() {
 }
 
 function renderAgent() {
-  const digest = digestNow();
-  const wrap = h("div", { class: "view" });
-  wrap.append(
-    h("div", { class: "view-head" }, [
-      h("h1", {}, "Agent toolkit"),
-      h("p", {}, "Copy the in-browser digest export, the full signal index sample, or fetch static JSON — including windows/current.json for the committed slice and Deep now live bulk queries."),
-    ]),
-  );
-  const briefing = digest.briefing || {};
-  if (briefing.instruction) {
-    wrap.append(
-      h("section", { class: "panel briefing-panel" }, [
-        h("h2", {}, "Briefing for your agent"),
-        briefing.instruction ? h("p", {}, briefing.instruction) : null,
-        h("p", { class: "muted" }, `${briefing.tell_a_human?.length || 0} tell-a-human lines and ${briefing.watch_now?.length || 0} watch-now items are on the Digest desk and included in every copy button below. Refreshes every ${briefing.next_refresh_minutes || 15} minutes.`),
-      ]),
-    );
-  }
-  const actions = h("div", { class: "agent-actions" }, [
-    h(
-      "button",
-      { type: "button", onClick: () => copyText(JSON.stringify(agentDigestExport(digest), null, 2), "Digest export copied") },
-      "Copy digest export",
-    ),
-    h(
-      "button",
-      { type: "button", onClick: () => copyText(JSON.stringify(buildSignalIndexExport(), null, 2), "Signal index copied") },
-      "Copy full signal index",
-    ),
-    h("button", { type: "button", onClick: () => copyText(digestMarkdown(digest), "Markdown copied") }, "Copy Markdown"),
-    h("button", { type: "button", onClick: () => copyText(digestPrompt(digest), "Prompt copied") }, "Copy briefing prompt"),
-  ]);
-  wrap.append(actions);
-  wrap.append(h("p", { id: "copy-status", class: "muted", "aria-live": "polite" }, ""));
-  const links = h("ul", { class: "agent-links" });
-  for (const [href, label] of [
-    ["./data/windows/current.json", "Current 15-minute world slice"],
-    ["./data/windows/index.json", "Index of recent 15-minute windows"],
-    ["./data/digest.json", "Seed digest JSON"],
-    ["./data/seed-snapshot.json", "Full seed signals"],
-    ["./data/search-index.json", "Compact search index"],
-  ]) {
-    links.append(h("li", {}, [h("a", { href, target: "_blank", rel: "noreferrer" }, label), h("code", {}, href.replace("./", ""))]));
-  }
-  wrap.append(
-    h("section", { class: "panel" }, [
-      h("h2", {}, "Static JSON"),
-      h(
-        "p",
-        { class: "muted" },
-        "Use windows/current.json for the frozen 15-minute payload; open Deep now for live archive slices against this window.",
-      ),
-      links,
-    ]),
-  );
-  const pre = h("pre", { class: "digest-preview" }, digest.headline);
-  wrap.append(h("section", { class: "panel" }, [h("h2", {}, "Headline in this browser"), pre]));
-  return wrap;
+  return renderAgentHub(agentRuntimeState);
 }
 
 async function copyText(text, message) {

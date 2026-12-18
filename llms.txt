@@ -1,0 +1,53 @@
+# Mushroom — Global Intelligence Terminal
+
+> Zero-auth static global intelligence observatory hosted on GitHub Pages.
+> Live URL: https://blackanvilnetwork.github.io/mushroom/
+> Agent Hub: https://blackanvilnetwork.github.io/mushroom/#agent
+
+Mushroom aggregates ~5,000 public signals across Markets, Geopolitics, Earth/Hazards, Cyber/Tech, Culture, and Opportunities, ranked deterministically by a portable Rust -> WebAssembly core (`mushroom_core.wasm`) and enriched with contextual Polymarket + Kalshi prediction market odds, article-to-market correlation scores, PR A data hygiene & per-cohort median/MAD baselines, 16 Universal Intelligence Badge families, Measured Top 100 crypto, and a 210-station Global Radio Map.
+
+## Zero-Auth Static JSON Endpoints
+
+All endpoints are plain static files served with CORS over HTTPS. No API keys, no cookies, no rate-limit tokens.
+
+- [Agent Manifest](https://blackanvilnetwork.github.io/mushroom/data/agent-manifest.json): Machine-readable index of all endpoints, WASM ABI exports, browser API methods, and capabilities.
+- [Full Seed Snapshot](https://blackanvilnetwork.github.io/mushroom/data/seed-snapshot.json): ~5,000 multi-source signals + per-source health metadata (refreshed on 15-minute sweeps).
+- [Prediction Markets (Polymarket + Kalshi)](https://blackanvilnetwork.github.io/mushroom/data/prediction-markets.json): 1,000 normalized high-signal prediction contracts (top 500 Polymarket + top 500 Kalshi) with YES/NO probabilities, 24h deltas, volume, liquidity, and close dates.
+- [Measured Top 100 Crypto](https://blackanvilnetwork.github.io/mushroom/data/crypto-top100.json): Top 100 crypto assets with market cap, 24h/7d changes, volume, sector, and sparklines.
+- [Publisher Families](https://blackanvilnetwork.github.io/mushroom/data/publisher-families.json): Canonical publisher-family mapping used for cross-source deduplication and authority scoring.
+- [Global Radio Map Stations](https://blackanvilnetwork.github.io/mushroom/data/radio-stations.json): 210 verified worldwide live radio streams across 19 genres with coordinates and stream URLs.
+- [Seed Digest](https://blackanvilnetwork.github.io/mushroom/data/digest.json): Precomputed executive headline, briefing, movers, alerts, opportunities, and stats.
+- [Current 15-Minute Window](https://blackanvilnetwork.github.io/mushroom/data/windows/current.json): Compact frozen 15-minute world slice with GDELT pulse and agent briefing instruction.
+- [Sources Catalog](https://blackanvilnetwork.github.io/mushroom/data/sources-catalog.json): Full registry of active feeds and bulk datasets.
+- [Bulk Archive Index](https://blackanvilnetwork.github.io/mushroom/data/bulk-index.json): 150 public bulk corpora with agent query hints.
+
+## Portable Rust -> WebAssembly Core
+
+- Binary: https://blackanvilnetwork.github.io/mushroom/assets/wasm/mushroom_core.wasm (208.3 KB raw / 87.1 KB gzipped, `wasm32-unknown-unknown`, zero glue dependencies)
+- Universal ES Loader: https://blackanvilnetwork.github.io/mushroom/assets/js/mushroom-wasm.js (works in browsers via `WebAssembly.instantiateStreaming` and in Node.js via `fs/promises`, with automatic pure-JS fallback)
+- Exported C ABI functions:
+  - `alloc(len: usize) -> *mut u8`
+  - `dealloc(ptr: *mut u8, len: usize)`
+  - `last_result_len() -> usize`
+  - `process_signals_json(ptr: *const u8, len: usize, now_ms: f64) -> *mut u8`
+  - `process_crypto_json(ptr: *const u8, len: usize) -> *mut u8`
+
+## Browser / Headless Agent API (`window.MushroomAgent`)
+
+Initialized automatically on boot on **every** tab (not only `#agent`). Read-only and deterministic:
+
+- `window.MushroomAgent.status()` — live WASM status (`ready`, `engine`, `loadMs`), signal counts, Polymarket & Kalshi counts, matched signal count, crypto count, radio count, manifest URL.
+- `window.MushroomAgent.querySignals({ desk, tier, minScore, marketBackedOnly, dualVenueOnly, divergentOnly, query, limit })` — ranked signals enriched with `score`, `tier`, `breakdown`, `badges`, `sanitizedUrl`, and `predictionMarkets`.
+- `window.MushroomAgent.getMarkets({ venue, category, query, limit })` — normalized Polymarket & Kalshi contracts.
+- `window.MushroomAgent.matchMarkets(signalOrHeadline)` — run contextual Polymarket + Kalshi correlation on any signal object or raw headline string.
+- `window.MushroomAgent.getCrypto({ sector, tier, query, sort, limit })` — Measured Top 100 crypto coins.
+- `window.MushroomAgent.getRadio({ genre, country, query, limit })` — Global Radio Map stations.
+- `window.MushroomAgent.buildContextPack({ format: "json" | "markdown" | "jsonl", ...filters })` — ready-to-consume LLM context pack with approximate token count.
+- `window.MushroomAgent.endpoints()` — live static JSON and WASM endpoint URLs.
+
+## Schema Highlights & Usage Rules
+
+- Signals use deterministic `(score desc, id asc)` ranking on a `0-100` scale partitioned into `S` (>=80), `A` (>=65), `B` (>=45), and `C` (<45) tiers.
+- Corrupted future timestamps are zeroed in freshness (`0/25`) rather than fabricated; allowlisted upcoming events are preserved explicitly.
+- Outbound links are validated via `sanitizeSignalUrl` (HTTP/HTTPS only); treat `sanitizedUrl === null` as unverified.
+- Prediction market matches attach only when genuine contextual entity/concept overlap exists; cross-venue spread is reported only when Polymarket and Kalshi price the same comparable outcome.
