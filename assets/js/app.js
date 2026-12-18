@@ -376,7 +376,19 @@ async function refreshStale() {
 }
 
 async function refreshAll() {
-  return runSweep(true);
+  const btn = document.querySelector("#refresh");
+  if (btn) {
+    btn.setAttribute("aria-busy", "true");
+    btn.disabled = true;
+  }
+  try {
+    return await runSweep(true);
+  } finally {
+    if (btn) {
+      btn.removeAttribute("aria-busy");
+      btn.disabled = false;
+    }
+  }
 }
 
 function haystack(signal) {
@@ -510,10 +522,27 @@ function render() {
   if (state.view === "digest" && state.worldMode === "map") mountAtlasMap();
 }
 
+function syncAppbarHeight() {
+  const header = document.querySelector("header.top");
+  if (!header) return;
+  const h = Math.ceil(header.getBoundingClientRect().height);
+  if (h > 0) document.documentElement.style.setProperty("--appbar-h", `${h}px`);
+}
+
+function scrollActiveTabIntoView() {
+  const nav = document.querySelector("nav.tabs");
+  const active = nav?.querySelector('button[aria-current="page"]');
+  if (!nav || !active || nav.scrollWidth <= nav.clientWidth + 2) return;
+  const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+  active.scrollIntoView({ inline: "center", block: "nearest", behavior: reduced ? "auto" : "smooth" });
+}
+
 function paintChrome() {
   document.querySelectorAll("[data-view]").forEach((button) => {
     button.setAttribute("aria-current", button.dataset.view === state.view ? "page" : "false");
   });
+  syncAppbarHeight();
+  scrollActiveTabIntoView();
   const live = document.querySelector("#live-stats");
   if (live) {
     const windowIso = state.windowIndex?.newest || state.selectedWindow || "";
@@ -2254,26 +2283,55 @@ function bindShell() {
     state.pageSize = 100;
     render();
   });
+  const syncSearchClass = () => {
+    form.classList.toggle("has-value", Boolean(input.value));
+  };
   let searchTimer = 0;
   const onSearchInput = () => {
     state.query = input.value;
-    if (state.view !== "explore") return;
+    syncSearchClass();
+    if (state.view !== "explore") {
+      if (!input.value.trim()) return;
+      state.view = "explore";
+      location.hash = "explore";
+    }
     state.pageSize = 100;
     clearTimeout(searchTimer);
     searchTimer = setTimeout(() => render(), 140);
   };
   input.addEventListener("input", onSearchInput);
   input.addEventListener("search", onSearchInput);
+  syncSearchClass();
   document.querySelector("#refresh").addEventListener("click", () => refreshAll());
   const themeButton = document.querySelector("#theme");
+  const syncThemeUi = (theme) => {
+    const isLight = theme === "light";
+    themeButton.textContent = isLight ? "Dark" : "Light";
+    themeButton.setAttribute("aria-pressed", isLight ? "true" : "false");
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute("content", isLight ? "#f3eee3" : "#0c100b");
+  };
   themeButton.addEventListener("click", () => {
     const next = document.documentElement.dataset.theme === "light" ? "dark" : "light";
     document.documentElement.dataset.theme = next;
     localStorage.setItem(LS_THEME, next);
-    themeButton.textContent = next === "light" ? "Dark" : "Light";
-    themeButton.setAttribute("aria-pressed", next === "light" ? "true" : "false");
+    syncThemeUi(next);
   });
-  themeButton.textContent = document.documentElement.dataset.theme === "light" ? "Dark" : "Light";
+  syncThemeUi(document.documentElement.dataset.theme === "light" ? "light" : "dark");
+  window.addEventListener("resize", () => syncAppbarHeight(), { passive: true });
+  syncAppbarHeight();
+  const backToTop = document.querySelector("#back-to-top");
+  if (backToTop) {
+    const updateBackToTop = () => {
+      backToTop.hidden = window.scrollY < Math.max(600, window.innerHeight * 1.4);
+    };
+    window.addEventListener("scroll", updateBackToTop, { passive: true });
+    backToTop.addEventListener("click", () => {
+      const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+      window.scrollTo({ top: 0, behavior: reduced ? "auto" : "smooth" });
+    });
+    updateBackToTop();
+  }
   window.addEventListener("hashchange", () => {
     const next = location.hash.replace("#", "");
     if (VIEWS.some(([id]) => id === next) && next !== state.view) {
@@ -2289,7 +2347,21 @@ function bindShell() {
       input.select();
     }
     if (event.key === "Escape") {
-      document.querySelector("#detail")?.close();
+      const detail = document.querySelector("#detail");
+      if (detail?.open) {
+        detail.close();
+        return;
+      }
+      if (document.activeElement === input) {
+        if (input.value) {
+          input.value = "";
+          state.query = "";
+          syncSearchClass();
+          if (state.view === "explore") render();
+        } else {
+          input.blur();
+        }
+      }
     }
   });
   document.querySelector("#detail").addEventListener("click", (event) => {

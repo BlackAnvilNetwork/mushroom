@@ -46,7 +46,7 @@
 .bulk-pill[aria-pressed="true"] {
   background: var(--accent);
   border-color: var(--accent);
-  color: #10140f;
+  color: var(--on-accent, #10140f);
   font-weight: 600;
 }
 

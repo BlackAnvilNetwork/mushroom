@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Mushroom — live internet data</title>
   <meta name="description" content="Mushroom is a static 15-minute aggregator of public business, tech, market, news, earth, and jobs signals. Search, chart, and export a giga-digest for people and agents.">
-  <meta name="theme-color" content="#10140f">
+  <meta name="theme-color" content="#0c100b">
   <link rel="icon" href="./favicon.ico" sizes="48x48">
   <link rel="icon" href="./assets/favicon.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -13,10 +13,17 @@
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,560;9..144,650&family=IBM+Plex+Mono:wght@400;500&family=Outfit:wght@380;520;640&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="./assets/css/app.css">
   <link rel="stylesheet" href="./assets/css/measured-upgrades.css">
+  <link rel="stylesheet" href="./assets/css/observatory-upgrades.css" id="observatory-upgrades-css">
+  <link rel="stylesheet" href="./assets/css/deep-agents-upgrades.css" id="deep-agents-upgrades-css">
+  <link rel="stylesheet" href="./assets/css/design-system.css" id="design-system-css">
   <script>
     try {
       var theme = localStorage.getItem("mushroom.theme");
-      if (theme === "light" || theme === "dark") document.documentElement.dataset.theme = theme;
+      if (theme === "light" || theme === "dark") {
+        document.documentElement.dataset.theme = theme;
+        var meta = document.querySelector('meta[name="theme-color"]');
+        if (meta) meta.setAttribute("content", theme === "light" ? "#f3eee3" : "#0c100b");
+      }
     } catch (error) {}
   </script>
 </head>
@@ -32,7 +39,7 @@
     </a>
     <form id="search-form" role="search">
       <label class="sr" for="search">Search signals</label>
-      <input id="search" type="search" placeholder="Search signals  ·  press /" autocomplete="off">
+      <input id="search" type="search" placeholder="Search signals…" autocomplete="off">
     </form>
     <div class="top-meta">
       <p id="live-stats" aria-live="polite">Loading seed…</p>
@@ -50,11 +57,27 @@
     <button type="button" data-view="agent">Agents</button>
   </nav>
   <main id="main">
-    <p class="empty">Loading the seed snapshot…</p>
+    <div class="skeleton-shell" aria-busy="true" aria-label="Loading snapshot">
+      <p class="sr">Loading the seed snapshot…</p>
+      <div class="skeleton skeleton-title"></div>
+      <div class="skeleton-tape">
+        <div class="skeleton skeleton-tile"></div>
+        <div class="skeleton skeleton-tile"></div>
+        <div class="skeleton skeleton-tile"></div>
+        <div class="skeleton skeleton-tile"></div>
+        <div class="skeleton skeleton-tile"></div>
+        <div class="skeleton skeleton-tile"></div>
+      </div>
+      <div class="skeleton-grid">
+        <div class="skeleton skeleton-panel"></div>
+        <div class="skeleton skeleton-panel"></div>
+      </div>
+    </div>
   </main>
   <footer class="colophon">
     <p>Headlines, summaries, and outbound links only. Cached in this browser for 15 minutes, or longer when a source asks for it. No GitHub Actions, no server, no API keys.</p>
   </footer>
+  <button id="back-to-top" class="back-to-top" type="button" aria-label="Back to top" hidden>↑</button>
   <dialog id="detail" aria-label="Signal detail"></dialog>
   <script type="module" src="./assets/js/app.js"></script>
 </body>
