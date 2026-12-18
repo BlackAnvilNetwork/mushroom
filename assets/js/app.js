@@ -3,6 +3,7 @@ import { extractBulkContext, loadAllBulkDesks } from "./bulk-live.js";
 import { isFresh, SignalCache } from "./cache.js";
 import { renderCharts } from "./charts.js";
 import { buildDigest, digestMarkdown, digestPrompt } from "./digest.js";
+import { buildObservatory, loadObservatoryLive, project } from "./observatory.js";
 import { analyze, primaryMetric } from "./stats.js";
 import {
   applyClusterBoost,
@@ -29,6 +30,11 @@ const state = {
   bulkLive: null,
   bulkLiveLoading: false,
   bulkLiveError: null,
+  windowIndex: null,
+  observatoryLive: null,
+  observatoryLoading: false,
+  selectedWindow: null,
+  mapKind: "all",
   query: "",
   pillar: "all",
   source: "all",
@@ -47,10 +53,10 @@ const main = () => document.querySelector("#main");
 let renderQueued = false;
 
 const VIEWS = [
-  ["digest", "Digest"],
+  ["digest", "Observatory"],
   ["explore", "Explore"],
   ["charts", "Measured"],
-  ["sources", "Sources"],
+  ["sources", "Feeds"],
   ["bulk", "Deep now"],
   ["agent", "Agents"],
 ];
@@ -93,13 +99,18 @@ async function loadJson(path) {
 
 async function boot() {
   bindShell();
-  const [seed, catalog, bulkIndex] = await Promise.all([
+  const [seed, catalog, bulkIndex, windowIndex] = await Promise.all([
     loadJson("./data/seed-snapshot.json").catch((error) => ({ signals: [], health: [], error: error.message })),
     loadJson("./data/sources-catalog.json").catch(() => null),
     loadJson("./data/bulk-index.json").catch(() => null),
+    loadJson("./data/windows/index.json").catch(() => null),
   ]);
   state.catalog = catalog;
   state.bulkIndex = bulkIndex;
+  state.windowIndex = windowIndex;
+  state.selectedWindow = windowIndex?.newest
+    ? (windowIndex.windows || []).find((row) => row.window_iso === windowIndex.newest)?.window || windowIndex.windows?.at(-1)?.window
+    : windowIndex?.windows?.at(-1)?.window || null;
   for (const signal of seed.signals || []) {
     if (!state.bySource.has(signal.sourceId)) state.bySource.set(signal.sourceId, []);
     state.bySource.get(signal.sourceId).push(signal);
@@ -121,6 +132,7 @@ async function boot() {
   }
   if (cacheHits) rebuild();
   state.booted = true;
+  refreshObservatoryLive();
   const stored = Number(localStorage.getItem(LS_SWEEP) || 0);
   state.nextSweep = stored ? stored + SWEEP_MS : Date.now() + SWEEP_MS;
   if (!stored || Date.now() >= state.nextSweep) {
@@ -321,20 +333,122 @@ function paintChrome() {
   if (search && search.value !== state.query && document.activeElement !== search) search.value = state.query;
 }
 
+async function refreshObservatoryLive() {
+  if (state.observatoryLoading) return;
+  state.observatoryLoading = true;
+  try {
+    state.observatoryLive = await loadObservatoryLive();
+  } catch {
+    state.observatoryLive = state.observatoryLive || { liveTopics: [], starlink: [], github: [] };
+  } finally {
+    state.observatoryLoading = false;
+    scheduleRender();
+  }
+}
+
+function intelCard(title, rows) {
+  const list = h("ul", { class: "measured-list" });
+  if (!rows.length) list.append(h("li", { class: "muted" }, "No readings in this pull."));
+  for (const row of rows) {
+    list.append(
+      h("li", {}, [
+        row.url
+          ? h("a", { href: row.url, target: "_blank", rel: "noreferrer" }, row.title)
+          : h("strong", {}, row.title),
+        row.value ? h("span", {}, row.value) : null,
+        row.detail ? h("small", { class: "muted" }, row.detail) : null,
+      ]),
+    );
+  }
+  return h("section", { class: "panel tight" }, [h("h2", {}, title), list]);
+}
+
+function renderWorldMap(world) {
+  const width = 960;
+  const height = 420;
+  const kinds = ["all", "conflict", "cooperation", "protest", "diplomacy"];
+  const filtered = world.events.filter((event) => {
+    if (event.lat == null || event.lon == null) return false;
+    return state.mapKind === "all" || event.kind === state.mapKind;
+  });
+  const dots = filtered
+    .map((event) => {
+      const { x, y } = project(event.lat, event.lon, width, height);
+      const r = Math.max(3, Math.min(10, 3 + Math.log2((event.articles || 1) + 1)));
+      const fill = event.kind === "conflict" ? "#ff6d4a" : event.kind === "protest" ? "#e4b15a" : event.kind === "cooperation" ? "#7dcea0" : "#7eb6ff";
+      return `<a href="${event.url || "#"}" target="_blank" rel="noreferrer"><circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${r}" fill="${fill}" opacity="0.85"><title>${event.title.replace(/</g, "")}</title></circle></a>`;
+    })
+    .join("");
+  const windows = state.windowIndex?.windows || [];
+  const idx = Math.max(0, windows.findIndex((row) => row.window === state.selectedWindow));
+  const map = h("section", { class: "panel world-map" }, [
+    h("h2", {}, "World events"),
+    h(
+      "p",
+      { class: "muted" },
+      "Map dots are geocoded events from the latest seed slice. The slider changes country counts, headlines, and volume from each archived 15-minute export.",
+    ),
+    h(
+      "div",
+      { class: "map-filters" },
+      kinds.map((kind) =>
+        h(
+          "button",
+          {
+            type: "button",
+            class: state.mapKind === kind ? "chip on" : "chip",
+            onClick: () => {
+              state.mapKind = kind;
+              render();
+            },
+          },
+          kind,
+        ),
+      ),
+    ),
+  ]);
+  const svgWrap = h("div", { class: "map-svg" });
+  svgWrap.innerHTML = `<svg viewBox="0 0 ${width} ${height}" role="img" aria-label="World event map">
+    <rect width="${width}" height="${height}" fill="#0c120d"></rect>
+    ${[...Array(7)].map((_, i) => `<line x1="0" y1="${(i * height) / 6}" x2="${width}" y2="${(i * height) / 6}" stroke="#243024"/>`).join("")}
+    ${[...Array(13)].map((_, i) => `<line x1="${(i * width) / 12}" y1="0" x2="${(i * width) / 12}" y2="${height}" stroke="#243024"/>`).join("")}
+    ${dots}
+  </svg>`;
+  map.append(svgWrap);
+  if (windows.length) {
+    map.append(
+      h("label", { class: "map-slider" }, [
+        `Window ${windows[idx]?.window_iso || ""} · ${windows[idx]?.event_count || "—"} events · tone ${windows[idx]?.tone_avg ?? "—"}`,
+        h("input", {
+          type: "range",
+          min: "0",
+          max: String(windows.length - 1),
+          value: String(idx),
+          onInput: (event) => {
+            const next = windows[Number(event.target.value)];
+            if (!next) return;
+            state.selectedWindow = next.window;
+            render();
+          },
+        }),
+      ]),
+    );
+  }
+  return map;
+}
+
 function renderDigest() {
   const digest = digestNow();
   const book = analyze(state.signals);
-  const wrap = h("div", { class: "view" });
-  const regime = h("div", { class: "regime" }, [
-    h("div", {}, [
-      h("p", { class: "kicker" }, "15-minute book"),
-      h("h1", {}, book.regime.score == null ? "Waiting on the tape" : `${book.regime.score} · ${book.regime.label}`),
+  const obs = buildObservatory(state.signals, state.windowIndex, state.selectedWindow, state.observatoryLive);
+  const wrap = h("div", { class: "view observatory" });
+  wrap.append(
+    h("div", { class: "view-head" }, [
+      h("h1", {}, "Global intelligence"),
+      h("p", {}, "Actual events, research, filings, attention, software, and orbital readings from this 15-minute pull. Detections name what changed, when, and how sure we are."),
     ]),
-    h("p", { class: "formula" }, regimeFormula(book)),
-  ]);
-  wrap.append(regime);
+  );
   wrap.append(h("p", { class: "brief" }, book.lead || digest.headline || "The seed is still loading."));
-
   const tape = h("div", { class: "tape" });
   for (const coin of book.tape) {
     const change = Number(coin.metrics.change_pct);
@@ -348,16 +462,176 @@ function renderDigest() {
   }
   if (tape.childNodes.length) wrap.append(tape);
 
+  const feed = h("div", { class: "intel-feed" });
+  if (!obs.detections.length) feed.append(h("p", { class: "muted" }, "No detections cleared the thresholds in this window."));
+  for (const det of obs.detections) {
+    feed.append(
+      h("article", { class: "intel-card" }, [
+        h("p", { class: "kicker" }, det.kind),
+        h("h3", {}, det.what),
+        h("p", {}, `When: ${det.when || "this pull"}`),
+        h("p", { class: "muted" }, `Sources: ${det.sources.join(" · ")}`),
+        h("p", { class: "muted" }, `How unusual: ${det.unusual}`),
+        det.related ? h("p", {}, `Related: ${det.related}`) : null,
+        h("p", { class: "muted" }, det.confidence),
+      ]),
+    );
+  }
+  wrap.append(h("section", { class: "panel" }, [h("h2", {}, "Intelligence feed"), feed]));
+  wrap.append(renderWorldMap(obs.world));
+
   wrap.append(
-    h("div", { class: "statbar" }, [
-      statCell("Median 24h", book.cross.median == null ? "—" : fmtPct(book.cross.median), `n=${book.cross.n} liquid`),
-      statCell("Sigma", book.cross.stdev == null ? "—" : `${book.cross.stdev.toFixed(2)} pp`, "sample σ"),
-      statCell("Breadth", book.cross.breadth == null ? "—" : `${Math.round(book.cross.breadth * 100)}%`, `${book.cross.up} up / ${book.cross.down} down`),
-      statCell("USD basket", book.dxy ? book.dxy.value.toFixed(2) : "—", book.dxy ? "ICE weights" : "needs SEK leg"),
-      statCell("Bill − note", book.curve.billNoteBp == null ? "—" : `${book.curve.billNoteBp} bp`, book.curve.bill != null ? `${book.curve.bill.toFixed(2)}% vs ${book.curve.note.toFixed(2)}%` : ""),
-      statCell("Quake peak", book.quakes ? `M${book.quakes.max.toFixed(1)}` : "—", book.quakes ? `day = M${book.quakes.equivalent.toFixed(2)}` : ""),
+    h("div", { class: "obs-grid" }, [
+      intelCard(
+        "Conflict / cooperation / protest",
+        Object.entries(obs.world.byKind).map(([kind, count]) => ({
+          title: kind,
+          value: `${count} seed events`,
+        })),
+      ),
+      intelCard(
+        "Countries in the selected export",
+        obs.world.countries.map((row) => ({ title: row.code, value: `${row.count} events` })),
+      ),
+      intelCard(
+        "Cross-actor events",
+        obs.world.pairs.map((row) => ({ title: `${row.a} ↔ ${row.b}`, url: row.url, detail: row.title })),
+      ),
+      intelCard(
+        "Window headlines",
+        (obs.world.headlines || []).slice(0, 8).map((row) => ({ title: row.title, url: row.url })),
+      ),
     ]),
   );
+
+  const topicRows = (obs.liveTopics.length ? obs.liveTopics : obs.research.topics).map((row) => ({
+    title: row.label,
+    value:
+      row.growth != null
+        ? `${row.count} works / 90d · ${row.growth >= 0 ? "+" : ""}${Math.round(row.growth * 100)}% vs prior 90d`
+        : `${row.count} titles this pull`,
+    url: row.key ? `https://openalex.org/${String(row.key).replace("https://openalex.org/", "")}` : null,
+  }));
+  wrap.append(
+    h("div", { class: "obs-grid" }, [
+      intelCard("Emerging research radar", topicRows),
+      intelCard(
+        "Latest papers",
+        obs.research.papers.slice(0, 8).map((paper) => ({
+          title: paper.title,
+          url: paper.url,
+          detail: paper.source,
+          value: paper.metrics?.cited_by != null ? `${paper.metrics.cited_by} citations` : "",
+        })),
+      ),
+    ]),
+  );
+
+  wrap.append(
+    h("section", { class: "panel" }, [
+      h("h2", {}, "Corporate profiles"),
+      h("p", { class: "muted" }, "SEC filing identity joined to GLEIF when the legal name overlaps. Financials appear when the filing text carries them."),
+      h(
+        "div",
+        { class: "profile-grid" },
+        obs.finance.profiles.map((profile) =>
+          h("article", { class: "profile" }, [
+            h("p", { class: "kicker" }, profile.form),
+            h("h3", {}, [h("a", { href: profile.url, target: "_blank", rel: "noreferrer" }, profile.company)]),
+            h("p", {}, `CIK ${profile.cik || "—"}`),
+            h("p", { class: "muted" }, profile.lei ? `LEI match: ${profile.lei}` : "No GLEIF name overlap in this pull"),
+            h("p", { class: "muted" }, profile.when ? String(profile.when).slice(0, 16).replace("T", " ") + "Z" : ""),
+          ]),
+        ),
+      ),
+    ]),
+  );
+  wrap.append(
+    h("div", { class: "obs-grid" }, [
+      intelCard("US debt", obs.finance.debtUsd != null ? [{ title: obs.finance.debtTitle || "Debt outstanding", value: fmtUsd(obs.finance.debtUsd) }] : []),
+      intelCard(
+        "FX readings",
+        obs.finance.fx.map((row) => ({ title: row.title, url: row.url, value: primaryMetric(row) || row.summary, detail: row.source })),
+      ),
+    ]),
+  );
+
+  wrap.append(
+    h("div", { class: "obs-grid" }, [
+      intelCard(
+        "Public attention",
+        obs.knowledge.views.map((row) => ({
+          title: row.title,
+          url: row.url,
+          value: row.metrics?.views != null ? `${Number(row.metrics.views).toLocaleString("en-US")} views` : "",
+          detail: row.metrics?.rank != null ? `rank ${row.metrics.rank}` : row.source,
+        })),
+      ),
+      intelCard(
+        "Software adoption",
+        obs.tech.repos.map((row) => ({
+          title: row.title,
+          url: row.url,
+          value: row.metrics?.stars != null ? `★ ${row.metrics.stars}` : "",
+          detail: row.summary || row.source,
+        })),
+      ),
+    ]),
+  );
+
+  wrap.append(
+    h("div", { class: "obs-grid" }, [
+      intelCard(
+        "Clinical trials",
+        obs.health.trials.map((row) => ({ title: row.title, url: row.url, detail: row.summary })),
+      ),
+      intelCard(
+        "Labor demand",
+        obs.health.jobs.map((row) => ({
+          title: row.title,
+          url: row.url,
+          value:
+            row.metrics?.min_salary || row.metrics?.max_salary
+              ? `${row.metrics.min_salary || "?"}–${row.metrics.max_salary || "?"}`
+              : "",
+          detail: row.source,
+        })),
+      ),
+    ]),
+  );
+
+  const orbit = h("section", { class: "panel" }, [
+    h("h2", {}, "Starlink constellation"),
+    h(
+      "p",
+      { class: "muted" },
+      obs.space.count
+        ? `${Number(obs.space.count).toLocaleString("en-US")} tracked objects${
+            obs.space.inclination
+              ? ` · inclination ${obs.space.inclination.min.toFixed(1)}–${obs.space.inclination.max.toFixed(1)}°`
+              : ""
+          }`
+        : "Waiting on CelesTrak GP.",
+    ),
+  ]);
+  if (obs.space.sample?.length) {
+    const ow = 960;
+    const oh = 280;
+    const dots = obs.space.sample
+      .filter((row) => row.inc != null && row.motion != null)
+      .map((row) => {
+        const x = ((row.inc - 0) / 110) * (ow - 40) + 20;
+        const y = oh - 20 - ((row.motion - 12) / 6) * (oh - 40);
+        return `<circle cx="${x.toFixed(1)}" cy="${Math.max(12, Math.min(oh - 12, y)).toFixed(1)}" r="3" fill="#7eb6ff"><title>${row.name}</title></circle>`;
+      })
+      .join("");
+    const plot = h("div", { class: "map-svg" });
+    plot.innerHTML = `<svg viewBox="0 0 ${ow} ${oh}" role="img" aria-label="Starlink inclination vs mean motion"><rect width="${ow}" height="${oh}" fill="#0c120d"></rect>${dots}</svg>`;
+    orbit.append(plot);
+    orbit.append(h("p", { class: "muted" }, "Each dot is a satellite: x = inclination, y = mean motion (orbits/day)."));
+  }
+  wrap.append(orbit);
+
   const briefing = digest.briefing || {};
   const tell = briefing.tell_a_human || [];
   const watch = briefing.watch_now || [];
@@ -385,50 +659,6 @@ function renderDigest() {
     );
   }
 
-  const alertsSection = renderAlertsSection(digest.alerts);
-  if (alertsSection) wrap.append(alertsSection);
-  const pillarSection = renderPillarGrid(digest.categories);
-  if (pillarSection) wrap.append(pillarSection);
-  const opportunitiesSection = renderOpportunitiesSection(digest.opportunities);
-  if (opportunitiesSection) wrap.append(opportunitiesSection);
-  const moversSection = renderMoversStrip(digest.movers);
-  if (moversSection) wrap.append(moversSection);
-
-  const impact = h("div", { class: "impact" });
-  if (!book.clusters.length) impact.append(h("p", { class: "muted" }, "No story is repeated across two feeds yet."));
-  for (const cluster of book.clusters) {
-    impact.append(
-      h("article", {}, [
-        h("div", {}, [h("span", { class: "pill" }, cluster.channel), h("small", {}, `${cluster.count} feeds`)]),
-        h("a", { href: cluster.url || "#", target: "_blank", rel: "noreferrer" }, cluster.label),
-        h("p", {}, `${cluster.sources.join(" · ")}. Books that can actually move here: ${cluster.books}.`),
-      ]),
-    );
-  }
-  wrap.append(h("section", { class: "panel tight" }, [h("h2", {}, "Story → channel"), impact]));
-
-  const actions = h("ol", { class: "actions" }, book.actions.map((line) => h("li", {}, line)));
-  wrap.append(h("section", { class: "panel tight" }, [h("h2", {}, "Readings"), actions]));
-
-  // Per-feed measured statistics (actual values), not an inventory of source types.
-  const table = h("table", { class: "ledger" }, [
-    h("thead", {}, [
-      h("tr", {}, [h("th", {}, "Feed"), h("th", {}, "Desk"), h("th", { class: "num" }, "n"), h("th", {}, "Reading")]),
-    ]),
-    h(
-      "tbody",
-      {},
-      book.ledger.map((row) =>
-        h("tr", {}, [
-          h("td", {}, row.source),
-          h("td", {}, row.category),
-          h("td", { class: "num" }, String(row.n)),
-          h("td", {}, row.stat),
-        ]),
-      ),
-    ),
-  ]);
-  wrap.append(h("section", { class: "panel tight" }, [h("h2", {}, `Feed readings · ${book.ledger.length}`), table]));
   return wrap;
 }
 
@@ -1028,12 +1258,8 @@ function renderAgent() {
     ["./data/windows/current.json", "Current 15-minute world slice"],
     ["./data/windows/index.json", "Index of recent 15-minute windows"],
     ["./data/digest.json", "Seed digest JSON"],
-    ["./data/manifest.json", "Fetch manifest"],
-    ["./data/seed-snapshot.json", "Seed signals"],
+    ["./data/seed-snapshot.json", "Full seed signals"],
     ["./data/search-index.json", "Compact search index"],
-    ["./data/windows/current.json", "Current 15-minute world slice (JSON)"],
-    ["./data/sources-catalog.json", "Full source catalog"],
-    ["./data/sources.json", "Catalog copy for agents"],
   ]) {
     links.append(h("li", {}, [h("a", { href, target: "_blank", rel: "noreferrer" }, label), h("code", {}, href.replace("./", ""))]));
   }
