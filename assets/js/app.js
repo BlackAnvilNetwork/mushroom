@@ -73,7 +73,7 @@ function rebuild() {
   const merged = [];
   for (const list of state.bySource.values()) merged.push(...list);
   state.signals = applyClusterBoost(dedupeSignals(merged));
-  state.digest = buildDigest(state.signals, [...state.health.values()]);
+  state.digest = buildDigest(state.signals, [...state.health.values()], new Date().toISOString(), ADAPTERS.length);
   scheduleRender();
 }
 
@@ -307,7 +307,7 @@ function paintChrome() {
 }
 
 function renderDigest() {
-  const digest = state.digest || buildDigest(state.signals, [...state.health.values()]);
+  const digest = digestNow();
   const book = analyze(state.signals);
   const wrap = h("div", { class: "view" });
   const regime = h("div", { class: "regime" }, [
@@ -370,7 +370,19 @@ function renderDigest() {
     );
   }
 
-  const impact = h("div", { class: "impact" });  if (!book.clusters.length) impact.append(h("p", { class: "muted" }, "No story is repeated across two feeds yet."));
+  const coverageSection = renderCoverageStrip(digest.coverage);
+  if (coverageSection) wrap.append(coverageSection);
+  const alertsSection = renderAlertsSection(digest.alerts);
+  if (alertsSection) wrap.append(alertsSection);
+  const pillarSection = renderPillarGrid(digest.categories);
+  if (pillarSection) wrap.append(pillarSection);
+  const opportunitiesSection = renderOpportunitiesSection(digest.opportunities);
+  if (opportunitiesSection) wrap.append(opportunitiesSection);
+  const moversSection = renderMoversStrip(digest.movers);
+  if (moversSection) wrap.append(moversSection);
+
+  const impact = h("div", { class: "impact" });
+  if (!book.clusters.length) impact.append(h("p", { class: "muted" }, "No story is repeated across two feeds yet."));
   for (const cluster of book.clusters) {
     impact.append(
       h("article", {}, [
@@ -418,6 +430,111 @@ function regimeFormula(book) {
 
 function statCell(label, value, note) {
   return h("div", { class: "stat" }, [h("span", {}, label), h("b", {}, value), h("small", {}, note)]);
+}
+
+function digestNow() {
+  return (
+    state.digest ||
+    buildDigest(state.signals, [...state.health.values()], new Date().toISOString(), ADAPTERS.length)
+  );
+}
+
+function renderCoverageStrip(coverage) {
+  if (!coverage) return null;
+  const cells = PILLARS.filter((pillar) => (coverage.byPillar?.[pillar.id] || 0) > 0).map((pillar) =>
+    statCell(pillar.label, String(coverage.byPillar[pillar.id]), "signals this pull"),
+  );
+  cells.push(
+    statCell(
+      "Feeds reporting",
+      `${coverage.sourcesWithSignals ?? "—"} / ${coverage.adapterCount ?? "—"}`,
+      "sources with ≥1 signal",
+    ),
+  );
+  return h("section", { class: "panel tight" }, [
+    h("h2", {}, "Coverage"),
+    h("div", { class: "statbar coverage-strip" }, cells),
+  ]);
+}
+
+function renderAlertsSection(alerts) {
+  if (!alerts?.length) return null;
+  const row = h("div", { class: "alert-row" });
+  for (const alert of alerts) {
+    row.append(
+      h("a", { href: alert.url || "#", target: "_blank", rel: "noreferrer" }, [
+        h("em", {}, alert.kind),
+        h("b", {}, alert.title),
+        h("small", {}, alert.severity != null ? String(alert.severity) : ""),
+      ]),
+    );
+  }
+  return h("section", { class: "panel tight" }, [h("h2", {}, `Alerts · ${alerts.length}`), row]);
+}
+
+function renderPillarGrid(categories) {
+  const grid = h("div", { class: "pillar-grid" });
+  let columns = 0;
+  for (const pillar of PILLARS) {
+    const bytes = categories?.[pillar.id] || [];
+    if (!bytes.length) continue;
+    columns += 1;
+    const col = h("article", { class: `pillar pillar-${pillar.id}` }, [
+      h("header", {}, [h("h2", {}, pillar.label), h("span", { class: "pill" }, String(bytes.length))]),
+      ...bytes.map((item) =>
+        h("a", { class: "byte", href: item.url, target: "_blank", rel: "noreferrer" }, [
+          h("strong", {}, item.title),
+          h("span", {}, item.why_it_matters),
+          h("small", {}, `${item.source} · ${item.score != null ? Number(item.score).toFixed(2) : "—"}`),
+        ]),
+      ),
+    ]);
+    grid.append(col);
+  }
+  if (!columns) return null;
+  return h("section", { class: "panel" }, [h("h2", {}, "Desks"), grid]);
+}
+
+function renderOpportunitiesSection(opportunities) {
+  if (!opportunities?.length) return null;
+  const list = h("div", { class: "feed" });
+  for (const item of opportunities) {
+    list.append(
+      h("article", { class: "card pillar-jobs" }, [
+        h("header", {}, [h("span", { class: "pill" }, item.kind || "opportunity"), h("small", {}, item.source || "")]),
+        h("a", { href: item.url, target: "_blank", rel: "noreferrer" }, h("h3", {}, item.title)),
+        h("p", {}, item.why_it_matters),
+      ]),
+    );
+  }
+  return h("section", { class: "panel" }, [h("h2", {}, `Opportunities · ${opportunities.length}`), list]);
+}
+
+function renderMoversStrip(movers) {
+  const crypto = movers?.crypto || [];
+  const fx = movers?.fx || [];
+  if (!crypto.length && !fx.length) return null;
+  const row = h("div", { class: "mover-row" });
+  for (const coin of crypto) {
+    const change = Number(coin.change_pct);
+    row.append(
+      h("a", { class: `mover ${change >= 0 ? "up" : "down"}`, href: coin.url || "#", target: "_blank", rel: "noreferrer" }, [
+        h("b", {}, coin.symbol || coin.name),
+        h("span", {}, fmtPct(change)),
+        h("small", {}, coin.price_usd != null ? fmtUsd(coin.price_usd) : ""),
+      ]),
+    );
+  }
+  for (const pair of fx) {
+    row.append(
+      h("a", { class: "mover", href: pair.url || "#", target: "_blank", rel: "noreferrer" }, [
+        h("b", {}, pair.pair),
+        h("span", {}, pair.rate != null ? Number(pair.rate).toFixed(4) : "—"),
+        h("small", {}, "FX"),
+      ]),
+    );
+  }
+  return h("section", { class: "panel tight" }, [h("h2", {}, "Movers"), row]);
 }
 
 function renderExplore() {
@@ -749,7 +866,7 @@ async function refreshBulkLive() {
   state.bulkLiveError = null;
   scheduleRender();
   try {
-    const digest = state.digest || buildDigest(state.signals, [...state.health.values()]);
+    const digest = digestNow();
     state.bulkLive = await loadAllBulkDesks(digest, state.signals);
   } catch (error) {
     state.bulkLiveError = error.message || String(error);
@@ -761,7 +878,7 @@ async function refreshBulkLive() {
 
 function renderBulk() {
   const wrap = h("div", { class: "view" });
-  const digest = state.digest || buildDigest(state.signals, [...state.health.values()]);
+  const digest = digestNow();
   const ctx = state.bulkLive?.ctx || extractBulkContext(digest, state.signals);
   const desks = state.bulkLive?.desks || [];
 
@@ -867,7 +984,7 @@ function renderBulk() {
 }
 
 function renderAgent() {
-  const digest = state.digest || buildDigest(state.signals);
+  const digest = digestNow();
   const wrap = h("div", { class: "view" });
   wrap.append(
     h("div", { class: "view-head" }, [

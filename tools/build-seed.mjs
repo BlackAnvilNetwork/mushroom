@@ -183,7 +183,7 @@ for (const signal of signals) {
 }
 
 const generatedAt = new Date().toISOString();
-const digest = buildDigest(signals, health, generatedAt);
+const digest = buildDigest(signals, health, generatedAt, ADAPTERS.length);
 const ok = health.filter((row) => row.status === "ok" || row.status === "snapshot").length;
 const failed = health.length - ok;
 const adapterCount = ADAPTERS.length + 1;

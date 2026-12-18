@@ -196,6 +196,8 @@ main { padding: 0 22px 28px; max-width: 1440px; margin: 0 auto; }
 .mover.up span { color: var(--good); }
 .mover.down span { color: var(--danger); }
 .mover small, .alert-row em { color: var(--muted); font-style: normal; font-size: 0.75rem; }
+.alert-row b { font-size: 0.88rem; line-height: 1.25; }
+.coverage-strip { margin-top: 10px; }
 .pillar-grid, .chart-grid, .bulk-grid, .health-list, .directory, .feed {
   display: grid;
   gap: 12px;
