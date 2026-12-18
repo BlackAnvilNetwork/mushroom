@@ -1,7 +1,9 @@
 /** Deep now tab: topic pills, corpus cards, searchable bulk catalog. */
 
-import { extractBulkContext } from "./bulk-live.js";
+import { extractBulkContext, loadBulkIndex } from "./bulk-live.js";
 import { ensureDeepAgentsStyles } from "./agents-panel.js";
+
+let catalogCache = null;
 
 function fmtWhen(iso) {
   if (!iso) return "unknown";
@@ -19,7 +21,7 @@ function fmtCount(value) {
   return number.toLocaleString("en-US");
 }
 
-function renderCatalog(h, bulkIndex) {
+function buildCatalog(h, bulkIndex) {
   const datasets = bulkIndex?.datasets || [];
   const total = fmtCount(bulkIndex?.total_estimated_records);
   const section = h("section", { class: "panel da-catalog" }, [
@@ -75,6 +77,28 @@ function renderCatalog(h, bulkIndex) {
   return section;
 }
 
+function renderCatalog(h, bulkIndex) {
+  const data = bulkIndex?.datasets?.length ? bulkIndex : catalogCache;
+  if (data?.datasets?.length) {
+    catalogCache = data;
+    return buildCatalog(h, data);
+  }
+  const section = h("section", { class: "panel da-catalog" }, [
+    h("h2", {}, "Bulk dataset catalog"),
+    h("p", { class: "muted" }, "Catalog is still loading."),
+  ]);
+  loadBulkIndex().then((index) => {
+    if (index?.datasets?.length) {
+      catalogCache = index;
+      if (section.isConnected) section.replaceWith(buildCatalog(h, index));
+      return;
+    }
+    const note = section.querySelector("p");
+    if (note) note.textContent = "Bulk catalog could not be loaded.";
+  });
+  return section;
+}
+
 export function renderDeepNow({ h, digest, signals, bulkLive, bulkIndex, loading, error, onRefresh, onQuery }) {
   ensureDeepAgentsStyles();
   const ctx = bulkLive?.ctx || extractBulkContext(digest, signals);
@@ -104,7 +128,10 @@ export function renderDeepNow({ h, digest, signals, bulkLive, bulkIndex, loading
           class: on ? "da-pill is-on" : "da-pill",
           "aria-pressed": on ? "true" : "false",
           disabled: loading ? "disabled" : null,
-          onClick: () => onQuery(suggestion.query),
+          onClick: () => {
+            input.blur();
+            onQuery(suggestion.query);
+          },
         },
         suggestion.label,
       ),
@@ -135,7 +162,14 @@ export function renderDeepNow({ h, digest, signals, bulkLive, bulkIndex, loading
       ctx.custom
         ? h(
             "button",
-            { type: "button", disabled: loading ? "disabled" : null, onClick: () => onQuery("") },
+            {
+              type: "button",
+              disabled: loading ? "disabled" : null,
+              onClick: () => {
+                input.blur();
+                onQuery("");
+              },
+            },
             "Use top story",
           )
         : null,

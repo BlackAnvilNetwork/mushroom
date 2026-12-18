@@ -149,9 +149,86 @@ function tokenContext(label, token) {
   return `${titleCaseToken(token)} ${match[1]}`;
 }
 
+const WEAK_TOPIC = new Set(
+  "best wants home christmas quietly proof another employees promotions least bundles phone keep late mother sister promised jewelry retire immediately question here's here year years what means".split(
+    " ",
+  ),
+);
+
+const TOPIC_STOP = new Set(
+  "trump president congress year years news bill bills house senate york times stock biggest since grill veto override says said".split(" "),
+);
+
+const TOPIC_NEWS = new Set([
+  "nyt_home_rss",
+  "nyt_business_rss",
+  "wired_rss",
+  "dw_rss",
+  "fastcompany_rss",
+  "cnbc_business_rss",
+  "marketwatch_top_rss",
+]);
+
+function isTitleCase(label) {
+  const parts = String(label || "")
+    .split(/\s+/)
+    .filter((word) => /[A-Za-z]{4,}/.test(word));
+  if (parts.length < 4) return false;
+  return parts.filter((word) => /^[A-Z]/.test(word)).length / parts.length >= 0.65;
+}
+
+function distinctiveWords(label) {
+  return String(label || "")
+    .replace(/[’‘]/g, "'")
+    .split(/[^A-Za-z0-9']+/)
+    .map((word) => word.replace(/'s$/i, ""))
+    .filter((word) => {
+      const low = word.toLowerCase();
+      return word.length >= 4 && !STOP.has(low) && !GENERIC.has(low) && !WEAK_TOPIC.has(low) && !/^\d+$/.test(word);
+    });
+}
+
+function windowQuery(cluster) {
+  const found = distinctiveWords(cluster.label);
+  const token = String(cluster.token || "").toLowerCase();
+  const idx = found.findIndex((word) => word.toLowerCase() === token);
+  let picked = idx >= 0 ? found.slice(Math.max(0, idx - 1), idx + 3) : found.slice(0, 4);
+  if (idx >= 0 && token.length >= 4) {
+    const next = String(cluster.label || "").match(new RegExp(`\\b${token}\\s+([A-Za-z]{3,})\\b`, "i"));
+    const short = next?.[1] || "";
+    if (short.length === 3 && !STOP.has(short.toLowerCase()) && !picked.some((word) => word.toLowerCase() === short.toLowerCase())) {
+      picked = [...picked.slice(0, 2), short, ...picked.slice(2)];
+    }
+  }
+  const uniq = [];
+  for (const word of picked) {
+    if (!uniq.some((seen) => seen.toLowerCase() === word.toLowerCase())) uniq.push(word);
+  }
+  return uniq
+    .slice(0, 4)
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+    .join(" ");
+}
+
+function strongQuery(query) {
+  const terms = String(query || "")
+    .split(/\s+/)
+    .filter(Boolean);
+  if (!terms.length) return false;
+  if (terms.length === 1 && (terms[0].length < 5 || WEAK_TOPIC.has(terms[0].toLowerCase()) || GENERIC.has(terms[0].toLowerCase()))) return false;
+  return terms.some((term) => !WEAK_TOPIC.has(term.toLowerCase()) && !GENERIC.has(term.toLowerCase()) && term.length >= 4);
+}
+
 /** Short search phrase for one clustered story. Never appends tickers. */
 export function storyQuery(cluster) {
   if (!cluster) return "";
+  const token = String(cluster.token || "").toLowerCase();
+  if (token && GENERIC.has(token)) return "";
+  if (token && WEAK_TOPIC.has(token) && (lifestyleLabel(cluster.label) || !labelHasName(cluster.label))) return "";
+  if (isTitleCase(cluster.label)) {
+    const titled = windowQuery(cluster);
+    return strongQuery(titled) ? titled : "";
+  }
   const phrases = properPhrases(cluster.label).filter((phrase) => !phrase.split(/\s+/).every((word) => GENERIC.has(word.toLowerCase())));
   const multi = phrases.filter((phrase) => phrase.includes(" "));
   const single = phrases.filter((phrase) => !phrase.includes(" ") && phrase.length >= 4 && !GENERIC.has(phrase.toLowerCase()));
@@ -173,11 +250,80 @@ export function storyQuery(cluster) {
   const around = tokenContext(cluster.label, cluster.token);
   if (around) push(around);
   for (const phrase of multi) push(phrase);
-  if (cluster.token && !GENERIC.has(cluster.token)) push(titleCaseToken(cluster.token));
+  if (cluster.token && !GENERIC.has(cluster.token) && !WEAK_TOPIC.has(String(cluster.token).toLowerCase())) {
+    push(titleCaseToken(cluster.token));
+  }
   if (!around || around.split(/\s+/).length < 2) {
     for (const phrase of single) push(phrase);
   }
-  return parts.join(" ") || cluster.channel || "";
+  const query = parts.join(" ");
+  if (strongQuery(query)) return query;
+  const fallback = windowQuery(cluster);
+  return strongQuery(fallback) ? fallback : "";
+}
+
+function lifestyleLabel(label) {
+  return /\b(best|bundles|how to|here's|retire|rmd|promotions|jewelry|cell phone|shopping)\b/i.test(String(label || ""));
+}
+
+function labelHasName(label) {
+  const text = String(label || "");
+  if (/\b[A-Z]{2,}\b/.test(text)) return true;
+  return text
+    .replace(/[’‘]/g, "'")
+    .split(/\s+/)
+    .slice(1)
+    .some((word) => /^[A-Z][a-z]{2,}/.test(word));
+}
+
+function adviceLabel(label) {
+  const text = String(label || "").trim();
+  return lifestyleLabel(text) || /[?]/.test(text) || /^['"‘“]/.test(text);
+}
+
+function clusterIsUsable(cluster) {
+  const token = String(cluster?.token || "").toLowerCase();
+  if (!token || /^\d+$/.test(token) || GENERIC.has(token)) return false;
+  if (adviceLabel(cluster.label) || !labelHasName(cluster.label)) return false;
+  if (WEAK_TOPIC.has(token) && !labelHasName(cluster.label)) return false;
+  return strongQuery(storyQuery(cluster));
+}
+
+/** News clusters for Deep Now. Advice and shopping feeds are left out so a repeated lifestyle token cannot replace the window story. */
+function topicClusters(signals) {
+  const docs = (signals || []).filter((signal) => TOPIC_NEWS.has(signal.sourceId) && signal.title);
+  const buckets = new Map();
+  for (const doc of docs) {
+    const tokens = new Set(
+      doc.title
+        .toLowerCase()
+        .split(/[^a-z0-9]+/)
+        .filter((word) => word.length > 3 && !/^\d+$/.test(word) && !STOP.has(word) && !GENERIC.has(word) && !WEAK_TOPIC.has(word) && !TOPIC_STOP.has(word)),
+    );
+    for (const token of tokens) {
+      if (!buckets.has(token)) buckets.set(token, []);
+      buckets.get(token).push(doc);
+    }
+  }
+  const ranked = [...buckets.entries()]
+    .filter(([, list]) => list.length >= 2)
+    .sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0]));
+  const used = new Set();
+  const clusters = [];
+  for (const [token, list] of ranked) {
+    const fresh = list.filter((doc) => !used.has(doc.id));
+    if (fresh.length < 2) continue;
+    if (adviceLabel(fresh[0].title) || !labelHasName(fresh[0].title)) continue;
+    fresh.forEach((doc) => used.add(doc.id));
+    clusters.push({
+      token,
+      label: fresh[0].title,
+      count: fresh.length,
+      channel: "",
+    });
+    if (clusters.length >= 6) break;
+  }
+  return clusters;
 }
 
 function quakeSuggestion(digest, signals) {
@@ -221,14 +367,29 @@ function cveSuggestion(digest) {
   return { id: "cve", label: id, query: id, kind: "cyber", detail: "Named vulnerability in this window’s alerts." };
 }
 
-function clusterSuggestions(digest) {
-  const clusters = digest?.analysis?.clusters || [];
+function clusterSuggestions(digest, signals) {
+  const digestClusters = digest?.analysis?.clusters || [];
+  const digestUsable = digestClusters.filter(clusterIsUsable);
+  const local = topicClusters(signals).filter(clusterIsUsable);
+  const digestTopWeak = digestClusters.length > 0 && !clusterIsUsable(digestClusters[0]);
+  let clusters = digestUsable.length && !digestTopWeak ? digestUsable : [];
+  if (!clusters.length) {
+    const merged = [];
+    const seenQuery = new Set();
+    for (const cluster of [...digestUsable, ...local].sort((a, b) => (b.count || 0) - (a.count || 0))) {
+      const query = storyQuery(cluster).toLowerCase();
+      if (!query || seenQuery.has(query)) continue;
+      seenQuery.add(query);
+      merged.push(cluster);
+    }
+    clusters = merged.length ? merged : local;
+  }
   return clusters.slice(0, 4).map((cluster, index) => {
     const query = storyQuery(cluster);
     return {
       id: `cluster-${index}`,
-      label: query || cluster.channel || cluster.token,
-      query: query || cluster.channel || cluster.token,
+      label: query,
+      query,
       kind: "cluster",
       detail: [cluster.channel, cluster.count ? `${cluster.count} feeds` : "", cluster.label].filter(Boolean).join(" · "),
       channel: cluster.channel || "",
@@ -250,7 +411,7 @@ export function extractBulkContext(digest, signals = []) {
     seen.add(key);
     suggestions.push(row);
   };
-  for (const row of clusterSuggestions(digest)) push(row);
+  for (const row of clusterSuggestions(digest, signals)) push(row);
   push(quakeSuggestion(digest, signals));
   push(cveSuggestion(digest));
   if (!suggestions.length) {
@@ -435,7 +596,7 @@ function formatRecords(entry) {
   return clip(entry.measured || entry.estimate || "", 90);
 }
 
-function loadBulkIndex() {
+export function loadBulkIndex() {
   if (!bulkIndexPromise) {
     bulkIndexPromise = getJson("./data/bulk-index.json").then(
       (data) => data,
@@ -706,7 +867,12 @@ export const BULK_DESKS = [
               badge: "Topic search",
               group: "topic",
             }),
-          ).filter((row) => topicMatch(row.title, attempt) || topicMatch(row.title, phrase));
+          ).filter((row) => {
+            if (topicMatch(row.title, ctx.query) || topicMatch(row.title, phrase)) return true;
+            const distinctive = Math.max(topicTerms(phrase).length, topicTerms(ctx.query).length);
+            if (distinctive >= 2) return false;
+            return topicMatch(row.title, attempt);
+          });
           if (!topicHits.length) continue;
           break;
         } catch {

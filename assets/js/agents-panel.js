@@ -92,17 +92,20 @@ function showToast(message) {
 
 let copiedLabel = "";
 let copiedUntil = 0;
+let copiedMessage = "";
 
 function flashCopied(button, message) {
   const label = button.dataset.label || button.textContent;
   button.dataset.label = label;
   copiedLabel = label;
+  copiedMessage = message || "Copied!";
   copiedUntil = Date.now() + 1600;
   button.textContent = "Copied!";
   button.classList.add("is-copied");
   showToast(message || "Copied!");
   clearTimeout(flashCopied.timer);
   flashCopied.timer = setTimeout(() => {
+    if (Date.now() < copiedUntil) return;
     copiedLabel = "";
     copiedUntil = 0;
     document.querySelectorAll(".da-copy").forEach((node) => {
@@ -172,7 +175,9 @@ export function renderAgentsPanel({ h, digest, copyText, digestExport, signalInd
     actions.append(button);
   }
   wrap.append(actions);
-  wrap.append(h("p", { id: "copy-status", class: "muted", "aria-live": "polite" }, ""));
+  wrap.append(
+    h("p", { id: "copy-status", class: "muted", "aria-live": "polite" }, Date.now() < copiedUntil ? copiedMessage : ""),
+  );
 
   const links = h("ul", { class: "agent-links" });
   for (const [href, label] of STATIC_LINKS) {
