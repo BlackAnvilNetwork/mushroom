@@ -1,12 +1,16 @@
 /**
- * Mushroom Attention Battle Royale — Data-First Three.js 3D Combat Arena & Live Tactical HUD
+ * Mushroom Attention Battle Royale — Spotlight 2-Column Data-First 3D Duel Arena
  *
- * ZERO abstract shapes: every contender is a 3D Stacked Evidence-Bar Column whose 5 vertical
- * segments literally encode real measured intelligence components (Base Rank, Cross-Source
- * Corroboration, Polymarket/Kalshi Backing, Outlier/Velocity Surge, Conquest Absorption),
- * paired with a high-DPI 3D CanvasTexture Telemetry Plaque and projected 3D->2D Live Cards.
- *
- * Uses vendored local Three.js (assets/vendor/three.module.min.js) with Canvas2D fallback.
+ * Crystal-clear, zero-clutter visual storytelling:
+ * - Only the 2 actively clashing contenders step forward onto the Left (-2.8, +1.4) and
+ *   Right (+2.8, +1.4) spotlight pads as full-brightness 5-segment 3D Stacked Evidence-Bar Columns.
+ * - Bystander contenders stand softly dimmed (opacity 0.30) in a semicircular gallery behind them
+ *   with ZERO overlapping background plaques (hover any bystander for an instant tooltip).
+ * - Between the two spotlighted columns, a bright 3D Energy Clash Beam + Power Tug-of-War
+ *   Impact Orb visually pushes toward the weaker contender, topped by a clear Phase Pill.
+ * - Exactly 2 non-overlapping Duel Cards (pinned LEFT and RIGHT) match the exact 2 clashing
+ *   stories in the top VS bar, with glowing SVG connector lines to their 3D columns and exact
+ *   color-coded evidence math.
  */
 
 import * as THREE from "../vendor/three.module.min.js";
@@ -36,8 +40,6 @@ function prefersReducedMotion() {
   return Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches);
 }
 
-// Segment color palette — consistent across 3D bars, legend strip, and projected cards.
-// Designed for maximum legibility on the deep-ink drafting stage in BOTH Dark & Light themes.
 const SEG_COLORS = {
   base:     { hex: 0x647b96, css: "#7b93b0", label: "Base Rank" },
   cluster:  { hex: 0x38bdf8, css: "#38bdf8", label: "Cluster Outlets" },
@@ -60,6 +62,11 @@ function deskInfo(desk) {
   return DESK_COLORS[desk] || DESK_COLORS.tech;
 }
 
+function truncate(str, max) {
+  const s = String(str || "").trim();
+  return s.length > max ? s.slice(0, max - 1).trimEnd() + "…" : s;
+}
+
 function createRenderer(w, h) {
   try {
     const r = new THREE.WebGLRenderer({
@@ -70,224 +77,120 @@ function createRenderer(w, h) {
     });
     r.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     r.setSize(Math.max(1, w), Math.max(1, h), false);
-    r.setClearColor(0x0d121a, 1);
+    r.setClearColor(0x0b1018, 1);
     return r;
   } catch {
     return null;
   }
 }
 
-function truncate(str, max) {
-  const s = String(str || "").trim();
-  return s.length > max ? s.slice(0, max - 1).trimEnd() + "…" : s;
-}
-
-/**
- * Compute the 5 real-data stacked bar components for a contender.
- */
 function computeSegments(c) {
   const base = Math.max(20, Number(c.basePower || 50));
   let cluster = 0;
   let market = 0;
   let surge = 0;
+  let clusterDetail = "";
+  let marketDetail = "";
   for (const ev of c.unlockedEvidence || []) {
     const b = Number(ev.bonus || 0);
-    if (ev.id === "cluster" || ev.id === "convergence") cluster += b;
-    else if (ev.id === "market") market += b;
-    else surge += b;
+    if (ev.id === "cluster" || ev.id === "convergence") {
+      cluster += b;
+      if (ev.id === "cluster" && !clusterDetail) clusterDetail = ev.label || "";
+    } else if (ev.id === "market") {
+      market += b;
+      if (!marketDetail) marketDetail = ev.label || "";
+    } else {
+      surge += b;
+    }
   }
   const conquest = Math.max(0, Number(c.conquestBonus || 0));
-  return { base, cluster, market, surge, conquest };
+  return { base, cluster, market, surge, conquest, clusterDetail, marketDetail };
 }
 
-/**
- * Extract compact real-world live telemetry string for a contender
- * (e.g. "6 outlets · POLY 21% YES -0.4¢" or "+4.5% 24h · M6.1").
- */
 function extractLiveMetricText(c) {
   if (c.marketSummary) {
-    const cl = (c.evidenceChips || []).find((ch) => /outlet/i.test(ch));
+    const cl = (c.evidenceChips || []).find((ch) => /outlet|source/i.test(ch));
     return cl ? cl + " · " + c.marketSummary : c.marketSummary;
   }
   if (Array.isArray(c.evidenceChips) && c.evidenceChips.length) {
     return c.evidenceChips.slice(0, 2).join(" · ");
   }
-  const parts = [];
-  const ev = c.unlockedEvidence || [];
-  const cl = ev.find((e) => e.id === "cluster");
-  if (cl) {
-    const m = String(cl.label || "").match(/×(\d+)/);
-    parts.push(m ? m[1] + " outlets" : cl.label);
-  }
-  const topPm = c.pmMatch?.matches?.[0];
-  if (topPm && topPm.market) {
-    const venue = topPm.venue === "kalshi" ? "KALSHI" : "POLY";
-    const pct = Math.round(Number(topPm.market.yesProb ?? 0) * 100);
-    const deltaVal = topPm.market.change24h ?? topPm.market.delta24h ?? topPm.market.delta;
-    let deltaStr = "";
-    if (deltaVal != null && Number.isFinite(Number(deltaVal)) && Math.abs(Number(deltaVal)) >= 0.05) {
-      const d = Number(deltaVal);
-      deltaStr = (d > 0 ? " +" : " ") + d.toFixed(1) + "¢";
-    }
-    parts.push(venue + " " + pct + "% YES" + deltaStr);
-  }
-  const metrics = c.signal?.metrics || {};
-  const chg = Number(metrics.change_pct ?? metrics.change_24h);
-  if (Number.isFinite(chg) && Math.abs(chg) >= 0.1 && parts.length < 2) {
-    parts.push((chg >= 0 ? "+" : "") + chg.toFixed(1) + "% 24h");
-  }
-  const mag = Number(metrics.magnitude);
-  if (Number.isFinite(mag) && mag >= 3 && parts.length < 2) {
-    parts.push("M" + mag.toFixed(1));
-  }
-  if (!parts.length) {
-    parts.push(c.source || "Live Desk");
-  }
-  return parts.slice(0, 2).join(" · ");
+  return c.source || "Live Desk";
 }
 
-/**
- * Build a human-readable, data-grounded "Why It Won" verdict for a clash.
- */
 function buildClashVerdict(entry) {
   if (entry?.reason) {
     return entry.reason + " · " + entry.winnerPower + " vs " + entry.loserPower + " PWR";
   }
   const w = entry.winner;
   const l = entry.loser;
-  const wEv = w.unlockedEvidence || [];
-  const reasons = [];
-  for (const e of wEv.slice(0, 2)) {
-    if (e.id === "market" && w.pmMatch?.matches?.[0]?.market) {
-      const pm = w.pmMatch.matches[0];
-      const v = pm.venue === "kalshi" ? "Kalshi" : "Poly";
-      const pct = Math.round(Number(pm.market.yesProb || 0) * 100);
-      reasons.push(v + " " + pct + "% YES (+" + e.bonus + ")");
-    } else {
-      reasons.push(e.label + " (+" + e.bonus + ")");
-    }
-  }
-  if (w.conquestBonus > 0 && reasons.length < 2) {
-    reasons.push("Conquest +" + w.conquestBonus);
-  }
-  const loserDesc = (l.unlockedEvidence?.length || 0) === 0
-    ? "1-source base signal"
-    : l.unlockedEvidence.length + "-signal rival";
-  const lead = reasons.length
-    ? reasons.join(" + ") + " overpowered " + loserDesc
-    : "Higher base rank (" + w.basePower + " vs " + l.basePower + ") overpowered " + loserDesc;
+  const tags = (w.unlockedEvidence || []).slice(0, 2).map((e) => e.label + " (+" + e.bonus + ")");
+  const lead = tags.length
+    ? tags.join(" + ") + " overpowered rival"
+    : "Base rank (" + w.basePower + " vs " + l.basePower + ") prevailed";
   return lead + " · " + entry.winnerPower + " vs " + entry.loserPower + " PWR";
 }
 
-/**
- * Create a crisp high-DPI CanvasTexture for a 3D Telemetry Plaque mounted above each column.
- */
-function createPlaqueCanvas(c, role = null) {
-  const W = 420;
-  const H = 136;
-  const canvas = document.createElement("canvas");
-  canvas.width = W;
-  canvas.height = H;
-  const ctx = canvas.getContext("2d");
-  if (!ctx) return canvas;
-
-  const dk = deskInfo(c.desk);
-  const isChamp = role === "champion";
-  const isAttacker = role === "attacker";
-  const isDefender = role === "defender";
-
-  const accent = isChamp ? "#fde047" : isAttacker ? "#38bdf8" : isDefender ? "#ff7b61" : dk.css;
-  const bg = isChamp
-    ? "rgba(22, 19, 10, 0.92)"
-    : isAttacker
-      ? "rgba(10, 22, 34, 0.92)"
-      : isDefender
-        ? "rgba(32, 14, 14, 0.92)"
-        : "rgba(12, 17, 25, 0.88)";
-
-  // Rounded backdrop
-  const r = 14;
-  ctx.beginPath();
-  ctx.moveTo(r, 2);
-  ctx.lineTo(W - r, 2);
-  ctx.quadraticCurveTo(W - 2, 2, W - 2, r);
-  ctx.lineTo(W - 2, H - r);
-  ctx.quadraticCurveTo(W - 2, H - 2, W - r, H - 2);
-  ctx.lineTo(r, H - 2);
-  ctx.quadraticCurveTo(2, H - 2, 2, H - r);
-  ctx.lineTo(2, r);
-  ctx.quadraticCurveTo(2, 2, r, 2);
-  ctx.closePath();
-  ctx.fillStyle = bg;
-  ctx.fill();
-  ctx.lineWidth = isChamp || isAttacker || isDefender ? 3 : 1.8;
-  ctx.strokeStyle = accent;
-  ctx.stroke();
-
-  // Left color stripe
-  ctx.fillStyle = accent;
-  ctx.fillRect(6, 12, 6, H - 24);
-
-  // Top telemetry row: DESK + LV + PWR
-  ctx.font = "700 18px 'IBM Plex Mono', ui-monospace, monospace";
-  ctx.fillStyle = accent;
-  const roleTag = isChamp ? "★ #1 " : isAttacker ? "⚔ ATK " : isDefender ? "🛡 DEF " : "";
-  ctx.fillText(roleTag + dk.short + " · LV " + c.level, 22, 30);
-
-  ctx.textAlign = "right";
-  ctx.font = "700 22px 'IBM Plex Mono', ui-monospace, monospace";
-  ctx.fillStyle = isChamp ? "#fde047" : "#f1f5f9";
-  ctx.fillText(c.effectivePower + " PWR", W - 18, 31);
-  ctx.textAlign = "left";
-
-  // Headline (2 lines max, word wrapped)
-  ctx.font = "600 20px 'Outfit', system-ui, sans-serif";
-  ctx.fillStyle = "#f8fafc";
-  const words = String(c.title || "").split(/\s+/);
-  let line1 = "";
-  let line2 = "";
-  for (const w of words) {
-    if ((line1 + " " + w).trim().length <= 32) {
-      line1 = (line1 + " " + w).trim();
-    } else if ((line2 + " " + w).trim().length <= 32) {
-      line2 = (line2 + " " + w).trim();
-    } else {
-      line2 = line2.slice(0, 30).trimEnd() + "…";
-      break;
-    }
+function buildEdgeTag(entry) {
+  const diff = Math.max(1, Number(entry.winnerPower || 0) - Number(entry.loserPower || 0));
+  const chips = (entry.winner?.evidenceChips || []).slice(0, 2);
+  if (chips.length) {
+    return "+" + diff + " PWR EDGE (" + chips.join(" + ").toUpperCase() + ")";
   }
-  ctx.fillText(line1, 22, 64);
-  if (line2) ctx.fillText(line2, 22, 90);
-
-  // Bottom metric line
-  ctx.font = "500 16px 'IBM Plex Mono', ui-monospace, monospace";
-  ctx.fillStyle = "#94a3b8";
-  const metricLine = truncate(extractLiveMetricText(c), 40);
-  ctx.fillText(metricLine, 22, 120);
-
-  return canvas;
+  const evs = (entry.winner?.unlockedEvidence || []).slice(0, 2).map((e) => e.label);
+  if (evs.length) {
+    return "+" + diff + " PWR EDGE (" + evs.join(" + ").toUpperCase() + ")";
+  }
+  return "+" + diff + " PWR EDGE";
 }
 
-/**
- * Create a flat floor-ring label CanvasTexture ("APEX ZONE >130 PWR", etc.)
- */
-function createFloorLabelTexture(text, colorCss) {
-  const canvas = document.createElement("canvas");
-  canvas.width = 512;
-  canvas.height = 64;
-  const ctx = canvas.getContext("2d");
-  if (ctx) {
-    ctx.clearRect(0, 0, 512, 64);
-    ctx.font = "700 24px 'IBM Plex Mono', ui-monospace, monospace";
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.fillStyle = colorCss;
-    ctx.fillText(text, 256, 32);
+function buildDuelCardElement(c, roleLabel, roleClass, pwrOverride, isWinner, onInspect) {
+  const segs = computeSegments(c);
+  const pwr = pwrOverride ?? c.effectivePower;
+  const dk = deskInfo(c.desk);
+
+  const items = [
+    { css: SEG_COLORS.base.css, text: "Base " + segs.base },
+  ];
+  if (segs.cluster > 0) {
+    const clTag = segs.clusterDetail ? " (" + segs.clusterDetail + ")" : "";
+    items.push({ css: SEG_COLORS.cluster.css, text: "Cluster +" + segs.cluster + clTag });
   }
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.needsUpdate = true;
-  return tex;
+  if (segs.market > 0) {
+    const mkTag = c.marketSummary ? " (" + truncate(c.marketSummary, 18) + ")" : "";
+    items.push({ css: SEG_COLORS.market.css, text: "Poly/Kalshi +" + segs.market + mkTag });
+  }
+  if (segs.surge > 0) {
+    items.push({ css: SEG_COLORS.surge.css, text: "Surge +" + segs.surge });
+  }
+  if (segs.conquest > 0) {
+    items.push({ css: SEG_COLORS.conquest.css, text: "Conquests +" + segs.conquest });
+  }
+
+  return el("button", {
+    type: "button",
+    class: "vi-duel-card " + roleClass + (isWinner === true ? " is-winning" : isWinner === false ? " is-losing" : ""),
+    onClick: () => onInspect?.(c.signal),
+  }, [
+    el("div", { class: "vi-duel-card-top" }, [
+      el("span", { class: "vi-duel-card-role" }, roleLabel),
+      el("span", { class: "vi-duel-card-pwr" }, "LV " + c.level + " · " + pwr + " PWR"),
+    ]),
+    el("div", { class: "vi-duel-card-title" }, truncate(c.title, 78)),
+    el("div", { class: "vi-duel-card-meta" }, [
+      el("span", { class: "vi-desk-pill", style: "color:" + dk.css }, dk.short),
+      el("span", {}, truncate(c.source || "Live Desk", 24)),
+      c.conquests > 0 ? el("span", { class: "vi-ko-pill" }, c.conquests + " KO") : null,
+    ]),
+    el("div", { class: "vi-duel-card-breakdown" },
+      items.map((it) =>
+        el("span", { class: "vi-bd-item" }, [
+          el("i", { style: "background:" + it.css }),
+          it.text,
+        ]),
+      ),
+    ),
+  ]);
 }
 
 const persistedSessions = new Map();
@@ -328,7 +231,7 @@ export function renderAttentionArenaSection({
   };
   let session = getOrCreateSession(deskFilter, false);
 
-  // Top Header + Open Editorial Controls
+  // Header & Controls
   const statusPill = el("span", { class: "vi-arena-status" }, "");
   const btnAuto = el("button", { type: "button", class: "vi-arena-btn" + (autoBattle ? " is-on" : "") }, autoBattle ? "Auto-Battle: ON" : "Auto-Battle: OFF");
   const btnClash = el("button", { type: "button", class: "vi-arena-btn is-primary", "data-arena-clash": "1" }, "Trigger Clash ⚔");
@@ -359,7 +262,7 @@ export function renderAttentionArenaSection({
         "LIVE DATA PVP · SELF-PLAYING ATTENTION ROYALE",
       ]),
       el("h2", { class: "vi-arena-title" }, "Attention Battle Royale"),
-      el("p", { class: "vi-arena-sub" }, "Every 3D column is a live signal stacked by real evidence (Base Rank + Cluster Outlets + Polymarket/Kalshi Odds + Surge + Conquests). Signals duel automatically for your attention."),
+      el("p", { class: "vi-arena-sub" }, "Two live stories step forward to duel for your attention. Each 3D bar is stacked by real evidence — stronger corroboration, Polymarket/Kalshi odds, and velocity overpower weaker rivals."),
     ]),
     el("div", { class: "vi-arena-controls" }, [
       statusPill,
@@ -371,33 +274,52 @@ export function renderAttentionArenaSection({
   section.append(head, filterRow);
 
   // =========================================================================
-  // 3D ARENA VIEWPORT (Deep-Ink Drafting Stage + Broadcast Strip + Projected HUD)
+  // SPOTLIGHT 3D DUEL VIEWPORT
   // =========================================================================
   const viewport = el("div", { class: "vi-arena-viewport" });
-  const stageHost = el("div", { class: "vi-arena-stage", "aria-label": "3D Stacked Evidence Attention Battle Royale Viewport" });
+  const stageHost = el("div", { class: "vi-arena-stage", "aria-label": "3D Spotlight Data Duel Stage" });
 
   // Top "HEAD-TO-HEAD DATA DUEL" Broadcast Strip
   const duelStrip = el("div", { class: "vi-duel-broadcast", "aria-live": "polite" });
 
-  // Projected 3D->2D Live Intelligence Cards + Combat Popups Overlay
-  const cardsLayer = el("div", { class: "vi-arena-cards-layer" });
+  // SVG Connector Lines from Left/Right Duel Cards to the 2 Spotlighted 3D Columns
+  const svgNS = "http://www.w3.org/2000/svg";
+  const connectorSvg = document.createElementNS(svgNS, "svg");
+  connectorSvg.setAttribute("class", "vi-duel-connectors");
+  connectorSvg.setAttribute("aria-hidden", "true");
+
+  // Exactly 2 Pinned Desktop Duel Cards (LEFT = Challenger, RIGHT = Defender/Champion)
+  const leftCardSlot = el("div", { class: "vi-duel-slot is-left" });
+  const rightCardSlot = el("div", { class: "vi-duel-slot is-right" });
+
+  // Crystal-Clear Center Phase Pill right above the 3D Clash Beam
+  const phasePill = el("div", { class: "vi-phase-pill", "aria-live": "polite" });
+
+  // Hover tooltip for dimmed bystander columns (zero plaques until hovered!)
+  const hoverTip = el("div", { class: "vi-hover-tip", hidden: true });
+
+  // Floating Combat Popups
   const popupLayer = el("div", { class: "vi-arena-popups-layer", "aria-hidden": "true" });
 
-  // Bottom Data Legend Strip inside the arena corner/footer
+  // Bottom 5-Segment Legend Strip
   const legendStrip = el("div", { class: "vi-arena-legend", "aria-label": "3D stacked bar segment legend" }, [
     el("span", { class: "vi-legend-item" }, [el("i", { style: "background:" + SEG_COLORS.base.css }), "Base Rank"]),
     el("span", { class: "vi-legend-item" }, [el("i", { style: "background:" + SEG_COLORS.cluster.css }), "Cluster Outlets"]),
     el("span", { class: "vi-legend-item" }, [el("i", { style: "background:" + SEG_COLORS.market.css }), "Poly/Kalshi Odds"]),
     el("span", { class: "vi-legend-item" }, [el("i", { style: "background:" + SEG_COLORS.surge.css }), "Surge/Outlier"]),
     el("span", { class: "vi-legend-item" }, [el("i", { style: "background:" + SEG_COLORS.conquest.css }), "Conquered PWR"]),
-    el("span", { class: "vi-legend-hint" }, "Drag to orbit · Hover column for details · Click to inspect"),
+    el("span", { class: "vi-legend-hint" }, "Hover bystander columns to inspect · Click any card or column for full brief"),
   ]);
 
-  viewport.append(stageHost, duelStrip, cardsLayer, popupLayer, legendStrip);
+  viewport.append(stageHost, duelStrip, connectorSvg, leftCardSlot, rightCardSlot, phasePill, hoverTip, popupLayer, legendStrip);
   section.append(viewport);
 
+  // Mobile-only stacked Duel Cards strip (below 3D canvas on < 640px so zero overlap!)
+  const mobileDuelStrip = el("div", { class: "vi-mobile-duel-cards" });
+  section.append(mobileDuelStrip);
+
   // =========================================================================
-  // OPEN EDITORIAL TACTICAL DECK BELOW THE 3D STAGE
+  // OPEN EDITORIAL TACTICAL DECK BELOW THE STAGE (CHAMPION + TOP-5 STANDINGS + LOG)
   // =========================================================================
   const deck = el("div", { class: "vi-arena-deck" });
   const champCol = el("div", { class: "vi-arena-col vi-arena-champ-col" });
@@ -407,60 +329,118 @@ export function renderAttentionArenaSection({
   section.append(deck);
 
   // =========================================================================
-  // DUEL BROADCAST & DECK RENDERERS
+  // DUEL STATE & HUD RENDERERS (GUARANTEED 1:1 MATCH BETWEEN VS BAR, CARDS, AND 3D)
   // =========================================================================
-  let activeClash = null; // { entry, phase, phaseElapsed, totalElapsed, attackerId, defenderId, winnerId, loserId }
+  let activeClash = null;
+  let lastShownDuel = null; // Keeps the spotlighted pair visible cleanly even between rounds
   let hoveredId = null;
 
-  function renderDuelBroadcast(entry, phaseLabel) {
+  function renderDuelHud(entry, phaseIndex = 2) {
     duelStrip.replaceChildren();
+    leftCardSlot.replaceChildren();
+    rightCardSlot.replaceChildren();
+    mobileDuelStrip.replaceChildren();
+
+    const champId = session.state.championId;
+
     if (!entry) {
-      const champ = session.getChampion();
-      const alive = session.getAlive();
-      duelStrip.append(
-        el("div", { class: "vi-duel-idle" }, [
-          el("span", { class: "vi-duel-kicker" }, "⚡ ATTENTION ROYALE · LIVE"),
-          el("span", { class: "vi-duel-idle-text" },
-            champ
-              ? "Reigning #1: [" + champ.levelTag + " · " + champ.effectivePower + " PWR] " + truncate(champ.title, 76) + " — " + alive.length + " contenders battling for attention"
-              : "Initializing live intelligence contenders…"),
-        ]),
-      );
+      // Pre-round fallback: show top 2 contenders in spotlight
+      const top2 = session.getAlive().sort((a, b) => b.effectivePower - a.effectivePower).slice(0, 2);
+      if (top2.length >= 2) {
+        const leftC = top2[1];
+        const rightC = top2[0];
+        duelStrip.append(
+          el("div", { class: "vi-duel-top" }, [
+            el("div", { class: "vi-duel-fighter is-left" }, [
+              el("span", { class: "vi-duel-badge" }, "LV " + leftC.level + " · " + leftC.effectivePower + " PWR"),
+              el("strong", { class: "vi-duel-headline" }, truncate(leftC.title, 52)),
+            ]),
+            el("div", { class: "vi-duel-vs-center" }, [
+              el("span", { class: "vi-duel-phase" }, "NEXT DUEL"),
+              el("span", { class: "vi-duel-vs" }, "⚡ VS ⚡"),
+            ]),
+            el("div", { class: "vi-duel-fighter is-right is-victor" }, [
+              el("strong", { class: "vi-duel-headline" }, truncate(rightC.title, 52)),
+              el("span", { class: "vi-duel-badge" }, "LV " + rightC.level + " · " + rightC.effectivePower + " PWR"),
+            ]),
+          ]),
+        );
+        const lCard = buildDuelCardElement(leftC, "⚔ CHALLENGER", "is-left", leftC.effectivePower, null, onInspectSignal);
+        const rCard = buildDuelCardElement(rightC, "👑 #1 CHAMPION", "is-right", rightC.effectivePower, null, onInspectSignal);
+        leftCardSlot.append(lCard);
+        rightCardSlot.append(rCard);
+        mobileDuelStrip.append(
+          buildDuelCardElement(leftC, "⚔ CHALLENGER", "is-left", leftC.effectivePower, null, onInspectSignal),
+          buildDuelCardElement(rightC, "👑 #1 CHAMPION", "is-right", rightC.effectivePower, null, onInspectSignal),
+        );
+        phasePill.className = "vi-phase-pill is-p1";
+        phasePill.textContent = "⚡ LOCKING ON · PREPARING EVIDENCE DUEL";
+      }
       return;
     }
 
-    const a = session.state.contenders.find((x) => x.id === entry.attackerId) || entry.winner;
-    const d = session.state.contenders.find((x) => x.id === entry.defenderId) || entry.loser;
-    const leftWon = a.id === entry.winner.id;
-    const aPwr = leftWon ? entry.winnerPower : entry.loserPower;
-    const dPwr = leftWon ? entry.loserPower : entry.winnerPower;
-    const total = Math.max(1, aPwr + dPwr);
-    const aPct = Math.max(15, Math.min(85, Math.round((aPwr / total) * 100)));
+    // Left = Attacker (Challenger), Right = Defender (or Champion) — EXACT SAME PAIR everywhere!
+    const leftC = session.state.contenders.find((x) => x.id === entry.attackerId) || entry.loser;
+    const rightC = session.state.contenders.find((x) => x.id === entry.defenderId) || entry.winner;
+    const leftWon = leftC.id === entry.winner.id;
+    const leftPwr = leftWon ? entry.winnerPower : entry.loserPower;
+    const rightPwr = leftWon ? entry.loserPower : entry.winnerPower;
+    const total = Math.max(1, leftPwr + rightPwr);
+    const leftPct = Math.max(18, Math.min(82, Math.round((leftPwr / total) * 100)));
+
+    const phaseShort = phaseIndex === 1
+      ? "R" + entry.round + " · CLASHING"
+      : phaseIndex === 2
+        ? "R" + entry.round + " · OVERPOWERING"
+        : "R" + entry.round + " · CONQUERED";
 
     duelStrip.append(
       el("div", { class: "vi-duel-top" }, [
         el("div", { class: "vi-duel-fighter is-left" + (leftWon ? " is-victor" : " is-fallen") }, [
-          el("span", { class: "vi-duel-badge" }, "LV " + a.level + " · " + aPwr + " PWR"),
-          el("strong", { class: "vi-duel-headline" }, truncate(a.title, 54)),
+          el("span", { class: "vi-duel-badge" }, "LV " + leftC.level + " · " + leftPwr + " PWR"),
+          el("strong", { class: "vi-duel-headline" }, truncate(leftC.title, 52)),
         ]),
         el("div", { class: "vi-duel-vs-center" }, [
-          el("span", { class: "vi-duel-phase" }, phaseLabel || "R" + entry.round + " CLASH"),
+          el("span", { class: "vi-duel-phase" }, phaseShort),
           el("span", { class: "vi-duel-vs" }, "⚡ VS ⚡"),
         ]),
         el("div", { class: "vi-duel-fighter is-right" + (!leftWon ? " is-victor" : " is-fallen") }, [
-          el("strong", { class: "vi-duel-headline" }, truncate(d.title, 54)),
-          el("span", { class: "vi-duel-badge" }, "LV " + d.level + " · " + dPwr + " PWR"),
+          el("strong", { class: "vi-duel-headline" }, truncate(rightC.title, 52)),
+          el("span", { class: "vi-duel-badge" }, "LV " + rightC.level + " · " + rightPwr + " PWR"),
         ]),
       ]),
       el("div", { class: "vi-duel-tug-track", "aria-label": "Duel power comparison" }, [
-        el("span", { class: "vi-duel-tug-left" + (leftWon ? " is-win" : ""), style: "width:" + aPct + "%" }),
-        el("span", { class: "vi-duel-tug-right" + (!leftWon ? " is-win" : ""), style: "width:" + (100 - aPct) + "%" }),
+        el("span", { class: "vi-duel-tug-left" + (leftWon ? " is-win" : ""), style: "width:" + leftPct + "%" }),
+        el("span", { class: "vi-duel-tug-right" + (!leftWon ? " is-win" : ""), style: "width:" + (100 - leftPct) + "%" }),
       ]),
       el("div", { class: "vi-duel-verdict" }, [
         el("span", { class: "vi-duel-verdict-tag" }, "WHY IT WON"),
         el("span", { class: "vi-duel-verdict-copy" }, buildClashVerdict(entry)),
       ]),
     );
+
+    const leftRole = leftC.id === champId ? "👑 CHAMPION · CHALLENGER" : "⚔ CHALLENGER";
+    const rightRole = rightC.id === champId ? "👑 #1 CHAMPION" : "🛡 DEFENDER";
+
+    leftCardSlot.append(buildDuelCardElement(leftC, leftRole, "is-left", leftPwr, leftWon, onInspectSignal));
+    rightCardSlot.append(buildDuelCardElement(rightC, rightRole, "is-right", rightPwr, !leftWon, onInspectSignal));
+
+    mobileDuelStrip.append(
+      buildDuelCardElement(leftC, leftRole, "is-left", leftPwr, leftWon, onInspectSignal),
+      buildDuelCardElement(rightC, rightRole, "is-right", rightPwr, !leftWon, onInspectSignal),
+    );
+
+    if (phaseIndex === 1) {
+      phasePill.className = "vi-phase-pill is-p1";
+      phasePill.textContent = "⚡ CLASHING · COMPARING EVIDENCE";
+    } else if (phaseIndex === 2) {
+      phasePill.className = "vi-phase-pill is-p2";
+      phasePill.textContent = "🔥 OVERPOWERING · " + buildEdgeTag(entry);
+    } else {
+      const gain = Math.max(4, Number(entry.winnerPower || 0) - Number(entry.loserPower || 0));
+      phasePill.className = "vi-phase-pill is-p3";
+      phasePill.textContent = "👑 CONQUERED · ABSORBING +" + gain + " PWR → #1 THRONE";
+    }
   }
 
   function renderDeck() {
@@ -490,10 +470,9 @@ export function renderAttentionArenaSection({
         segs.market ? el("span", { class: "is-market" }, "+" + segs.market + " Market") : null,
         segs.surge ? el("span", { class: "is-surge" }, "+" + segs.surge + " Surge") : null,
         segs.conquest ? el("span", { class: "is-conquest" }, "+" + segs.conquest + " Conquest") : null,
-        el("span", { class: "is-terr" }, "· " + Math.round(champ.territory) + "% Territory · " + champ.conquests + " KO"),
+        el("span", { class: "is-terr" }, "· " + Math.round(champ.territoryPct ?? champ.territory ?? 0) + "% Territory · " + champ.conquests + " KO"),
       ]);
 
-      // Stacked horizontal bar mirroring the 3D column segments
       const totP = Math.max(1, champ.effectivePower);
       const segBar = el("div", { class: "vi-seg-mini-bar", title: "Stacked evidence power breakdown" }, [
         el("span", { style: "width:" + ((segs.base / totP) * 100).toFixed(1) + "%;background:" + SEG_COLORS.base.css }),
@@ -511,7 +490,6 @@ export function renderAttentionArenaSection({
 
       champCol.append(champHead, champTitle, mathLine, segBar, evTags);
 
-      // Preserve canonical bordered Polymarket/Kalshi strip if champion is market-backed
       if (champ.pmMatch?.matches?.length) {
         const pmHost = el("div", { class: "vi-champ-pm" });
         mountSignalMarketStrip(pmHost, champ.signal, champ.pmMatch);
@@ -519,30 +497,32 @@ export function renderAttentionArenaSection({
       }
     }
 
-    // 2. Live Contenders Leaderboard (stacked mini-bar per row)
+    // 2. Live Top-5 Standings Rail (Zero Clutter)
     contendersCol.replaceChildren();
     contendersCol.append(
       el("div", { class: "vi-col-head" }, [
-        el("span", {}, "ACTIVE CONTENDERS (" + alive.length + ")"),
+        el("span", {}, "LIVE TOP-5 STANDINGS (" + alive.length + " ALIVE)"),
         el("span", { class: "vi-col-sub" }, "PWR · LV · EVIDENCE"),
       ]),
     );
     const maxPwr = Math.max(120, alive[0]?.effectivePower || 120);
     const list = el("div", { class: "vi-contender-list" });
-    for (const c of alive.slice(0, 6)) {
+    const shownEntry = activeClash?.entry || lastShownDuel;
+    alive.slice(0, 5).forEach((c, idx) => {
       const segs = computeSegments(c);
       const dk = deskInfo(c.desk);
-      const isActiveFighter = activeClash && (c.id === activeClash.attackerId || c.id === activeClash.defenderId);
+      const isFighting = shownEntry && (c.id === shownEntry.attackerId || c.id === shownEntry.defenderId);
       const row = el("button", {
         type: "button",
-        class: "vi-contender-row" + (c.id === champ?.id ? " is-champ" : "") + (isActiveFighter ? " is-fighting" : ""),
+        class: "vi-contender-row" + (c.id === champ?.id ? " is-champ" : "") + (isFighting ? " is-fighting" : ""),
         onClick: () => onInspectSignal?.(c.signal),
         onPointerenter: () => { hoveredId = c.id; },
         onPointerleave: () => { if (hoveredId === c.id) hoveredId = null; },
       }, [
         el("div", { class: "vi-contender-top" }, [
+          el("span", { class: "vi-rank-num" }, "#" + (idx + 1)),
           el("span", { class: "vi-desk-badge", style: "color:" + dk.css }, dk.short),
-          el("span", { class: "vi-contender-title" }, truncate(c.title, 56)),
+          el("span", { class: "vi-contender-title" }, truncate(c.shortTitle || c.title, 52)),
           el("span", { class: "vi-contender-pwr" }, c.effectivePower),
         ]),
         el("div", { class: "vi-contender-bot" }, [
@@ -553,18 +533,18 @@ export function renderAttentionArenaSection({
             segs.surge ? el("span", { style: "width:" + ((segs.surge / maxPwr) * 100).toFixed(1) + "%;background:" + SEG_COLORS.surge.css }) : null,
             segs.conquest ? el("span", { style: "width:" + ((segs.conquest / maxPwr) * 100).toFixed(1) + "%;background:" + SEG_COLORS.conquest.css }) : null,
           ]),
-          el("span", { class: "vi-contender-meta" }, "LV" + c.level + " · " + truncate(extractLiveMetricText(c), 26)),
+          el("span", { class: "vi-contender-meta" }, "LV" + c.level + " · " + truncate(extractLiveMetricText(c), 24)),
         ]),
       ]);
       list.append(row);
-    }
+    });
     contendersCol.append(list);
 
-    // 3. Conquest Feed (Informative Evidence Verdicts)
+    // 3. Conquest Ledger
     logCol.replaceChildren();
     logCol.append(
       el("div", { class: "vi-col-head" }, [
-        el("span", {}, "DATA CONQUEST LOG"),
+        el("span", {}, "DATA CONQUEST LEDGER"),
         el("span", { class: "vi-col-sub" }, session.state.conqueredLedger.length + " RESOLVED"),
       ]),
     );
@@ -577,7 +557,7 @@ export function renderAttentionArenaSection({
           el("div", { class: "vi-log-item" }, [
             el("div", { class: "vi-log-head" }, [
               el("span", { class: "vi-log-round" }, "R" + entry.round),
-              el("strong", { class: "vi-log-win" }, truncate(entry.winner.title, 44)),
+              el("strong", { class: "vi-log-win" }, truncate(entry.winner.shortTitle || entry.winner.title, 42)),
               el("span", { class: "vi-log-score" }, entry.winnerPower + " vs " + entry.loserPower),
             ]),
             el("div", { class: "vi-log-verdict" }, buildClashVerdict(entry)),
@@ -589,22 +569,23 @@ export function renderAttentionArenaSection({
   }
 
   // =========================================================================
-  // THREE.JS DATA-FIRST 3D STACKED EVIDENCE-BAR ARENA
+  // THREE.JS SPOTLIGHT 2-COLUMN DUEL STAGE
   // =========================================================================
   const initW = stageHost.clientWidth || 920;
-  const initH = stageHost.clientHeight || 460;
+  const initH = stageHost.clientHeight || 480;
   const renderer = createRenderer(initW, initH);
 
   let syncSceneFromSession = () => {};
   let playClashAnimation = () => {};
   let disposeScene = () => {};
+  let cameraRef = null;
 
-  function spawnProjectedPopup(worldPos, text, tone = "accent") {
+  function spawnProjectedPopup(worldPos, text, tone = "gold") {
     if (!cameraRef) return;
     const v = worldPos.clone().project(cameraRef);
     if (v.z > 1) return;
     const w = stageHost.clientWidth || 920;
-    const h = stageHost.clientHeight || 460;
+    const h = stageHost.clientHeight || 480;
     const px = (v.x * 0.5 + 0.5) * w;
     const py = (-v.y * 0.5 + 0.5) * h;
     const pop = el("div", {
@@ -615,23 +596,21 @@ export function renderAttentionArenaSection({
     setTimeout(() => pop.remove(), 1850);
   }
 
-  let cameraRef = null;
-
   if (renderer) {
     renderer.domElement.className = "vi-three-canvas";
     stageHost.append(renderer.domElement);
 
     const scene = new THREE.Scene();
-    scene.fog = new THREE.FogExp2(0x0d121a, 0.032);
+    scene.fog = new THREE.FogExp2(0x0b1018, 0.036);
 
-    const camera = new THREE.PerspectiveCamera(42, Math.max(1, initW) / Math.max(1, initH), 0.1, 80);
+    const camera = new THREE.PerspectiveCamera(40, Math.max(1, initW) / Math.max(1, initH), 0.1, 80);
     cameraRef = camera;
 
-    let camYaw = 0.45;
-    let camPitch = 0.46;
-    let camDist = 15.8;
-    const camTarget = new THREE.Vector3(0, 1.35, 0);
-    const camTargetGoal = new THREE.Vector3(0, 1.35, 0);
+    // Front-facing broadcast angle: Left spotlight is ALWAYS on Left, Right spotlight is ALWAYS on Right!
+    let camYaw = 0;
+    let camPitch = 0.34;
+    let camDist = 11.4;
+    const camTarget = new THREE.Vector3(0, 1.7, 0.4);
 
     const updateCamera = () => {
       camera.position.set(
@@ -643,116 +622,169 @@ export function renderAttentionArenaSection({
     };
     updateCamera();
 
-    // Lighting — crisp architectural illumination for stacked data columns
-    scene.add(new THREE.AmbientLight(0xdbeafe, 0.72));
-    const dirLight = new THREE.DirectionalLight(0xffffff, 1.35);
-    dirLight.position.set(8, 16, 10);
-    scene.add(dirLight);
-    const rimLight = new THREE.PointLight(0x38bdf8, 1.2, 32);
-    rimLight.position.set(-10, 6, -8);
-    scene.add(rimLight);
-    const apexLight = new THREE.PointLight(0xfde047, 1.6, 16);
-    apexLight.position.set(0, 5.2, 0);
-    scene.add(apexLight);
+    // Lighting — dramatic dual spotlight rig over Left (-2.8, +1.4) and Right (+2.8, +1.4) pads
+    scene.add(new THREE.AmbientLight(0xdbeafe, 0.65));
+    const keyLight = new THREE.DirectionalLight(0xffffff, 1.35);
+    keyLight.position.set(0, 14, 10);
+    scene.add(keyLight);
 
-    // Arena Floor — Polar Telemetry Grid + Labeled Attention Zones
+    const leftSpotLight = new THREE.PointLight(0x38bdf8, 2.2, 12);
+    leftSpotLight.position.set(-2.8, 5.2, 2.2);
+    scene.add(leftSpotLight);
+
+    const rightSpotLight = new THREE.PointLight(0xfde047, 2.2, 12);
+    rightSpotLight.position.set(2.8, 5.2, 2.2);
+    scene.add(rightSpotLight);
+
+    // Arena Floor — Polar Telemetry Grid + Left/Right Glowing Duel Spotlight Pads
     const floorGroup = new THREE.Group();
     scene.add(floorGroup);
 
-    const gridHelper = new THREE.PolarGridHelper(7.4, 12, 4, 72, 0x263547, 0x1b2736);
+    const gridHelper = new THREE.PolarGridHelper(7.5, 12, 4, 64, 0x223044, 0x16202e);
     gridHelper.position.y = 0.01;
     floorGroup.add(gridHelper);
 
-    const zoneDefs = [
-      { r: 1.65, color: 0xfde047, label: "APEX ZONE >130 PWR", css: "#fde047", angle: 0.0 },
-      { r: 3.85, color: 0x38bdf8, label: "HIGH SIGNAL >95 PWR", css: "#38bdf8", angle: 0.35 },
-      { r: 6.25, color: 0x64748b, label: "CONTESTED RING", css: "#94a3b8", angle: -0.25 },
-    ];
-    const disposableTextures = [];
+    const LEFT_POS = new THREE.Vector3(-2.8, 0, 1.4);
+    const RIGHT_POS = new THREE.Vector3(2.8, 0, 1.4);
 
-    for (const z of zoneDefs) {
-      const ringGeo = new THREE.RingGeometry(z.r - 0.03, z.r + 0.03, 96);
-      const ringMat = new THREE.MeshBasicMaterial({
-        color: z.color,
-        side: THREE.DoubleSide,
-        transparent: true,
-        opacity: z.r < 2 ? 0.72 : 0.36,
-      });
-      const ringMesh = new THREE.Mesh(ringGeo, ringMat);
-      ringMesh.rotation.x = -Math.PI / 2;
-      ringMesh.position.y = 0.025;
-      floorGroup.add(ringMesh);
+    function makeSpotlightPad(pos, hex) {
+      const g = new THREE.Group();
+      g.position.set(pos.x, 0.02, pos.z);
+      const outer = new THREE.Mesh(
+        new THREE.RingGeometry(0.95, 1.12, 48),
+        new THREE.MeshBasicMaterial({ color: hex, side: THREE.DoubleSide, transparent: true, opacity: 0.78 }),
+      );
+      outer.rotation.x = -Math.PI / 2;
+      g.add(outer);
 
-      // Labeled floor placard tangent to each ring
-      const tex = createFloorLabelTexture(z.label, z.css);
-      disposableTextures.push(tex);
-      const lblGeo = new THREE.PlaneGeometry(2.6, 0.34);
-      const lblMat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, opacity: 0.85 });
-      const lblMesh = new THREE.Mesh(lblGeo, lblMat);
-      lblMesh.rotation.x = -Math.PI / 2;
-      lblMesh.position.set(Math.sin(z.angle) * (z.r + 0.34), 0.035, Math.cos(z.angle) * (z.r + 0.34));
-      floorGroup.add(lblMesh);
+      const disc = new THREE.Mesh(
+        new THREE.CircleGeometry(0.95, 48),
+        new THREE.MeshBasicMaterial({ color: hex, side: THREE.DoubleSide, transparent: true, opacity: 0.14 }),
+      );
+      disc.rotation.x = -Math.PI / 2;
+      disc.position.y = -0.005;
+      g.add(disc);
+      floorGroup.add(g);
+      return { g, outer, disc };
     }
 
-    // Central Apex Throne Pedestal Disc
-    const throneDiscGeo = new THREE.CylinderGeometry(1.55, 1.65, 0.08, 48);
-    const throneDiscMat = new THREE.MeshStandardMaterial({
-      color: 0x1e293b,
-      emissive: 0xfde047,
-      emissiveIntensity: 0.14,
-      roughness: 0.4,
-      metalness: 0.6,
+    const leftPadFx = makeSpotlightPad(LEFT_POS, 0x38bdf8);
+    const rightPadFx = makeSpotlightPad(RIGHT_POS, 0xfde047);
+
+    // Persistent 3D Clash Beam + Impact Orb Rig (runs between Left & Right spotlight columns!)
+    const beamRig = new THREE.Group();
+    scene.add(beamRig);
+
+    const leftBeamMat = new THREE.MeshBasicMaterial({
+      color: 0x38bdf8,
+      transparent: true,
+      opacity: 0.92,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
     });
-    const throneDisc = new THREE.Mesh(throneDiscGeo, throneDiscMat);
-    throneDisc.position.y = 0.04;
-    floorGroup.add(throneDisc);
+    const leftBeamGlowMat = new THREE.MeshBasicMaterial({
+      color: 0x38bdf8,
+      transparent: true,
+      opacity: 0.34,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const rightBeamMat = new THREE.MeshBasicMaterial({
+      color: 0xfde047,
+      transparent: true,
+      opacity: 0.95,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const rightBeamGlowMat = new THREE.MeshBasicMaterial({
+      color: 0xf59e0b,
+      transparent: true,
+      opacity: 0.38,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+
+    const beamUnitGeo = new THREE.CylinderGeometry(0.09, 0.09, 1, 14, 1, true);
+    beamUnitGeo.rotateZ(Math.PI / 2);
+    const beamGlowUnitGeo = new THREE.CylinderGeometry(0.26, 0.26, 1, 14, 1, true);
+    beamGlowUnitGeo.rotateZ(Math.PI / 2);
+
+    const leftBeamCore = new THREE.Mesh(beamUnitGeo, leftBeamMat);
+    const leftBeamGlow = new THREE.Mesh(beamGlowUnitGeo, leftBeamGlowMat);
+    const rightBeamCore = new THREE.Mesh(beamUnitGeo, rightBeamMat);
+    const rightBeamGlow = new THREE.Mesh(beamGlowUnitGeo, rightBeamGlowMat);
+
+    // Central Power Tug-of-War Impact Orb (shifts toward the weaker contender!)
+    const orbGeo = new THREE.SphereGeometry(0.36, 20, 20);
+    const orbMat = new THREE.MeshBasicMaterial({
+      color: 0xffffff,
+      transparent: true,
+      opacity: 0.96,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const impactOrb = new THREE.Mesh(orbGeo, orbMat);
+
+    const orbHaloGeo = new THREE.SphereGeometry(0.68, 20, 20);
+    const orbHaloMat = new THREE.MeshBasicMaterial({
+      color: 0xfde047,
+      transparent: true,
+      opacity: 0.42,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const impactHalo = new THREE.Mesh(orbHaloGeo, orbHaloMat);
+
+    // Streaming energy sparks along the clash beam
+    const SPARK_COUNT = 28;
+    const sparkPositions = new Float32Array(SPARK_COUNT * 3);
+    const sparkGeo = new THREE.BufferGeometry();
+    sparkGeo.setAttribute("position", new THREE.BufferAttribute(sparkPositions, 3));
+    const sparkMat = new THREE.PointsMaterial({
+      color: 0xfef08a,
+      size: 0.16,
+      transparent: true,
+      opacity: 0.92,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const beamSparks = new THREE.Points(sparkGeo, sparkMat);
+
+    beamRig.add(leftBeamCore, leftBeamGlow, rightBeamCore, rightBeamGlow, impactOrb, impactHalo, beamSparks);
+    beamRig.visible = false;
 
     // =========================================================================
-    // CONTENDER 3D STACKED EVIDENCE-BAR COLUMNS
+    // CONTENDER 3D STACKED EVIDENCE-BAR COLUMNS (ZERO BACKGROUND PLAQUES!)
     // =========================================================================
     const nodesGroup = new THREE.Group();
     scene.add(nodesGroup);
     const nodesById = new Map();
     const pickableMeshes = [];
 
-    const unitBoxGeo = new THREE.BoxGeometry(0.68, 1, 0.68);
+    const unitBoxGeo = new THREE.BoxGeometry(0.86, 1, 0.86);
     const unitEdgesGeo = new THREE.EdgesGeometry(unitBoxGeo);
-    const padGeo = new THREE.CylinderGeometry(0.56, 0.62, 0.07, 8);
-    const bracketGeo = new THREE.RingGeometry(0.68, 0.78, 32);
-
-    const PWR_TO_H = 0.028; // 100 PWR = 2.8 world units, 165 PWR = 4.62 units
+    const padGeo = new THREE.CylinderGeometry(0.62, 0.68, 0.08, 8);
+    const PWR_TO_H = 0.025; // 160 PWR = 4.0 units tall
 
     function createContenderNode(c) {
       const group = new THREE.Group();
-
-      // Base telemetry pad
       const dk = deskInfo(c.desk);
+
       const padMat = new THREE.MeshStandardMaterial({
         color: 0x162030,
         emissive: dk.hex,
-        emissiveIntensity: 0.25,
+        emissiveIntensity: 0.22,
         roughness: 0.5,
         metalness: 0.4,
+        transparent: true,
+        opacity: 0.95,
       });
       const pad = new THREE.Mesh(padGeo, padMat);
-      pad.position.y = 0.035;
+      pad.position.y = 0.04;
       pad.userData.contenderId = c.id;
       group.add(pad);
       pickableMeshes.push(pad);
 
-      // Floor targeting bracket (hidden unless champion or active fighter)
-      const bracketMat = new THREE.MeshBasicMaterial({
-        color: dk.hex,
-        side: THREE.DoubleSide,
-        transparent: true,
-        opacity: 0,
-      });
-      const bracket = new THREE.Mesh(bracketGeo, bracketMat);
-      bracket.rotation.x = -Math.PI / 2;
-      bracket.position.y = 0.06;
-      group.add(bracket);
-
-      // 5 Stacked Evidence Segments (Base, Cluster, Market, Surge, Conquest)
       const segKeys = ["base", "cluster", "market", "surge", "conquest"];
       const segMeshes = {};
       for (const key of segKeys) {
@@ -760,44 +792,25 @@ export function renderAttentionArenaSection({
         const mat = new THREE.MeshStandardMaterial({
           color: col,
           emissive: col,
-          emissiveIntensity: key === "base" ? 0.18 : 0.34,
-          roughness: 0.32,
-          metalness: 0.28,
+          emissiveIntensity: key === "base" ? 0.16 : 0.36,
+          roughness: 0.28,
+          metalness: 0.25,
           transparent: true,
-          opacity: 0.94,
+          opacity: 0.95,
         });
         const mesh = new THREE.Mesh(unitBoxGeo, mat);
         mesh.userData.contenderId = c.id;
         const edgeMat = new THREE.LineBasicMaterial({
           color: 0xffffff,
           transparent: true,
-          opacity: key === "base" ? 0.18 : 0.32,
+          opacity: 0.26,
         });
-        const edges = new THREE.LineSegments(unitEdgesGeo, edgeMat);
-        mesh.add(edges);
+        mesh.add(new THREE.LineSegments(unitEdgesGeo, edgeMat));
         mesh.visible = false;
         group.add(mesh);
         pickableMeshes.push(mesh);
-        segMeshes[key] = { mesh, mat, curH: 0.001, targetH: 0.001 };
+        segMeshes[key] = { mesh, mat, edgeMat, curH: 0.001, targetH: 0.001 };
       }
-
-      // Crisp High-DPI 3D CanvasTexture Telemetry Plaque floating above column
-      const plaqueCanvas = createPlaqueCanvas(c, null);
-      const plaqueTex = new THREE.CanvasTexture(plaqueCanvas);
-      plaqueTex.colorSpace = THREE.SRGBColorSpace;
-      plaqueTex.needsUpdate = true;
-      const plaqueMat = new THREE.SpriteMaterial({
-        map: plaqueTex,
-        transparent: true,
-        depthTest: false,
-        depthWrite: false,
-      });
-      const plaque = new THREE.Sprite(plaqueMat);
-      plaque.scale.set(2.45, 0.79, 1);
-      plaque.renderOrder = 10;
-      plaque.userData.contenderId = c.id;
-      group.add(plaque);
-      pickableMeshes.push(plaque);
 
       nodesGroup.add(group);
       return {
@@ -806,107 +819,95 @@ export function renderAttentionArenaSection({
         group,
         pad,
         padMat,
-        bracket,
-        bracketMat,
         segMeshes,
-        plaque,
-        plaqueTex,
-        plaqueRoleKey: "",
         targetPos: new THREE.Vector3(),
+        targetOpacity: 0.3,
+        curOpacity: 0.3,
+        isSpotlight: false,
         totalH: 1.5,
         collapsing: false,
         collapseProgress: 0,
       };
     }
 
-    function refreshPlaque(node, role) {
-      const c = node.contender;
-      const key = (role || "none") + ":" + c.level + ":" + c.effectivePower + ":" + (c.unlockedEvidence?.length || 0);
-      if (node.plaqueRoleKey === key) return;
-      node.plaqueRoleKey = key;
-      const canvas = createPlaqueCanvas(c, role);
-      node.plaqueTex.image = canvas;
-      node.plaqueTex.needsUpdate = true;
+    function getSpotlightIds() {
+      const entry = activeClash?.entry || lastShownDuel;
+      if (entry) {
+        return { leftId: entry.attackerId, rightId: entry.defenderId };
+      }
+      const top2 = session.getAlive().sort((a, b) => b.effectivePower - a.effectivePower);
+      if (top2.length >= 2) {
+        return { leftId: top2[1].id, rightId: top2[0].id };
+      }
+      return { leftId: null, rightId: top2[0]?.id || null };
     }
 
-    function computeSlotPosition(c, rankIdx, totalAlive, isChamp) {
-      if (isChamp) return new THREE.Vector3(0, 0, 0);
-      // Distribute contenders evenly across inner High-Signal ring and outer Contested ring
-      const nonChampCount = Math.max(1, totalAlive - 1);
-      const innerCount = Math.min(5, Math.ceil(nonChampCount * 0.45));
-      const isInner = rankIdx < innerCount;
-      const zr = Math.max(0.76, Math.min(1.0, Number(session?.state?.zoneRadius ?? 1.0)));
-      const ringR = (isInner ? 3.35 : 5.55) * zr;
-      const idxInRing = isInner ? rankIdx : rankIdx - innerCount;
-      const ringTotal = isInner ? innerCount : Math.max(1, nonChampCount - innerCount);
-      const angleOffset = isInner ? 0.4 : 0.4 + Math.PI / Math.max(1, ringTotal);
-      const angle = (idxInRing / Math.max(1, ringTotal)) * Math.PI * 2 + angleOffset;
-      return new THREE.Vector3(Math.cos(angle) * ringR, 0, Math.sin(angle) * ringR);
+    function syncPositionsAndHeights(immediate = false) {
+      const alive = session.getAlive().sort((a, b) => b.effectivePower - a.effectivePower);
+      const { leftId, rightId } = getSpotlightIds();
+
+      // Bystanders sit neatly in a semicircular gallery behind the duel (z < -1.4)
+      const bystanders = alive.filter((c) => c.id !== leftId && c.id !== rightId);
+      const bCount = bystanders.length;
+
+      for (const c of session.state.contenders) {
+        const node = nodesById.get(c.id);
+        if (!node) continue;
+        node.contender = c;
+
+        const isLeft = c.id === leftId;
+        const isRight = c.id === rightId;
+
+        if (!c.alive && !node.collapsing && !isLeft && !isRight) {
+          node.group.visible = false;
+          continue;
+        }
+        node.group.visible = true;
+
+        if (isLeft) {
+          node.targetPos.copy(LEFT_POS);
+          node.isSpotlight = true;
+          node.targetOpacity = 0.96;
+        } else if (isRight) {
+          node.targetPos.copy(RIGHT_POS);
+          node.isSpotlight = true;
+          node.targetOpacity = 0.96;
+        } else {
+          const bIdx = bystanders.findIndex((b) => b.id === c.id);
+          const u = bCount > 1 ? bIdx / (bCount - 1) : 0.5;
+          const angle = Math.PI * 0.14 + u * Math.PI * 0.72; // Semicircle behind stage
+          const radius = bIdx % 2 === 0 ? 4.8 : 6.1;
+          node.targetPos.set(Math.cos(angle) * radius, 0, -Math.sin(angle) * radius + 0.35);
+          node.isSpotlight = false;
+          node.targetOpacity = 0.30;
+        }
+
+        if (immediate) {
+          node.group.position.copy(node.targetPos);
+          node.curOpacity = node.targetOpacity;
+        }
+
+        const segs = computeSegments(c);
+        for (const key of ["base", "cluster", "market", "surge", "conquest"]) {
+          const val = segs[key];
+          node.segMeshes[key].targetH = val > 0 ? Math.max(0.14, val * PWR_TO_H) : 0;
+          if (immediate) node.segMeshes[key].curH = node.segMeshes[key].targetH;
+        }
+      }
     }
 
     function rebuildNodes() {
-      // Dispose old nodes cleanly
       for (const n of nodesById.values()) {
-        n.plaqueTex.dispose();
         nodesGroup.remove(n.group);
       }
       nodesById.clear();
       pickableMeshes.length = 0;
 
-      const alive = session.getAlive().sort((a, b) => b.effectivePower - a.effectivePower);
-      const champId = session.state.championId;
-
       for (const c of session.state.contenders) {
         const node = createContenderNode(c);
         nodesById.set(c.id, node);
-        if (!c.alive) {
-          node.group.visible = false;
-        }
       }
       syncPositionsAndHeights(true);
-    }
-
-    function syncPositionsAndHeights(immediate = false) {
-      const alive = session.getAlive().sort((a, b) => b.effectivePower - a.effectivePower);
-      const champId = session.state.championId;
-
-      let nonChampIdx = 0;
-      for (const c of alive) {
-        const node = nodesById.get(c.id);
-        if (!node) continue;
-        node.contender = c;
-        node.group.visible = true;
-        node.collapsing = false;
-        node.collapseProgress = 0;
-
-        const isChamp = c.id === champId;
-        const pos = computeSlotPosition(c, nonChampIdx, alive.length, isChamp);
-        if (!isChamp) nonChampIdx += 1;
-        node.targetPos.copy(pos);
-        if (immediate) node.group.position.copy(pos);
-
-        const segs = computeSegments(c);
-        for (const [k, val] of Object.entries(segs)) {
-          node.segMeshes[k].targetH = val > 0 ? Math.max(0.14, val * PWR_TO_H) : 0;
-          if (immediate) node.segMeshes[k].curH = node.segMeshes[k].targetH;
-        }
-
-        const role = activeClash && c.id === activeClash.attackerId
-          ? "attacker"
-          : activeClash && c.id === activeClash.defenderId
-            ? "defender"
-            : isChamp ? "champion" : null;
-        refreshPlaque(node, role);
-      }
-
-      // Hide already-conquered contenders that are not mid-collapse
-      for (const c of session.state.contenders) {
-        if (c.alive) continue;
-        const node = nodesById.get(c.id);
-        if (node && !node.collapsing) {
-          node.group.visible = false;
-        }
-      }
     }
 
     syncSceneFromSession = () => {
@@ -918,92 +919,51 @@ export function renderAttentionArenaSection({
     };
 
     // =========================================================================
-    // 3D COMBAT VFX (Data-Transfer Arc Beam, Ascension Pillar, Absorbed Data Motes)
+    // 3D COMBAT VFX (Absorbed Data Motes + Ascension Pillar + Shockwaves)
     // =========================================================================
     const vfxGroup = new THREE.Group();
     scene.add(vfxGroup);
     const activeEffects = [];
 
-    function spawnClashBeam(fromPos, toPos, colorHex, duration = 1.15) {
-      const start = fromPos.clone().add(new THREE.Vector3(0, 1.8, 0));
-      const end = toPos.clone().add(new THREE.Vector3(0, 1.8, 0));
-      const mid = start.clone().lerp(end, 0.5);
-      mid.y += 1.65;
-      const curve = new THREE.QuadraticBezierCurve3(start, mid, end);
-      const geo = new THREE.TubeGeometry(curve, 32, 0.085, 10, false);
-      const mat = new THREE.MeshBasicMaterial({
-        color: colorHex,
-        transparent: true,
-        opacity: 0.95,
-      });
-      const mesh = new THREE.Mesh(geo, mat);
-      vfxGroup.add(mesh);
-
-      // Outer plasma sheath
-      const sheathGeo = new THREE.TubeGeometry(curve, 32, 0.18, 10, false);
-      const sheathMat = new THREE.MeshBasicMaterial({
-        color: 0xfde047,
-        transparent: true,
-        opacity: 0.35,
-      });
-      const sheath = new THREE.Mesh(sheathGeo, sheathMat);
-      vfxGroup.add(sheath);
-
-      activeEffects.push({ kind: "beam", mesh, mat, sheath, sheathMat, age: 0, duration });
-    }
-
-    function spawnAscensionPillar(pos, duration = 1.3) {
-      const geo = new THREE.CylinderGeometry(0.72, 0.88, 6.2, 24, 1, true);
+    function spawnAscensionPillar(pos, duration = 1.4) {
+      const geo = new THREE.CylinderGeometry(0.85, 1.0, 6.4, 24, 1, true);
       const mat = new THREE.MeshBasicMaterial({
         color: 0xfde047,
         transparent: true,
-        opacity: 0.52,
+        opacity: 0.45,
         side: THREE.DoubleSide,
+        blending: THREE.AdditiveBlending,
         depthWrite: false,
       });
       const mesh = new THREE.Mesh(geo, mat);
-      mesh.position.set(pos.x, 3.1, pos.z);
+      mesh.position.set(pos.x, 3.2, pos.z);
       vfxGroup.add(mesh);
       activeEffects.push({ kind: "ascend", mesh, mat, age: 0, duration });
     }
 
-    function spawnShockwave(pos, colorHex, maxScale = 4.5, duration = 0.9) {
-      const geo = new THREE.RingGeometry(0.35, 0.52, 48);
-      const mat = new THREE.MeshBasicMaterial({
-        color: colorHex,
-        side: THREE.DoubleSide,
-        transparent: true,
-        opacity: 0.9,
-      });
-      const mesh = new THREE.Mesh(geo, mat);
-      mesh.rotation.x = -Math.PI / 2;
-      mesh.position.set(pos.x, 0.09, pos.z);
-      vfxGroup.add(mesh);
-      activeEffects.push({ kind: "shockwave", mesh, mat, maxScale, age: 0, duration });
-    }
-
-    function spawnDataMotes(fromPos, toPos, count = 20, duration = 1.05) {
+    function spawnDataMotes(fromPos, toPos, count = 24, duration = 1.0) {
       const motes = [];
-      const geo = new THREE.BoxGeometry(0.14, 0.14, 0.14);
+      const geo = new THREE.BoxGeometry(0.16, 0.16, 0.16);
       const palette = [SEG_COLORS.cluster.hex, SEG_COLORS.market.hex, SEG_COLORS.surge.hex, SEG_COLORS.conquest.hex];
       for (let i = 0; i < count; i += 1) {
         const mat = new THREE.MeshBasicMaterial({
           color: palette[i % palette.length],
           transparent: true,
-          opacity: 0.95,
+          opacity: 0.96,
         });
         const mesh = new THREE.Mesh(geo, mat);
-        const start = fromPos.clone().add(new THREE.Vector3((Math.random() - 0.5) * 0.8, 0.6 + Math.random() * 2.2, (Math.random() - 0.5) * 0.8));
-        const end = toPos.clone().add(new THREE.Vector3(0, 2.8 + Math.random() * 0.8, 0));
-        const ctrl = start.clone().lerp(end, 0.5).add(new THREE.Vector3((Math.random() - 0.5) * 2.0, 1.8 + Math.random() * 1.4, (Math.random() - 0.5) * 2.0));
+        const start = fromPos.clone().add(new THREE.Vector3((Math.random() - 0.5) * 0.7, 0.8 + Math.random() * 2.2, (Math.random() - 0.5) * 0.7));
+        const end = toPos.clone().add(new THREE.Vector3(0, 3.0 + Math.random() * 0.8, 0));
+        const ctrl = start.clone().lerp(end, 0.5).add(new THREE.Vector3(0, 1.9 + Math.random() * 1.2, 0.6));
         mesh.position.copy(start);
         vfxGroup.add(mesh);
-        motes.push({ mesh, mat, start, ctrl, end, delay: Math.random() * 0.25 });
+        motes.push({ mesh, mat, start, ctrl, end, delay: Math.random() * 0.22 });
       }
       activeEffects.push({ kind: "motes", motes, geo, age: 0, duration });
     }
 
     playClashAnimation = (entry) => {
+      lastShownDuel = entry;
       const wNode = nodesById.get(entry.winner.id);
       const lNode = nodesById.get(entry.loser.id);
       if (!wNode || !lNode) return;
@@ -1019,164 +979,68 @@ export function renderAttentionArenaSection({
         phase3Fired: false,
       };
 
-      // Keep loser visible during collapse
       lNode.group.visible = true;
       lNode.collapsing = false;
       lNode.collapseProgress = 0;
 
-      // Refresh plaques immediately to show ATK / DEF roles
-      const atkNode = nodesById.get(entry.attackerId);
-      const defNode = nodesById.get(entry.defenderId);
-      if (atkNode) refreshPlaque(atkNode, "attacker");
-      if (defNode) refreshPlaque(defNode, "defender");
-
-      // Gently nudge camera focus toward midpoint of duel
-      const mid = wNode.group.position.clone().lerp(lNode.group.position, 0.5);
-      camTargetGoal.set(mid.x * 0.35, 1.45, mid.z * 0.35);
-
-      renderDuelBroadcast(entry, "R" + entry.round + " · LOCK-ON");
-      spawnShockwave(wNode.group.position, 0x38bdf8, 3.2, 0.7);
-      spawnShockwave(lNode.group.position, 0xff7b61, 3.2, 0.7);
+      syncPositionsAndHeights(false);
+      renderDuelHud(entry, 1);
     };
 
-    // =========================================================================
-    // PROJECTED 3D->2D HIGH-DENSITY LIVE INTELLIGENCE CARDS (SMART OVERLAP AVOIDANCE)
-    // =========================================================================
-    let lastCardSyncTs = 0;
-
-    function updateProjectedCards(nowTs) {
-      if (nowTs - lastCardSyncTs < 110) return;
-      lastCardSyncTs = nowTs;
+    // Update crisp SVG connector lines from Left/Right Duel Cards to the 2 spotlighted 3D columns
+    let lastConnectorTs = 0;
+    function updateConnectors(nowTs) {
+      if (nowTs - lastConnectorTs < 80) return;
+      lastConnectorTs = nowTs;
 
       const w = stageHost.clientWidth || 920;
-      const h = stageHost.clientHeight || 460;
-      const isCompact = w < 640;
-
-      const alive = session.getAlive().sort((a, b) => b.effectivePower - a.effectivePower);
-      const champId = session.state.championId;
-
-      const ordered = [];
-      const seen = new Set();
-      const pushById = (id, role) => {
-        if (!id || seen.has(id)) return;
-        const c = session.state.contenders.find((x) => x.id === id);
-        const node = nodesById.get(id);
-        if (!c || !node || !node.group.visible) return;
-        seen.add(id);
-        ordered.push({ c, node, role });
-      };
-
-      if (hoveredId) pushById(hoveredId, "hovered");
-      if (activeClash) {
-        pushById(activeClash.attackerId, "attacker");
-        pushById(activeClash.defenderId, "defender");
+      const h = stageHost.clientHeight || 480;
+      if (w < 640) {
+        connectorSvg.innerHTML = "";
+        return;
       }
-      pushById(champId, "champion");
-      for (const c of alive.slice(0, isCompact ? 2 : 5)) {
-        pushById(c.id, "contender");
-      }
+      connectorSvg.setAttribute("viewBox", "0 0 " + w + " " + h);
 
-      const cardW = isCompact ? 184 : 232;
-      const cardH = isCompact ? 76 : 88;
-      const padTop = 94;
-      const padBot = 46;
-      const placed = [];
+      const { leftId, rightId } = getSpotlightIds();
+      const lNode = leftId ? nodesById.get(leftId) : null;
+      const rNode = rightId ? nodesById.get(rightId) : null;
+      const lines = [];
 
-      const frag = document.createDocumentFragment();
-
-      for (const item of ordered) {
-        const { c, node, role } = item;
-        const anchor = node.group.position.clone().add(new THREE.Vector3(0, node.totalH + 0.55, 0));
+      const lCardRect = leftCardSlot.firstElementChild?.getBoundingClientRect();
+      const stageRect = stageHost.getBoundingClientRect();
+      if (lNode && lCardRect && stageRect.width) {
+        const anchor = lNode.group.position.clone().add(new THREE.Vector3(-0.45, Math.min(2.6, lNode.totalH * 0.68), 0));
         anchor.project(camera);
-        if (anchor.z > 1 || anchor.z < -1) continue;
-
-        const rawX = (anchor.x * 0.5 + 0.5) * w;
-        const rawY = (-anchor.y * 0.5 + 0.5) * h;
-        const pushSide = rawX < w * 0.5 ? -cardW - 34 : 34;
-        let x = role === "champion" ? 16 : rawX + pushSide;
-        let y = role === "champion" ? padTop + 6 : rawY - cardH * 0.55;
-
-        x = Math.max(10, Math.min(w - cardW - 10, x));
-        y = Math.max(padTop, Math.min(h - cardH - padBot, y));
-
-        const rect = { x, y, w: cardW, h: cardH };
-        const collides = (r) =>
-          placed.some(
-            (p) =>
-              r.x < p.x + p.w + 10 &&
-              r.x + r.w + 10 > p.x &&
-              r.y < p.y + p.h + 8 &&
-              r.y + r.h + 8 > p.y,
-          );
-
-        if (collides(rect)) {
-          const offsets = [
-            [cardW * 0.55, 0],
-            [-cardW * 0.55, 0],
-            [0, -(cardH + 10)],
-            [0, cardH + 10],
-          ];
-          let resolved = false;
-          for (const [dx, dy] of offsets) {
-            const cand = {
-              x: Math.max(10, Math.min(w - cardW - 10, x + dx)),
-              y: Math.max(padTop, Math.min(h - cardH - padBot, y + dy)),
-              w: cardW,
-              h: cardH,
-            };
-            if (!collides(cand)) {
-              rect.x = cand.x;
-              rect.y = cand.y;
-              resolved = true;
-              break;
-            }
-          }
-          if (!resolved && role === "contender") continue;
-        }
-
-        placed.push(rect);
-        const segs = computeSegments(c);
-        const roleLabel = role === "champion"
-          ? "★ #1 CHAMPION"
-          : role === "attacker"
-            ? "⚔ ATTACKER"
-            : role === "defender"
-              ? "🛡 DEFENDER"
-              : role === "hovered"
-                ? "INSPECT"
-                : deskInfo(c.desk).short + " CONTENDER";
-
-        const card = el("button", {
-          type: "button",
-          class: "vi-proj-card is-" + role,
-          style: "transform:translate3d(" + Math.round(rect.x) + "px," + Math.round(rect.y) + "px,0);width:" + cardW + "px",
-          onClick: () => onInspectSignal?.(c.signal),
-        }, [
-          el("div", { class: "vi-proj-top" }, [
-            el("span", { class: "vi-proj-role" }, roleLabel),
-            el("span", { class: "vi-proj-pwr" }, "LV" + c.level + " · " + c.effectivePower + " PWR"),
-          ]),
-          el("div", { class: "vi-proj-title" }, truncate(c.shortTitle || c.title, isCompact ? 46 : 62)),
-          el("div", { class: "vi-proj-metrics" }, [
-            el("span", {}, truncate(extractLiveMetricText(c), isCompact ? 26 : 34)),
-            el("em", {}, segs.base + "+" + (c.effectivePower - segs.base)),
-          ]),
-        ]);
-        frag.append(card);
-
-        if (placed.length >= (isCompact ? 2 : 4)) break;
+        const tx = (anchor.x * 0.5 + 0.5) * w;
+        const ty = (-anchor.y * 0.5 + 0.5) * h;
+        const sx = lCardRect.right - stageRect.left;
+        const sy = (lCardRect.top + lCardRect.height * 0.45) - stageRect.top;
+        lines.push(
+          '<path d="M ' + sx.toFixed(1) + ' ' + sy.toFixed(1) + ' L ' + tx.toFixed(1) + ' ' + ty.toFixed(1) + '" stroke="#38bdf8" stroke-width="1.6" stroke-dasharray="4 3" fill="none" opacity="0.72"/>' +
+          '<circle cx="' + tx.toFixed(1) + '" cy="' + ty.toFixed(1) + '" r="4" fill="#38bdf8"/>',
+        );
       }
 
-      cardsLayer.replaceChildren(frag);
+      const rCardRect = rightCardSlot.firstElementChild?.getBoundingClientRect();
+      if (rNode && rCardRect && stageRect.width) {
+        const anchor = rNode.group.position.clone().add(new THREE.Vector3(0.45, Math.min(2.6, rNode.totalH * 0.68), 0));
+        anchor.project(camera);
+        const tx = (anchor.x * 0.5 + 0.5) * w;
+        const ty = (-anchor.y * 0.5 + 0.5) * h;
+        const sx = rCardRect.left - stageRect.left;
+        const sy = (rCardRect.top + rCardRect.height * 0.45) - stageRect.top;
+        lines.push(
+          '<path d="M ' + sx.toFixed(1) + ' ' + sy.toFixed(1) + ' L ' + tx.toFixed(1) + ' ' + ty.toFixed(1) + '" stroke="#fde047" stroke-width="1.6" stroke-dasharray="4 3" fill="none" opacity="0.78"/>' +
+          '<circle cx="' + tx.toFixed(1) + '" cy="' + ty.toFixed(1) + '" r="4" fill="#fde047"/>',
+        );
+      }
+
+      connectorSvg.innerHTML = lines.join("");
     }
 
     // =========================================================================
-    // POINTER ORBIT, HOVER & CLICK RAYCASTING
+    // POINTER HOVER (BYSTANDER TOOLTIP) & CLICK INSPECT
     // =========================================================================
-    let dragging = false;
-    let pointerDownPos = { x: 0, y: 0 };
-    let lastX = 0;
-    let lastY = 0;
     const raycaster = new THREE.Raycaster();
     const pointerNdc = new THREE.Vector2();
 
@@ -1194,67 +1058,126 @@ export function renderAttentionArenaSection({
       return null;
     };
 
-    const onPointerDown = (e) => {
-      dragging = true;
-      pointerDownPos = { x: e.clientX, y: e.clientY };
-      lastX = e.clientX;
-      lastY = e.clientY;
-    };
     const onPointerMove = (e) => {
-      if (dragging) {
-        const dx = e.clientX - lastX;
-        const dy = e.clientY - lastY;
-        lastX = e.clientX;
-        lastY = e.clientY;
-        camYaw -= dx * 0.0065;
-        camPitch = Math.max(0.22, Math.min(1.05, camPitch + dy * 0.0045));
-        updateCamera();
-        return;
-      }
       const cid = pickContenderAt(e);
       hoveredId = cid;
-      renderer.domElement.style.cursor = cid ? "pointer" : "grab";
-    };
-    const onPointerUp = (e) => {
-      if (!dragging) return;
-      dragging = false;
-      const moved = Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y);
-      if (moved < 6) {
-        const cid = pickContenderAt(e);
-        if (cid) {
-          const c = session.state.contenders.find((x) => x.id === cid);
-          if (c) onInspectSignal?.(c.signal);
+      renderer.domElement.style.cursor = cid ? "pointer" : "default";
+      const { leftId, rightId } = getSpotlightIds();
+      if (cid && cid !== leftId && cid !== rightId) {
+        const c = session.state.contenders.find((x) => x.id === cid);
+        if (c) {
+          const rect = stageHost.getBoundingClientRect();
+          const lx = Math.max(12, Math.min(rect.width - 240, e.clientX - rect.left + 14));
+          const ly = Math.max(80, Math.min(rect.height - 90, e.clientY - rect.top - 12));
+          hoverTip.hidden = false;
+          hoverTip.style.left = Math.round(lx) + "px";
+          hoverTip.style.top = Math.round(ly) + "px";
+          hoverTip.textContent = "LV" + c.level + " · " + c.effectivePower + " PWR — " + truncate(c.title, 56);
+          return;
         }
+      }
+      hoverTip.hidden = true;
+    };
+    const onPointerClick = (e) => {
+      const cid = pickContenderAt(e);
+      if (cid) {
+        const c = session.state.contenders.find((x) => x.id === cid);
+        if (c) onInspectSignal?.(c.signal);
       }
     };
     const onPointerLeave = () => {
-      dragging = false;
       hoveredId = null;
+      hoverTip.hidden = true;
     };
 
-    renderer.domElement.addEventListener("pointerdown", onPointerDown, { passive: true });
-    window.addEventListener("pointermove", onPointerMove, { passive: true });
-    window.addEventListener("pointerup", onPointerUp, { passive: true });
+    renderer.domElement.addEventListener("pointermove", onPointerMove, { passive: true });
+    renderer.domElement.addEventListener("click", onPointerClick);
     renderer.domElement.addEventListener("pointerleave", onPointerLeave, { passive: true });
 
     const ro = new ResizeObserver(() => {
       if (!stageHost.isConnected) return;
       const nw = stageHost.clientWidth || 920;
-      const nh = stageHost.clientHeight || 460;
+      const nh = stageHost.clientHeight || 480;
       camera.aspect = Math.max(1, nw) / Math.max(1, nh);
       camera.updateProjectionMatrix();
       renderer.setSize(Math.max(1, nw), Math.max(1, nh), false);
       renderer.render(scene, camera);
+      updateConnectors(performance.now());
     });
     ro.observe(stageHost);
 
     // =========================================================================
-    // MAIN ANIMATION LOOP (3-Phase Combat + Smooth Bar Growth + Camera Orbit)
+    // MAIN ANIMATION LOOP (3-Phase Spotlight Duel + Clash Beam + Bar Growth)
     // =========================================================================
     const reduced = prefersReducedMotion();
     let rafId = 0;
     let prevTs = performance.now();
     let seenConnected = false;
+
+    const updateClashBeam = (t, entry, phaseProgress) => {
+      const { leftId, rightId } = getSpotlightIds();
+      const lNode = leftId ? nodesById.get(leftId) : null;
+      const rNode = rightId ? nodesById.get(rightId) : null;
+      if (!lNode || !rNode || !lNode.group.visible || !rNode.group.visible) {
+        beamRig.visible = false;
+        return;
+      }
+      beamRig.visible = true;
+
+      const leftWon = entry ? entry.attackerId === entry.winner.id : (lNode.contender.effectivePower >= rNode.contender.effectivePower);
+      const lPwr = entry ? (leftWon ? entry.winnerPower : entry.loserPower) : lNode.contender.effectivePower;
+      const rPwr = entry ? (leftWon ? entry.loserPower : entry.winnerPower) : rNode.contender.effectivePower;
+      const ratio = lPwr / Math.max(1, lPwr + rPwr); // >0.5 means left pushes impact orb right!
+
+      const lx = lNode.group.position.x + 0.48;
+      const rx = rNode.group.position.x - 0.48;
+      const beamY = 2.05;
+      const beamZ = 1.4;
+
+      // Impact orb shifts visibly toward the weaker contender!
+      const push = entry ? (0.3 + 0.7 * phaseProgress) : 0.6;
+      const targetBias = (ratio - 0.5) * 2.6 * push;
+      const wobble = Math.sin(t * 14) * 0.08;
+      const orbX = Math.max(lx + 0.55, Math.min(rx - 0.55, targetBias + wobble));
+
+      const leftLen = Math.max(0.2, orbX - lx);
+      const rightLen = Math.max(0.2, rx - orbX);
+      const pulse = 1 + Math.sin(t * 16) * 0.14;
+
+      leftBeamCore.scale.set(leftLen, pulse, pulse);
+      leftBeamCore.position.set(lx + leftLen / 2, beamY, beamZ);
+      leftBeamGlow.scale.set(leftLen, pulse * 1.25, pulse * 1.25);
+      leftBeamGlow.position.set(lx + leftLen / 2, beamY, beamZ);
+
+      rightBeamCore.scale.set(rightLen, pulse, pulse);
+      rightBeamCore.position.set(orbX + rightLen / 2, beamY, beamZ);
+      rightBeamGlow.scale.set(rightLen, pulse * 1.25, pulse * 1.25);
+      rightBeamGlow.position.set(orbX + rightLen / 2, beamY, beamZ);
+
+      // Color stronger beam bright gold, weaker beam cyan/coral
+      const winHex = 0xfde047;
+      const loseHex = 0x38bdf8;
+      leftBeamMat.color.setHex(leftWon ? winHex : loseHex);
+      leftBeamGlowMat.color.setHex(leftWon ? 0xf59e0b : 0x38bdf8);
+      rightBeamMat.color.setHex(leftWon ? loseHex : winHex);
+      rightBeamGlowMat.color.setHex(leftWon ? 0x38bdf8 : 0xf59e0b);
+
+      impactOrb.position.set(orbX, beamY, beamZ);
+      impactOrb.scale.setScalar(0.95 + Math.sin(t * 18) * 0.15);
+      impactHalo.position.set(orbX, beamY, beamZ);
+      impactHalo.scale.setScalar(1.0 + Math.sin(t * 12) * 0.22);
+
+      // Stream glowing energy sparks along the clash beam
+      const attr = sparkGeo.getAttribute("position");
+      for (let i = 0; i < SPARK_COUNT; i += 1) {
+        const u = ((t * 1.3 + i / SPARK_COUNT) % 1);
+        const sx = leftWon ? lx + u * (rx - lx) : rx - u * (rx - lx);
+        const sy = beamY + Math.sin(t * 9 + i * 1.7) * 0.28;
+        const sz = beamZ + Math.cos(t * 8 + i * 1.3) * 0.24;
+        attr.setXYZ(i, sx, sy, sz);
+      }
+      attr.needsUpdate = true;
+    };
 
     const animate = (now) => {
       if (stageHost.isConnected) {
@@ -1268,52 +1191,50 @@ export function renderAttentionArenaSection({
       prevTs = now;
       const t = now * 0.001;
 
-      if (!dragging && !reduced) {
-        camYaw += dt * 0.085;
+      // Subtle cinematic breathing camera sway (keeps Left on Left, Right on Right!)
+      if (!reduced) {
+        camYaw = Math.sin(t * 0.35) * 0.14;
       }
-      camTarget.lerp(camTargetGoal, Math.min(1, dt * 3.2));
       updateCamera();
 
+      // Advance active 3-phase spotlight clash
       if (activeClash) {
         activeClash.elapsed += dt;
         const wNode = nodesById.get(activeClash.winnerId);
         const lNode = nodesById.get(activeClash.loserId);
 
-        if (activeClash.elapsed >= 0.65 && !activeClash.phase2Fired) {
+        // Phase 2 (0.55s): Overpowering beam surge + Ascension pillar + Evidence popups
+        if (activeClash.elapsed >= 0.55 && !activeClash.phase2Fired) {
           activeClash.phase2Fired = true;
-          renderDuelBroadcast(activeClash.entry, "R" + activeClash.entry.round + " · EVIDENCE CLASH");
-          if (wNode && lNode) {
-            spawnClashBeam(wNode.group.position, lNode.group.position, 0x38bdf8, 1.15);
-          }
-          for (const lu of activeClash.entry.levelUps || []) {
-            const luNode = nodesById.get(lu.contenderId);
-            if (luNode) {
-              spawnAscensionPillar(luNode.group.position, 1.35);
-              const evTag = lu.evidence?.[0] ? "+" + lu.evidence[0].bonus + " " + lu.evidence[0].label : "LEVEL UP";
-              spawnProjectedPopup(
-                luNode.group.position.clone().add(new THREE.Vector3(0, luNode.totalH + 0.8, 0)),
-                evTag + (lu.toLevel > lu.fromLevel ? " → LV " + lu.toLevel + "!" : ""),
-                "gold",
-              );
-            }
+          renderDuelHud(activeClash.entry, 2);
+          if (wNode) {
+            spawnAscensionPillar(wNode.group.position, 1.6);
+            const evTag = activeClash.entry.winner?.evidenceChips?.[0]
+              ? activeClash.entry.winner.evidenceChips[0].toUpperCase()
+              : "+" + (activeClash.entry.winnerPower - activeClash.entry.loserPower) + " PWR EDGE";
+            spawnProjectedPopup(
+              wNode.group.position.clone().add(new THREE.Vector3(0, wNode.totalH + 0.65, 0)),
+              "🔥 " + evTag,
+              "gold",
+            );
           }
         }
 
-        if (activeClash.elapsed >= 1.55 && !activeClash.phase3Fired) {
+        // Phase 3 (2.35s): Losing column sinks & drains while glowing data blocks stream into victor
+        if (activeClash.elapsed >= 2.35 && !activeClash.phase3Fired) {
           activeClash.phase3Fired = true;
-          renderDuelBroadcast(activeClash.entry, "R" + activeClash.entry.round + " · TERRITORY ABSORBED");
+          renderDuelHud(activeClash.entry, 3);
           if (wNode && lNode) {
             lNode.collapsing = true;
             lNode.collapseProgress = 0;
-            spawnDataMotes(lNode.group.position, wNode.group.position, 22, 1.05);
-            spawnShockwave(wNode.group.position, 0xfde047, 5.2, 0.95);
+            spawnDataMotes(lNode.group.position, wNode.group.position, 24, 1.0);
             spawnProjectedPopup(
-              wNode.group.position.clone().add(new THREE.Vector3(0, wNode.totalH + 1.0, 0)),
-              "CONQUERED · " + activeClash.entry.winnerPower + " PWR",
+              wNode.group.position.clone().add(new THREE.Vector3(0, wNode.totalH + 0.75, 0)),
+              "👑 CONQUERED · " + activeClash.entry.winnerPower + " PWR",
               "good",
             );
             spawnProjectedPopup(
-              lNode.group.position.clone().add(new THREE.Vector3(0, 1.8, 0)),
+              lNode.group.position.clone().add(new THREE.Vector3(0, 1.6, 0)),
               "ABSORBED",
               "danger",
             );
@@ -1321,22 +1242,33 @@ export function renderAttentionArenaSection({
           syncPositionsAndHeights(false);
         }
 
-        if (activeClash.elapsed >= 2.75) {
+        // Settle (3.45s)
+        if (activeClash.elapsed >= 3.45) {
           activeClash = null;
-          camTargetGoal.set(0, 1.35, 0);
           syncPositionsAndHeights(false);
           renderDeck();
         }
       }
 
-      const champId = session.state.championId;
-      const segOrder = ["base", "cluster", "market", "surge", "conquest"];
+      // Pulse spotlight floor rings
+      leftPadFx.outer.scale.setScalar(1 + Math.sin(t * 4) * 0.04);
+      rightPadFx.outer.scale.setScalar(1 + Math.cos(t * 4) * 0.04);
 
+      // Update 3D Clash Beam (visible throughout Phases 1 & 2, and idle preview!)
+      if (!activeClash || !activeClash.phase3Fired) {
+        const pProg = activeClash ? Math.min(1, activeClash.elapsed / 2.2) : 0.7;
+        updateClashBeam(t, activeClash?.entry || lastShownDuel, pProg);
+      } else {
+        beamRig.visible = false;
+      }
+
+      // Animate all 3D Stacked Evidence-Bar Columns
+      const segOrder = ["base", "cluster", "market", "surge", "conquest"];
       for (const node of nodesById.values()) {
         if (!node.group.visible) continue;
 
         if (node.collapsing) {
-          node.collapseProgress = Math.min(1, node.collapseProgress + dt * 1.15);
+          node.collapseProgress = Math.min(1, node.collapseProgress + dt * 1.1);
           const shrink = Math.max(0.01, 1 - node.collapseProgress);
           node.group.scale.set(1, shrink, 1);
           if (node.collapseProgress >= 1) {
@@ -1349,19 +1281,23 @@ export function renderAttentionArenaSection({
           node.group.scale.set(1, 1, 1);
         }
 
-        node.group.position.lerp(node.targetPos, Math.min(1, dt * 3.5));
+        node.group.position.lerp(node.targetPos, Math.min(1, dt * 4.5));
+        const hoverBoost = hoveredId === node.id ? 0.85 : node.targetOpacity;
+        node.curOpacity += (hoverBoost - node.curOpacity) * Math.min(1, dt * 6);
+        node.padMat.opacity = node.curOpacity;
 
-        let yCursor = 0.08;
-        const isChamp = node.id === champId;
-        const isFighting = activeClash && (node.id === activeClash.attackerId || node.id === activeClash.defenderId);
-        const isHovered = hoveredId === node.id;
+        let yCursor = 0.09;
+        const barScale = node.isSpotlight ? 1.16 : 0.82;
 
         for (const key of segOrder) {
           const seg = node.segMeshes[key];
           seg.curH += (seg.targetH - seg.curH) * Math.min(1, dt * 6.5);
+          seg.mat.opacity = node.curOpacity;
+          seg.edgeMat.opacity = node.isSpotlight ? 0.34 : 0.10;
+          seg.mat.emissiveIntensity = node.isSpotlight ? (key === "base" ? 0.18 : 0.42) : 0.08;
           if (seg.curH > 0.02) {
             seg.mesh.visible = true;
-            seg.mesh.scale.set(isChamp ? 1.18 : 1, seg.curH, isChamp ? 1.18 : 1);
+            seg.mesh.scale.set(barScale, seg.curH, barScale);
             seg.mesh.position.y = yCursor + seg.curH / 2;
             yCursor += seg.curH + 0.02;
           } else {
@@ -1369,41 +1305,16 @@ export function renderAttentionArenaSection({
           }
         }
         node.totalH = yCursor;
-
-        node.plaque.position.set(0, yCursor + 0.62 + Math.sin(t * 2.0 + node.contender.slotIndex) * 0.05, 0);
-        const pScale = isChamp || isFighting || isHovered ? 1.14 : 0.92;
-        node.plaque.scale.set(2.45 * pScale, 0.79 * pScale, 1);
-
-        if (isFighting) {
-          node.bracketMat.color.setHex(node.id === activeClash.attackerId ? 0x38bdf8 : 0xff7b61);
-          node.bracketMat.opacity = 0.65 + Math.sin(t * 9) * 0.28;
-          node.bracket.scale.setScalar(1.15 + Math.sin(t * 9) * 0.08);
-        } else if (isChamp) {
-          node.bracketMat.color.setHex(0xfde047);
-          node.bracketMat.opacity = 0.6 + Math.sin(t * 3.5) * 0.2;
-          node.bracket.scale.setScalar(1.22);
-        } else if (isHovered) {
-          node.bracketMat.color.setHex(0xffffff);
-          node.bracketMat.opacity = 0.75;
-          node.bracket.scale.setScalar(1.1);
-        } else {
-          node.bracketMat.opacity = 0;
-        }
       }
 
+      // Animate 3D Combat VFX
       for (let i = activeEffects.length - 1; i >= 0; i -= 1) {
         const fx = activeEffects[i];
         fx.age += dt;
         const u = Math.min(1, fx.age / fx.duration);
-        if (fx.kind === "beam") {
-          fx.mat.opacity = Math.sin(u * Math.PI) * 0.95;
-          fx.sheathMat.opacity = Math.sin(u * Math.PI) * 0.42;
-        } else if (fx.kind === "ascend") {
-          fx.mesh.scale.set(1 + u * 0.55, 1, 1 + u * 0.55);
-          fx.mat.opacity = Math.sin(u * Math.PI) * 0.58;
-        } else if (fx.kind === "shockwave") {
-          fx.mesh.scale.setScalar(1 + u * fx.maxScale);
-          fx.mat.opacity = (1 - u) * 0.88;
+        if (fx.kind === "ascend") {
+          fx.mesh.scale.set(1 + u * 0.45, 1, 1 + u * 0.45);
+          fx.mat.opacity = Math.sin(u * Math.PI) * 0.48;
         } else if (fx.kind === "motes") {
           for (const m of fx.motes) {
             const mu = Math.max(0, Math.min(1, (fx.age - m.delay) / (fx.duration - m.delay)));
@@ -1413,19 +1324,13 @@ export function renderAttentionArenaSection({
               inv * inv * m.start.y + 2 * inv * mu * m.ctrl.y + mu * mu * m.end.y,
               inv * inv * m.start.z + 2 * inv * mu * m.ctrl.z + mu * mu * m.end.z,
             );
-            m.mesh.rotation.x += dt * 4;
-            m.mesh.rotation.y += dt * 5;
-            m.mat.opacity = mu < 0.85 ? 0.95 : (1 - mu) * 6;
+            m.mesh.rotation.x += dt * 5;
+            m.mesh.rotation.y += dt * 6;
+            m.mat.opacity = mu < 0.85 ? 0.96 : (1 - mu) * 6;
           }
         }
         if (fx.age >= fx.duration) {
-          if (fx.kind === "beam") {
-            vfxGroup.remove(fx.mesh, fx.sheath);
-            fx.mesh.geometry.dispose();
-            fx.mat.dispose();
-            fx.sheath.geometry.dispose();
-            fx.sheathMat.dispose();
-          } else if (fx.kind === "motes") {
+          if (fx.kind === "motes") {
             for (const m of fx.motes) {
               vfxGroup.remove(m.mesh);
               m.mat.dispose();
@@ -1441,47 +1346,46 @@ export function renderAttentionArenaSection({
       }
 
       renderer.render(scene, camera);
-      updateProjectedCards(now);
+      updateConnectors(now);
     };
 
     rebuildNodes();
-    // Synchronous frame-0 layout & paint so re-renders never flash a blank canvas
+    // Synchronous frame-0 layout & paint so re-renders NEVER flash a blank canvas
     for (const node of nodesById.values()) {
       if (!node.group.visible) continue;
-      let yCursor = 0.08;
-      const isChamp = node.id === session.state.championId;
+      let yCursor = 0.09;
+      const barScale = node.isSpotlight ? 1.16 : 0.82;
       for (const key of ["base", "cluster", "market", "surge", "conquest"]) {
         const seg = node.segMeshes[key];
         seg.curH = seg.targetH;
+        seg.mat.opacity = node.curOpacity;
         if (seg.curH > 0.02) {
           seg.mesh.visible = true;
-          seg.mesh.scale.set(isChamp ? 1.18 : 1, seg.curH, isChamp ? 1.18 : 1);
+          seg.mesh.scale.set(barScale, seg.curH, barScale);
           seg.mesh.position.y = yCursor + seg.curH / 2;
           yCursor += seg.curH + 0.02;
         }
       }
       node.totalH = yCursor;
-      node.plaque.position.set(0, yCursor + 0.62, 0);
     }
+    updateClashBeam(0, lastShownDuel, 0.7);
     renderer.render(scene, camera);
-    updateProjectedCards(performance.now());
     rafId = requestAnimationFrame(animate);
 
     disposeScene = () => {
       cancelAnimationFrame(rafId);
       ro.disconnect();
-      renderer.domElement.removeEventListener("pointerdown", onPointerDown);
-      window.removeEventListener("pointermove", onPointerMove);
-      window.removeEventListener("pointerup", onPointerUp);
+      renderer.domElement.removeEventListener("pointermove", onPointerMove);
+      renderer.domElement.removeEventListener("click", onPointerClick);
       renderer.domElement.removeEventListener("pointerleave", onPointerLeave);
-      for (const tex of disposableTextures) tex.dispose();
-      for (const n of nodesById.values()) n.plaqueTex.dispose();
       unitBoxGeo.dispose();
       unitEdgesGeo.dispose();
       padGeo.dispose();
-      bracketGeo.dispose();
-      throneDiscGeo.dispose();
-      throneDiscMat.dispose();
+      beamUnitGeo.dispose();
+      beamGlowUnitGeo.dispose();
+      orbGeo.dispose();
+      orbHaloGeo.dispose();
+      sparkGeo.dispose();
       renderer.dispose();
     };
   } else {
@@ -1491,16 +1395,17 @@ export function renderAttentionArenaSection({
   }
 
   // =========================================================================
-  // SELF-PLAYING AUTO-BATTLE SCHEDULER + LIVE SIGNAL REINFORCEMENT WAVES
+  // SELF-PLAYING AUTO-BATTLE SCHEDULER + 1-MINUTE REINFORCEMENT WAVES
   // =========================================================================
   let autoTimer = 0;
 
   function triggerClash() {
     if (session.getAlive().length < 2) {
       session = getOrCreateSession(deskFilter, true);
+      lastShownDuel = null;
       syncSceneFromSession();
       renderDeck();
-      renderDuelBroadcast(null);
+      renderDuelHud(null, 1);
       return null;
     }
     const entry = session.stepClash();
@@ -1522,7 +1427,7 @@ export function renderAttentionArenaSection({
       }
       if (document.hidden) return;
       triggerClash();
-    }, 3200);
+    }, 3900);
   };
 
   btnClash.addEventListener("click", () => {
@@ -1539,10 +1444,11 @@ export function renderAttentionArenaSection({
 
   btnReset.addEventListener("click", () => {
     activeClash = null;
+    lastShownDuel = null;
     session = getOrCreateSession(deskFilter, true);
     syncSceneFromSession();
     renderDeck();
-    renderDuelBroadcast(null);
+    renderDuelHud(null, 1);
   });
 
   for (const [id, btn] of filterBtns.entries()) {
@@ -1554,9 +1460,10 @@ export function renderAttentionArenaSection({
       }
       activeClash = null;
       session = getOrCreateSession(deskFilter, false);
+      lastShownDuel = session.state.combatLog[0] || null;
       syncSceneFromSession();
       renderDeck();
-      renderDuelBroadcast(session.state.combatLog[0] || null);
+      renderDuelHud(lastShownDuel, 2);
     });
   }
 
@@ -1596,15 +1503,17 @@ export function renderAttentionArenaSection({
   };
   registerThreeDisposer(fullDispose);
 
+  lastShownDuel = session.state.combatLog[0] || null;
   renderDeck();
-  renderDuelBroadcast(session.state.combatLog[0] || null);
+  renderDuelHud(lastShownDuel, 2);
   startAutoLoop();
+
   if (autoBattle && session.state.round === 0 && session.getAlive().length >= 2) {
     window.setTimeout(() => {
       if (section.isConnected && autoBattle && session.state.round === 0) {
         triggerClash();
       }
-    }, 650);
+    }, 300);
   }
 
   return section;

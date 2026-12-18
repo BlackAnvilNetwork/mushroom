@@ -1540,3 +1540,243 @@ html[data-theme="light"] #theme:hover {
 :root[data-theme="light"] #search::placeholder {
   color: #5b6656 !important;
 }
+
+
+/* ----------------------------------------------------------------------------
+   1D. SPOTLIGHT 2-COLUMN DUEL CARDS, SVG CONNECTORS, PHASE PILL & MOBILE STACK
+   ---------------------------------------------------------------------------- */
+.vi-duel-connectors {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 4;
+  pointer-events: none;
+}
+
+.vi-duel-slot {
+  position: absolute;
+  top: 104px;
+  z-index: 6;
+  width: min(278px, 26vw);
+  pointer-events: auto;
+}
+
+.vi-duel-slot.is-left {
+  left: 16px;
+}
+
+.vi-duel-slot.is-right {
+  right: 16px;
+}
+
+.vi-duel-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.34rem;
+  width: 100%;
+  padding: 0.62rem 0.72rem;
+  border-radius: 10px;
+  text-align: left;
+  background: rgba(10, 15, 24, 0.92);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 1.5px solid rgba(148, 163, 184, 0.35);
+  color: #f8fafc;
+  cursor: pointer;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.48);
+  transition: border-color 0.16s ease, transform 0.16s ease;
+}
+
+.vi-duel-card:hover {
+  transform: translateY(-1px);
+  border-color: #fde047;
+}
+
+.vi-duel-card.is-left {
+  border-color: rgba(56, 189, 248, 0.65);
+}
+
+.vi-duel-card.is-right {
+  border-color: rgba(253, 224, 71, 0.65);
+}
+
+.vi-duel-card.is-winning {
+  border-color: rgba(253, 224, 71, 0.92);
+  box-shadow: 0 0 0 1px rgba(253, 224, 71, 0.25), 0 14px 32px rgba(0, 0, 0, 0.55);
+}
+
+.vi-duel-card.is-losing {
+  opacity: 0.88;
+}
+
+.vi-duel-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.35rem;
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 0.63rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+}
+
+.vi-duel-card.is-left .vi-duel-card-role { color: #7dd3fc; }
+.vi-duel-card.is-right .vi-duel-card-role { color: #fde047; }
+
+.vi-duel-card-pwr {
+  color: #f8fafc;
+  font-variant-numeric: tabular-nums;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.vi-duel-card-title {
+  font-size: 0.82rem;
+  font-weight: 600;
+  line-height: 1.28;
+  color: #f8fafc;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.vi-duel-card-meta {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 0.63rem;
+  color: #94a3b8;
+}
+
+.vi-desk-pill {
+  font-weight: 700;
+}
+
+.vi-ko-pill {
+  margin-left: auto;
+  color: #fde047;
+  font-weight: 700;
+}
+
+.vi-duel-card-breakdown {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem 0.5rem;
+  padding-top: 0.3rem;
+  border-top: 1px solid rgba(148, 163, 184, 0.18);
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 0.62rem;
+  color: #cbd5e1;
+}
+
+.vi-bd-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.28rem;
+  white-space: nowrap;
+}
+
+.vi-bd-item i {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 2px;
+  flex: 0 0 auto;
+}
+
+/* Crystal-Clear Center Phase Pill right above the 3D Clash Beam */
+.vi-phase-pill {
+  position: absolute;
+  left: 50%;
+  top: 108px;
+  transform: translateX(-50%);
+  z-index: 6;
+  max-width: min(520px, 44vw);
+  padding: 0.3rem 0.78rem;
+  border-radius: 999px;
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+  background: rgba(10, 15, 24, 0.90);
+  border: 1.5px solid rgba(56, 189, 248, 0.65);
+  color: #7dd3fc;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.45);
+}
+
+.vi-phase-pill.is-p2 {
+  border-color: rgba(251, 146, 60, 0.85);
+  color: #fed7aa;
+  background: rgba(34, 18, 8, 0.92);
+}
+
+.vi-phase-pill.is-p3 {
+  border-color: rgba(253, 224, 71, 0.92);
+  color: #fde047;
+  background: rgba(28, 23, 8, 0.94);
+}
+
+/* Single Bystander Hover Tooltip */
+.vi-hover-tip {
+  position: absolute;
+  z-index: 8;
+  max-width: 240px;
+  padding: 0.34rem 0.55rem;
+  border-radius: 6px;
+  background: rgba(9, 13, 20, 0.95);
+  border: 1px solid rgba(148, 163, 184, 0.45);
+  color: #f1f5f9;
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 0.66rem;
+  line-height: 1.3;
+  pointer-events: none;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.5);
+}
+
+.vi-rank-num {
+  flex: 0 0 auto;
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 0.65rem;
+  font-weight: 700;
+  color: var(--muted);
+  min-width: 1.35rem;
+}
+
+/* Mobile-only stacked Duel Cards strip (cleanly below 3D canvas, zero overlap!) */
+.vi-mobile-duel-cards {
+  display: none;
+}
+
+@media (max-width: 820px) {
+  .vi-duel-slot,
+  .vi-duel-connectors {
+    display: none !important;
+  }
+  .vi-phase-pill {
+    top: auto;
+    bottom: 42px;
+    max-width: calc(100% - 24px);
+    font-size: 0.62rem;
+  }
+  .vi-mobile-duel-cards {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 0.55rem;
+    margin-top: 0.6rem;
+  }
+  .vi-mobile-duel-cards .vi-duel-card {
+    background: #101724;
+  }
+  .vi-arena-viewport {
+    height: 320px;
+  }
+}
