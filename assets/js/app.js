@@ -66,6 +66,8 @@ function scheduleRender() {
   renderQueued = true;
   requestAnimationFrame(() => {
     renderQueued = false;
+    const active = document.activeElement;
+    if (active && (active.matches("input[type=range], input[type=search], select"))) return;
     render();
   });
 }
@@ -424,7 +426,7 @@ function renderWorldMap(world) {
           min: "0",
           max: String(windows.length - 1),
           value: String(idx),
-          onInput: (event) => {
+          onChange: (event) => {
             const next = windows[Number(event.target.value)];
             if (!next) return;
             state.selectedWindow = next.window;

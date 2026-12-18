@@ -137,12 +137,13 @@ export function researchIntel(signals) {
 
 export function financeIntel(signals) {
   const filings = signals.filter((signal) => String(signal.sourceId).startsWith("sec_"));
+  const companyFilings = filings.filter((signal) => !/^4\b|^3\b|form\s*4/i.test(signal.title) && signal.sourceId !== "sec_current_form4_atom");
   const leis = signals.filter((signal) => signal.sourceId === "gleif_lei");
   const debt = signals.find((signal) => signal.sourceId === "treasury_debt_to_penny");
   const fx = signals.filter((signal) => signal.sourceId === "frankfurter" || signal.sourceId === "treasury_exchange_rates" || signal.sourceId === "ecb_data_api");
   const seenCik = new Set();
   const uniqueFilings = [];
-  for (const filing of filings) {
+  for (const filing of companyFilings.length ? companyFilings : filings) {
     const cik = String(filing.title).match(/\((\d+)\)/)?.[1] || filing.id;
     if (seenCik.has(cik)) continue;
     seenCik.add(cik);
