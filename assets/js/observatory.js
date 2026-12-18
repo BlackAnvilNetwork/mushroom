@@ -1,5 +1,7 @@
 /** Observatory intelligence: actual events, research, finance, knowledge, software, space. */
 
+import { attachArticles, headlineFromUrl, normalizeArchiveEvent, readableEvent } from "./gdelt-live.js";
+
 const CAMEO = {
   "01": "diplomacy",
   "02": "diplomacy",
@@ -103,26 +105,52 @@ export function gdeltEvents(signals) {
   return signals.filter((signal) => signal.sourceId === "gdelt_events_15m");
 }
 
-export function worldIntel(signals, windowIndex, selectedWindow) {
+function seedEvent(signal) {
+  const normalized = normalizeArchiveEvent({
+    id: signal.metrics?.event_id || signal.key || "",
+    title: signal.title,
+    url: signal.url,
+    ts: signal.timestamp,
+    goldstein: signal.metrics?.goldstein,
+    mentions: signal.metrics?.mentions,
+    articles: signal.metrics?.articles,
+    tone: signal.metrics?.tone,
+    code: signal.metrics?.event_code,
+    country: signal.geo?.country,
+    lat: signal.geo?.lat,
+    lon: signal.geo?.lon,
+  });
+  return {
+    ...signal,
+    ...normalized,
+    url: httpUrl(normalized.url || signal.url),
+    kind: cameoKind(signal.metrics?.event_code || normalized.eventCode),
+    articles: num(signal.metrics?.articles) || 0,
+  };
+}
+
+export function worldIntel(signals, windowIndex, selectedWindow, loadedEvents, mentions) {
   const windows = windowIndex?.windows || [];
   const selected =
-    windows.find((row) => row.window === selectedWindow) || windows[windows.length - 1] || null;
-  const events = gdeltEvents(signals)
-    .map((signal) => {
-      const code = signal.metrics?.event_code;
-      return {
-        ...signal,
-        url: httpUrl(signal.url),
-        kind: cameoKind(code),
-        goldstein: num(signal.metrics?.goldstein),
-        tone: num(signal.metrics?.tone),
-        articles: num(signal.metrics?.articles) || 0,
-        country: signal.geo?.country || (signal.tags || []).find((tag) => /^[a-z]{2}$/i.test(tag)) || "",
-        lat: num(signal.geo?.lat),
-        lon: num(signal.geo?.lon),
-      };
-    })
+    windows.find((row) => row.window === selectedWindow) || windows[0] || null;
+  const sourceEvents = (loadedEvents?.length ? loadedEvents : gdeltEvents(signals).map(seedEvent))
+    .map((event) => ({
+      ...event,
+      url: httpUrl(event.url),
+      kind: event.kind || cameoKind(event.eventCode || event.metrics?.event_code),
+      goldstein: num(event.goldstein ?? event.metrics?.goldstein),
+      tone: num(event.tone ?? event.metrics?.tone),
+      articlesCount: num(event.articlesCount ?? event.metrics?.articles) || 0,
+      country: event.country || event.geo?.country || "",
+      lat: num(event.lat ?? event.geo?.lat),
+      lon: num(event.lon ?? event.geo?.lon),
+    }))
     .filter((event) => event.url);
+  const events = attachArticles(sourceEvents, mentions).map((event) => ({
+    ...event,
+    readable: readableEvent(event),
+    headline: readableEvent(event).headline,
+  }));
   const byKind = {};
   for (const event of events) byKind[event.kind] = (byKind[event.kind] || 0) + 1;
   const countries = selected?.top_countries
@@ -156,9 +184,11 @@ export function worldIntel(signals, windowIndex, selectedWindow) {
     avgVol,
     volumeDelta: avgVol ? (latestVol - avgVol) / avgVol : 0,
     tone: selected?.tone_avg ?? null,
-    headlines: (selected?.top_headlines || events.slice(0, 8).map((event) => ({ title: event.title, url: event.url })))
-      .map((row) => ({ title: row.title, url: httpUrl(row.url), score: row.score }))
-      .filter((row) => row.url),
+    headlines: events.slice(0, 8).map((event) => ({
+      title: event.headline || headlineFromUrl(event.url) || event.title,
+      url: event.url,
+      detail: event.readable?.sentence || "",
+    })),
   };
 }
 
@@ -379,8 +409,8 @@ export function detectIntelligence({ world, research, finance, knowledge, tech, 
     push(
       detection({
         kind: "Conflict",
-        what: event.title,
-        detail: [event.country, event.articles ? `${event.articles} articles` : "", event.goldstein != null ? `Goldstein ${event.goldstein}` : ""]
+        what: event.headline || event.title,
+        detail: [event.readable?.sentence, event.readable?.place, event.articles?.length > 1 ? `${event.articles.length} articles` : ""]
           .filter(Boolean)
           .join(" · "),
         when: event.timestamp,
@@ -435,7 +465,7 @@ export function detectIntelligence({ world, research, finance, knowledge, tech, 
         what: wiki.title,
         detail: [
           wiki.metrics?.views != null ? `${Number(wiki.metrics.views).toLocaleString("en-US")} Wikipedia views` : "",
-          hits.length ? `GDELT: ${hits[0].title}` : "",
+          hits.length ? `GDELT: ${hits[0].headline || hits[0].title}` : "",
         ]
           .filter(Boolean)
           .join(" · "),
@@ -593,8 +623,8 @@ export async function loadObservatoryLive() {
   };
 }
 
-export function buildObservatory(signals, windowIndex, selectedWindow, live) {
-  const world = worldIntel(signals, windowIndex, selectedWindow);
+export function buildObservatory(signals, windowIndex, selectedWindow, live, windowPack) {
+  const world = worldIntel(signals, windowIndex, selectedWindow, windowPack?.events, windowPack?.mentions);
   const research = researchIntel(signals);
   const finance = financeIntel(signals);
   const knowledge = knowledgeIntel(signals);

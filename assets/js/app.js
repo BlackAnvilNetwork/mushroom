@@ -3,7 +3,8 @@ import { extractBulkContext, loadAllBulkDesks } from "./bulk-live.js";
 import { isFresh, SignalCache } from "./cache.js";
 import { renderCharts } from "./charts.js";
 import { buildDigest, digestMarkdown, digestPrompt } from "./digest.js";
-import { buildObservatory, httpUrl, loadObservatoryLive, project } from "./observatory.js";
+import { loadGdeltMentions, loadGdeltWindow, normalizeArchiveEvent } from "./gdelt-live.js";
+import { buildObservatory, httpUrl, loadObservatoryLive } from "./observatory.js";
 import { analyze, primaryMetric } from "./stats.js";
 import {
   applyClusterBoost,
@@ -32,10 +33,17 @@ const state = {
   bulkLiveLoading: false,
   bulkLiveError: null,
   windowIndex: null,
+  windowPacks: new Map(),
+  windowLoading: false,
   observatoryLive: null,
   observatoryLoading: false,
   selectedWindow: null,
   mapKind: "all",
+  worldMode: "cards",
+  selectedEventId: null,
+  mapView: null,
+  leafletMap: null,
+  seedReady: false,
   query: "",
   pillar: "all",
   source: "all",
@@ -102,24 +110,34 @@ async function loadJson(path) {
 
 async function boot() {
   bindShell();
-  const [seed, catalog, bulkIndex, windowIndex] = await Promise.all([
+  try {
+    const savedMode = localStorage.getItem("mushroom.worldMode");
+    if (savedMode === "map" || savedMode === "cards") state.worldMode = savedMode;
+  } catch {
+    /* ignore */
+  }
+  const windowIndex = await loadJson("./data/windows/index.json").catch(() => null);
+  state.windowIndex = windowIndex;
+  state.selectedWindow = windowIndex?.newest
+    ? (windowIndex.windows || []).find((row) => row.window_iso === windowIndex.newest)?.window || windowIndex.windows?.[0]?.window
+    : windowIndex?.windows?.[0]?.window || null;
+  render();
+  if (state.selectedWindow) ensureWindowPack(state.selectedWindow);
+
+  const [seed, catalog, bulkIndex] = await Promise.all([
     loadJson("./data/seed-snapshot.json").catch((error) => ({ signals: [], health: [], error: error.message })),
     loadJson("./data/sources-catalog.json").catch(() => null),
     loadJson("./data/bulk-index.json").catch(() => null),
-    loadJson("./data/windows/index.json").catch(() => null),
   ]);
   state.catalog = catalog;
   state.bulkIndex = bulkIndex;
-  state.windowIndex = windowIndex;
-  state.selectedWindow = windowIndex?.newest
-    ? (windowIndex.windows || []).find((row) => row.window_iso === windowIndex.newest)?.window || windowIndex.windows?.at(-1)?.window
-    : windowIndex?.windows?.at(-1)?.window || null;
   for (const signal of seed.signals || []) {
     if (!state.bySource.has(signal.sourceId)) state.bySource.set(signal.sourceId, []);
     state.bySource.get(signal.sourceId).push(signal);
   }
   for (const row of seed.health || []) setHealth(row);
   state.seedGeneratedAt = seed.generated_at || null;
+  state.seedReady = true;
   rebuild();
   state.cacheMode = await cache.open();
   let cacheHits = 0;
@@ -145,6 +163,40 @@ async function boot() {
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible" && Date.now() >= state.nextSweep) refreshStale();
   });
+}
+
+function currentWindowPack() {
+  return state.windowPacks.get(state.selectedWindow) || null;
+}
+
+async function ensureWindowPack(stamp) {
+  if (!stamp || state.windowPacks.get(stamp)?.ready) return state.windowPacks.get(stamp);
+  if (state.windowPacks.get(stamp)?.loading) return state.windowPacks.get(stamp);
+  state.windowPacks.set(stamp, { loading: true, events: [], mentions: null, ready: false });
+  state.windowLoading = true;
+  scheduleRender();
+  let events = [];
+  try {
+    const local = await loadJson(`./data/windows/${stamp}.json`).catch(() => null);
+    if (Array.isArray(local?.events) && local.events.length) {
+      events = local.events.map(normalizeArchiveEvent).filter((event) => httpUrl(event.url));
+    } else {
+      events = await loadGdeltWindow(stamp);
+    }
+  } catch {
+    events = [];
+  }
+  state.windowPacks.set(stamp, { loading: true, events, mentions: null, ready: false });
+  state.windowLoading = false;
+  scheduleRender();
+  try {
+    const mentions = await loadGdeltMentions(stamp);
+    state.windowPacks.set(stamp, { loading: false, events, mentions, ready: true });
+  } catch {
+    state.windowPacks.set(stamp, { loading: false, events, mentions: null, ready: true });
+  }
+  scheduleRender();
+  return state.windowPacks.get(stamp);
 }
 
 function tick() {
@@ -319,6 +371,7 @@ function render() {
     ensureBulkLive();
   } else if (state.view === "agent") root.append(renderAgent());
   else root.append(renderDigest());
+  if (state.view === "digest" && state.worldMode === "map") mountWorldMap();
 }
 
 function paintChrome() {
@@ -365,27 +418,124 @@ function intelCard(title, rows) {
   return h("section", { class: "panel tight" }, [h("h2", {}, title), list]);
 }
 
-function renderWorldMap(world) {
-  const width = 960;
-  const height = 420;
+function kindColor(kind) {
+  if (kind === "conflict") return "#ff6d4a";
+  if (kind === "protest") return "#e4b15a";
+  if (kind === "cooperation") return "#7dcea0";
+  return "#7eb6ff";
+}
+
+function filteredWorldEvents(world) {
+  return (world.events || []).filter((event) => state.mapKind === "all" || event.kind === state.mapKind);
+}
+
+function articleCards(event) {
+  const articles = event.articles || [];
+  if (articles.length <= 1) return null;
+  return h(
+    "div",
+    { class: "article-grid" },
+    articles.slice(0, 8).map((article) =>
+      h("a", { class: "article-card", href: article.url, target: "_blank", rel: "noreferrer" }, [
+        h("p", { class: "kicker" }, article.source || "Article"),
+        h("strong", {}, article.title && article.title !== article.source ? article.title : article.url),
+        h("small", { class: "muted" }, article.url.replace(/^https?:\/\//, "").slice(0, 72)),
+      ]),
+    ),
+  );
+}
+
+function groupStories(events) {
+  const groups = [];
+  const index = new Map();
+  for (const event of events) {
+    const key = String(event.readable?.headline || event.url || event.id).toLowerCase();
+    if (!index.has(key)) {
+      const story = { ...event, related: [event], articles: [...(event.articles || [])] };
+      index.set(key, story);
+      groups.push(story);
+      continue;
+    }
+    const story = index.get(key);
+    story.related.push(event);
+    for (const article of event.articles || []) {
+      if (!story.articles.some((row) => row.url === article.url)) story.articles.push(article);
+    }
+  }
+  return groups;
+}
+
+function storyCard(event, { selected = false } = {}) {
+  const readable = event.readable || {};
+  const primary = event.articles?.find((article) => article.url === event.url) || event.articles?.[0];
+  const related = (event.related || [])
+    .map((row) => row.readable?.sentence)
+    .filter((sentence, index, list) => sentence && list.indexOf(sentence) === index)
+    .slice(0, 3);
+  return h("article", { class: selected ? "story-card selected" : "story-card" }, [
+    h("p", { class: "kicker" }, [event.kind || "event", readable.place || readable.country].filter(Boolean).join(" · ")),
+    h("h3", {}, [
+      h("a", { href: primary?.url || event.url, target: "_blank", rel: "noreferrer" }, readable.headline || event.headline || event.title),
+    ]),
+    h("p", { class: "story-sentence" }, readable.sentence || event.title),
+    related.length > 1 ? h("p", { class: "muted" }, related.slice(1).join(" · ")) : null,
+    h("p", { class: "muted" }, [
+      readable.who || "",
+      event.timestamp ? String(event.timestamp).slice(0, 16).replace("T", " ") + " UTC" : "",
+      primary?.source || "",
+      (event.articles?.length || 0) > 1 ? `${event.articles.length} articles` : "",
+    ]
+      .filter(Boolean)
+      .join(" · ")),
+    articleCards(event),
+  ]);
+}
+
+function renderWorldStage(world) {
   const kinds = ["all", "conflict", "cooperation", "protest", "diplomacy"];
-  const filtered = world.events.filter((event) => {
-    if (event.lat == null || event.lon == null) return false;
-    return state.mapKind === "all" || event.kind === state.mapKind;
-  });
-  const dots = filtered
-    .map((event) => {
-      const { x, y } = project(event.lat, event.lon, width, height);
-      const r = Math.max(3, Math.min(10, 3 + Math.log2((event.articles || 1) + 1)));
-      const fill = event.kind === "conflict" ? "#ff6d4a" : event.kind === "protest" ? "#e4b15a" : event.kind === "cooperation" ? "#7dcea0" : "#7eb6ff";
-      return `<a href="${esc(event.url)}" target="_blank" rel="noreferrer"><circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${r}" fill="${fill}" opacity="0.85"><title>${esc(event.title)}</title></circle></a>`;
-    })
-    .join("");
   const windows = state.windowIndex?.windows || [];
   const idx = Math.max(0, windows.findIndex((row) => row.window === state.selectedWindow));
-  const map = h("section", { class: "panel world-map" }, [
-    h("h2", {}, "World events"),
-    h("p", { class: "muted" }, "Each dot opens the source article. The slider loads that window’s named headlines."),
+  const events = filteredWorldEvents(world);
+  const stage = h("section", { class: "panel world-stage" }, [
+    h("div", { class: "world-toolbar" }, [
+      h("div", {}, [h("h2", {}, "World events"), h("p", { class: "muted" }, "Readable stories from this 15-minute window. Pins and cards open the articles.")]),
+      h("div", { class: "mode-toggle", role: "tablist", "aria-label": "World view" }, [
+        h(
+          "button",
+          {
+            type: "button",
+            class: state.worldMode === "cards" ? "chip on" : "chip",
+            onClick: () => {
+              state.worldMode = "cards";
+              try {
+                localStorage.setItem("mushroom.worldMode", "cards");
+              } catch {
+                /* ignore */
+              }
+              render();
+            },
+          },
+          "Cards",
+        ),
+        h(
+          "button",
+          {
+            type: "button",
+            class: state.worldMode === "map" ? "chip on" : "chip",
+            onClick: () => {
+              state.worldMode = "map";
+              try {
+                localStorage.setItem("mushroom.worldMode", "map");
+              } catch {
+                /* ignore */
+              }
+              render();
+            },
+          },
+          "World map",
+        ),
+      ]),
+    ]),
     h(
       "div",
       { class: "map-filters" },
@@ -405,16 +555,32 @@ function renderWorldMap(world) {
       ),
     ),
   ]);
-  const svgWrap = h("div", { class: "map-svg" });
-  svgWrap.innerHTML = `<svg viewBox="0 0 ${width} ${height}" role="img" aria-label="World event map">
-    <rect width="${width}" height="${height}" fill="#0c120d"></rect>
-    ${[...Array(7)].map((_, i) => `<line x1="0" y1="${(i * height) / 6}" x2="${width}" y2="${(i * height) / 6}" stroke="#243024"/>`).join("")}
-    ${[...Array(13)].map((_, i) => `<line x1="${(i * width) / 12}" y1="0" x2="${(i * width) / 12}" y2="${height}" stroke="#243024"/>`).join("")}
-    ${dots}
-  </svg>`;
-  map.append(svgWrap);
+
+  if (state.windowLoading && !events.length) {
+    stage.append(h("p", { class: "muted" }, "Loading this window’s events…"));
+  }
+
+  if (state.worldMode === "map") {
+    stage.append(h("div", { id: "world-leaflet", class: "world-leaflet", role: "img", "aria-label": "World event map" }));
+    stage.append(
+      h("div", { class: "map-legend" }, [
+        h("span", {}, [h("i", { class: "dot conflict" }), "Conflict"]),
+        h("span", {}, [h("i", { class: "dot protest" }), "Protest"]),
+        h("span", {}, [h("i", { class: "dot cooperation" }), "Cooperation"]),
+        h("span", {}, [h("i", { class: "dot diplomacy" }), "Diplomacy"]),
+      ]),
+    );
+    const selected = events.find((event) => String(event.id) === String(state.selectedEventId)) || events.find((event) => event.lat != null);
+    if (selected) stage.append(storyCard(selected, { selected: true }));
+  } else {
+    const grid = h("div", { class: "story-grid" });
+    if (!events.length) grid.append(h("p", { class: "muted" }, state.seedReady ? "No events in this window." : "Loading world events…"));
+    for (const event of groupStories(events).slice(0, 16)) grid.append(storyCard(event));
+    stage.append(grid);
+  }
+
   if (windows.length) {
-    map.append(
+    stage.append(
       h("label", { class: "map-slider" }, [
         `Window ${windows[idx]?.window_iso || ""}`,
         h("input", {
@@ -426,19 +592,90 @@ function renderWorldMap(world) {
             const next = windows[Number(event.target.value)];
             if (!next) return;
             state.selectedWindow = next.window;
+            state.selectedEventId = null;
+            ensureWindowPack(next.window);
             render();
           },
         }),
       ]),
     );
   }
-  return map;
+  return stage;
+}
+
+let leafletLoader = null;
+async function ensureLeaflet() {
+  if (window.L) return window.L;
+  if (!leafletLoader) {
+    leafletLoader = new Promise((resolve, reject) => {
+      if (!document.querySelector("link[data-leaflet]")) {
+        const link = document.createElement("link");
+        link.rel = "stylesheet";
+        link.href = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.css";
+        link.dataset.leaflet = "1";
+        document.head.append(link);
+      }
+      const script = document.createElement("script");
+      script.src = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.js";
+      script.onload = () => resolve(window.L);
+      script.onerror = () => reject(new Error("Leaflet failed to load"));
+      document.head.append(script);
+    });
+  }
+  return leafletLoader;
+}
+
+async function mountWorldMap() {
+  const host = document.querySelector("#world-leaflet");
+  if (!host) return;
+  try {
+    const L = await ensureLeaflet();
+    if (!document.querySelector("#world-leaflet")) return;
+    if (state.leafletMap) {
+      state.leafletMap.remove();
+      state.leafletMap = null;
+    }
+    const map = L.map(host, { worldCopyJump: true, zoomControl: true, attributionControl: true });
+    const dark = document.documentElement.dataset.theme !== "light";
+    L.tileLayer(
+      dark
+        ? "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png"
+        : "https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png",
+      { attribution: "&copy; OpenStreetMap &copy; CARTO", maxZoom: 8 },
+    ).addTo(map);
+    const pack = currentWindowPack();
+    const obs = buildObservatory(state.signals, state.windowIndex, state.selectedWindow, state.observatoryLive, pack);
+    const events = filteredWorldEvents(obs.world).filter((event) => event.lat != null && event.lon != null);
+    for (const event of events) {
+      const marker = L.circleMarker([event.lat, event.lon], {
+        radius: Math.max(6, Math.min(12, 5 + Math.log2((event.articles?.length || event.articlesCount || 1) + 1))),
+        color: "#0c120d",
+        weight: 1,
+        fillColor: kindColor(event.kind),
+        fillOpacity: 0.9,
+      }).addTo(map);
+      marker.bindTooltip(`${event.readable?.headline || event.title}<br>${event.readable?.sentence || ""}`, { direction: "top" });
+      marker.on("click", () => {
+        state.selectedEventId = event.id;
+        render();
+      });
+    }
+    if (state.mapView) map.setView(state.mapView.center, state.mapView.zoom);
+    else map.setView([22, 12], 2);
+    map.on("moveend", () => {
+      state.mapView = { center: map.getCenter(), zoom: map.getZoom() };
+    });
+    state.leafletMap = map;
+    setTimeout(() => map.invalidateSize(), 40);
+  } catch (error) {
+    host.textContent = error.message || "Map failed to load";
+  }
 }
 
 function renderDigest() {
   const digest = digestNow();
   const book = analyze(state.signals);
-  const obs = buildObservatory(state.signals, state.windowIndex, state.selectedWindow, state.observatoryLive);
+  const obs = buildObservatory(state.signals, state.windowIndex, state.selectedWindow, state.observatoryLive, currentWindowPack());
   const wrap = h("div", { class: "view observatory" });
   wrap.append(
     h("div", { class: "view-head" }, [
@@ -462,6 +699,11 @@ function renderDigest() {
   const feed = h("div", { class: "intel-feed" });
   if (!obs.detections.length) feed.append(h("p", { class: "muted" }, "No linked items in this window yet."));
   for (const det of obs.detections) {
+    const event = obs.world.events.find((row) => row.url === det.url || row.articles?.some((article) => article.url === det.url));
+    if (event && (det.kind === "Conflict" || det.kind === "World event")) {
+      feed.append(storyCard(event));
+      continue;
+    }
     feed.append(
       h("a", { class: "intel-card", href: det.url, target: "_blank", rel: "noreferrer" }, [
         h("p", { class: "kicker" }, det.kind),
@@ -472,34 +714,11 @@ function renderDigest() {
     );
   }
   wrap.append(h("section", { class: "panel" }, [h("h2", {}, "Intelligence feed"), feed]));
-  wrap.append(renderWorldMap(obs.world));
-
-  const eventsOf = (kind) =>
-    obs.world.events
-      .filter((event) => event.kind === kind)
-      .sort((a, b) => (b.articles || 0) - (a.articles || 0))
-      .slice(0, 8)
-      .map((event) => ({
-        title: event.title,
-        url: event.url,
-        value: event.articles ? `${event.articles} articles` : "",
-        detail: [event.country, event.goldstein != null ? `Goldstein ${event.goldstein}` : ""].filter(Boolean).join(" · "),
-      }));
-
-  wrap.append(
-    h("div", { class: "obs-grid" }, [
-      intelCard("Conflict events", eventsOf("conflict")),
-      intelCard("Protest and diplomacy", [...eventsOf("protest"), ...eventsOf("diplomacy")].slice(0, 8)),
-      intelCard(
-        "Cross-actor events",
-        obs.world.pairs.map((row) => ({ title: `${row.a} ↔ ${row.b}`, url: row.url, detail: row.title })),
-      ),
-      intelCard(
-        "Window headlines",
-        (obs.world.headlines || []).slice(0, 8).map((row) => ({ title: row.title, url: row.url })),
-      ),
-    ]),
-  );
+  wrap.append(renderWorldStage(obs.world));
+  if (!state.seedReady) {
+    wrap.append(h("p", { class: "muted" }, "Loading filings, papers, jobs, and the rest of this pull…"));
+    return wrap;
+  }
   if (obs.quakes?.length) {
     wrap.append(
       intelCard(
