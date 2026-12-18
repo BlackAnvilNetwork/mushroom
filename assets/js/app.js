@@ -3,7 +3,7 @@ import { extractBulkContext, loadAllBulkDesks } from "./bulk-live.js";
 import { isFresh, SignalCache } from "./cache.js";
 import { renderCharts } from "./charts.js";
 import { buildDigest, digestMarkdown, digestPrompt } from "./digest.js";
-import { buildObservatory, loadObservatoryLive, project } from "./observatory.js";
+import { buildObservatory, httpUrl, loadObservatoryLive, project } from "./observatory.js";
 import { analyze, primaryMetric } from "./stats.js";
 import {
   applyClusterBoost,
@@ -12,6 +12,7 @@ import {
   fmtClock,
   fmtPct,
   fmtUsd,
+  esc,
   mapPool,
   materialize,
   PILLARS,
@@ -324,12 +325,10 @@ function paintChrome() {
   document.querySelectorAll("[data-view]").forEach((button) => {
     button.setAttribute("aria-current", button.dataset.view === state.view ? "page" : "false");
   });
-  const ok = [...state.health.values()].filter((row) => row.status === "ok").length;
-  const snap = [...state.health.values()].filter((row) => row.status === "snapshot").length;
-  const bad = [...state.health.values()].filter((row) => row.status === "error" || row.status === "degraded").length;
   const live = document.querySelector("#live-stats");
   if (live) {
-    live.textContent = `${state.signals.length.toLocaleString("en-US")} signals · ${ok} live · ${snap} snapshot · ${bad} degraded`;
+    const windowIso = state.windowIndex?.newest || state.selectedWindow || "";
+    live.textContent = windowIso ? `Window ${String(windowIso).replace("T", " ").replace("Z", " UTC")}` : "Loading window…";
   }
   const search = document.querySelector("#search");
   if (search && search.value !== state.query && document.activeElement !== search) search.value = state.query;
@@ -350,15 +349,16 @@ async function refreshObservatoryLive() {
 
 function intelCard(title, rows) {
   const list = h("ul", { class: "measured-list" });
-  if (!rows.length) list.append(h("li", { class: "muted" }, "No readings in this pull."));
-  for (const row of rows) {
+  const linked = rows.filter((row) => httpUrl(row.url));
+  if (!linked.length) list.append(h("li", { class: "muted" }, "No linked readings in this pull."));
+  for (const row of linked) {
     list.append(
       h("li", {}, [
-        row.url
-          ? h("a", { href: row.url, target: "_blank", rel: "noreferrer" }, row.title)
-          : h("strong", {}, row.title),
-        row.value ? h("span", {}, row.value) : null,
-        row.detail ? h("small", { class: "muted" }, row.detail) : null,
+        h("a", { class: "row-link", href: row.url, target: "_blank", rel: "noreferrer" }, [
+          h("strong", {}, row.title),
+          row.value ? h("span", {}, row.value) : null,
+          row.detail ? h("small", { class: "muted" }, row.detail) : null,
+        ]),
       ]),
     );
   }
@@ -378,18 +378,14 @@ function renderWorldMap(world) {
       const { x, y } = project(event.lat, event.lon, width, height);
       const r = Math.max(3, Math.min(10, 3 + Math.log2((event.articles || 1) + 1)));
       const fill = event.kind === "conflict" ? "#ff6d4a" : event.kind === "protest" ? "#e4b15a" : event.kind === "cooperation" ? "#7dcea0" : "#7eb6ff";
-      return `<a href="${event.url || "#"}" target="_blank" rel="noreferrer"><circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${r}" fill="${fill}" opacity="0.85"><title>${event.title.replace(/</g, "")}</title></circle></a>`;
+      return `<a href="${esc(event.url)}" target="_blank" rel="noreferrer"><circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${r}" fill="${fill}" opacity="0.85"><title>${esc(event.title)}</title></circle></a>`;
     })
     .join("");
   const windows = state.windowIndex?.windows || [];
   const idx = Math.max(0, windows.findIndex((row) => row.window === state.selectedWindow));
   const map = h("section", { class: "panel world-map" }, [
     h("h2", {}, "World events"),
-    h(
-      "p",
-      { class: "muted" },
-      "Map dots are geocoded events from the latest seed slice. The slider changes country counts, headlines, and volume from each archived 15-minute export.",
-    ),
+    h("p", { class: "muted" }, "Each dot opens the source article. The slider loads that window’s named headlines."),
     h(
       "div",
       { class: "map-filters" },
@@ -420,7 +416,7 @@ function renderWorldMap(world) {
   if (windows.length) {
     map.append(
       h("label", { class: "map-slider" }, [
-        `Window ${windows[idx]?.window_iso || ""} · ${windows[idx]?.event_count || "—"} events · tone ${windows[idx]?.tone_avg ?? "—"}`,
+        `Window ${windows[idx]?.window_iso || ""}`,
         h("input", {
           type: "range",
           min: "0",
@@ -447,12 +443,11 @@ function renderDigest() {
   wrap.append(
     h("div", { class: "view-head" }, [
       h("h1", {}, "Global intelligence"),
-      h("p", {}, "Actual events, research, filings, attention, software, and orbital readings from this 15-minute pull. Detections name what changed, when, and how sure we are."),
+      h("p", {}, "Named events, filings, papers, jobs, and orbits from this 15-minute pull. Every card opens the item it refers to."),
     ]),
   );
-  wrap.append(h("p", { class: "brief" }, book.lead || digest.headline || "The seed is still loading."));
   const tape = h("div", { class: "tape" });
-  for (const coin of book.tape) {
+  for (const coin of book.tape.filter((row) => httpUrl(row.url))) {
     const change = Number(coin.metrics.change_pct);
     tape.append(
       h("a", { href: coin.url, target: "_blank", rel: "noreferrer" }, [
@@ -465,36 +460,36 @@ function renderDigest() {
   if (tape.childNodes.length) wrap.append(tape);
 
   const feed = h("div", { class: "intel-feed" });
-  if (!obs.detections.length) feed.append(h("p", { class: "muted" }, "No detections cleared the thresholds in this window."));
+  if (!obs.detections.length) feed.append(h("p", { class: "muted" }, "No linked items in this window yet."));
   for (const det of obs.detections) {
     feed.append(
-      h("article", { class: "intel-card" }, [
+      h("a", { class: "intel-card", href: det.url, target: "_blank", rel: "noreferrer" }, [
         h("p", { class: "kicker" }, det.kind),
         h("h3", {}, det.what),
-        h("p", {}, `When: ${det.when || "this pull"}`),
-        h("p", { class: "muted" }, `Sources: ${det.sources.join(" · ")}`),
-        h("p", { class: "muted" }, `How unusual: ${det.unusual}`),
-        det.related ? h("p", {}, `Related: ${det.related}`) : null,
-        h("p", { class: "muted" }, det.confidence),
+        det.detail ? h("p", {}, det.detail) : null,
+        h("p", { class: "muted" }, [det.source, det.when ? String(det.when).slice(0, 16).replace("T", " ") : ""].filter(Boolean).join(" · ")),
       ]),
     );
   }
   wrap.append(h("section", { class: "panel" }, [h("h2", {}, "Intelligence feed"), feed]));
   wrap.append(renderWorldMap(obs.world));
 
+  const eventsOf = (kind) =>
+    obs.world.events
+      .filter((event) => event.kind === kind)
+      .sort((a, b) => (b.articles || 0) - (a.articles || 0))
+      .slice(0, 8)
+      .map((event) => ({
+        title: event.title,
+        url: event.url,
+        value: event.articles ? `${event.articles} articles` : "",
+        detail: [event.country, event.goldstein != null ? `Goldstein ${event.goldstein}` : ""].filter(Boolean).join(" · "),
+      }));
+
   wrap.append(
     h("div", { class: "obs-grid" }, [
-      intelCard(
-        "Conflict / cooperation / protest",
-        Object.entries(obs.world.byKind).map(([kind, count]) => ({
-          title: kind,
-          value: `${count} seed events`,
-        })),
-      ),
-      intelCard(
-        "Countries in the selected export",
-        obs.world.countries.map((row) => ({ title: row.code, value: `${row.count} events` })),
-      ),
+      intelCard("Conflict events", eventsOf("conflict")),
+      intelCard("Protest and diplomacy", [...eventsOf("protest"), ...eventsOf("diplomacy")].slice(0, 8)),
       intelCard(
         "Cross-actor events",
         obs.world.pairs.map((row) => ({ title: `${row.a} ↔ ${row.b}`, url: row.url, detail: row.title })),
@@ -505,18 +500,41 @@ function renderDigest() {
       ),
     ]),
   );
+  if (obs.quakes?.length) {
+    wrap.append(
+      intelCard(
+        "Earthquakes",
+        obs.quakes.slice(0, 8).map((quake) => ({
+          title: quake.title,
+          url: quake.url,
+          value: quake.metrics?.magnitude != null ? `M${Number(quake.metrics.magnitude).toFixed(1)}` : "",
+          detail: quake.source,
+        })),
+      ),
+    );
+  }
 
-  const topicRows = (obs.liveTopics.length ? obs.liveTopics : obs.research.topics).map((row) => ({
-    title: row.label,
-    value:
-      row.growth != null
-        ? `${row.count} works / 90d · ${row.growth >= 0 ? "+" : ""}${Math.round(row.growth * 100)}% vs prior 90d`
-        : `${row.count} titles this pull`,
-    url: row.key ? `https://openalex.org/${String(row.key).replace("https://openalex.org/", "")}` : null,
-  }));
+  const topicRows = obs.liveTopics
+    .filter((row) => httpUrl(row.url))
+    .map((row) => ({
+      title: row.label,
+      url: row.url,
+      value: row.count != null ? `${row.count} works in 90 days` : "",
+      detail: row.prev != null ? `${row.prev} in the prior 90 days` : "",
+    }));
   wrap.append(
     h("div", { class: "obs-grid" }, [
-      intelCard("Emerging research radar", topicRows),
+      topicRows.length
+        ? intelCard("Emerging research topics", topicRows)
+        : intelCard(
+            "Research papers",
+            obs.research.papers.slice(0, 8).map((paper) => ({
+              title: paper.title,
+              url: paper.url,
+              detail: paper.source,
+              value: paper.metrics?.cited_by != null ? `${paper.metrics.cited_by} citations` : "",
+            })),
+          ),
       intelCard(
         "Latest papers",
         obs.research.papers.slice(0, 8).map((paper) => ({
@@ -532,28 +550,42 @@ function renderDigest() {
   wrap.append(
     h("section", { class: "panel" }, [
       h("h2", {}, "Corporate profiles"),
-      h("p", { class: "muted" }, "SEC filing identity joined to GLEIF when the legal name overlaps. Financials appear when the filing text carries them."),
       h(
         "div",
         { class: "profile-grid" },
-        obs.finance.profiles.map((profile) =>
-          h("article", { class: "profile" }, [
-            h("p", { class: "kicker" }, profile.form),
-            h("h3", {}, [h("a", { href: profile.url, target: "_blank", rel: "noreferrer" }, profile.company)]),
-            h("p", {}, `CIK ${profile.cik || "—"}`),
-            h("p", { class: "muted" }, profile.lei ? `LEI match: ${profile.lei}` : "No GLEIF name overlap in this pull"),
-            h("p", { class: "muted" }, profile.when ? String(profile.when).slice(0, 16).replace("T", " ") + "Z" : ""),
-          ]),
-        ),
+        obs.finance.profiles
+          .filter((profile) => httpUrl(profile.url))
+          .map((profile) =>
+            h("a", { class: "profile", href: profile.url, target: "_blank", rel: "noreferrer" }, [
+              h("p", { class: "kicker" }, profile.form),
+              h("h3", {}, profile.company),
+              h("p", {}, profile.cik ? `CIK ${profile.cik}` : "Open filing"),
+              profile.lei
+                ? h("p", { class: "muted" }, `LEI ${profile.lei}`)
+                : null,
+              h("p", { class: "muted" }, profile.when ? String(profile.when).slice(0, 16).replace("T", " ") + " UTC" : ""),
+            ]),
+          ),
       ),
     ]),
   );
+  const debtSignal = state.signals.find((signal) => signal.sourceId === "treasury_debt_to_penny");
   wrap.append(
     h("div", { class: "obs-grid" }, [
-      intelCard("US debt", obs.finance.debtUsd != null ? [{ title: obs.finance.debtTitle || "Debt outstanding", value: fmtUsd(obs.finance.debtUsd) }] : []),
+      intelCard(
+        "US debt",
+        obs.finance.debtUsd != null && httpUrl(debtSignal?.url)
+          ? [{ title: obs.finance.debtTitle || "US public debt outstanding", url: debtSignal.url, value: fmtUsd(obs.finance.debtUsd) }]
+          : [],
+      ),
       intelCard(
         "FX readings",
-        obs.finance.fx.map((row) => ({ title: row.title, url: row.url, value: primaryMetric(row) || row.summary, detail: row.source })),
+        obs.finance.fx.map((row) => ({
+          title: row.metrics?.pair || row.title,
+          url: row.url,
+          value: row.metrics?.rate != null ? String(row.metrics.rate) : primaryMetric(row) || "",
+          detail: row.source,
+        })),
       ),
     ]),
   );
@@ -580,6 +612,14 @@ function renderDigest() {
       ),
     ]),
   );
+  if (obs.tech.advisories?.length) {
+    wrap.append(
+      intelCard(
+        "Security advisories",
+        obs.tech.advisories.map((row) => ({ title: row.title, url: row.url, detail: row.source })),
+      ),
+    );
+  }
 
   wrap.append(
     h("div", { class: "obs-grid" }, [
@@ -594,7 +634,7 @@ function renderDigest() {
           url: row.url,
           value:
             row.metrics?.min_salary || row.metrics?.max_salary
-              ? `${row.metrics.min_salary || "?"}–${row.metrics.max_salary || "?"}`
+              ? `${Number(row.metrics.min_salary || 0).toLocaleString("en-US")}–${Number(row.metrics.max_salary || 0).toLocaleString("en-US")}`
               : "",
           detail: row.source,
         })),
@@ -602,62 +642,62 @@ function renderDigest() {
     ]),
   );
 
-  const orbit = h("section", { class: "panel" }, [
-    h("h2", {}, "Starlink constellation"),
-    h(
-      "p",
-      { class: "muted" },
-      obs.space.count
-        ? `${Number(obs.space.count).toLocaleString("en-US")} tracked objects${
-            obs.space.inclination
-              ? ` · inclination ${obs.space.inclination.min.toFixed(1)}–${obs.space.inclination.max.toFixed(1)}°`
-              : ""
-          }`
-        : "Waiting on CelesTrak GP.",
-    ),
-  ]);
+  const orbit = h("section", { class: "panel" }, [h("h2", {}, "Starlink constellation")]);
   if (obs.space.sample?.length) {
     const ow = 960;
     const oh = 280;
     const dots = obs.space.sample
-      .filter((row) => row.inc != null && row.motion != null)
+      .filter((row) => row.inc != null && row.motion != null && row.url)
       .map((row) => {
         const x = ((row.inc - 0) / 110) * (ow - 40) + 20;
         const y = oh - 20 - ((row.motion - 12) / 6) * (oh - 40);
-        return `<circle cx="${x.toFixed(1)}" cy="${Math.max(12, Math.min(oh - 12, y)).toFixed(1)}" r="3" fill="#7eb6ff"><title>${row.name}</title></circle>`;
+        return `<a href="${esc(row.url)}" target="_blank" rel="noreferrer"><circle cx="${x.toFixed(1)}" cy="${Math.max(12, Math.min(oh - 12, y)).toFixed(1)}" r="3" fill="#7eb6ff"><title>${esc(row.name || "")}</title></circle></a>`;
       })
       .join("");
     const plot = h("div", { class: "map-svg" });
     plot.innerHTML = `<svg viewBox="0 0 ${ow} ${oh}" role="img" aria-label="Starlink inclination vs mean motion"><rect width="${ow}" height="${oh}" fill="#0c120d"></rect>${dots}</svg>`;
     orbit.append(plot);
-    orbit.append(h("p", { class: "muted" }, "Each dot is a satellite: x = inclination, y = mean motion (orbits/day)."));
+    orbit.append(h("p", { class: "muted" }, "Each dot opens that satellite. Horizontal axis is inclination, vertical axis is mean motion."));
+  } else {
+    orbit.append(h("p", { class: "muted" }, "Waiting on CelesTrak GP."));
   }
   wrap.append(orbit);
-
-  const briefing = digest.briefing || {};
-  const tell = briefing.tell_a_human || [];
-  const watch = briefing.watch_now || [];
-  if (tell.length || watch.length) {
+  if (obs.space.newest?.length) {
     wrap.append(
-      h("section", { class: "briefing" }, [
-        tell.length
-          ? h("article", { class: "briefing-card briefing-tell" }, [
-              h("p", { class: "kicker" }, "Tell a human"),
-              h("ul", {}, tell.map((line) => h("li", {}, line))),
-            ])
-          : null,
-        watch.length
-          ? h("article", { class: "briefing-card briefing-watch" }, [
-              h("p", { class: "kicker" }, "Watch now"),
-              h("ul", {}, watch.map((line) => h("li", {}, line))),
-            ])
-          : null,
-        h("footer", { class: "briefing-foot" }, [
-          h("span", {}, `Window ${digest.window_minutes || 15} min${briefing.gdelt_window ? ` · GDELT ${briefing.gdelt_window}` : ""}`),
-          h("button", { type: "button", class: "text-btn", onClick: () => copyText(digestPrompt(digest), "Briefing prompt copied") }, "Copy briefing prompt"),
-          h("span", { id: "copy-status", class: "muted", "aria-live": "polite" }, ""),
-        ]),
-      ]),
+      intelCard(
+        "Newest Starlink objects",
+        obs.space.newest.map((row) => ({
+          title: row.name,
+          url: row.url,
+          value: row.norad ? `NORAD ${row.norad}` : "",
+          detail: row.epoch ? String(row.epoch).slice(0, 19).replace("T", " ") : "",
+        })),
+      ),
+    );
+  }
+
+  const alerts = (digest.alerts || [])
+    .filter((alert) => {
+      if (!httpUrl(alert.url)) return false;
+      try {
+        const parsed = new URL(alert.url);
+        return (parsed.pathname && parsed.pathname !== "/") || Boolean(parsed.search);
+      } catch {
+        return false;
+      }
+    })
+    .slice(0, 8);
+  if (alerts.length) {
+    wrap.append(
+      intelCard(
+        "Watch now",
+        alerts.map((alert) => ({
+          title: alert.title,
+          url: alert.url,
+          value: alert.severity != null ? String(alert.severity) : "",
+          detail: alert.kind,
+        })),
+      ),
     );
   }
 

@@ -53,6 +53,52 @@ function overlap(a, b) {
   return tokens(b).filter((w) => set.has(w));
 }
 
+function strongOverlap(a, b) {
+  const shared = [...new Set(overlap(a, b))];
+  return shared.some((word) => word.length >= 7) || shared.length >= 2;
+}
+
+export function httpUrl(value) {
+  const url = String(value || "").trim();
+  return /^https?:\/\//i.test(url) ? url : "";
+}
+
+function wikiJunk(title) {
+  return /^(Main Page|Special:|Wikipedia:|Portal:|File:|Category:)/i.test(String(title || "").trim());
+}
+
+function gleifHref(signal) {
+  if (/search\.gleif\.org\/#\/record\//i.test(signal.url || "")) return signal.url;
+  const lei =
+    String(signal.summary || "").match(/\bLEI\s+([A-Z0-9]{20})\b/i)?.[1] ||
+    (/^[A-Z0-9]{20}$/i.test(signal.key || "") ? signal.key : "");
+  if (lei) return `https://search.gleif.org/#/record/${lei}`;
+  const name = String(signal.title || "").replace(/^New LEI:\s*/i, "").trim();
+  return name ? `https://search.gleif.org/#/search/?query=${encodeURIComponent(name)}` : httpUrl(signal.url);
+}
+
+function fxHref(signal) {
+  const pair = String(signal.metrics?.pair || signal.title || "");
+  const match = pair.match(/([A-Z]{3})\s*\/\s*([A-Z]{3})/);
+  if (match) return `https://www.google.com/finance/quote/${match[1]}-${match[2]}`;
+  return httpUrl(signal.url);
+}
+
+function satHref(row) {
+  const id = row?.NORAD_CAT_ID || row?.norad;
+  return id ? `https://celestrak.org/satcat/tle.php?CATNR=${encodeURIComponent(id)}` : "";
+}
+
+function filingRank(title) {
+  if (/^8-K\b/i.test(title)) return 0;
+  if (/^10-K\b/i.test(title)) return 1;
+  if (/^10-Q\b/i.test(title)) return 2;
+  if (/^S-1\b/i.test(title)) return 3;
+  if (/^13[DF]\b/i.test(title)) return 4;
+  if (/^424B/i.test(title)) return 8;
+  return 6;
+}
+
 export function gdeltEvents(signals) {
   return signals.filter((signal) => signal.sourceId === "gdelt_events_15m");
 }
@@ -61,19 +107,22 @@ export function worldIntel(signals, windowIndex, selectedWindow) {
   const windows = windowIndex?.windows || [];
   const selected =
     windows.find((row) => row.window === selectedWindow) || windows[windows.length - 1] || null;
-  const events = gdeltEvents(signals).map((signal) => {
-    const code = signal.metrics?.event_code;
-    return {
-      ...signal,
-      kind: cameoKind(code),
-      goldstein: num(signal.metrics?.goldstein),
-      tone: num(signal.metrics?.tone),
-      articles: num(signal.metrics?.articles) || 0,
-      country: signal.geo?.country || (signal.tags || []).find((tag) => /^[a-z]{2}$/i.test(tag)) || "",
-      lat: num(signal.geo?.lat),
-      lon: num(signal.geo?.lon),
-    };
-  });
+  const events = gdeltEvents(signals)
+    .map((signal) => {
+      const code = signal.metrics?.event_code;
+      return {
+        ...signal,
+        url: httpUrl(signal.url),
+        kind: cameoKind(code),
+        goldstein: num(signal.metrics?.goldstein),
+        tone: num(signal.metrics?.tone),
+        articles: num(signal.metrics?.articles) || 0,
+        country: signal.geo?.country || (signal.tags || []).find((tag) => /^[a-z]{2}$/i.test(tag)) || "",
+        lat: num(signal.geo?.lat),
+        lon: num(signal.geo?.lon),
+      };
+    })
+    .filter((event) => event.url);
   const byKind = {};
   for (const event of events) byKind[event.kind] = (byKind[event.kind] || 0) + 1;
   const countries = selected?.top_countries
@@ -107,14 +156,26 @@ export function worldIntel(signals, windowIndex, selectedWindow) {
     avgVol,
     volumeDelta: avgVol ? (latestVol - avgVol) / avgVol : 0,
     tone: selected?.tone_avg ?? null,
-    headlines: selected?.top_headlines || events.slice(0, 8).map((event) => ({ title: event.title, url: event.url })),
+    headlines: (selected?.top_headlines || events.slice(0, 8).map((event) => ({ title: event.title, url: event.url })))
+      .map((row) => ({ title: row.title, url: httpUrl(row.url), score: row.score }))
+      .filter((row) => row.url),
   };
 }
 
 export function researchIntel(signals) {
-  const papers = signals.filter((signal) =>
-    /openalex|crossref|arxiv|pubmed|biorxiv|nature_rss|science_rss/i.test(signal.sourceId),
-  );
+  const papers = signals
+    .filter(
+      (signal) =>
+        /openalex|crossref|arxiv|pubmed|biorxiv|nature_rss|science_rss/i.test(signal.sourceId) &&
+        httpUrl(signal.url) &&
+        !/^PubMed \d+$/i.test(signal.title),
+    )
+    .slice()
+    .sort((a, b) => {
+      const arxiv = Number(/arxiv/i.test(b.sourceId)) - Number(/arxiv/i.test(a.sourceId));
+      if (arxiv) return arxiv;
+      return (b.metrics?.cited_by || 0) - (a.metrics?.cited_by || 0);
+    });
   const topics = {};
   for (const paper of papers) {
     const hay = `${paper.title} ${paper.summary || ""} ${(paper.tags || []).join(" ")}`;
@@ -137,10 +198,23 @@ export function researchIntel(signals) {
 
 export function financeIntel(signals) {
   const filings = signals.filter((signal) => String(signal.sourceId).startsWith("sec_"));
-  const companyFilings = filings.filter((signal) => !/^4\b|^3\b|form\s*4/i.test(signal.title) && signal.sourceId !== "sec_current_form4_atom");
-  const leis = signals.filter((signal) => signal.sourceId === "gleif_lei");
+  const companyFilings = filings
+    .filter(
+      (signal) =>
+        !/^4\b|^3\b|form\s*4/i.test(signal.title) &&
+        signal.sourceId !== "sec_current_form4_atom" &&
+        signal.sourceId !== "sec_submissions_apple" &&
+        httpUrl(signal.url),
+    )
+    .slice()
+    .sort((a, b) => filingRank(a.title) - filingRank(b.title) || Date.parse(b.timestamp || 0) - Date.parse(a.timestamp || 0));
+  const leis = signals
+    .filter((signal) => signal.sourceId === "gleif_lei")
+    .map((signal) => ({ ...signal, url: gleifHref(signal) }));
   const debt = signals.find((signal) => signal.sourceId === "treasury_debt_to_penny");
-  const fx = signals.filter((signal) => signal.sourceId === "frankfurter" || signal.sourceId === "treasury_exchange_rates" || signal.sourceId === "ecb_data_api");
+  const fx = signals
+    .filter((signal) => (signal.sourceId === "frankfurter" || signal.sourceId === "ecb_data_api") && num(signal.metrics?.rate) != null)
+    .map((signal) => ({ ...signal, url: fxHref(signal) }));
   const seenCik = new Set();
   const uniqueFilings = [];
   for (const filing of companyFilings.length ? companyFilings : filings) {
@@ -151,7 +225,7 @@ export function financeIntel(signals) {
     if (uniqueFilings.length >= 8) break;
   }
   const profiles = uniqueFilings.map((filing) => {
-    const match = String(filing.title).match(/^(.*?)\s*-\s*(.+?)\s*\((\d+)\)/);
+    const match = String(filing.title).match(/^(.+?)\s+-\s+(.+?)\s+\((\d+)\)/);
     const form = match?.[1] || filing.title.split(" - ")[0];
     const company = match?.[2] || filing.title;
     const cik = match?.[3] || "";
@@ -179,28 +253,54 @@ export function financeIntel(signals) {
 
 export function knowledgeIntel(signals) {
   const views = signals
-    .filter((signal) => /wiki_top_pageviews|wikipedia_pageviews/i.test(signal.sourceId))
+    .filter(
+      (signal) =>
+        signal.sourceId === "wiki_top_pageviews" &&
+        /wikipedia\.org\/wiki\//i.test(signal.url || "") &&
+        !wikiJunk(signal.title),
+    )
     .sort((a, b) => (b.metrics?.views || 0) - (a.metrics?.views || 0));
   return {
     views: views.slice(0, 12),
-    featured: signals.filter((signal) => signal.sourceId === "wiki_featured").slice(0, 6),
+    featured: signals
+      .filter((signal) => signal.sourceId === "wiki_featured" && httpUrl(signal.url) && !wikiJunk(signal.title))
+      .slice(0, 6),
   };
 }
 
 export function techIntel(signals) {
-  const repos = signals.filter((signal) => /github_search_new|github_trending|github_events|hf_models|hf_spaces/i.test(signal.sourceId));
+  const repos = signals.filter(
+    (signal) =>
+      /github_search_new|github_events|hf_models|hf_spaces/i.test(signal.sourceId) &&
+      /github\.com\/[^/]+\/[^/?#]+/i.test(signal.url || ""),
+  );
+  const advisories = signals
+    .filter((signal) => signal.sourceId === "github_advisories")
+    .map((signal) => {
+      const ghsa = String(signal.url || signal.key || "").match(/GHSA-[a-z0-9-]+/i)?.[0];
+      const title = signal.summary && !/^GitHub security advisories/i.test(signal.summary) ? signal.summary : signal.title;
+      return {
+        ...signal,
+        title,
+        url: ghsa ? `https://github.com/advisories/${ghsa}` : httpUrl(signal.url),
+      };
+    })
+    .filter((signal) => signal.url && !/^GitHub security advisories \d+$/i.test(signal.title));
   return {
     repos: repos
       .slice()
       .sort((a, b) => (b.metrics?.stars || 0) - (a.metrics?.stars || 0))
       .slice(0, 12),
-    advisories: signals.filter((signal) => signal.sourceId === "github_advisories").slice(0, 6),
+    advisories: advisories.slice(0, 6),
   };
 }
 
 export function healthJobsIntel(signals) {
-  const trials = signals.filter((signal) => signal.sourceId === "clinicaltrials" || /pubmed_clinical/i.test(signal.sourceId));
-  const jobs = signals.filter((signal) => signal.categoryId === "jobs");
+  const trials = signals.filter((signal) => signal.sourceId === "clinicaltrials" && httpUrl(signal.url));
+  const jobs = signals
+    .filter((signal) => signal.categoryId === "jobs" && httpUrl(signal.url))
+    .slice()
+    .sort((a, b) => (b.metrics?.max_salary || b.metrics?.min_salary || 0) - (a.metrics?.max_salary || a.metrics?.min_salary || 0));
   const salaries = jobs
     .map((job) => ({
       title: job.title,
@@ -219,12 +319,21 @@ export function spaceIntel(signals, starlinkRows) {
   const incl = rows.map((row) => num(row.INCLINATION)).filter((v) => v != null);
   const motion = rows.map((row) => num(row.MEAN_MOTION)).filter((v) => v != null);
   const newest = [...rows]
-    .filter((row) => row.EPOCH)
+    .filter((row) => row.EPOCH && row.OBJECT_NAME)
     .sort((a, b) => String(b.EPOCH).localeCompare(String(a.EPOCH)))
-    .slice(0, 8);
+    .slice(0, 8)
+    .map((row) => ({
+      name: row.OBJECT_NAME,
+      norad: row.NORAD_CAT_ID,
+      inc: num(row.INCLINATION),
+      motion: num(row.MEAN_MOTION),
+      epoch: row.EPOCH,
+      url: satHref(row),
+    }));
   return {
     count: rows.length || num(catalog?.metrics?.count),
     catalogTitle: catalog?.title || "",
+    catalogUrl: httpUrl(catalog?.url) || "https://celestrak.org/NORAD/elements/gp.php?GROUP=starlink&FORMAT=json",
     inclination: incl.length
       ? {
           min: Math.min(...incl),
@@ -241,122 +350,185 @@ export function spaceIntel(signals, starlinkRows) {
     newest,
     sample: rows.slice(0, 40).map((row) => ({
       name: row.OBJECT_NAME,
+      norad: row.NORAD_CAT_ID,
       inc: num(row.INCLINATION),
       motion: num(row.MEAN_MOTION),
       epoch: row.EPOCH,
+      url: satHref(row),
     })),
   };
 }
 
-export function detectIntelligence({ world, research, finance, knowledge, tech, health, space, liveTopics }) {
+function detection({ kind, what, detail, when, url, source }) {
+  const href = httpUrl(url);
+  if (!href || !what) return null;
+  return { kind, what, detail: detail || "", when: when || "", url: href, source: source || "" };
+}
+
+export function detectIntelligence({ world, research, finance, knowledge, tech, health, space, liveTopics, quakes }) {
   const detections = [];
-  if (world.volume.length >= 4 && Math.abs(world.volumeDelta) >= 0.15) {
-    detections.push({
-      kind: world.volumeDelta > 0 ? "Emerging" : "Anomaly",
-      what: `GDELT event volume is ${Math.round(world.volumeDelta * 100)}% vs the ${world.volume.length}-window mean (${Math.round(world.avgVol)} events). Latest window: ${world.latestVol}.`,
-      when: world.selected?.window_iso || "",
-      sources: ["GDELT 15-minute export"],
-      unusual: `${Math.round(Math.abs(world.volumeDelta) * 100)}% from recent mean volume`,
-      related: world.countries.slice(0, 4).map((row) => row.code).join(", "),
-      confidence: "Medium — volume is measured event rows, not media mentions. Cadence is 15 minutes.",
-    });
+  const seen = new Set();
+  const push = (row) => {
+    if (!row || seen.has(row.url)) return;
+    seen.add(row.url);
+    detections.push(row);
+  };
+
+  const rankedEvents = [...world.events].sort((a, b) => (b.articles || 0) - (a.articles || 0) || (a.goldstein || 0) - (b.goldstein || 0));
+  for (const event of rankedEvents.filter((row) => row.kind === "conflict").slice(0, 2)) {
+    push(
+      detection({
+        kind: "Conflict",
+        what: event.title,
+        detail: [event.country, event.articles ? `${event.articles} articles` : "", event.goldstein != null ? `Goldstein ${event.goldstein}` : ""]
+          .filter(Boolean)
+          .join(" · "),
+        when: event.timestamp,
+        url: event.url,
+        source: "GDELT event",
+      }),
+    );
   }
-  if (world.tone != null && world.tone <= -2) {
-    detections.push({
-      kind: "Anomaly",
-      what: `Average GDELT tone in the selected window is ${world.tone.toFixed(2)} (negative coverage).`,
-      when: world.selected?.window_iso || "",
-      sources: ["GDELT GKG/export tone"],
-      unusual: "Tone below −2 on the GDELT scale",
-      related: (world.headlines[0] && world.headlines[0].title) || "",
-      confidence: "Medium — tone is a media observation, not a verified ground event.",
-    });
+  for (const headline of world.headlines.slice(0, 2)) {
+    push(
+      detection({
+        kind: "World event",
+        what: headline.title,
+        detail: world.selected?.window_iso ? `Window ${world.selected.window_iso}` : "",
+        when: world.selected?.window_iso || "",
+        url: headline.url,
+        source: "GDELT headline",
+      }),
+    );
   }
-  const hotCountries = world.countries.filter((row) => row.count >= 40);
-  if (hotCountries.length) {
-    detections.push({
-      kind: "Emerging",
-      what: `Geographic concentration: ${hotCountries.map((row) => `${row.code} ${row.count}`).join(", ")} events in the selected 15-minute file.`,
-      when: world.selected?.window_iso || "",
-      sources: ["GDELT ActionGeo_CountryCode"],
-      unusual: "Country counts from the full export, not the 80-row seed slice",
-      related: hotCountries.map((row) => row.code).join(" · "),
-      confidence: "High for location coding; country codes follow GDELT ActionGeo.",
-    });
+  for (const quake of (quakes || []).slice(0, 2)) {
+    push(
+      detection({
+        kind: "Earthquake",
+        what: quake.title,
+        detail: quake.metrics?.magnitude != null ? `M${Number(quake.metrics.magnitude).toFixed(1)}` : "",
+        when: quake.timestamp,
+        url: quake.url,
+        source: quake.source || "USGS",
+      }),
+    );
   }
-  if (finance.profiles[0]) {
-    const filing = finance.profiles[0];
-    const hits = world.events.filter((event) => overlap(filing.company, event.title).length);
-    if (hits.length) {
-      detections.push({
-        kind: "Correlation",
-        what: `${filing.company} filed ${filing.form} and appears in ${hits.length} GDELT event title(s) this window.`,
-        when: filing.when || world.selected?.window_iso || "",
-        sources: ["SEC EDGAR", "GDELT"],
-        unusual: "Same entity in a filing and a world-event title",
-        related: hits[0].title,
-        confidence: "Low–medium — name overlap, not a confirmed LEI join.",
-      });
-    }
+  for (const filing of finance.profiles.slice(0, 1)) {
+    const hits = world.events.filter((event) => strongOverlap(filing.company, event.title));
+    push(
+      detection({
+        kind: hits.length ? "Filing + event" : "Company filing",
+        what: `${filing.company} · ${filing.form}`,
+        detail: hits.length ? `Also named in: ${hits[0].title}` : filing.cik ? `CIK ${filing.cik}` : "",
+        when: filing.when,
+        url: filing.url,
+        source: "SEC EDGAR",
+      }),
+    );
   }
   const wiki = knowledge.views[0];
   if (wiki) {
-    const hits = world.events.filter((event) => overlap(wiki.title, `${event.title} ${event.country}`).length);
-    detections.push({
-      kind: hits.length ? "Correlation" : "Divergence",
-      what: hits.length
-        ? `Wikipedia attention (“${wiki.title}”, ${Number(wiki.metrics?.views || 0).toLocaleString("en-US")} views) overlaps GDELT: ${hits[0].title}`
-        : `Wikipedia’s top article is “${wiki.title}” (${Number(wiki.metrics?.views || 0).toLocaleString("en-US")} views) with no matching GDELT title in this seed slice.`,
-      when: wiki.timestamp || "",
-      sources: ["Wikipedia pageviews", "GDELT"],
-      unusual: hits.length ? "Attention and event titles co-occur" : "Public attention diverges from the GDELT seed slice",
-      related: wiki.title,
-      confidence: "Low — pageviews are yesterday’s totals; GDELT is a 15-minute event file.",
-    });
+    const hits = world.events.filter((event) => strongOverlap(wiki.title, `${event.title} ${event.country}`));
+    push(
+      detection({
+        kind: hits.length ? "Attention + event" : "Public attention",
+        what: wiki.title,
+        detail: [
+          wiki.metrics?.views != null ? `${Number(wiki.metrics.views).toLocaleString("en-US")} Wikipedia views` : "",
+          hits.length ? `GDELT: ${hits[0].title}` : "",
+        ]
+          .filter(Boolean)
+          .join(" · "),
+        when: wiki.timestamp,
+        url: wiki.url,
+        source: "Wikipedia",
+      }),
+    );
   }
-  const topic = (liveTopics && liveTopics[0]) || research.topics[0];
-  if (topic) {
-    const repo = tech.repos.find((row) => overlap(topic.label || topic.key_display_name || "", row.title).length);
-    detections.push({
-      kind: "Emerging",
-      what: repo
-        ? `Research topic “${topic.label || topic.key_display_name}” co-occurs with repo ${repo.title}.`
-        : `Hottest research label in this pull: ${topic.label || topic.key_display_name}${topic.count != null ? ` (${topic.count})` : ""}.`,
-      when: new Date().toISOString(),
-      sources: liveTopics ? ["OpenAlex group-by"] : ["arXiv / OpenAlex / Crossref titles"],
-      unusual: liveTopics ? "Live 90-day publication counts" : "Title frequency in the current seed, not a 90-day baseline",
-      related: repo?.title || "",
-      confidence: liveTopics ? "Medium — OpenAlex topic IDs, last 90 days." : "Low — window titles only.",
-    });
+  const paper = research.papers.find((row) => /arxiv/i.test(row.sourceId)) || research.cited[0] || research.papers[0];
+  if (paper) {
+    const topic = liveTopics?.[0];
+    const repo = tech.repos.find((row) => strongOverlap(paper.title, `${row.title} ${row.summary || ""}`));
+    push(
+      detection({
+        kind: repo || topic ? "Research" : "Paper",
+        what: paper.title,
+        detail: [
+          paper.metrics?.cited_by != null ? `${paper.metrics.cited_by} citations` : "",
+          topic?.label ? topic.label : "",
+          repo ? `Repo ${repo.title}` : "",
+        ]
+          .filter(Boolean)
+          .join(" · "),
+        when: paper.timestamp,
+        url: paper.url,
+        source: paper.source || "Research",
+      }),
+    );
   }
-  if (health.trials[0] && research.papers[0]) {
-    const shared = overlap(health.trials[0].title, research.papers[0].title);
-    if (shared.length) {
-      detections.push({
-        kind: "Correlation",
-        what: `Trial “${health.trials[0].title}” shares terms (${shared.slice(0, 3).join(", ")}) with paper “${research.papers[0].title}”.`,
-        when: health.trials[0].timestamp || "",
-        sources: ["ClinicalTrials.gov", "OpenAlex/arXiv"],
-        unusual: "Shared terminology across trial and paper titles",
-        related: shared.join(", "),
-        confidence: "Low — lexical overlap only.",
-      });
-    }
+  if (tech.repos[0]) {
+    push(
+      detection({
+        kind: "Software",
+        what: tech.repos[0].title,
+        detail: [
+          tech.repos[0].metrics?.stars != null ? `★ ${tech.repos[0].metrics.stars}` : "",
+          tech.repos[0].summary || "",
+        ]
+          .filter(Boolean)
+          .join(" · "),
+        when: tech.repos[0].timestamp,
+        url: tech.repos[0].url,
+        source: "GitHub",
+      }),
+    );
   }
-  if (space.count) {
-    detections.push({
-      kind: "Emerging",
-      what: `Starlink GP catalog currently lists ${Number(space.count).toLocaleString("en-US")} objects${
-        space.inclination ? `; inclination ${space.inclination.min.toFixed(1)}–${space.inclination.max.toFixed(1)}°` : ""
-      }.`,
-      when: space.newest[0]?.epoch || "",
-      sources: ["CelesTrak GP"],
-      unusual: "Catalog size is a stock, not a 15-minute flow",
-      related: space.newest[0]?.OBJECT_NAME || space.newest[0]?.name || "",
-      confidence: space.sample?.length ? "High — live GP JSON." : "Medium — seed snapshot count only.",
-    });
+  if (health.trials[0]) {
+    push(
+      detection({
+        kind: "Clinical trial",
+        what: health.trials[0].title,
+        detail: health.trials[0].summary || "",
+        when: health.trials[0].timestamp,
+        url: health.trials[0].url,
+        source: "ClinicalTrials.gov",
+      }),
+    );
   }
-  return detections.slice(0, 10);
+  if (health.jobs[0]) {
+    const job = health.jobs.find((row) => row.metrics?.min_salary || row.metrics?.max_salary) || health.jobs[0];
+    push(
+      detection({
+        kind: "Hiring",
+        what: job.title,
+        detail:
+          job.metrics?.min_salary || job.metrics?.max_salary
+            ? `${Number(job.metrics.min_salary || 0).toLocaleString("en-US")}–${Number(job.metrics.max_salary || 0).toLocaleString("en-US")}`
+            : job.summary || "",
+        when: job.timestamp,
+        url: job.url,
+        source: job.source || "Jobs",
+      }),
+    );
+  }
+  if (space.newest[0]?.url) {
+    push(
+      detection({
+        kind: "Orbit",
+        what: space.newest[0].name,
+        detail: [
+          space.newest[0].norad ? `NORAD ${space.newest[0].norad}` : "",
+          space.newest[0].inc != null ? `inclination ${space.newest[0].inc.toFixed(1)}°` : "",
+        ]
+          .filter(Boolean)
+          .join(" · "),
+        when: space.newest[0].epoch,
+        url: space.newest[0].url,
+        source: "CelesTrak",
+      }),
+    );
+  }
+  return detections.slice(0, 12);
 }
 
 export function project(lat, lon, width, height) {
@@ -408,7 +580,13 @@ export async function loadObservatoryLive() {
   });
   liveTopics.sort((a, b) => b.growth - a.growth || b.count - a.count);
   return {
-    liveTopics: liveTopics.slice(0, 10),
+      liveTopics: liveTopics.slice(0, 10).map((row) => {
+        const id = String(row.key || "").replace("https://openalex.org/", "");
+        return {
+          ...row,
+          url: id ? `https://openalex.org/${id}` : "",
+        };
+      }),
     starlink: Array.isArray(starlink) ? starlink : [],
     github: github?.items || [],
     fetchedAt: new Date().toISOString(),
@@ -422,17 +600,28 @@ export function buildObservatory(signals, windowIndex, selectedWindow, live) {
   const knowledge = knowledgeIntel(signals);
   const tech = techIntel(signals);
   if (live?.github?.length) {
-    tech.repos = live.github.map((repo) => ({
-      title: repo.full_name,
-      url: repo.html_url,
-      summary: repo.description || "",
-      metrics: { stars: repo.stargazers_count, forks: repo.forks_count },
-      timestamp: repo.created_at,
-      source: "GitHub",
-    }));
+    tech.repos = live.github
+      .filter((repo) => httpUrl(repo.html_url))
+      .map((repo) => ({
+        title: repo.full_name,
+        url: repo.html_url,
+        summary: repo.description || "",
+        metrics: { stars: repo.stargazers_count, forks: repo.forks_count },
+        timestamp: repo.created_at,
+        source: "GitHub",
+      }));
   }
   const health = healthJobsIntel(signals);
   const space = spaceIntel(signals, live?.starlink);
+  const quakeSeen = new Set();
+  const quakes = signals
+    .filter((signal) => /usgs_|quake_emsc/.test(signal.sourceId) && httpUrl(signal.url) && num(signal.metrics?.magnitude) >= 5)
+    .sort((a, b) => (b.metrics?.magnitude || 0) - (a.metrics?.magnitude || 0))
+    .filter((signal) => {
+      if (quakeSeen.has(signal.url)) return false;
+      quakeSeen.add(signal.url);
+      return true;
+    });
   const detections = detectIntelligence({
     world,
     research,
@@ -442,6 +631,7 @@ export function buildObservatory(signals, windowIndex, selectedWindow, live) {
     health,
     space,
     liveTopics: live?.liveTopics,
+    quakes,
   });
-  return { world, research, finance, knowledge, tech, health, space, detections, liveTopics: live?.liveTopics || [] };
+  return { world, research, finance, knowledge, tech, health, space, quakes, detections, liveTopics: live?.liveTopics || [] };
 }

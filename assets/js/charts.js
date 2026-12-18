@@ -33,12 +33,10 @@ function section(title, note, rowsHtml) {
 }
 
 function row(label, value, href, detail = "") {
-  const title = href
-    ? `<a href="${esc(href)}" target="_blank" rel="noreferrer">${esc(label)}</a>`
-    : esc(label);
-  return `<li><strong>${title}</strong> <span>${esc(value)}</span>${
+  if (!/^https?:\/\//i.test(String(href || ""))) return "";
+  return `<li><a href="${esc(href)}" target="_blank" rel="noreferrer"><strong>${esc(label)}</strong> <span>${esc(value)}</span>${
     detail ? `<small class="muted">${esc(detail)}</small>` : ""
-  }</li>`;
+  }</a></li>`;
 }
 
 /** @deprecated name kept for call sites — returns measured data lists, not charts. */
