@@ -1,4 +1,8 @@
-/** World country outlines + interactive zoom/pan, scaled pins, clustering, region labels, and legend. */
+/** World country outlines + interactive 3D Mushroom World Globe & 2D SVG zoom/pan, scaled pins, clustering, region labels, and legend. */
+import { mountWorldGlobeScene } from "./three-visuals.js";
+
+let atlasViewMode = "globe";
+let activeWorldGlobeCtrl = null;
 
 const ATLAS_URL = "https://cdn.jsdelivr.net/npm/world-atlas@2/countries-110m.json";
 let atlasPromise = null;
@@ -376,8 +380,18 @@ export function upgradeAtlasMap(host, pinMetaMap = new Map()) {
   resetBtn.title = "Reset map view";
   resetBtn.setAttribute("aria-label", "Reset map view");
 
-  controls.append(zoomOutBtn, zoomReadout, zoomInBtn, resetBtn);
+  const modeBtn = document.createElement("button");
+  modeBtn.type = "button";
+  modeBtn.className = "atlas-ctrl-btn atlas-mode-btn";
+  modeBtn.title = "Switch between 3D Mushroom World Globe and 2D Flat Map";
+
+  controls.append(modeBtn, zoomOutBtn, zoomReadout, zoomInBtn, resetBtn);
   host.append(controls);
+
+  // 3D Mushroom World Globe host (default view)
+  const globeHost = document.createElement("div");
+  globeHost.className = "atlas-globe-host";
+  host.append(globeHost);
 
   // SVG element
   const svgNS = "http://www.w3.org/2000/svg";
@@ -710,15 +724,34 @@ export function upgradeAtlasMap(host, pinMetaMap = new Map()) {
     if (event.key === "Escape" && host.isConnected) hideTooltip();
   });
 
+  let globeZoom = 1;
   zoomInBtn.addEventListener("click", () => {
+    if (atlasViewMode === "globe" && activeWorldGlobeCtrl) {
+      globeZoom = Math.min(4, Math.round((globeZoom + 0.5) * 10) / 10);
+      activeWorldGlobeCtrl.setZoom(globeZoom);
+      zoomReadout.textContent = `${globeZoom.toFixed(1)}×`;
+      return;
+    }
     mapViewState.zoom = Math.min(8, mapViewState.zoom * 1.5);
     renderSvg();
   });
   zoomOutBtn.addEventListener("click", () => {
+    if (atlasViewMode === "globe" && activeWorldGlobeCtrl) {
+      globeZoom = Math.max(1, Math.round((globeZoom - 0.5) * 10) / 10);
+      activeWorldGlobeCtrl.setZoom(globeZoom);
+      zoomReadout.textContent = `${globeZoom.toFixed(1)}×`;
+      return;
+    }
     mapViewState.zoom = Math.max(1, mapViewState.zoom / 1.5);
     renderSvg();
   });
   resetBtn.addEventListener("click", () => {
+    if (atlasViewMode === "globe" && activeWorldGlobeCtrl) {
+      globeZoom = 1;
+      activeWorldGlobeCtrl.resetView();
+      zoomReadout.textContent = "1.0×";
+      return;
+    }
     resetAtlasViewState();
     renderSvg();
   });
@@ -810,7 +843,78 @@ export function upgradeAtlasMap(host, pinMetaMap = new Map()) {
     if (dragging) endDrag();
   });
 
-  renderSvg();
+  const globePins = pins.map((p) => ({
+    ...p,
+    lat: 90 - (p.y / height) * 180,
+    lon: (p.x / width) * 360 - 180,
+  }));
+
+  const syncAtlasMode = () => {
+    const isGlobe = atlasViewMode === "globe";
+    modeBtn.textContent = isGlobe ? "2D Map" : "3D Globe";
+    modeBtn.setAttribute("aria-pressed", isGlobe ? "true" : "false");
+    globeHost.hidden = !isGlobe;
+    svg.style.display = isGlobe ? "none" : "block";
+
+    if (!isGlobe) {
+      if (activeWorldGlobeCtrl) {
+        activeWorldGlobeCtrl.dispose();
+        activeWorldGlobeCtrl = null;
+      }
+      renderSvg();
+      return;
+    }
+
+    zoomReadout.textContent = `${globeZoom.toFixed(1)}×`;
+    if (activeWorldGlobeCtrl) {
+      activeWorldGlobeCtrl.dispose();
+      activeWorldGlobeCtrl = null;
+    }
+    activeWorldGlobeCtrl = mountWorldGlobeScene(globeHost, {
+      pins: globePins,
+      countries: [],
+      onSelectPin: (pin) => {
+        if (!pin) return;
+        const nearbyIds = globePins
+          .filter((gp) => Math.abs(gp.lat - pin.lat) <= 12 && Math.abs(gp.lon - pin.lon) <= 16)
+          .map((gp) => gp.id)
+          .filter(Boolean);
+        const ids = nearbyIds.length ? nearbyIds : [pin.id];
+        host.dispatchEvent(new CustomEvent("mushroom:map-select", {
+          bubbles: true,
+          detail: {
+            label: ids.length > 1 ? `Pinned Area · ${ids.length} signals` : (pin.title || "Pinned Hotspot"),
+            pinIds: ids,
+            isCluster: ids.length > 1,
+          },
+        }));
+      },
+      onHoverPin: (pin, cx, cy) => {
+        if (!pin) {
+          hideTooltip();
+          return;
+        }
+        const rect = host.getBoundingClientRect();
+        tooltip.textContent = pin.title || "Pinned Hotspot";
+        tooltip.classList.add("is-visible");
+        tooltip.style.left = `${Math.min(rect.width - 210, Math.max(10, cx - rect.left + 12))}px`;
+        tooltip.style.top = `${Math.max(10, cy - rect.top - 12)}px`;
+      },
+    });
+
+    loadAtlas().then((countries) => {
+      if (activeWorldGlobeCtrl && globeHost.isConnected && Array.isArray(countries) && countries.length) {
+        activeWorldGlobeCtrl.update({ countries });
+      }
+    }).catch(() => {});
+  };
+
+  modeBtn.addEventListener("click", () => {
+    atlasViewMode = atlasViewMode === "globe" ? "2d" : "globe";
+    syncAtlasMode();
+  });
+
+  syncAtlasMode();
   // Re-place labels once layout settles / on resize (screen-constant font sizing)
   requestAnimationFrame(() => {
     if (svg.isConnected) renderSvg();

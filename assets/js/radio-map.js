@@ -87,6 +87,21 @@ const radioState = {
 };
 
 let globalAudio = null;
+let audioAnalyser = null;
+let audioFreqBins = null;
+
+function getRadioAudioEnergy() {
+  if (!audioAnalyser || !audioFreqBins || radioState.playState !== "playing") return 0;
+  try {
+    audioAnalyser.getByteFrequencyData(audioFreqBins);
+    let sum = 0;
+    const len = Math.min(24, audioFreqBins.length);
+    for (let i = 0; i < len; i++) sum += audioFreqBins[i];
+    return sum / (len * 255);
+  } catch {
+    return 0;
+  }
+}
 let miniPlayerEl = null;
 let keyboardBound = false;
 
@@ -693,6 +708,7 @@ function syncRadioGlobe() {
       activeStation: radioState.activeStation,
       countries: radioState.atlasCountries || [],
       playState: radioState.playState,
+      getAudioEnergy: getRadioAudioEnergy,
       onSelectStation: (st) => {
         if (st) tuneStation(st, true);
       },
