@@ -1257,7 +1257,12 @@ async function mountAtlasMap() {
 
 function applyBadgeFilter(badge) {
   if (!badge) return;
-  state.badgeFilter = { family: badge.family, label: badge.label, value: badge.interaction?.filterValue || badge.label };
+  state.badgeFilter = {
+    family: badge.family,
+    label: badge.label,
+    value: badge.interaction?.filterValue || badge.label,
+    color: badge.color || null,
+  };
   state.view = "explore";
   state.exploreDesk = "all";
   state.exploreViewMode = "stream";
@@ -1930,6 +1935,8 @@ function renderExplore() {
     ? h("button", {
         type: "button",
         class: "v3-badge-filter-chip",
+        dataset: state.badgeFilter.color ? { ibColor: state.badgeFilter.color } : undefined,
+        title: "Clear badge filter",
         onClick: () => { state.badgeFilter = null; render(); },
       }, `Badge: ${state.badgeFilter.label} ✕`)
     : null;

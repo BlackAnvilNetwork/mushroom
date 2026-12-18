@@ -24,6 +24,37 @@ function el(tag, attrs = {}, children = []) {
   return node;
 }
 
+/**
+ * Collapse legacy tsunami_watch rows (older seed digests) onto the earthquake alert
+ * for the same event, so one quake never shows as two identical rows.
+ */
+function unifyHazardAlerts(alerts) {
+  const keyOf = (a) => String(a?.url || a?.title || "").trim().toLowerCase();
+  const isQuake = (a) => String(a?.kind || "").toLowerCase() === "earthquake";
+  const isTsunami = (a) => String(a?.kind || "").toLowerCase() === "tsunami_watch";
+  const quakes = new Map();
+  for (const a of alerts) if (isQuake(a) && !quakes.has(keyOf(a))) quakes.set(keyOf(a), a);
+  const out = [];
+  const seenTsunami = new Set();
+  for (const a of alerts) {
+    if (isTsunami(a)) {
+      const quake = quakes.get(keyOf(a));
+      if (quake) {
+        quake.tsunami = true;
+        continue;
+      }
+      if (seenTsunami.has(keyOf(a))) continue;
+      seenTsunami.add(keyOf(a));
+    }
+    out.push(a);
+  }
+  return out;
+}
+
+function isTsunamiAlert(alert) {
+  return Boolean(alert?.tsunami) || String(alert?.kind || "").toLowerCase() === "tsunami_watch";
+}
+
 function alertSeverityBadge(alert) {
   const kind = String(alert.kind || "alert").toLowerCase();
   if (kind === "tsunami_watch") return { text: "TSUNAMI", tone: "is-danger" };
@@ -352,18 +383,22 @@ export function renderObservatoryHero({
   // DESK 3: EARTH, SEISMIC & PHYSICAL HAZARDS (Completely separate from Markets!)
   // =========================================================================
   if (activeDesk === "all" || activeDesk === "earth") {
-    const allAlerts = (digest?.alerts || []).map((a) => ({ ...a, _rank: rankAlert(a) }));
+    const allAlerts = unifyHazardAlerts((digest?.alerts || []).map((a) => ({ ...a }))).map((a) => ({ ...a, _rank: rankAlert(a) }));
     allAlerts.sort((a, b) => b._rank.score - a._rank.score);
 
     const kindCounts = { all: allAlerts.length };
     for (const a of allAlerts) {
       const k = String(a.kind || "other").toLowerCase();
       kindCounts[k] = (kindCounts[k] || 0) + 1;
+      // A tsunami flag folded onto its quake still counts toward the Tsunami filter.
+      if (k !== "tsunami_watch" && isTsunamiAlert(a)) kindCounts.tsunami_watch = (kindCounts.tsunami_watch || 0) + 1;
     }
 
     const visibleAlerts = alertFilter === "all"
       ? allAlerts
-      : allAlerts.filter((a) => String(a.kind || "").toLowerCase() === alertFilter);
+      : alertFilter === "tsunami_watch"
+        ? allAlerts.filter((a) => isTsunamiAlert(a))
+        : allAlerts.filter((a) => String(a.kind || "").toLowerCase() === alertFilter);
 
     const filterPills = el(
       "div",
@@ -433,6 +468,9 @@ export function renderObservatoryHero({
                     [
                       renderRankBadge(alert._rank),
                       renderBadgeStrip(buildIntelligenceProfile(alert, cohortCtx), { maxPrimary: 1, maxSecondary: 1, onBadgeClick: onBadgeFilter }),
+                      isTsunamiAlert(alert) && String(alert.kind || "").toLowerCase() !== "tsunami_watch"
+                        ? el("span", { class: "v3-alert-tsunami", title: "USGS tsunami flag set for this earthquake" }, "Tsunami flag")
+                        : null,
                       el("span", { class: "v2-alert-title" }, alert.title),
                       el("span", { class: "v2-row-arrow", "aria-hidden": "true" }, "›"),
                     ],
