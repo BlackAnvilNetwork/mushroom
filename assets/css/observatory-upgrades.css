@@ -448,3 +448,77 @@
     width: 100%;
   }
 }
+
+/* === World Map bug fixes === */
+/* Keep the 2:1 map aspect: size by height cap instead of letterboxing inside a full-width box */
+.world-atlas {
+  width: min(100%, calc(62vh * 2));
+  max-width: 100%;
+  margin-inline: auto;
+  display: block;
+}
+.world-atlas svg {
+  width: 100% !important;
+  max-width: 100%;
+  height: auto !important;
+  max-height: none !important;
+  aspect-ratio: 2 / 1;
+  margin-inline: auto;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+.atlas-tooltip {
+  position: absolute;
+  z-index: 6;
+  max-width: min(320px, calc(100% - 12px));
+  padding: 6px 9px;
+  border-radius: 8px;
+  background: rgba(8, 18, 26, 0.95);
+  border: 1px solid rgba(126, 182, 255, 0.4);
+  color: #e8f0f6;
+  font-size: 0.76rem;
+  line-height: 1.3;
+  pointer-events: none;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+  overflow-wrap: anywhere;
+}
+.atlas-tooltip[hidden] {
+  display: none;
+}
+.atlas-hit {
+  cursor: pointer;
+}
+.atlas-pin:focus-visible,
+.atlas-cluster:focus-visible {
+  outline: none;
+}
+.atlas-pin:focus-visible {
+  stroke: #f4efe4;
+  stroke-width: 2;
+}
+.atlas-cluster:focus-visible circle:not(.atlas-hit) {
+  stroke: #f4efe4;
+}
+@media (max-width: 640px) {
+  .world-atlas {
+    width: 100%;
+  }
+  .world-atlas svg {
+    width: 100% !important;
+  }
+  .atlas-tooltip {
+    font-size: 0.72rem;
+    max-width: min(260px, calc(100% - 12px));
+  }
+}
+
+/* Zoom controls sit in their own strip above the map so they never cover clusters/pins/labels */
+.world-atlas .atlas-controls {
+  position: static;
+  width: max-content;
+  margin: 6px 6px 4px auto;
+}
+.world-atlas svg {
+  border-top: 1px solid rgba(126, 182, 255, 0.12);
+}
