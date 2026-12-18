@@ -133,23 +133,75 @@ Audience: xennials and millennials who still want to make it, so the design favo
 
 ## 7. Scale blueprint toward 100M+ searchable data points
 
-Live 15-minute streams give breadth, not volume. One full pull of all 210 verified sources returned about 515k items in total, and much of that is slow-moving reference or historical data (ECB FX history alone is 222,688 rows). Reaching 100M+ requires the free bulk corpora below, loaded once and refreshed incrementally:
+Live 15-minute streams give breadth, not volume. One full pull of the original 210 verified sources returned about 515k items in total, and much of that is slow-moving reference or historical data (ECB FX history alone is 222,688 rows). The catalog now lists 403 verified sources (193 added by the 2026-12-18 wave2 probe) and 59 bulk corpora. Reaching 100M+ requires the free bulk corpora below, queried or loaded once and refreshed incrementally. The machine-readable form is `data/bulk-index.json`; its `estimated_records` sum to about 129.7 billion (about 19.2 billion without Common Crawl and OpenStreetMap). Corpora are linked and queried, not mirrored in this repo.
 
-| Bulk dataset | Measured size (live check) |
+| Bulk dataset | Size (measured live unless marked est.) |
 |---|---|
 | OpenAlex works | 300,072,601 works |
 | Crossref works | 190,009,739 records |
 | Wikidata | 124,575,929 content items |
-| GDELT 2.0 15-min files | 407,461 event files since 2015-02. One sampled 15-min file had 975 events, so roughly 400M event rows historically (extrapolated). |
+| GDELT 2.0 15-min files | 407,461 event files since 2015-02, new window every 15 min (~96/day); roughly 400M event rows historically (extrapolated) |
 | English Wikipedia | 7,281,036 articles |
 | GitHub repos (search total) | 33,847,356 |
 | GLEIF LEI | 3,532,420 entities |
 | SEC EDGAR bulk | companyfacts.zip about 1.43 GB, submissions.zip about 1.59 GB, 10,344 tickers |
+| SEC EDGAR company tickers | 10,344 companies |
+| World Bank indicators | 29,544 indicators (tens of millions of observations, est.) |
+| US Treasury debt to the penny | 8,456 rows |
+| ECB euro FX history | 222,688 observations |
+| arXiv | ~2.9M papers (est.) |
+| ClinicalTrials.gov | 616,730 studies |
+| Himalayas remote jobs | 124,461 jobs |
+| CelesTrak Starlink GP | 11,141 objects |
+| PubMed / MEDLINE | 41,613,033 citations |
+| Europe PMC | ~43M records (est.; endpoint 503 during probe) |
+| GBIF occurrences | 3,921,207,260 |
+| OpenStreetMap planet | ~10.5B nodes (est.) |
+| Common Crawl WARC corpus | ~100B pages across all crawls (est.) |
+| Internet Archive texts | 53,797,272 items |
+| Zenodo records | 8,109,608 |
+| DataCite DOIs | 144,449,515 |
+| ORCID public records | 31,125,833 |
+| USPTO PatentsView | ~9M grants (est.) |
+| openFDA drug adverse events | 21,054,159 reports |
+| NOAA NCEI climate archive | ~3B station-day observations (est.) |
+| NASA FIRMS active fires | ~500M detections (est.) |
+| Copernicus CDS / ERA5 | ~1B+ grid values, order of magnitude (est.) |
+| Our World in Data energy and CO2 | ~100k rows (est.) |
+| IMF DataMapper | ~1.5M observations (est.) |
+| OECD SDMX | ~200M observations (est.) |
+| BIS statistics | ~15M observations (est.) |
+| UN Comtrade | ~3B trade records (est.) |
+| CelesTrak / SATCAT | ~70k catalogued objects |
+| USGS ComCat earthquakes | ~5.5M events (est.) |
+| Global Volcanism Program | ~12.5k eruption records |
+| HDX humanitarian datasets | 27,978 datasets |
+| data.europa.eu | 2,118,890 datasets |
+| data.gov catalog | ~300k datasets (est.) |
+| Semantic Scholar | ~200M papers (est.) |
+| bioRxiv + medRxiv | ~480k preprints (est.) |
+| ChEMBL | 2,921,148 molecules |
+| UniProtKB | ~250M entries (est.) |
+| RCSB PDB | 264,433 entries |
+| AlphaFold DB | ~214M predictions (est.) |
+| Ensembl | genomes, ~50M annotation rows (est.) |
+| Reactome | ~17k pathways and reactions (est.) |
+| Open Food Facts | 4,972,463 products |
+| Stack Exchange data dump | ~60M posts (est.) |
+| Chronicling America (LoC) | ~21M pages (est.) |
+| Wikimedia Commons | 151,580,617 files |
+| Public Domain Review | ~2k essays (est.) |
+| Wikipedia pageviews | ~10M rows/month (est.) |
+| GitHub Archive | ~5B events (est.) |
+| Open Library | ~40M editions (est.) |
+| Hugging Face Hub | ~3.5M models, datasets and Spaces (est.) |
+| npm / PyPI / crates | ~4.3M packages (est.) |
 
-OpenAlex or Crossref alone passes 100M. A practical plan:
+OpenAlex, Crossref, DataCite, or GBIF alone passes 100M. A practical plan:
 1. Start with live streams plus GDELT incremental 15-minute files.
-2. Add SEC, GLEIF and Wikidata subsets.
+2. Add SEC, GLEIF, PubMed, DataCite and Wikidata subsets.
 3. Shard the OpenAlex or Crossref metadata into SQLite FTS/Parquet. The browser downloads only the shards a query needs, or search runs over prebuilt compact indexes.
+4. For web-scale corpora (Common Crawl, OpenStreetMap, GBIF), agents query hosted indexes and APIs using the `agent_query_hint` in `data/bulk-index.json` and never download whole corpora.
 
 Keep bulk ingestion offline in the snapshot job. Pages only serves the resulting shards.
 

@@ -73,7 +73,14 @@ export function buildDigest(signals, health = [], generatedAt = new Date().toISO
   const fear = findSource(signals, "alternative_fng")[0];
   const global = findSource(signals, "coingecko_global")[0];
   const quakes = signals
-    .filter((signal) => signal.sourceId === "usgs_all_day" && typeof signal.metrics.magnitude === "number")
+    .filter(
+      (signal) =>
+        (signal.sourceId === "usgs_all_day" ||
+          signal.sourceId === "usgs_all_week" ||
+          signal.sourceId === "usgs_sig_month" ||
+          signal.sourceId === "quake_emsc") &&
+        typeof signal.metrics.magnitude === "number",
+    )
     .sort((a, b) => b.metrics.magnitude - a.metrics.magnitude);
   const biggestQuake = quakes[0];
   const severeWx = signals.filter(
@@ -82,19 +89,31 @@ export function buildDigest(signals, health = [], generatedAt = new Date().toISO
   const debt = findSource(signals, "treasury_debt_to_penny")[0];
   const euro = findSource(signals, "eurostat_hicp")[0];
   const trend = findSource(signals, "bsky_trends")[0] || findSource(signals, "wiki_top_pageviews")[0];
+  const gdelt = findSource(signals, "gdelt_events_15m");
+  const topGdelt = gdelt[0];
+  const kev = findSource(signals, "cisa_kev")[0];
   const pins = {
     markets: [btc, fear, euro].filter(Boolean),
-    world: [biggestQuake].filter(Boolean),
+    world: [biggestQuake, topGdelt].filter(Boolean),
+    trending: [topGdelt].filter(Boolean),
   };
   const categories = {};
   for (const pillar of PILLARS) {
-    categories[pillar.id] = pickTop(groups[pillar.id], 4, { pin: pins[pillar.id] || [] }).map(byte);
+    categories[pillar.id] = pickTop(groups[pillar.id], 6, { pin: pins[pillar.id] || [] }).map(byte);
   }
   const tech = categories.tech[0];
   const business = categories.business[0];
   const job = categories.jobs[0];
 
   const sentences = [];
+  sentences.push(
+    `Mushroom 15-minute world slice at ${generatedAt}: ${signals.length.toLocaleString("en-US")} live signals across ${
+      health.filter((row) => row.status === "ok" || row.status === "snapshot").length
+    } sources.`,
+  );
+  if (topGdelt) {
+    sentences.push(`GDELT window: ${topGdelt.title}.`);
+  }
   if (fear?.metrics?.value != null) {
     sentences.push(
       `Crypto sentiment is ${fear.metrics.label || "unclassified"} at ${fear.metrics.value} on the Fear & Greed index.`,
@@ -113,7 +132,7 @@ export function buildDigest(signals, health = [], generatedAt = new Date().toISO
   if (trend) sentences.push(`Trending: ${trend.title}.`);
   if (biggestQuake) {
     sentences.push(
-      `Largest quake in the USGS day feed is M${Number(biggestQuake.metrics.magnitude).toFixed(1)} — ${biggestQuake.title.replace(/^M\s*[\d.]+\s*-\s*/i, "")}.`,
+      `Largest quake in the USGS/EMSC pulls is M${Number(biggestQuake.metrics.magnitude).toFixed(1)} — ${biggestQuake.title.replace(/^M\s*[\d.]+\s*-\s*/i, "")}.`,
     );
   } else if (severeWx.length) {
     sentences.push(`NWS has ${severeWx.length} severe or extreme alerts active in this pull.`);
@@ -122,9 +141,10 @@ export function buildDigest(signals, health = [], generatedAt = new Date().toISO
     sentences.push(`Euro area HICP is ${Number(euro.metrics.value).toFixed(1)}% (${euro.metrics.period || "latest"}).`);
   }
   if (debt?.metrics?.debt_usd) sentences.push(`US public debt outstanding is ${fmtUsd(debt.metrics.debt_usd)}.`);
+  if (kev) sentences.push(`Cyber: ${kev.title}.`);
   if (job) sentences.push(`Opening: ${job.title}.`);
 
-  const headline = sentences.slice(0, 6).join(" ");
+  const headline = sentences.slice(0, 8).join(" ");
 
   const cryptoMovers = signals
     .filter((signal) => signal.sourceId === "coingecko_markets" && typeof signal.metrics.change_pct === "number")
@@ -208,18 +228,52 @@ export function buildDigest(signals, health = [], generatedAt = new Date().toISO
   const ok = health.filter((row) => row.status === "ok" || row.status === "snapshot").length;
   const degraded = health.filter((row) => row.status === "degraded" || row.status === "error").length;
 
+  for (const event of gdelt.slice(0, 5)) {
+    alerts.push({
+      kind: "world_event",
+      title: event.title,
+      url: event.url,
+      severity: event.metrics?.goldstein ?? "",
+    });
+  }
+  if (kev) {
+    alerts.push({ kind: "cyber", title: kev.title, url: kev.url, severity: "kev" });
+  }
+
+  const briefing = {
+    instruction:
+      "Read this as the current 15-minute public-data slice of the world. Cite source name + URL for every claim. Prefer alerts and GDELT events for geopolitical/physical risk, markets movers for price action, and opportunities for jobs/grants. Do not invent numbers outside this payload.",
+    what_changed: headline,
+    watch_now: alerts.slice(0, 8).map((alert) => `${alert.kind}: ${alert.title}`),
+    tell_a_human: [
+      biggestQuake
+        ? `Largest recent quake: M${Number(biggestQuake.metrics.magnitude).toFixed(1)} — ${biggestQuake.title}`
+        : null,
+      topGdelt ? `Top GDELT event this window: ${topGdelt.title}` : null,
+      btc?.metrics?.price_usd != null
+        ? `Bitcoin ${fmtUsd(btc.metrics.price_usd, 0)}${fmtPct(btc.metrics.change_pct) ? ` (${fmtPct(btc.metrics.change_pct)} 24h)` : ""}`
+        : null,
+      severeWx.length ? `${severeWx.length} severe/extreme NWS alerts active` : null,
+      kev ? `CISA KEV: ${kev.title}` : null,
+    ].filter(Boolean),
+    gdelt_window: topGdelt?.metrics?.window || null,
+    next_refresh_minutes: 15,
+  };
+
   return {
     generated_at: generatedAt,
     window_minutes: 15,
     headline: headline || "Signals are still loading from the seed snapshot and live sources.",
+    briefing,
     categories,
     movers: { crypto, fx, markets: chains },
-    alerts: alerts.slice(0, 10),
+    alerts: alerts.slice(0, 16),
     opportunities,
     stats: {
       signals: signals.length,
       sources_reporting: ok,
       sources_degraded: degraded,
+      gdelt_events: gdelt.length,
     },
   };
 }
@@ -234,6 +288,16 @@ export function digestMarkdown(digest) {
     digest.headline,
     ``,
   ];
+  if (digest.briefing?.tell_a_human?.length) {
+    lines.push(`## Tell a human`);
+    for (const line of digest.briefing.tell_a_human) lines.push(`- ${line}`);
+    lines.push("");
+  }
+  if (digest.briefing?.watch_now?.length) {
+    lines.push(`## Watch now`);
+    for (const line of digest.briefing.watch_now) lines.push(`- ${line}`);
+    lines.push("");
+  }
   const labels = {
     business: "Business",
     tech: "Tech / AI",
@@ -270,9 +334,14 @@ export function digestMarkdown(digest) {
 }
 
 export function digestPrompt(digest) {
+  const briefing = digest.briefing || {};
   return [
-    "You are an analyst reading Mushroom, a 15-minute public-data digest.",
-    "Use only the facts below. Cite the source name and URL when you mention a claim. Do not invent numbers.",
+    "You are an analyst reading Mushroom, a 15-minute public-data digest of the live world.",
+    briefing.instruction ||
+      "Use only the facts below. Cite the source name and URL when you mention a claim. Do not invent numbers.",
+    "",
+    "Tell a human in plain language:",
+    ...(briefing.tell_a_human || []).map((line) => `- ${line}`),
     "",
     digestMarkdown(digest),
   ].join("\n");

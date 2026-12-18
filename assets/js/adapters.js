@@ -11,6 +11,7 @@ import {
   stripHtml,
   utcParts,
 } from "./util.js";
+import { WAVE2_ADAPTERS } from "./adapters-wave2.js";
 
 const P = {
   business: ["business", "Business"],
@@ -112,7 +113,7 @@ async function wikiDated(buildUrl) {
   throw new Error("Wikipedia date window unavailable");
 }
 
-export const ADAPTERS = [
+const CORE_ADAPTERS = [
   adapter({
     id: "fedreg_docs",
     name: "Federal Register",
@@ -2158,3 +2159,5 @@ export const ADAPTERS = [
     },
   }),
 ];
+
+export const ADAPTERS = [...CORE_ADAPTERS, ...WAVE2_ADAPTERS];

@@ -20,7 +20,7 @@ Do not add a GitHub Actions workflow. Nothing here needs to be compiled, and sna
 - **Explore.** Client-side search (`/` focuses the box), desk and source filters, and sort by signal score, recency, or relevance. Open a card to inspect metrics.
 - **Charts.** Signals by desk, CoinGecko movers, repeated tags, fetch latency, and the USGS magnitude timeline.
 - **Sources.** Every wired adapter, with countdown, latency, and a manual refresh, plus the full verified catalog (CORS-open vs snapshot-only, auth, rate-limit notes).
-- **100M+.** The 16 bulk open datasets (OpenAlex, Crossref, Wikidata, GDELT, and the rest) with measured sizes and query links.
+- **100M+.** The 80 bulk open datasets (OpenAlex, Crossref, Wikidata, GDELT, PubMed, GBIF, DataCite, OpenStreetMap, Common Crawl, and the rest) with measured sizes and query links. Together they are estimated at about 129.7 billion records, or about 19.2 billion without Common Crawl and OpenStreetMap.
 - **Agents.** Copy the current digest as JSON, Markdown, or an LLM prompt. Static files are linked below.
 
 The sweep countdown is 15 minutes. CelesTrak Starlink stays cached for 2 hours, Remotive for 6 hours, and the YC directory for 24 hours, matching `suggested_cache_minutes` in the catalog. A failed live fetch keeps the previous copy and marks that source degraded.
@@ -54,7 +54,8 @@ Publisher feeds keep the headline, a short summary, and the link. Full article t
 | `data/manifest.json` | Per-source status, latency, and counts |
 | `data/seed-snapshot.json` | Normalized signals used for first paint |
 | `data/search-index.json` | Compact title / score index |
-| `data/sources-catalog.json` | 210 verified sources plus 16 bulk datasets |
+| `data/sources-catalog.json` | 415 verified sources (210 original plus 193 wave2 candidates probed 2026-12-18) plus 80 bulk datasets |
+| `data/bulk-index.json` | Compact agent index of the 80 bulk corpora with `estimated_records`, cadence and a query hint |
 | `data/sources.json` | Same catalog, at the path agents were promised |
 | `data/category/<desk>.json` | Signals for one desk |
 | `data/snapshots/<source-id>.json` | Signals for one source |

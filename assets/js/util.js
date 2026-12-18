@@ -243,26 +243,38 @@ export function utcParts(date) {
 
 const SOURCE_PRIOR = {
   usgs_all_day: 0.92,
+  usgs_sig_month: 0.9,
+  usgs_m45_month: 0.88,
+  quake_emsc: 0.86,
   nws_alerts: 0.84,
   gdacs_api: 0.8,
+  gdelt_events_15m: 0.91,
   volcano_usgs: 0.78,
   swpc_alerts: 0.74,
+  cisa_kev: 0.88,
+  nvd_cves_recent: 0.8,
   coingecko_global: 0.8,
   coingecko_markets: 0.76,
   alternative_fng: 0.82,
   defillama_protocols: 0.7,
   binance_vision_ticker24: 0.68,
+  binance_ticker24: 0.68,
   hn_algolia_front: 0.78,
+  hn_top: 0.76,
   bsky_trends: 0.74,
   wiki_top_pageviews: 0.7,
   fedreg_docs: 0.72,
   sec_submissions_apple: 0.7,
+  sec_current_atom: 0.74,
   treasury_debt_to_penny: 0.77,
   eurostat_hicp: 0.75,
   yc_companies: 0.62,
   hf_models_trending: 0.68,
   hf_daily_papers: 0.66,
   github_search_new: 0.64,
+  bbc_world_rss: 0.8,
+  guardian_world_rss: 0.78,
+  openalex_ai_concepts: 0.7,
 };
 
 export function scoreItem(item, now = Date.now()) {
@@ -272,7 +284,9 @@ export function scoreItem(item, now = Date.now()) {
   const metrics = item.metrics || {};
   let magnitude = 0.38;
   if (typeof metrics.magnitude === "number") magnitude = Math.min(1, metrics.magnitude / 7.5);
-  else if (typeof metrics.change_pct === "number") magnitude = Math.min(1, Math.abs(metrics.change_pct) / 12);
+  else if (typeof metrics.goldstein === "number") {
+    magnitude = Math.min(1, (Math.abs(metrics.goldstein) / 10) * 0.7 + Math.min(1, (metrics.articles || 0) / 40) * 0.3);
+  } else if (typeof metrics.change_pct === "number") magnitude = Math.min(1, Math.abs(metrics.change_pct) / 12);
   else if (typeof metrics.points === "number") magnitude = Math.min(1, metrics.points / 400);
   else if (typeof metrics.severity_rank === "number") magnitude = metrics.severity_rank;
   else if (metrics.alert) magnitude = 0.86;

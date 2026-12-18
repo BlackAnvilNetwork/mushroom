@@ -2,6 +2,7 @@
  * Local snapshot job. Run with `node tools/build-seed.mjs`.
  * This is not a GitHub Action. Commit the JSON it writes, then push.
  */
+import { spawnSync } from "node:child_process";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -12,6 +13,68 @@ import { applyClusterBoost, dedupeSignals, mapPool, materialize } from "../asset
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const dataDir = join(root, "data");
 const REQUIRED = ["id", "title", "summary", "category", "source", "url", "timestamp", "metrics", "tags", "soundByte"];
+
+const GDELT_ADAPTER = {
+  id: "gdelt_events_15m",
+  name: "GDELT 15-minute events",
+  categoryId: "world",
+  categoryLabel: "World / Earth",
+  kind: "event",
+  delivery: "snapshot_json",
+  ttlMinutes: 15,
+  priority: 1,
+  url: "https://data.gdeltproject.org/gdeltv2/lastupdate.txt",
+};
+
+function loadGdeltWindow() {
+  const started = Date.now();
+  const script = join(root, "tools", "gdelt-window.py");
+  const result = spawnSync("python3", [script], {
+    encoding: "utf8",
+    maxBuffer: 32 * 1024 * 1024,
+    timeout: 120000,
+  });
+  if (result.status !== 0) {
+    console.log(`fail ${GDELT_ADAPTER.id.padEnd(28)} python exit ${result.status}  ${Date.now() - started} ms`);
+    return {
+      signals: [],
+      health: {
+        sourceId: GDELT_ADAPTER.id,
+        name: GDELT_ADAPTER.name,
+        status: "error",
+        fetchedAt: new Date().toISOString(),
+        ttlMinutes: 15,
+        latencyMs: Date.now() - started,
+        error: result.stderr?.slice(0, 200) || "gdelt-window failed",
+        count: 0,
+        delivery: "snapshot_json",
+      },
+      meta: null,
+    };
+  }
+  let payload;
+  try {
+    payload = JSON.parse(result.stdout);
+  } catch (error) {
+    console.log(`fail ${GDELT_ADAPTER.id.padEnd(28)} bad json  ${Date.now() - started} ms`);
+    return {
+      signals: [],
+      health: {
+        sourceId: GDELT_ADAPTER.id,
+        name: GDELT_ADAPTER.name,
+        status: "error",
+        fetchedAt: new Date().toISOString(),
+        ttlMinutes: 15,
+        latencyMs: Date.now() - started,
+        error: error.message,
+        count: 0,
+        delivery: "snapshot_json",
+      },
+      meta: null,
+    };
+  }
+  return { payload, started };
+}
 
 async function runOne(adapter) {
   const started = Date.now();
@@ -58,6 +121,56 @@ async function runOne(adapter) {
 
 const queue = [...ADAPTERS].sort((a, b) => a.priority - b.priority);
 const results = await mapPool(queue, runOne, { concurrency: 4 });
+
+let gdeltMeta = null;
+const gdeltPack = loadGdeltWindow();
+if (gdeltPack.payload?.ok) {
+  const fetchedAt = new Date().toISOString();
+  const signals = await materialize(GDELT_ADAPTER, gdeltPack.payload.items, fetchedAt);
+  const latencyMs = Date.now() - gdeltPack.started;
+  console.log(`ok   ${GDELT_ADAPTER.id.padEnd(28)} ${String(signals.length).padStart(3)}  ${latencyMs} ms  window ${gdeltPack.payload.window}`);
+  results.push({
+    signals,
+    health: {
+      sourceId: GDELT_ADAPTER.id,
+      name: GDELT_ADAPTER.name,
+      status: "snapshot",
+      fetchedAt,
+      ttlMinutes: 15,
+      latencyMs,
+      error: null,
+      count: signals.length,
+      delivery: "snapshot_json",
+    },
+  });
+  gdeltMeta = {
+    window: gdeltPack.payload.window,
+    window_iso: gdeltPack.payload.window_iso,
+    source_url: gdeltPack.payload.source_url,
+    row_count: gdeltPack.payload.row_count,
+    item_count: gdeltPack.payload.item_count,
+  };
+} else if (gdeltPack.health) {
+  results.push({ signals: [], health: gdeltPack.health });
+} else if (gdeltPack.payload) {
+  const latencyMs = Date.now() - gdeltPack.started;
+  console.log(`fail ${GDELT_ADAPTER.id.padEnd(28)} ${gdeltPack.payload.error || "empty"}  ${latencyMs} ms`);
+  results.push({
+    signals: [],
+    health: {
+      sourceId: GDELT_ADAPTER.id,
+      name: GDELT_ADAPTER.name,
+      status: "error",
+      fetchedAt: new Date().toISOString(),
+      ttlMinutes: 15,
+      latencyMs,
+      error: gdeltPack.payload.error || "empty",
+      count: 0,
+      delivery: "snapshot_json",
+    },
+  });
+}
+
 const health = results.map((result) => result.health);
 let signals = applyClusterBoost(dedupeSignals(results.flatMap((result) => result.signals)));
 signals.sort((a, b) => b.score - a.score || Date.parse(b.timestamp) - Date.parse(a.timestamp));
@@ -73,12 +186,14 @@ const generatedAt = new Date().toISOString();
 const digest = buildDigest(signals, health, generatedAt);
 const ok = health.filter((row) => row.status === "ok" || row.status === "snapshot").length;
 const failed = health.length - ok;
+const adapterCount = ADAPTERS.length + 1;
 
 const snapshot = {
   generated_at: generatedAt,
   generator: "tools/build-seed.mjs",
   window_minutes: 15,
-  note: "Committed seed so the first paint is instant. CORS-open sources refresh in the browser on a 15-minute cache.",
+  note: "Committed seed so the first paint is instant. CORS-open sources refresh in the browser on a 15-minute cache. GDELT 15-minute export events are snapshot-ingested each seed run.",
+  gdelt: gdeltMeta,
   signals,
   health,
 };
@@ -90,8 +205,9 @@ const manifest = {
     signals: signals.length,
     sources_ok: ok,
     sources_failed: failed,
-    adapters: ADAPTERS.length,
+    adapters: adapterCount,
   },
+  gdelt: gdeltMeta,
   sources: health,
 };
 
@@ -110,6 +226,7 @@ const index = signals.map((signal) => ({
 
 await mkdir(join(dataDir, "snapshots"), { recursive: true });
 await mkdir(join(dataDir, "category"), { recursive: true });
+await mkdir(join(dataDir, "windows"), { recursive: true });
 await writeFile(join(dataDir, "seed-snapshot.json"), JSON.stringify(snapshot));
 await writeFile(join(dataDir, "digest.json"), JSON.stringify(digest, null, 2));
 await writeFile(join(dataDir, "manifest.json"), JSON.stringify(manifest, null, 2));
@@ -117,6 +234,25 @@ await writeFile(join(dataDir, "search-index.json"), JSON.stringify({ generated_a
 
 const catalog = JSON.parse(await readFile(join(dataDir, "sources-catalog.json"), "utf8"));
 await writeFile(join(dataDir, "sources.json"), JSON.stringify(catalog));
+
+const windowSlice = {
+  generated_at: generatedAt,
+  window_minutes: 15,
+  gdelt: gdeltMeta,
+  briefing: digest.briefing,
+  headline: digest.headline,
+  alerts: digest.alerts,
+  categories: digest.categories,
+  movers: digest.movers,
+  opportunities: digest.opportunities,
+  stats: digest.stats,
+  agent_instruction:
+    "This file is the current 15-minute world slice for humans and agents. Combine with data/bulk-index.json for corpora over 100M records. Refresh by running node tools/build-seed.mjs.",
+};
+await writeFile(join(dataDir, "windows", "current.json"), JSON.stringify(windowSlice, null, 2));
+if (gdeltMeta?.window) {
+  await writeFile(join(dataDir, "windows", `${gdeltMeta.window}.json`), JSON.stringify(windowSlice, null, 2));
+}
 
 const byCategory = new Map();
 for (const signal of signals) {
@@ -142,7 +278,10 @@ for (const [sourceId, rows] of bySource) {
   );
 }
 
-console.log(`\n${signals.length} signals · ${ok} sources ok · ${failed} failed · adapters ${ADAPTERS.length}`);
+console.log(
+  `\n${signals.length} signals · ${ok} sources ok · ${failed} failed · adapters ${adapterCount}` +
+    (gdeltMeta ? ` · gdelt window ${gdeltMeta.window} (${gdeltMeta.row_count} rows → ${gdeltMeta.item_count} signals)` : ""),
+);
 if (ok < 25) {
   console.error("Too few sources succeeded to publish a useful seed.");
   process.exit(1);

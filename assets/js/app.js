@@ -661,7 +661,7 @@ function renderBulk() {
   wrap.append(
     h("div", { class: "view-head" }, [
       h("h1", {}, "Bulk corpora over 100 million"),
-      h("p", {}, "OpenAlex or Crossref alone clears 100M records. These stay outside the 15-minute browser sweep."),
+      h("p", {}, "Free open corpora for agents and analysts. OpenAlex, Crossref, Wikidata, GDELT, GBIF, OSM and more — hundreds of millions to billions of records. Live 15-minute feeds stay on the Digest desk; these are the deep archives."),
     ]),
   );
   const grid = h("div", { class: "bulk-grid" });
@@ -714,11 +714,13 @@ function renderAgent() {
   wrap.append(h("p", { id: "copy-status", class: "muted", "aria-live": "polite" }, ""));
   const links = h("ul", { class: "agent-links" });
   for (const [href, label] of [
+    ["./data/windows/current.json", "Current 15-minute world slice"],
     ["./data/digest.json", "Seed digest JSON"],
     ["./data/manifest.json", "Fetch manifest"],
     ["./data/seed-snapshot.json", "Seed signals"],
     ["./data/search-index.json", "Compact search index"],
-    ["./data/sources-catalog.json", "210-source catalog"],
+    ["./data/bulk-index.json", "100M+ bulk corpora index"],
+    ["./data/sources-catalog.json", "Full source catalog"],
     ["./data/sources.json", "Catalog copy for agents"],
   ]) {
     links.append(h("li", {}, [h("a", { href, target: "_blank", rel: "noreferrer" }, label), h("code", {}, href.replace("./", ""))]));
