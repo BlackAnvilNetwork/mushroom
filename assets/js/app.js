@@ -1,7 +1,7 @@
 import { ADAPTERS } from "./adapters.js";
 import { extractBulkContext, loadAllBulkDesks } from "./bulk-live.js";
 import { isFresh, SignalCache } from "./cache.js";
-import { renderCharts } from "./charts.js";
+import { mountMeasured, renderCharts } from "./charts.js";
 import { buildDigest, digestMarkdown, digestPrompt } from "./digest.js";
 import { landPaths, loadAtlas, projectPoint } from "./atlas-map.js";
 import { loadGdeltMentions, loadGdeltWindow, normalizeArchiveEvent } from "./gdelt-live.js";
@@ -1759,6 +1759,7 @@ function renderChartView() {
   const grid = h("div", { class: "measured-grid" });
   grid.innerHTML = renderCharts(state.signals, state.health);
   wrap.append(grid);
+  mountMeasured(grid);
   return wrap;
 }
 
