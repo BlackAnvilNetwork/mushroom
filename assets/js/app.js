@@ -9,6 +9,7 @@ import { buildObservatory, httpUrl, loadObservatoryLive } from "./observatory.js
 import { analyze, primaryMetric } from "./stats.js";
 import { buildBoard, loadBoardSeries, renderWorldBoard } from "./world-board.js";
 import { renderObservatoryHero } from "./observatory-hero.js";
+import { countMarketBackedSignals } from "./observatory-live-select.js";
 import { closeInspector, isInspectorOpen, openInspector, openSignalInInspector } from "./inspector-drawer.js";
 import { closeCommandPalette, initCommandPalette, isCommandPaletteOpen, openCommandPalette } from "./command-palette.js";
 import { renderGdeltPulseSvg } from "./sparklines.js";
@@ -35,6 +36,7 @@ import {
 } from "./util.js";
 
 const SWEEP_MS = 15 * 60 * 1000;
+const DECAY_RERANK_MS = 60 * 1000;
 const LS_SWEEP = "mushroom.lastSweep";
 const LS_THEME = "mushroom.theme";
 
@@ -56,6 +58,8 @@ const state = {
   exploreViewMode: "grouped",
   exploreRankTier: "all",
   exploreRankSort: "rank",
+  exploreMarketsOnly: false,
+  lastDecayRerankMs: Date.now(),
   heroDesk: "all",
   heroAlertFilter: "all",
   boardRankTier: "all",
@@ -145,7 +149,8 @@ function rebuild() {
   const merged = [];
   for (const list of state.bySource.values()) merged.push(...list);
   state.signals = applyClusterBoost(dedupeSignals(merged)).map(sanitizeSignal);
-  primeSignalRanks(state.signals);
+  state.lastDecayRerankMs = Date.now();
+  primeSignalRanks(state.signals, state.lastDecayRerankMs);
   state.cohortCtx = buildCohortContext(state.signals);
   state.digest = buildDigest(state.signals, [...state.health.values()], new Date().toISOString(), ADAPTERS.length);
   scheduleRender();
@@ -327,12 +332,34 @@ async function ensureWindowPack(stamp) {
   return state.windowPacks.get(stamp);
 }
 
+function rerankLiveSignals() {
+  if (!state.signals.length) return;
+  const nowMs = Date.now();
+  state.lastDecayRerankMs = nowMs;
+  primeSignalRanks(state.signals, nowMs);
+  state.digest = buildDigest(state.signals, [...state.health.values()], new Date(nowMs).toISOString(), ADAPTERS.length);
+  scheduleRender();
+}
+
 function tick() {
   const node = document.querySelector("#countdown");
   if (!node) return;
-  const remain = state.nextSweep - Date.now();
+  const nowMs = Date.now();
+  const remain = state.nextSweep - nowMs;
   node.textContent = state.sweeping ? "Sweeping…" : `Next sweep ${fmtClock(remain)}`;
-  if (!state.sweeping && remain <= 0 && document.visibilityState === "visible") refreshStale();
+  if (!state.sweeping && remain <= 0 && document.visibilityState === "visible") {
+    refreshStale();
+    return;
+  }
+  if (
+    state.booted &&
+    !state.sweeping &&
+    document.visibilityState === "visible" &&
+    (state.view === "digest" || state.view === "explore") &&
+    nowMs - state.lastDecayRerankMs >= DECAY_RERANK_MS
+  ) {
+    rerankLiveSignals();
+  }
 }
 
 function serveSnapshot(adapter) {
@@ -442,12 +469,25 @@ async function runSweep(forceLive) {
   try {
     const queue = sortSweepQueue(ADAPTERS);
     await mapPool(queue, (adapter) => runAdapter(adapter, { force: forceLive && !adapterIsSnapshotOnly(adapter) }), { concurrency: 4 });
+    if (forceLive) {
+      refreshObservatoryLive();
+      if (state.marketIndex) {
+        refreshPolymarketLive(state.marketIndex)
+          .then((res) => {
+            if (res && res.updatedCount > 0) {
+              state.marketMatches.clear();
+              scheduleRender();
+            }
+          })
+          .catch(() => {});
+      }
+    }
     state.nextSweep = Date.now() + SWEEP_MS;
     localStorage.setItem(LS_SWEEP, String(Date.now()));
   } finally {
     sweepLock = false;
     showCountdown();
-    scheduleRender();
+    rerankLiveSignals();
   }
 }
 
@@ -1321,7 +1361,13 @@ function applyBadgeFilter(badge) {
 }
 
 function inspectorCtx() {
-  return { signals: state.signals, boardSeries: state.boardSeries, cohortCtx: state.cohortCtx, onBadgeFilter: applyBadgeFilter };
+  return {
+    signals: state.signals,
+    boardSeries: state.boardSeries,
+    cohortCtx: state.cohortCtx,
+    onBadgeFilter: applyBadgeFilter,
+    getMarketMatch: getSignalMarketMatch,
+  };
 }
 
 function renderDigest() {
@@ -1340,6 +1386,9 @@ function renderDigest() {
     renderObservatoryHero({
       book,
       digest: mergedDigest,
+      signals: state.signals,
+      marketIndex: state.marketIndex,
+      getSignalMarketMatch,
       boardSeries: state.boardSeries,
       windowIndex: state.windowIndex,
       dayRollup: state.dayRollup,
@@ -1352,6 +1401,16 @@ function renderDigest() {
       onBadgeFilter: applyBadgeFilter,
       onInspectSignal: (sig) => openSignalInInspector(sig, inspectorCtx()),
       onJumpView: (mode) => setWorldMode(mode),
+      onOpenMarketBacked: () => {
+        state.view = "explore";
+        state.exploreDesk = "all";
+        state.exploreRankTier = "all";
+        state.exploreMarketsOnly = true;
+        state.pageSize = 100;
+        location.hash = "explore";
+        window.scrollTo({ top: 0, behavior: "instant" });
+        render();
+      },
       onOpenTop100: () => {
         state.view = "charts";
         state.measuredTab = "top100";
@@ -1359,6 +1418,7 @@ function renderDigest() {
         window.scrollTo({ top: 0, behavior: "instant" });
         render();
       },
+      nowMs: Date.now(),
     }),
   );
 
@@ -1526,11 +1586,13 @@ function renderDigest() {
     const sidePanel = h("aside", { class: "v2-map-side", "aria-label": "Map intelligence panel" });
 
     const renderPinRow = (pin) => {
+      const pinTs = pin.timestamp || pin.ts || pin.event?.timestamp || pin.event?.ts || state.dayRollup?.generated_at || state.seedGeneratedAt || null;
       const r = rankSignal({
         title: pin.title,
         source: pin.layer,
         kind: pin.layer === "quakes" ? "earthquake" : "event",
         url: pin.url,
+        timestamp: pinTs,
         score: pin.event?.score ? Math.min(1, pin.event.score / 500) : 0.55,
       });
       return h("li", {}, [
@@ -1548,6 +1610,7 @@ function renderDigest() {
                   category: `World Map · ${pin.layer}`,
                   kind: pin.layer,
                   url: pin.url,
+                  timestamp: pinTs,
                   tone: pin.layer === "quakes" ? "danger" : "info",
                   rank: r,
                   summary: pin.detail || pin.event?.readable?.sentence || "",
@@ -1895,10 +1958,18 @@ function renderExplore() {
     if (deskCounts[s._desk] != null) deskCounts[s._desk] += 1;
   }
 
-  // Filter by selected desk + rank tier + active Intelligence Badge filter
+  const marketBackedCount = state.marketIndex
+    ? countMarketBackedSignals(enriched, { getMatch: getSignalMarketMatch })
+    : 0;
+
+  // Filter by selected desk + rank tier + Related Markets toggle + active Intelligence Badge filter
   const filtered = enriched.filter((s) => {
     if (state.exploreDesk !== "all" && s._desk !== state.exploreDesk) return false;
     if (!matchesTierFilter(s._rank.score, state.exploreRankTier)) return false;
+    if (state.exploreMarketsOnly) {
+      const pm = getSignalMarketMatch(s);
+      if (!pm || !pm.matches?.length) return false;
+    }
     if (state.badgeFilter) {
       const bf = state.badgeFilter;
       const hit = (s._intel?.badges || []).some((b) =>
@@ -1962,6 +2033,26 @@ function renderExplore() {
         `${d.short} (${(deskCounts[d.id] || 0).toLocaleString("en-US")})`,
       ),
     ),
+    state.marketIndex
+      ? h(
+          "button",
+          {
+            type: "button",
+            class: state.exploreMarketsOnly ? "chip on v3-mb-filter-chip" : "chip v3-mb-filter-chip",
+            "aria-pressed": state.exploreMarketsOnly ? "true" : "false",
+            title: "Show only signals with related Polymarket or Kalshi prediction markets",
+            onClick: () => {
+              state.exploreMarketsOnly = !state.exploreMarketsOnly;
+              state.pageSize = 100;
+              render();
+            },
+          },
+          [
+            h("span", { class: "pm-strip-label-dot", "aria-hidden": "true" }),
+            `Related Markets (${marketBackedCount.toLocaleString("en-US")})`,
+          ],
+        )
+      : null,
   ]);
 
   const srcSelect = select(
@@ -1989,12 +2080,13 @@ function renderExplore() {
         onClick: () => { state.badgeFilter = null; render(); },
       }, `Badge: ${state.badgeFilter.label} ✕`)
     : null;
-  const clearBtn = state.badgeFilter || state.exploreDesk !== "all" || state.exploreRankTier !== "all" || state.source !== "all" || state.window !== "all" || state.query
+  const clearBtn = state.badgeFilter || state.exploreMarketsOnly || state.exploreDesk !== "all" || state.exploreRankTier !== "all" || state.source !== "all" || state.window !== "all" || state.query
     ? h("button", {
         type: "button",
         class: "v3-clear-btn",
         onClick: () => {
           state.badgeFilter = null;
+          state.exploreMarketsOnly = false;
           state.exploreDesk = "all";
           state.exploreRankTier = "all";
           clearExploreFilters();
@@ -2695,7 +2787,7 @@ function renderBulk() {
       list.append(h("li", { class: "muted" }, desk.error ? `No live hits (${desk.error})` : "No live hits yet — refresh or wait for seed signals."));
     } else {
       const rankedHits = desk.hits
-        .map((row) => ({ ...row, _rank: rankSignal({ title: row.title, source: desk.name, url: row.url, summary: row.why }) }))
+        .map((row) => ({ ...row, _rank: rankSignal({ title: row.title, source: desk.name, url: row.url, summary: row.why, timestamp: row.timestamp || row.ts || row.publishedAt || row.date || desk.fetchedAt || state.bulkLive?.fetchedAt || state.seedGeneratedAt || null }) }))
         .filter((row) => (!bq || `${row.title} ${row.why || ""} ${row.meta || ""}`.toLowerCase().includes(bq)) && matchesTierFilter(row._rank.score, state.bulkRankTier));
       if (state.bulkRankSort === "title") rankedHits.sort((a, b) => String(a.title || "").localeCompare(String(b.title || "")));
       else rankedHits.sort((a, b) => b._rank.score - a._rank.score);

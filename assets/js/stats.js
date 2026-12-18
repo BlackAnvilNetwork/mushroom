@@ -1,9 +1,10 @@
 /** Cross-sectional stats. Every number is computed from the signals in memory. */
 
 import { fmtCompact, fmtPct, fmtUsd } from "./util.js";
+import { parseTimestampMs } from "./signal-hygiene.js";
 
 const STOP = new Set(
-  "with,from,that,this,have,after,about,their,they,will,into,over,than,been,were,said,says,what,when,your,just,more,most,some,only,also,amid,here,there,which,while,where,would,could,should,across,under,between,before,again,still,being,other,first,second,third,year,years,today,week,news,bill,bills,house,senate,congress,trump,president,white,house,says,said,york,times,stock,biggest,since,after,their,there,about,would,could,grill,veto,override".split(","),
+  "with,from,that,this,have,after,about,their,they,will,into,over,than,been,were,said,says,what,when,your,just,more,most,some,only,also,amid,here,there,which,while,where,would,could,should,across,under,between,before,again,still,being,other,first,second,third,year,years,today,week,month,months,days,hours,time,news,bill,bills,house,senate,congress,trump,president,white,york,times,stock,biggest,since,grill,veto,override,social,media,calls,call,fake,show,world,state,states,people,report,reports,study,studies,national,global,public,local,market,markets,update,latest,breaking,video,watch,live,high,major,back,down,make,makes,plan,plans,deal,talks,told,passes,speech,claims,denies,warns,urges,faces,gets,takes,gives,shows,finds,looks,company,companies,government,official,officials,leaders,minister,chief,group,issue".split(","),
 );
 
 const NEWS = new Set([
@@ -175,16 +176,32 @@ function clusterNews(signals) {
       channel: "Attention",
       books: "No direct price series in this window",
     };
+    const nowMs = Date.now();
+    const validTs = (doc) => {
+      const ms = parseTimestampMs(doc?.timestamp);
+      return ms !== null && ms <= nowMs + 60_000 ? ms : -1;
+    };
+    const newestFirst = [...fresh].sort((a, b) => validTs(b) - validTs(a));
+    const lead = newestFirst[0] || fresh[0];
+    const newestMs = validTs(lead);
+    const newestIso = newestMs > 0 ? new Date(newestMs).toISOString() : (lead.timestamp || null);
     clusters.push({
       token,
-      label: fresh[0].title,
+      label: lead.title,
       count: fresh.length,
       sources: [...new Set(fresh.map((doc) => doc.source))].slice(0, 4),
       channel: channel.channel,
       books: channel.books,
-      url: fresh[0].url,
+      url: lead.url,
+      timestamp: newestIso,
+      ts: newestIso,
+      sourceId: lead.sourceId || null,
+      signalId: lead.id || null,
+      memberIds: fresh.map((doc) => doc.id).filter(Boolean),
+      delivery: lead.delivery || null,
+      summary: lead.summary || null,
     });
-    if (clusters.length >= 4) break;
+    if (clusters.length >= 10) break;
   }
   return clusters;
 }

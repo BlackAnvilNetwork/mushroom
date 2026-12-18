@@ -836,16 +836,22 @@ export function renderWorldBoard(board, state, actions) {
   const wrap = el("div", { class: "world-board v2-world-board" });
   const roleOrder = ROLE_ORDER[state.boardRole] || ROLE_ORDER.general;
   const categories = [...board.categories].sort((a, b) => roleOrder.indexOf(a.id) - roleOrder.indexOf(b.id));
+  const nowMs = Date.now();
   const rawStream = visibleReadings(board, state).map((r) => ({
     ...r,
-    _rank: rankSignal({
-      title: r.title,
-      source: r.source,
-      kind: r.hazard ? "alert" : "reading",
-      score: Math.min(1, Math.abs(r.signed || 0) / 10 + (r.overdue ? 0.8 : r.hazard ? 0.55 : 0.25)),
-      url: r.url,
-      metrics: { signed: r.signed },
-    }),
+    _rank: rankSignal(
+      {
+        title: r.title,
+        source: r.source,
+        sourceId: r.sourceId || "",
+        timestamp: r.tsMs ? new Date(r.tsMs).toISOString() : (r.timestamp || null),
+        kind: r.hazard ? "alert" : "reading",
+        score: Math.min(1, Math.abs(r.signed || 0) / 10 + (r.overdue ? 0.8 : r.hazard ? 0.55 : 0.25)),
+        url: r.url,
+        metrics: { signed: r.signed },
+      },
+      nowMs,
+    ),
   }));
   const rankTier = state.boardRankTier || "all";
   const rankSort = state.boardRankSort || "rank";

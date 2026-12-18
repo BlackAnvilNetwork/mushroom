@@ -571,3 +571,139 @@ body.pm-modal-open {
     padding: 16px 14px 18px;
   }
 }
+
+
+/* === Observatory: Articles with Related Markets === */
+.v3-mb-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+@media (max-width: 1120px) {
+  .v3-mb-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 680px) {
+  .v3-mb-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.v3-mb-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  cursor: pointer;
+  transition: border-color 140ms ease, transform 140ms ease, background-color 140ms ease;
+  text-align: left;
+  min-width: 0;
+}
+
+.v3-mb-card:hover,
+.v3-mb-card:focus-visible {
+  border-color: var(--accent, #e4b15a);
+  transform: translateY(-1px);
+  outline: none;
+}
+
+.v3-mb-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.v3-mb-card-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.v3-mb-card-meta {
+  font-size: 0.72rem;
+  color: var(--muted, #83948a);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+.v3-mb-title {
+  margin: 0;
+  font-size: 0.94rem;
+  line-height: 1.35;
+  font-weight: 600;
+  color: var(--text, #eef2eb);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.v3-mb-pills {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: auto;
+}
+
+.v3-mb-pill {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 8px;
+  border-radius: 6px;
+  background: var(--surface-sunken, rgba(8, 11, 7, 0.55));
+  border: 1px solid var(--border-hairline, var(--line, #34423a));
+  font-size: 0.75rem;
+}
+
+:root[data-theme="light"] .v3-mb-pill {
+  background: var(--surface-sunken, #ebe4d4);
+}
+
+.v3-mb-pill-q {
+  color: var(--text-secondary, var(--text, #d8e0d6));
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
+.v3-mb-pill-odds {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-family: var(--mono, monospace);
+  font-size: 0.73rem;
+  white-space: nowrap;
+}
+
+.v3-mb-pill-odds strong {
+  color: var(--text, #eef2eb);
+  font-weight: 700;
+}
+
+.v3-mb-filter-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border-color: color-mix(in srgb, var(--accent, #e4b15a) 45%, var(--line, #34423a));
+}
+
+.v2-cluster-age {
+  font-size: 0.72rem;
+  color: var(--muted, #83948a);
+  font-family: var(--mono, monospace);
+  white-space: nowrap;
+}
+
+.v3-drawer-markets .pm-strip {
+  margin-top: 0;
+}

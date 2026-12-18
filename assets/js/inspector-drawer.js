@@ -3,6 +3,7 @@
 
 import { renderSparklineSvg } from "./sparklines.js";
 import { rankSignal, renderRankBadge } from "./ranking.js";
+import { mountSignalMarketStrip } from "./prediction-markets-ui.js";
 import { buildIntelligenceProfile, renderInspectorBadgesSection } from "./intelligence-badges.js";
 import { fmtAge, fmtUsd } from "./util.js";
 
@@ -109,29 +110,74 @@ function findMatchingSeries(item, boardSeries) {
   return series.find((s) => s.title && hay.includes(s.title.toLowerCase())) || null;
 }
 
-function findRelatedSignals(item, allSignals) {
-  if (!Array.isArray(allSignals) || !allSignals.length) return [];
-  const words = new Set(
-    String(item.title || "")
-      .toLowerCase()
-      .split(/[^a-z0-9]+/)
-      .filter((w) => w.length >= 4 && !/^(with|from|that|this|into|over|near|about|after|their|have|will|station|north|south|east|west|island|region|central)$/.test(w)),
-  );
+const RELATED_STOP_WORDS = new Set(
+  "with,from,that,this,into,over,near,about,after,their,they,have,will,would,could,should,before,under,between,across,again,still,being,other,first,second,third,year,years,today,week,month,months,days,hours,time,station,north,south,east,west,island,region,central,social,media,calls,call,fake,show,world,state,states,people,report,reports,study,studies,national,global,public,local,market,markets,update,latest,breaking,video,watch,live,high,major,back,down,make,makes,plan,plans,deal,talks,told,says,said,bill,bills,passes,pass,speech,claims,denies,warns,urges,faces,gets,takes,gives,shows,finds,looks,news,online,internet,company,companies,government,official,officials,leaders,minister,chief,group,issue,college,school,more,most,some,only,also,just,very,much,many,what,when,where,which,while,amid,here,there,than,been,were,your,real,full,open,free,part".split(","),
+);
+
+function extractWordTokens(text) {
+  return String(text || "")
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter((w) => w.length >= 4 && !RELATED_STOP_WORDS.has(w));
+}
+
+function extractCanonicalIds(text) {
+  const matches = String(text || "").toUpperCase().match(/\b(?:CVE-\d{4}-\d{4,7}|GHSA-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4})\b/g);
+  return new Set(matches || []);
+}
+
+function extractRareProperNouns(title) {
+  const out = new Set();
+  const parts = String(title || "").match(/\b[A-Z][a-zA-Z]{5,}\b/g) || [];
+  for (const p of parts) {
+    const low = p.toLowerCase();
+    if (!RELATED_STOP_WORDS.has(low)) out.add(low);
+  }
+  return out;
+}
+
+export function findRelatedSignals(item, allSignals) {
+  if (!item || !Array.isArray(allSignals) || !allSignals.length) return [];
+  const itemTitle = String(item.title || "");
+  const words = new Set(extractWordTokens(itemTitle));
+  const canonicalIds = extractCanonicalIds(itemTitle);
+  const rareEntities = extractRareProperNouns(itemTitle);
+  if (!words.size && !canonicalIds.size) return [];
+
   const cat = String(item.categoryId || item.category || "").toLowerCase();
   const scored = [];
   for (const s of allSignals) {
-    if (s.id === item.id || s.title === item.title) continue;
-    let score = 0;
-    const sTitle = String(s.title || "").toLowerCase();
-    for (const w of words) {
-      if (sTitle.includes(w)) score += 3;
+    if (!s || s.id === item.id || s.title === item.title) continue;
+    const sTitle = String(s.title || "");
+    const sCanonical = extractCanonicalIds(sTitle);
+    let canonicalHit = false;
+    for (const id of canonicalIds) {
+      if (sCanonical.has(id)) {
+        canonicalHit = true;
+        break;
+      }
     }
+
+    const sWords = new Set(extractWordTokens(sTitle));
+    let sharedCount = 0;
+    let rareEntityHit = false;
+    for (const w of words) {
+      if (sWords.has(w)) {
+        sharedCount += 1;
+        if (rareEntities.has(w)) rareEntityHit = true;
+      }
+    }
+
+    // Require canonical CVE/GHSA match, >=2 distinct meaningful shared words, or a rare proper-noun entity match
+    if (!canonicalHit && sharedCount < 2 && !rareEntityHit) continue;
+
+    let score = (canonicalHit ? 10 : 0) + sharedCount * 3 + (rareEntityHit ? 2 : 0);
     if (cat && (String(s.categoryId || "").toLowerCase() === cat || String(s.category || "").toLowerCase() === cat)) {
       score += 1;
     }
-    if (score >= 2) scored.push({ s, score });
+    scored.push({ s, score });
   }
-  scored.sort((a, b) => b.score - a.score || (b.s.score || 0) - (a.s.score || 0));
+  scored.sort((a, b) => b.score - a.score || (Date.parse(b.s.timestamp || "") || 0) - (Date.parse(a.s.timestamp || "") || 0));
   return scored.slice(0, 5).map((x) => x.s);
 }
 
@@ -148,7 +194,10 @@ export function openInspector(item, ctx = {}) {
     "is-accent";
 
   const statusEl = el("span", { class: "v2-drawer-status", "aria-live": "polite" });
-  const rankObj = item.rank || rankSignal(item.raw || item);
+  const rankTarget = item.raw && typeof item.raw === "object"
+    ? { ...item.raw, timestamp: item.raw.timestamp || item.raw.ts || item.timestamp || item.ts || null }
+    : { ...item, timestamp: item.timestamp || item.ts || null };
+  const rankObj = item.rank || rankSignal(rankTarget);
   const intelProfile = item.intelProfile || buildIntelligenceProfile(item.raw || item, ctx.cohortCtx || null);
 
   // Build metrics array
@@ -196,6 +245,11 @@ export function openInspector(item, ctx = {}) {
     }
   }
 
+  // Related prediction markets (Polymarket / Kalshi)
+  const marketTarget = item.raw || item;
+  const marketMatch = item.marketMatch || (typeof ctx?.getMarketMatch === "function" ? ctx.getMarketMatch(marketTarget) : null);
+  const marketStrip = marketMatch && marketMatch.matches?.length ? mountSignalMarketStrip(marketTarget, marketMatch) : null;
+
   // Related signals
   const related = item.related?.length ? item.related : findRelatedSignals(item, ctx.signals);
 
@@ -222,6 +276,12 @@ export function openInspector(item, ctx = {}) {
       item.summary && item.summary !== item.subtitle ? el("p", { class: "v2-drawer-summary" }, item.summary) : null,
 
       sparkSection,
+      marketStrip
+        ? el("section", { class: "v2-drawer-section v3-drawer-markets" }, [
+            el("h3", { class: "v2-drawer-kicker" }, "Related Prediction Markets"),
+            marketStrip,
+          ])
+        : null,
       renderInspectorBadgesSection(intelProfile, (badge) => {
         if (ctx.onBadgeFilter) {
           closeInspector();
