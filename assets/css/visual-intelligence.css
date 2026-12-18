@@ -2481,3 +2481,130 @@ html[data-theme="light"] #theme:hover {
   font-size: 0.55rem;
 }
 
+
+
+/* ============================================================================
+   MUSHROOM PEOPLE 3D WORLD GLOBE & RADIO DJ STAGE HUD (60 FPS, zero blur)
+   ============================================================================ */
+.atlas-globe-host {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  min-height: 340px;
+  max-height: 520px;
+  overflow: hidden;
+  border-radius: 14px;
+  background: radial-gradient(circle at 50% 42%, rgba(28, 56, 44, 0.34), rgba(6, 13, 10, 0.88) 76%);
+}
+
+[data-theme="light"] .atlas-globe-host {
+  background: radial-gradient(circle at 50% 42%, rgba(244, 238, 224, 0.92), rgba(224, 214, 194, 0.96) 78%);
+}
+
+.atlas-globe-host[hidden] {
+  display: none !important;
+}
+
+.atlas-mode-btn {
+  padding: 0 0.58rem !important;
+  width: auto !important;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+.vi-world-hud {
+  position: absolute;
+  left: 0.72rem;
+  bottom: 0.72rem;
+  z-index: 4;
+  max-width: min(76%, 380px);
+  display: flex;
+  flex-direction: column;
+  gap: 0.16rem;
+  padding: 0.5rem 0.72rem;
+  border-radius: 11px;
+  background: rgba(10, 20, 17, 0.88);
+  border: 1px solid rgba(92, 224, 158, 0.32);
+  color: #e9f4ec;
+  pointer-events: none;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.32);
+}
+
+[data-theme="light"] .vi-world-hud {
+  background: rgba(251, 246, 236, 0.94);
+  border-color: rgba(148, 96, 12, 0.38);
+  color: #18221a;
+  box-shadow: 0 6px 16px rgba(42, 34, 20, 0.14);
+}
+
+.vi-world-hud-title {
+  font-size: 0.78rem;
+  font-weight: 700;
+  line-height: 1.25;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.vi-world-hud-meta {
+  font-size: 0.68rem;
+  color: #9bc4ae;
+  line-height: 1.25;
+}
+
+[data-theme="light"] .vi-world-hud-meta {
+  color: #465d4d;
+}
+
+.vi-world-hud-ticker {
+  font-size: 0.68rem;
+  font-weight: 600;
+  color: #f0be62;
+  line-height: 1.25;
+}
+
+[data-theme="light"] .vi-world-hud-ticker {
+  color: #8f5b0b;
+}
+
+.vi-radio-hud {
+  border-color: rgba(56, 189, 248, 0.38);
+}
+
+[data-theme="light"] .vi-radio-hud {
+  border-color: rgba(14, 116, 144, 0.4);
+}
+
+@media (max-width: 680px) {
+  .atlas-globe-host {
+    aspect-ratio: 4 / 3;
+    min-height: 290px;
+  }
+  .vi-world-hud {
+    left: 0.5rem;
+    bottom: 0.5rem;
+    max-width: calc(100% - 1rem);
+    padding: 0.42rem 0.6rem;
+  }
+}
+
+
+@media (max-width: 680px) {
+  .rm-root,
+  .rm-main-grid,
+  .rm-map-card,
+  .rm-map-stage,
+  #rm-globe-host {
+    max-width: 100% !important;
+    min-width: 0 !important;
+    overflow-x: hidden !important;
+  }
+  .rm-map-stage {
+    aspect-ratio: 4 / 3 !important;
+    min-height: 280px !important;
+  }
+  #rm-globe-host canvas {
+    max-width: 100% !important;
+    width: 100% !important;
+  }
+}
