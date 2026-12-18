@@ -433,7 +433,14 @@ function filteredWorldEvents(world) {
 }
 
 function articleCards(event) {
-  const articles = event.articles || [];
+  const seen = new Set();
+  const articles = [];
+  for (const article of event.articles || []) {
+    const key = article.source || article.url;
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    articles.push(article);
+  }
   if (articles.length <= 1) return null;
   return h(
     "div",

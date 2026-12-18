@@ -190,8 +190,46 @@ function usableHeadline(title) {
   if (text.length < 16) return false;
   if (/^article\b/i.test(text)) return false;
   if (/^[a-f0-9 .-]{12,}$/i.test(text)) return false;
+  if (/^[.·•]/.test(text)) return false;
   const words = text.split(/\s+/).filter((word) => /[a-z]{3,}/i.test(word) && !/^[a-f0-9-]{8,}$/i.test(word));
   return words.length >= 3;
+}
+
+const HEADLINE_SMALL = new Set(["a", "an", "and", "as", "at", "but", "by", "for", "from", "in", "of", "on", "or", "the", "to", "with"]);
+const HEADLINE_FIXED = {
+  us: "US",
+  uk: "UK",
+  un: "UN",
+  eu: "EU",
+  nato: "NATO",
+  ai: "AI",
+  pm: "PM",
+  ceo: "CEO",
+  nyc: "NYC",
+  la: "LA",
+  fbi: "FBI",
+  cia: "CIA",
+  nhs: "NHS",
+  wwii: "WWII",
+  ww2: "WWII",
+};
+
+function presentHeadline(title) {
+  const text = String(title || "")
+    .replace(/^[.·•\s]+/, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!text) return "";
+  const words = text.split(" ");
+  return words
+    .map((word, index) => {
+      const bare = word.replace(/[^a-z0-9]/gi, "").toLowerCase();
+      if (HEADLINE_FIXED[bare]) return word.replace(new RegExp(bare, "i"), HEADLINE_FIXED[bare]);
+      if (index > 0 && HEADLINE_SMALL.has(bare)) return word.toLowerCase();
+      if (!bare) return word;
+      return word.charAt(0).toUpperCase() + word.slice(1);
+    })
+    .join(" ");
 }
 
 export function headlineFromUrl(url) {
@@ -208,7 +246,7 @@ export function headlineFromUrl(url) {
         .replace(/\s+/g, " ")
         .trim();
       if (!usableHeadline(slug)) continue;
-      return slug.charAt(0).toUpperCase() + slug.slice(1);
+      return presentHeadline(slug);
     }
     return "";
   } catch {
@@ -234,10 +272,10 @@ export function readableEvent(event) {
   const city = String(place || "")
     .split(",")[0]
     .trim();
-  const where = [city, country].filter(Boolean).join(", ") || place;
+  const where = [city, country].filter(Boolean).filter((part, index, list) => list.indexOf(part) === index).join(", ") || place;
   const sentence = [who || "Reported event", action, where ? `in ${where}` : ""].filter(Boolean).join(" ");
   const articleTitle =
-    (event.articles || []).map((article) => article.title).find((title) => usableHeadline(title)) ||
+    (event.articles || []).map((article) => presentHeadline(article.title)).find((title) => usableHeadline(title)) ||
     headlineFromUrl(event.url);
   return {
     headline: articleTitle || sentence || event.title,
