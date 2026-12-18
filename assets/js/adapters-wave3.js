@@ -791,16 +791,37 @@ adapter({
       }).filter((item) => item.title);
     },
   }),
-rss({
+adapter({
     id: "google_trends_daily",
     name: "Google Trends daily trending searches RSS (US)",
     pillar: "trending",
     priority: 2,
+    kind: "trend",
+    ttlMinutes: 30,
     delivery: "snapshot_json",
     url: "https://trends.google.com/trending/rss?geo=US",
-    tags: ["google"],
-    kind: "article",
-    limit: 12,
+    async collect() {
+      const xml = await fetchText(this.url, { timeout: 25000 });
+      const blocks = xml.match(/<item\b[\s\S]*?<\/item>/gi) || [];
+      return blocks.slice(0, 12).map((block) => {
+        const title = stripHtml((block.match(/<title(?:\s[^>]*)?>([\s\S]*?)<\/title>/i) || [])[1] || "");
+        const traffic = stripHtml((block.match(/<ht:approx_traffic>([\s\S]*?)<\/ht:approx_traffic>/i) || [])[1] || "");
+        const newsTitle = stripHtml((block.match(/<ht:news_item_title>([\s\S]*?)<\/ht:news_item_title>/i) || [])[1] || "");
+        const newsUrl = stripHtml((block.match(/<ht:news_item_url>([\s\S]*?)<\/ht:news_item_url>/i) || [])[1] || "");
+        const newsSource = stripHtml((block.match(/<ht:news_item_source>([\s\S]*?)<\/ht:news_item_source>/i) || [])[1] || "");
+        return {
+          title,
+          summary: clip([traffic ? `${traffic} searches` : "", newsTitle ? `${newsTitle}${newsSource ? ` · ${newsSource}` : ""}` : ""].filter(Boolean).join(". "), 280) || title,
+          soundByte: clip(`${title} is trending on Google.`, 180),
+          url: newsUrl || `https://trends.google.com/trends/explore?geo=US&q=${encodeURIComponent(title)}`,
+          timestamp: stripHtml((block.match(/<pubDate>([\s\S]*?)<\/pubDate>/i) || [])[1] || "") || new Date().toISOString(),
+          tags: ["google", "trends"],
+          kind: "trend",
+          metrics: { traffic: traffic || null },
+          key: title,
+        };
+      }).filter((item) => item.title && item.url);
+    },
   }),
 rss({
     id: "yahoo_news_rss",
@@ -1466,24 +1487,26 @@ adapter({
     delivery: "browser_direct",
     url: "https://wikimedia.org/api/rest_v1/metrics/pageviews/top/de.wikipedia/all-access/2026/12/16",
     async collect() {
-      const json = await fetchJson(this.url);
-      let rows = Array.isArray(json) ? json : json.results || json.data || json.items || json.jobs || json.features || json.value || json.molecules || json.targets || json.species || [];
-      if (!Array.isArray(rows) && json.PropertyTable?.Properties) rows = json.PropertyTable.Properties;
-      if (!Array.isArray(rows)) rows = [json];
-      return rows.slice(0, 12).map((row, index) => {
-        const title = row.title || row.name || row.display_name || row.displayName || row.pref_name || row.scientificName || row.common_name || row.product_description || row.incident_name || row.id || row.CID || `Wikimedia top pageviews (de.wikipedia) ${index + 1}`;
-        const summary = clip(row.summary || row.description || row.comment || row.status || row.place || "", 240);
-        return {
-          title: String(title).slice(0, 220),
-          summary: summary || String(title),
-          soundByte: clip(`Wikimedia top pageviews (de.wikipedia): ${title}`, 180),
-          url: row.url || row.html_url || row.uri || row.id || this.url,
-          timestamp: row.timestamp || row.updated_at || row.created_at || row.date || row.time || row.published || new Date().toISOString(),
-          tags: ["wikipedia"],
-          kind: "metric",
-          key: String(row.id || row.key || row.CID || title || index),
-        };
-      }).filter((item) => item.title);
+      const day = new Date();
+      day.setUTCDate(day.getUTCDate() - 1);
+      const y = day.getUTCFullYear();
+      const m = String(day.getUTCMonth() + 1).padStart(2, "0");
+      const d = String(day.getUTCDate()).padStart(2, "0");
+      const json = await fetchJson(`https://wikimedia.org/api/rest_v1/metrics/pageviews/top/de.wikipedia/all-access/${y}/${m}/${d}`);
+      return (json.items?.[0]?.articles || [])
+        .filter((article) => article.article && !/^(Main_Page|Hauptseite|Special:|Spezial:|Wikipedia:|Portal:|File:|Datei:|Category:|Kategorie:)/.test(article.article))
+        .slice(0, 8)
+        .map((article) => ({
+          title: article.article.replace(/_/g, " "),
+          summary: `${Number(article.views).toLocaleString("en-US")} pageviews on ${y}-${m}-${d}. Rank ${article.rank}.`,
+          soundByte: `${article.article.replace(/_/g, " ")} drew ${Number(article.views).toLocaleString("en-US")} German Wikipedia views.`,
+          url: `https://de.wikipedia.org/wiki/${article.article}`,
+          timestamp: `${y}-${m}-${d}T00:00:00Z`,
+          tags: ["wikipedia", "de"],
+          kind: "trend",
+          metrics: { views: article.views, rank: article.rank },
+          key: `${y}${m}${d}-${article.article}`,
+        }));
     },
   }),
 adapter({
@@ -1496,24 +1519,26 @@ adapter({
     delivery: "browser_direct",
     url: "https://wikimedia.org/api/rest_v1/metrics/pageviews/top/es.wikipedia/all-access/2026/12/16",
     async collect() {
-      const json = await fetchJson(this.url);
-      let rows = Array.isArray(json) ? json : json.results || json.data || json.items || json.jobs || json.features || json.value || json.molecules || json.targets || json.species || [];
-      if (!Array.isArray(rows) && json.PropertyTable?.Properties) rows = json.PropertyTable.Properties;
-      if (!Array.isArray(rows)) rows = [json];
-      return rows.slice(0, 12).map((row, index) => {
-        const title = row.title || row.name || row.display_name || row.displayName || row.pref_name || row.scientificName || row.common_name || row.product_description || row.incident_name || row.id || row.CID || `Wikimedia top pageviews (es.wikipedia) ${index + 1}`;
-        const summary = clip(row.summary || row.description || row.comment || row.status || row.place || "", 240);
-        return {
-          title: String(title).slice(0, 220),
-          summary: summary || String(title),
-          soundByte: clip(`Wikimedia top pageviews (es.wikipedia): ${title}`, 180),
-          url: row.url || row.html_url || row.uri || row.id || this.url,
-          timestamp: row.timestamp || row.updated_at || row.created_at || row.date || row.time || row.published || new Date().toISOString(),
-          tags: ["wikipedia"],
-          kind: "metric",
-          key: String(row.id || row.key || row.CID || title || index),
-        };
-      }).filter((item) => item.title);
+      const day = new Date();
+      day.setUTCDate(day.getUTCDate() - 1);
+      const y = day.getUTCFullYear();
+      const m = String(day.getUTCMonth() + 1).padStart(2, "0");
+      const d = String(day.getUTCDate()).padStart(2, "0");
+      const json = await fetchJson(`https://wikimedia.org/api/rest_v1/metrics/pageviews/top/es.wikipedia/all-access/${y}/${m}/${d}`);
+      return (json.items?.[0]?.articles || [])
+        .filter((article) => article.article && !/^(Main_Page|Portada|Special:|Especial:|Wikipedia:|Portal:|File:|Category:)/.test(article.article))
+        .slice(0, 8)
+        .map((article) => ({
+          title: article.article.replace(/_/g, " "),
+          summary: `${Number(article.views).toLocaleString("en-US")} pageviews on ${y}-${m}-${d}. Rank ${article.rank}.`,
+          soundByte: `${article.article.replace(/_/g, " ")} drew ${Number(article.views).toLocaleString("en-US")} Spanish Wikipedia views.`,
+          url: `https://es.wikipedia.org/wiki/${article.article}`,
+          timestamp: `${y}-${m}-${d}T00:00:00Z`,
+          tags: ["wikipedia", "es"],
+          kind: "trend",
+          metrics: { views: article.views, rank: article.rank },
+          key: `${y}${m}${d}-${article.article}`,
+        }));
     },
   }),
 adapter({

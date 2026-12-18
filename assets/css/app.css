@@ -392,7 +392,7 @@ main { padding: 0 16px 24px; max-width: 1680px; margin: 0 auto; }
 .story-tile .kicker { margin: 0; font-size: 0.64rem; letter-spacing: 0.06em; }
 .story-tile a { color: var(--text); text-decoration: none; font-size: 0.8rem; line-height: 1.25; font-weight: 560; }
 .story-tile a:hover { color: var(--accent); }
-.dense-list { display: grid; gap: 1px; max-height: 260px; overflow: auto; }
+.dense-list { display: grid; gap: 1px; max-height: 340px; overflow: auto; }
 .dense-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

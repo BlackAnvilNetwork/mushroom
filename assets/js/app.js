@@ -538,6 +538,12 @@ function readingValue(signal) {
   if (metrics.rate != null) return String(metrics.rate);
   if (metrics.debt_usd != null) return fmtUsd(metrics.debt_usd);
   if (metrics.views != null) return `${Number(metrics.views).toLocaleString("en-US")} views`;
+  if (metrics.posts != null && metrics.followers == null) return `${Number(metrics.posts).toLocaleString("en-US")} posts`;
+  if (metrics.followers != null) return `${Number(metrics.followers).toLocaleString("en-US")} followers`;
+  if (metrics.listens != null) return `${Number(metrics.listens).toLocaleString("en-US")} listens`;
+  if (metrics.uses != null) return `${Number(metrics.uses).toLocaleString("en-US")} uses`;
+  if (metrics.rank != null) return `#${metrics.rank}`;
+  if (metrics.traffic) return String(metrics.traffic);
   if (metrics.cited_by != null) return `${metrics.cited_by} cites`;
   if (metrics.stars != null) return `★ ${metrics.stars}`;
   if (metrics.change_pct != null) return fmtPct(metrics.change_pct);
@@ -590,7 +596,7 @@ function signalTitle(signal) {
 function keepSignal(signal) {
   const url = signalHref(signal);
   if (!httpUrl(url)) return false;
-  if (signal.sourceId === "wiki_top_pageviews" && /^(Main Page|Special:|Wikipedia:|Portal:|File:|Category:)/i.test(signal.title || "")) {
+  if (/wiki|pageview/.test(signal.sourceId) && /^(Main Page|Hauptseite|Portada|Special:|Spezial:|Especial:|Wikipedia:|Portal:|File:|Datei:|Category:|Kategorie:|Help:)/i.test(signal.title || "")) {
     return false;
   }
   if (/^PubMed \d+$/i.test(signal.title || "")) return false;
@@ -612,6 +618,9 @@ function signalRow(signal) {
     metrics.ransomware ? "ransomware" : "",
     metrics.due ? `due ${metrics.due}` : "",
     metrics.epss != null && metrics.cvss != null && Number(metrics.epss) > 0 ? `EPSS ${(Number(metrics.epss) * 100).toFixed(1)}%` : "",
+    metrics.change_pct != null ? `${metrics.change_pct >= 0 ? "+" : ""}${Math.round(metrics.change_pct)}% vs prior day` : "",
+    typeof metrics.status === "string" ? metrics.status : "",
+    metrics.likes != null ? `${Number(metrics.likes).toLocaleString("en-US")} likes` : "",
     signal.source || "",
   ]
     .filter(Boolean)
@@ -638,6 +647,15 @@ const PULL_DOMAINS = [
         signal.sourceId,
       ),
   },
+  {
+    title: "Trend analysis",
+    test: (signal) => /google_trends|bsky_trends|wiki_trend_|wiki_top_pageviews|wikipedia_pageviews|mastodon_tag_velocity|mastodon_trending_tags/.test(signal.sourceId),
+  },
+  { title: "Creators", test: (signal) => /bsky_creators|mastodon_creators|listenbrainz_artists/.test(signal.sourceId) },
+  {
+    title: "Content charts",
+    test: (signal) => /apple_|listenbrainz_recordings|bsky_whats_hot|mastodon_trending$|mastodon_trending_links/.test(signal.sourceId),
+  },
   { title: "Earthquakes", test: (signal) => /usgs_|quake_emsc/.test(signal.sourceId) },
   {
     title: "Earth",
@@ -662,9 +680,56 @@ const PULL_DOMAINS = [
   { title: "Trending", test: (signal) => signal.categoryId === "trending" },
 ];
 
+function trendTokens(title) {
+  return String(title || "")
+    .toLowerCase()
+    .replace(/·.*$/, "")
+    .replace(/[^a-z0-9\s]/g, " ")
+    .split(/\s+/)
+    .filter((word) => word.length >= 5 && !/^(about|after|their|there|these|those|which|where|trending)$/.test(word));
+}
+
+function crossTrendRows() {
+  const buckets = [
+    { label: "Google", test: (id) => /google_trends/.test(id) },
+    { label: "Bluesky", test: (id) => id === "bsky_trends" },
+    { label: "Wikipedia", test: (id) => /wiki_trend_|wiki_top_pageviews|wikipedia_pageviews/.test(id) },
+    { label: "Mastodon", test: (id) => /mastodon_tag_velocity|mastodon_trending_tags/.test(id) },
+  ];
+  const hits = [];
+  for (const signal of state.signals) {
+    if (!keepSignal(signal)) continue;
+    const bucket = buckets.find((row) => row.test(signal.sourceId));
+    if (!bucket) continue;
+    hits.push({ signal, label: bucket.label, tokens: new Set(trendTokens(signalTitle(signal))) });
+  }
+  const rows = [];
+  const seen = new Set();
+  for (let i = 0; i < hits.length; i += 1) {
+    for (let j = i + 1; j < hits.length; j += 1) {
+      if (hits[i].label === hits[j].label) continue;
+      const shared = [...hits[i].tokens].filter((token) => hits[j].tokens.has(token));
+      if (shared.length < 2) continue;
+      const key = [signalTitle(hits[i].signal), signalTitle(hits[j].signal)].map((title) => title.toLowerCase()).sort().join("|");
+      if (seen.has(key)) continue;
+      seen.add(key);
+      rows.push({
+        title: `${signalTitle(hits[i].signal)} ↔ ${signalTitle(hits[j].signal)}`,
+        url: signalHref(hits[i].signal),
+        value: shared.slice(0, 3).join(", "),
+        detail: `${hits[i].label} and ${hits[j].label}`,
+      });
+      if (rows.length >= 16) return rows;
+    }
+  }
+  return rows;
+}
+
 function pullBoards(obs) {
   const used = new Set();
   const boards = [];
+  const cross = densePanel("Across platforms", crossTrendRows());
+  if (cross) boards.push(cross);
   for (const domain of PULL_DOMAINS) {
     const rows = [];
     const seenUrl = new Set();
@@ -676,7 +741,7 @@ function pullBoards(obs) {
       if (seenUrl.has(row.url)) continue;
       seenUrl.add(row.url);
       const titleKey = String(row.title || "").toLowerCase();
-      if ((domain.title === "Field science" || domain.title === "Filings" || domain.title === "Exploited" || domain.title === "Vulnerabilities") && seenTitle.has(titleKey)) continue;
+      if ((domain.title === "Field science" || domain.title === "Filings" || domain.title === "Exploited" || domain.title === "Vulnerabilities" || domain.title === "Trend analysis") && seenTitle.has(titleKey)) continue;
       const cve = String(row.title || "").match(/CVE-\d{4}-\d+/i)?.[0];
       if ((domain.title === "Exploited" || domain.title === "Vulnerabilities") && cve && seenTitle.has(cve)) continue;
       if (cve) seenTitle.add(cve);
@@ -687,6 +752,41 @@ function pullBoards(obs) {
       rows.sort((a, b) => Number(/CISA KEV/.test(b.detail)) - Number(/CISA KEV/.test(a.detail)) || Date.parse(b.timestamp || 0) - Date.parse(a.timestamp || 0));
     } else if (["Vulnerabilities", "Threat intel", "Security news"].includes(domain.title)) {
       rows.sort((a, b) => Date.parse(b.timestamp || 0) - Date.parse(a.timestamp || 0));
+    } else if (domain.title === "Trend analysis" || domain.title === "Creators") {
+      const heat = (row) => {
+        const match = String(row.value || "").replace(/,/g, "").match(/-?\d+(?:\.\d+)?/);
+        return match ? Number(match[0]) : 0;
+      };
+      const group = (row) => {
+        const detail = row.detail || "";
+        if (/Google Trends daily|Google Trends US/.test(detail)) return 0;
+        if (/Google Trends UK/.test(detail)) return 1;
+        if (/Bluesky/.test(detail)) return 2;
+        if (/Mastodon/.test(detail)) return 3;
+        if (/Wikipedia/.test(detail)) return 4;
+        if (/ListenBrainz/.test(detail)) return 5;
+        return 6;
+      };
+      rows.sort((a, b) => group(a) - group(b) || heat(b) - heat(a) || Date.parse(b.timestamp || 0) - Date.parse(a.timestamp || 0));
+    } else if (domain.title === "Content charts") {
+      const rank = (row) => {
+        const match = String(row.value || "").match(/^#(\d+)/);
+        return match ? Number(match[1]) : 999;
+      };
+      const group = (row) => {
+        const detail = row.detail || "";
+        if (/Apple top songs US/.test(detail)) return 0;
+        if (/Apple top songs UK/.test(detail)) return 1;
+        if (/Apple top songs Japan/.test(detail)) return 2;
+        if (/Apple top albums/.test(detail)) return 3;
+        if (/Apple top podcasts/.test(detail)) return 4;
+        if (/Apple top free apps/.test(detail)) return 5;
+        if (/Apple top movies/.test(detail)) return 6;
+        if (/ListenBrainz/.test(detail)) return 7;
+        if (/Bluesky/.test(detail)) return 8;
+        return 9;
+      };
+      rows.sort((a, b) => group(a) - group(b) || rank(a) - rank(b));
     }
     if (domain.title === "Software" && state.observatoryLive?.github?.length) {
       for (const repo of state.observatoryLive.github) {
