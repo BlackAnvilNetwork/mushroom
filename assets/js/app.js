@@ -301,6 +301,7 @@ function paintChrome() {
 }
 
 function renderDigest() {
+  const digest = state.digest || buildDigest(state.signals, [...state.health.values()]);
   const book = analyze(state.signals);
   const wrap = h("div", { class: "view" });
   const regime = h("div", { class: "regime" }, [
@@ -311,7 +312,7 @@ function renderDigest() {
     h("p", { class: "formula" }, regimeFormula(book)),
   ]);
   wrap.append(regime);
-  wrap.append(h("p", { class: "brief" }, book.lead || "The seed is still loading."));
+  wrap.append(h("p", { class: "brief" }, book.lead || digest.headline || "The seed is still loading."));
 
   const tape = h("div", { class: "tape" });
   for (const coin of book.tape) {
@@ -362,12 +363,8 @@ function renderDigest() {
       ]),
     );
   }
-  const movers = h("div", { class: "mover-row" });
-  movers.innerHTML = moverStrip(digest);
-  if (movers.childNodes.length) wrap.append(h("section", { class: "panel" }, [h("h2", {}, "Market tape"), movers]));
 
-  const impact = h("div", { class: "impact" });
-  if (!book.clusters.length) impact.append(h("p", { class: "muted" }, "No story is repeated across two feeds yet."));
+  const impact = h("div", { class: "impact" });  if (!book.clusters.length) impact.append(h("p", { class: "muted" }, "No story is repeated across two feeds yet."));
   for (const cluster of book.clusters) {
     impact.append(
       h("article", {}, [
