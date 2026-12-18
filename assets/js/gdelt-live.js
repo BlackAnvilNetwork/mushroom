@@ -262,24 +262,118 @@ export function hostOf(url) {
   }
 }
 
-export function readableEvent(event) {
-  const actor1 = titleCaseActor(event.actor1 || "");
-  const actor2 = titleCaseActor(event.actor2 || "");
-  const action = event.action || "";
-  const place = event.place || "";
-  const country = countryName(event.country);
-  const who = [actor1, actor2].filter(Boolean).join(" and ");
-  const city = String(place || "")
-    .split(",")[0]
+
+const NOISY_URL_RE = /\/(tv|entertainment|celebrity|movies?|music|sports?|football|soccer|basketball|baseball|cricket|tennis|golf|racing|recipes?|cooking|lifestyle|fashion|horoscope|crossword|puzzles?|masterchef|reality-tv)\b/i;
+const NOISY_TITLE_RE = /^(actor\s*[↔⇄]|unspecified\b|unknown\b)/i;
+
+export function cleanPlace(place, countryCode = "") {
+  const country = countryName(countryCode);
+  const raw = String(place || "")
+    .replace(/\s*\(general\)\s*/gi, "")
+    .replace(/,\s*City of\b/gi, "")
+    .replace(/\s+/g, " ")
     .trim();
-  const where = [city, country].filter(Boolean).filter((part, index, list) => list.indexOf(part) === index).join(", ") || place;
-  const sentence = [who || "Reported event", action, where ? `in ${where}` : ""].filter(Boolean).join(" ");
+  const parts = raw
+    .split(",")
+    .map((p) => p.trim())
+    .filter(Boolean);
+  const deduped = [];
+  for (const part of parts) {
+    const low = part.toLowerCase();
+    if (deduped.some((existing) => existing.toLowerCase() === low)) continue;
+    deduped.push(part);
+  }
+  if (country && !deduped.some((p) => p.toLowerCase() === country.toLowerCase())) {
+    deduped.push(country);
+  }
+  return deduped.slice(0, 2).join(", ");
+}
+
+export function cleanActor(actor) {
+  const text = String(actor || "").trim();
+  if (!text || /^(actor|unspecified|unknown|media|citizen|people)$/i.test(text)) return "";
+  return titleCaseActor(text);
+}
+
+export function isNoisyGdeltUrl(url) {
+  return NOISY_URL_RE.test(String(url || ""));
+}
+
+export function cleanGdeltTitle(title, url = "", countryCode = "") {
+  const fromUrl = headlineFromUrl(url);
+  if (fromUrl && fromUrl.length >= 20) return fromUrl;
+  let text = String(title || "")
+    .replace(/\s*\(general\)\s*/gi, "")
+    .replace(/\bActor\s*[↔⇄]\s*/gi, "")
+    .replace(/\s*[↔⇄]\s*/g, " & ")
+    .replace(/,\s*City of\b/gi, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  // Remove duplicated consecutive place segments like "Belfast, Belfast" or "Tehran, Tehran"
+  text = text.replace(/\b([A-Za-z][A-Za-z' -]{2,}),\s*\1\b/gi, "$1");
+  // Title-case ALL-CAPS actor words at start of GDELT synthetic sentences
+  text = text.replace(/\b([A-Z]{3,})\b/g, (word) => {
+    if (["US", "UK", "UN", "EU", "NATO", "FBI", "CIA", "WHO", "IMF", "WTO", "GDP", "AI", "CEO", "PM"].includes(word)) return word;
+    return word.charAt(0) + word.slice(1).toLowerCase();
+  });
+  if (NOISY_TITLE_RE.test(text)) {
+    text = text.replace(NOISY_TITLE_RE, "").trim();
+  }
+  if (!text && countryCode) return `Event in ${countryName(countryCode)}`;
+  return text;
+}
+
+function headlineTokens(text) {
+  return new Set(
+    String(text || "")
+      .toLowerCase()
+      .replace(/[^a-z0-9 ]+/g, " ")
+      .split(/\s+/)
+      .filter((w) => w.length >= 4 && !HEADLINE_SMALL.has(w)),
+  );
+}
+
+function jaccard(a, b) {
+  if (!a.size || !b.size) return 0;
+  let inter = 0;
+  for (const w of a) if (b.has(w)) inter += 1;
+  return inter / (a.size + b.size - inter);
+}
+
+export function dedupeGdeltEvents(events) {
+  const seenUrl = new Set();
+  const keptTokens = [];
+  const out = [];
+  for (const event of events) {
+    if (!event) continue;
+    const urlKey = String(event.url || "").split("#")[0].split("?")[0].toLowerCase().trim();
+    if (urlKey && seenUrl.has(urlKey)) continue;
+    const headline = event.readable?.headline || cleanGdeltTitle(event.title, event.url, event.country);
+    const toks = headlineTokens(headline);
+    if (toks.size >= 3 && keptTokens.some((prev) => jaccard(prev, toks) >= 0.65)) continue;
+    if (urlKey) seenUrl.add(urlKey);
+    if (toks.size >= 3) keptTokens.push(toks);
+    out.push(event);
+  }
+  return out;
+}
+
+
+export function readableEvent(event) {
+  const actor1 = cleanActor(event.actor1 || "");
+  const actor2 = cleanActor(event.actor2 || "");
+  const action = event.action || "";
+  const country = countryName(event.country);
+  const who = [actor1, actor2].filter(Boolean).filter((v, i, a) => a.indexOf(v) === i).join(" and ");
+  const where = cleanPlace(event.place || "", event.country);
+  const sentence = [who || (where ? `Activity in ${where}` : "Reported event"), action, who && where ? `in ${where}` : ""].filter(Boolean).join(" ");
   const articleTitle =
     (event.articles || []).map((article) => presentHeadline(article.title)).find((title) => usableHeadline(title)) ||
     headlineFromUrl(event.url);
+  const fallbackTitle = cleanGdeltTitle(event.title, event.url, event.country);
   return {
-    headline: articleTitle || sentence || event.title,
-    sentence: sentence || event.title,
+    headline: articleTitle || fallbackTitle || sentence,
+    sentence: sentence || fallbackTitle,
     place: where,
     country,
     who,

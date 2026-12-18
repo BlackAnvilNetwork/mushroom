@@ -1,6 +1,7 @@
 /** Observatory intelligence: actual events, research, finance, knowledge, software, space. */
 
-import { attachArticles, headlineFromUrl, normalizeArchiveEvent, readableEvent } from "./gdelt-live.js";
+import { attachArticles, dedupeGdeltEvents, headlineFromUrl, isNoisyGdeltUrl, normalizeArchiveEvent, readableEvent } from "./gdelt-live.js";
+import { upgradeAtlasMap } from "./atlas-map.js";
 
 const CAMEO = {
   "01": "diplomacy",
@@ -145,12 +146,17 @@ export function worldIntel(signals, windowIndex, selectedWindow, loadedEvents, m
       lat: num(event.lat ?? event.geo?.lat),
       lon: num(event.lon ?? event.geo?.lon),
     }))
-    .filter((event) => event.url);
-  const events = attachArticles(sourceEvents, mentions).map((event) => ({
-    ...event,
-    readable: readableEvent(event),
-    headline: readableEvent(event).headline,
-  }));
+    .filter((event) => event.url && !isNoisyGdeltUrl(event.url));
+  const events = dedupeGdeltEvents(
+    attachArticles(sourceEvents, mentions).map((event) => {
+      const readable = readableEvent(event);
+      return {
+        ...event,
+        readable,
+        headline: readable.headline,
+      };
+    }),
+  );
   const byKind = {};
   for (const event of events) byKind[event.kind] = (byKind[event.kind] || 0) + 1;
   const countries = selected?.top_countries
@@ -644,14 +650,33 @@ export function buildObservatory(signals, windowIndex, selectedWindow, live, win
   const health = healthJobsIntel(signals);
   const space = spaceIntel(signals, live?.starlink);
   const quakeSeen = new Set();
+  const keptQuakes = [];
   const quakes = signals
     .filter((signal) => /usgs_|quake_emsc/.test(signal.sourceId) && httpUrl(signal.url) && num(signal.metrics?.magnitude) >= 5)
-    .sort((a, b) => (b.metrics?.magnitude || 0) - (a.metrics?.magnitude || 0))
+    .sort((a, b) => {
+      const usgs = Number(/usgs_/i.test(b.sourceId)) - Number(/usgs_/i.test(a.sourceId));
+      return (b.metrics?.magnitude || 0) - (a.metrics?.magnitude || 0) || usgs;
+    })
     .filter((signal) => {
       if (quakeSeen.has(signal.url)) return false;
+      const lat = num(signal.geo?.lat);
+      const lon = num(signal.geo?.lon);
+      const mag = num(signal.metrics?.magnitude) || 0;
+      const ts = Date.parse(signal.timestamp || "") || 0;
+      const dup = keptQuakes.some((prev) => {
+        if (lat != null && prev.lat != null && lon != null && prev.lon != null) {
+          if (Math.abs(lat - prev.lat) <= 1.0 && Math.abs(lon - prev.lon) <= 1.0 && Math.abs(mag - prev.mag) <= 0.5) {
+            if (!ts || !prev.ts || Math.abs(ts - prev.ts) <= 15 * 60 * 1000) return true;
+          }
+        }
+        return false;
+      });
+      if (dup) return false;
       quakeSeen.add(signal.url);
+      keptQuakes.push({ lat, lon, mag, ts });
       return true;
     });
+  cachePinMetadata(signals, world.events);
   const detections = detectIntelligence({
     world,
     research,
@@ -665,3 +690,290 @@ export function buildObservatory(signals, windowIndex, selectedWindow, live, win
   });
   return { world, research, finance, knowledge, tech, health, space, quakes, detections, liveTopics: live?.liveTopics || [] };
 }
+
+
+/* === Observatory Track 2 DOM Enhancer (Cards grouping/dedupe/collapse + World Map unmount & upgrade) === */
+
+const latestPinMeta = new Map();
+
+function cachePinMetadata(signals, worldEvents) {
+  latestPinMeta.clear();
+  for (const event of worldEvents || []) {
+    const id = `event:${event.id || event.url}`;
+    latestPinMeta.set(id, {
+      mentions: num(event.mentions) || num(event.articlesCount) || 1,
+      goldstein: num(event.goldstein),
+    });
+  }
+  for (const signal of signals || []) {
+    if (!signal?.id) continue;
+    const mag = num(signal.metrics?.magnitude);
+    if (mag != null) {
+      latestPinMeta.set(`sig:${signal.id}`, { mag });
+    }
+  }
+}
+
+const CARD_GROUPS = [
+  { id: "all", label: "All" },
+  { id: "world", label: "World & Security" },
+  { id: "markets", label: "Markets & Finance" },
+  { id: "tech", label: "Tech & Software" },
+  { id: "science", label: "Science & Health" },
+  { id: "earth", label: "Earth & Space" },
+  { id: "culture", label: "Culture & Media" },
+];
+
+const cardsUiState = {
+  activeGroup: "all",
+  collapsed: new Set(),
+};
+
+function classifyPanelGroup(title) {
+  const t = String(title || "").toLowerCase();
+  if (/world|exploit|vuln|threat|security|cve|geopolit|politic|diplom|conflict|policy|news/.test(t)) return "world";
+  if (/market|crypto|defi|finance|treasury|fx|macro|filing|sec|corp|econom|rate|bond|coin/.test(t)) return "markets";
+  if (/software|tech|dev|ai|github|open source|cloud|infra|hacker|code|package|npm|pypi/.test(t)) return "tech";
+  if (/science|research|paper|health|clinic|bio|med|who|trial|arxiv|pubmed/.test(t)) return "science";
+  if (/quake|seism|earth|weather|space|orbit|sat|climate|volcano|solar|hazard|water/.test(t)) return "earth";
+  return "culture";
+}
+
+function dedupeCardsAcrossColumns(boardEl) {
+  const seenCve = new Set();
+  const seenUrl = new Set();
+  const seenTitle = new Set();
+  const panels = [...boardEl.querySelectorAll(".dense-panel:not(.dense-world)")];
+  let totalRows = 0;
+
+  for (const panel of panels) {
+    const rows = [...panel.querySelectorAll(".dense-row")];
+    let kept = 0;
+    for (const row of rows) {
+      const titleText = (row.querySelector("strong")?.textContent || row.textContent || "").trim();
+      const href = (row.getAttribute("href") || "").split("#")[0].split("?")[0].toLowerCase().trim();
+      const cveMatch = titleText.match(/CVE-\d{4}-\d{4,}/i);
+      const cveKey = cveMatch ? cveMatch[0].toUpperCase() : "";
+      const normTitle = titleText.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+
+      if (cveKey && seenCve.has(cveKey)) {
+        row.remove();
+        continue;
+      }
+      if (href && href !== "#" && seenUrl.has(href)) {
+        row.remove();
+        continue;
+      }
+      if (normTitle.length >= 16 && seenTitle.has(normTitle)) {
+        row.remove();
+        continue;
+      }
+      if (cveKey) seenCve.add(cveKey);
+      if (href && href !== "#") seenUrl.add(href);
+      if (normTitle.length >= 16) seenTitle.add(normTitle);
+      kept += 1;
+      totalRows += 1;
+    }
+    panel.dataset.itemCount = String(kept);
+    if (rows.length > 0 && kept === 0) {
+      panel.remove();
+    }
+  }
+  return totalRows;
+}
+
+function applyCardsVisibility(boardEl) {
+  const panels = [...boardEl.querySelectorAll(".dense-panel")];
+  for (const panel of panels) {
+    const group = panel.dataset.cardGroup || "culture";
+    const key = panel.dataset.panelKey || "";
+    const hiddenByGroup = cardsUiState.activeGroup !== "all" && group !== cardsUiState.activeGroup;
+    panel.classList.toggle("is-group-hidden", hiddenByGroup);
+    const collapsed = cardsUiState.collapsed.has(key);
+    panel.classList.toggle("is-collapsed", collapsed);
+    const toggleBtn = panel.querySelector(".dense-col-toggle");
+    if (toggleBtn) {
+      toggleBtn.textContent = collapsed ? "▸" : "▾";
+      toggleBtn.setAttribute("aria-expanded", collapsed ? "false" : "true");
+    }
+  }
+  boardEl.querySelectorAll(".cards-group-tab").forEach((btn) => {
+    btn.classList.toggle("on", btn.dataset.groupId === cardsUiState.activeGroup);
+  });
+}
+
+function enhanceCardsBoard(boardEl) {
+  if (!boardEl || boardEl.dataset.cardsEnhanced === "1") return;
+  boardEl.dataset.cardsEnhanced = "1";
+
+  const totalRows = dedupeCardsAcrossColumns(boardEl);
+  const panels = [...boardEl.querySelectorAll(".dense-panel")];
+  const groupCounts = { all: panels.length };
+
+  for (const panel of panels) {
+    const h2 = panel.querySelector("h2");
+    const title = (h2?.textContent || "Panel").trim();
+    const group = panel.classList.contains("dense-world") ? "world" : classifyPanelGroup(title);
+    panel.dataset.cardGroup = group;
+    panel.dataset.panelKey = title.toLowerCase();
+    groupCounts[group] = (groupCounts[group] || 0) + 1;
+
+    const itemCount = panel.classList.contains("dense-world")
+      ? panel.querySelectorAll(".story-tile").length
+      : Number(panel.dataset.itemCount ?? panel.querySelectorAll(".dense-row").length);
+
+    if (h2 && !h2.parentElement?.classList.contains("dense-panel-head")) {
+      const head = document.createElement("div");
+      head.className = "dense-panel-head";
+      const meta = document.createElement("span");
+      meta.className = "dense-col-meta";
+
+      const countBadge = document.createElement("span");
+      countBadge.className = "dense-col-count";
+      countBadge.textContent = String(itemCount);
+
+      const toggleBtn = document.createElement("button");
+      toggleBtn.type = "button";
+      toggleBtn.className = "dense-col-toggle";
+      toggleBtn.textContent = "▾";
+      toggleBtn.setAttribute("aria-label", `Toggle ${title} column`);
+      toggleBtn.setAttribute("aria-expanded", "true");
+
+      meta.append(countBadge, toggleBtn);
+      h2.replaceWith(head);
+      head.append(h2, meta);
+
+      const toggle = () => {
+        const key = panel.dataset.panelKey;
+        if (cardsUiState.collapsed.has(key)) cardsUiState.collapsed.delete(key);
+        else cardsUiState.collapsed.add(key);
+        applyCardsVisibility(boardEl);
+      };
+      head.addEventListener("click", (event) => {
+        if (event.target.closest("a")) return;
+        toggle();
+      });
+    }
+  }
+
+  // Group filter + collapse/expand toolbar
+  const bar = document.createElement("div");
+  bar.className = "cards-group-bar";
+  bar.setAttribute("role", "toolbar");
+  bar.setAttribute("aria-label", "Column groups and collapse controls");
+
+  const tabs = document.createElement("div");
+  tabs.className = "cards-group-tabs";
+  for (const grp of CARD_GROUPS) {
+    const count = groupCounts[grp.id] || 0;
+    if (grp.id !== "all" && count === 0) continue;
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = `chip cards-group-tab${cardsUiState.activeGroup === grp.id ? " on" : ""}`;
+    btn.dataset.groupId = grp.id;
+    btn.textContent = `${grp.label} (${count})`;
+    btn.addEventListener("click", () => {
+      cardsUiState.activeGroup = grp.id;
+      applyCardsVisibility(boardEl);
+    });
+    tabs.append(btn);
+  }
+
+  const actions = document.createElement("div");
+  actions.className = "cards-group-actions";
+
+  const metaSpan = document.createElement("span");
+  metaSpan.className = "cards-group-meta";
+  metaSpan.textContent = `${panels.length} cols · ${totalRows} items`;
+
+  const collapseAllBtn = document.createElement("button");
+  collapseAllBtn.type = "button";
+  collapseAllBtn.className = "chip";
+  collapseAllBtn.textContent = "Collapse all";
+  collapseAllBtn.addEventListener("click", () => {
+    for (const p of panels) cardsUiState.collapsed.add(p.dataset.panelKey);
+    applyCardsVisibility(boardEl);
+  });
+
+  const expandAllBtn = document.createElement("button");
+  expandAllBtn.type = "button";
+  expandAllBtn.className = "chip";
+  expandAllBtn.textContent = "Expand all";
+  expandAllBtn.addEventListener("click", () => {
+    cardsUiState.collapsed.clear();
+    applyCardsVisibility(boardEl);
+  });
+
+  actions.append(metaSpan, collapseAllBtn, expandAllBtn);
+  bar.append(tabs, actions);
+  boardEl.prepend(bar);
+
+  applyCardsVisibility(boardEl);
+}
+
+let enhancing = false;
+
+function runObservatoryEnhancements() {
+  if (enhancing || typeof document === "undefined") return;
+  const view = document.querySelector(".view.observatory");
+  if (!view) return;
+  enhancing = true;
+  try {
+    const mapWorkspace = view.querySelector(".map-workspace");
+    if (mapWorkspace) {
+      // World Map active: unmount Cards DOM completely so 0 card nodes bloat DOM or page height
+      view.querySelectorAll(".dense-board").forEach((node) => node.remove());
+      const atlasHost = mapWorkspace.querySelector("#world-atlas");
+      if (atlasHost && atlasHost.querySelector("svg") && atlasHost.dataset.atlasUpgraded !== "1") {
+        upgradeAtlasMap(atlasHost, latestPinMeta);
+      }
+    } else {
+      // Cards view active
+      const denseBoard = view.querySelector(".dense-board");
+      if (denseBoard && denseBoard.dataset.cardsEnhanced !== "1") {
+        enhanceCardsBoard(denseBoard);
+      }
+    }
+  } finally {
+    enhancing = false;
+  }
+}
+
+function ensureObservatoryUpgradesCss() {
+  if (typeof document === "undefined") return;
+  if (document.getElementById("observatory-upgrades-css")) return;
+  const link = document.createElement("link");
+  link.id = "observatory-upgrades-css";
+  link.rel = "stylesheet";
+  link.href = "./assets/css/observatory-upgrades.css";
+  document.head.append(link);
+}
+
+function initObservatoryDomEnhancer() {
+  if (typeof document === "undefined") return;
+  ensureObservatoryUpgradesCss();
+  if (window.__observatoryUpgradesObserver) return;
+  let scheduled = false;
+  const schedule = () => {
+    if (scheduled) return;
+    scheduled = true;
+    queueMicrotask(() => {
+      scheduled = false;
+      runObservatoryEnhancements();
+    });
+  };
+  const observer = new MutationObserver(schedule);
+  const start = () => {
+    if (!document.body) return;
+    observer.observe(document.body, { childList: true, subtree: true });
+    runObservatoryEnhancements();
+  };
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", start, { once: true });
+  } else {
+    start();
+  }
+  window.__observatoryUpgradesObserver = observer;
+}
+
+initObservatoryDomEnhancer();
