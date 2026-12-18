@@ -4,25 +4,26 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Mushroom — live internet data</title>
-  <meta name="description" content="Mushroom is a static 15-minute aggregator of public business, tech, market, news, earth, and jobs signals. Search, chart, and export a giga-digest for people and agents.">
-  <meta name="theme-color" content="#0c100b">
+  <meta name="description" content="Mushroom is a static 15-minute observatory of public business, tech, market, news, earth, and jobs signals. Search, chart, and export a giga-digest for people and agents.">
+  <meta name="theme-color" content="#090c0a">
   <link rel="icon" href="./favicon.ico" sizes="48x48">
   <link rel="icon" href="./assets/favicon.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,560;9..144,650&family=IBM+Plex+Mono:wght@400;500&family=Outfit:wght@380;520;640&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,650&family=IBM+Plex+Mono:wght@400;500&family=Outfit:wght@400;500;600&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="./assets/css/app.css">
   <link rel="stylesheet" href="./assets/css/measured-upgrades.css">
   <link rel="stylesheet" href="./assets/css/observatory-upgrades.css" id="observatory-upgrades-css">
   <link rel="stylesheet" href="./assets/css/deep-agents-upgrades.css" id="deep-agents-upgrades-css">
   <link rel="stylesheet" href="./assets/css/design-system.css" id="design-system-css">
+  <link rel="stylesheet" href="./assets/css/v2-cockpit.css" id="v2-cockpit-css">
   <script>
     try {
       var theme = localStorage.getItem("mushroom.theme");
       if (theme === "light" || theme === "dark") {
         document.documentElement.dataset.theme = theme;
         var meta = document.querySelector('meta[name="theme-color"]');
-        if (meta) meta.setAttribute("content", theme === "light" ? "#f3eee3" : "#0c100b");
+        if (meta) meta.setAttribute("content", theme === "light" ? "#f5f1e8" : "#090c0a");
       }
     } catch (error) {}
   </script>
@@ -34,12 +35,13 @@
       <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 4c2 4 2 6 0 8 4-1 8 1 9 6 1 6-4 11-9 12-5-1-10-6-9-12 1-5 5-7 9-6-2-2-2-4 0-8z"/></svg>
       <span>
         <strong>Mushroom</strong>
-        <em>Live internet data</em>
+        <em>Global intelligence</em>
       </span>
     </a>
     <form id="search-form" role="search">
       <label class="sr" for="search">Search signals</label>
-      <input id="search" type="search" placeholder="Search signals…" autocomplete="off">
+      <input id="search" type="search" placeholder="Search signals, domains, feeds…" autocomplete="off">
+      <button id="cmdk-trigger" type="button" class="v2-kbd-btn" aria-label="Open command palette (Cmd+K)" title="Command palette (⌘K)">⌘K</button>
     </form>
     <div class="top-meta">
       <p id="live-stats" aria-live="polite">Loading seed…</p>
@@ -77,8 +79,36 @@
   <footer class="colophon">
     <p>Headlines, summaries, and outbound links only. Cached in this browser for 15 minutes, or longer when a source asks for it. No GitHub Actions, no server, no API keys.</p>
   </footer>
+  <nav class="v2-mobile-dock" aria-label="Mobile navigation">
+    <button type="button" data-view="digest" aria-current="page">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 13h8V3H3v10zm0 8h8v-6H3v6zm10 0h8V11h-8v10zm0-18v6h8V3h-8z"/></svg>
+      <span>Board</span>
+    </button>
+    <button type="button" data-view="explore">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15.5 14h-.79l-.28-.27A6.47 6.47 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg>
+      <span>Explore</span>
+    </button>
+    <button type="button" data-view="charts">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 18.49l6-6.01 4 4L22 6.92l-1.41-1.41-7.09 7.97-4-4L2 16.99z"/></svg>
+      <span>Charts</span>
+    </button>
+    <button type="button" data-view="sources">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.18 15.64a2.18 2.18 0 0 1 2.18 2.18C8.36 19 7.38 20 6.18 20 5 20 4 19 4 17.82a2.18 2.18 0 0 1 2.18-2.18M4 4.44A15.56 15.56 0 0 1 19.56 20h-2.83A12.73 12.73 0 0 0 4 7.27V4.44m0 5.66a9.9 9.9 0 0 1 9.9 9.9h-2.83A7.07 7.07 0 0 0 4 12.93V10.1z"/></svg>
+      <span>Feeds</span>
+    </button>
+    <button type="button" data-view="bulk">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2L2 7l10 5 10-5-10-5zm0 11.5L4.5 9.75 2 11l10 5 10-5-2.5-1.25L12 13.5zm0 4L4.5 13.75 2 15l10 5 10-5-2.5-1.25L12 17.5z"/></svg>
+      <span>Deep</span>
+    </button>
+    <button type="button" data-view="agent">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.4 16.6L4.8 12l4.6-4.6L8 6l-6 6 6 6 1.4-1.4zm5.2 0l4.6-4.6-4.6-4.6L16 6l6 6-6 6-1.4-1.4z"/></svg>
+      <span>Agents</span>
+    </button>
+  </nav>
   <button id="back-to-top" class="back-to-top" type="button" aria-label="Back to top" hidden>↑</button>
   <dialog id="detail" aria-label="Signal detail"></dialog>
+  <div id="v2-inspector-root"></div>
+  <div id="v2-cmdk-root"></div>
   <script type="module" src="./assets/js/app.js"></script>
 </body>
 </html>

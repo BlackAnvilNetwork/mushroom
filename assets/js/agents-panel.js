@@ -429,6 +429,100 @@ function buildSchemaReferencePanel() {
   ]);
 }
 
+
+function buildDeveloperWorkbench() {
+  const base = typeof location !== "undefined" ? new URL("./", location.href).href : "https://blackanvilnetwork.github.io/mushroom/";
+  const endpoints = [
+    { path: "data/windows/current.json", label: "Current 15-min Slice", cadence: "15m", note: "Headline, briefing, alerts, movers, opportunities" },
+    { path: "data/digest.json", label: "Full Digest & Analysis", cadence: "15m", note: "Regime gauge, yield curve, venues, clusters, 24 alerts" },
+    { path: "data/windows/day-rollup.json", label: "24h GDELT Rollup", cadence: "15m", note: "113k events, 40 top geo events, 120-country heatmap" },
+    { path: "data/board-series.json", label: "Multi-Day Time Series", cadence: "Daily", note: "120d BTC/ETH, 86d USD/EUR, 30d Wiki breakouts" },
+    { path: "data/search-index.json", label: "Search Index (4,997)", cadence: "15m", note: "Compact searchable index across all 6 pillars" },
+    { path: "data/bulk-index.json", label: "Bulk Open Data Catalog", cadence: "Static", note: "150 large public datasets with agent query hints" },
+  ];
+  const grid = el("div", { class: "v2-api-grid" }, endpoints.map((ep) => {
+    const fullUrl = base + ep.path;
+    const curlCmd = `curl -sL "${fullUrl}" | jq .`;
+    const copyUrlBtn = el("button", {
+      type: "button",
+      class: "v2-api-btn",
+      onClick: () => {
+        copyStringWithFeedback(fullUrl, copyUrlBtn, `Copied ${ep.path} URL`);
+      },
+    }, "Copy URL");
+    const copyCurlBtn = el("button", {
+      type: "button",
+      class: "v2-api-btn v2-api-btn-accent",
+      onClick: () => {
+        copyStringWithFeedback(curlCmd, copyCurlBtn, `Copied curl for ${ep.path}`);
+      },
+    }, "Copy curl");
+    return el("article", { class: "v2-api-card" }, [
+      el("div", { class: "v2-api-top" }, [
+        el("strong", {}, ep.label),
+        el("span", { class: "v2-api-cadence" }, ep.cadence),
+      ]),
+      el("code", { class: "v2-api-path" }, "./" + ep.path),
+      el("p", { class: "v2-api-note" }, ep.note),
+      el("div", { class: "v2-api-actions" }, [
+        el("a", { href: "./" + ep.path, target: "_blank", rel: "noreferrer", class: "v2-api-btn" }, "Open ↗"),
+        copyUrlBtn,
+        copyCurlBtn,
+      ]),
+    ]);
+  }));
+
+  // Searchable Bulk Open Data Catalog (lazy loaded from ./data/bulk-index.json)
+  const bulkList = el("div", { class: "v2-bulk-list" }, [el("p", { class: "muted" }, "Loading 150 bulk open datasets…")]);
+  const bulkSearch = el("input", {
+    type: "search",
+    class: "v2-bulk-search",
+    placeholder: "Filter 150 bulk datasets (e.g. GDELT, SEC, weather, NASA, crypto)…",
+    "aria-label": "Filter bulk open data catalog",
+  });
+  let bulkDatasets = [];
+  const renderBulkItems = () => {
+    const q = bulkSearch.value.trim().toLowerCase();
+    const filtered = q
+      ? bulkDatasets.filter((d) => `${d.name || ""} ${d.cadence || ""} ${d.agent_query_hint || ""}`.toLowerCase().includes(q))
+      : bulkDatasets;
+    bulkList.replaceChildren(
+      ...filtered.slice(0, 18).map((d) =>
+        el("div", { class: "v2-bulk-row" }, [
+          el("div", { class: "v2-bulk-row-head" }, [
+            el("a", { href: d.url || "#", target: "_blank", rel: "noreferrer" }, d.name || "Dataset"),
+            d.cadence ? el("span", { class: "v2-api-cadence" }, d.cadence) : null,
+          ]),
+          d.agent_query_hint ? el("p", { class: "v2-bulk-hint" }, d.agent_query_hint) : null,
+        ]),
+      ),
+    );
+    if (!filtered.length) bulkList.append(el("p", { class: "muted" }, "No datasets match that query."));
+  };
+  bulkSearch.addEventListener("input", renderBulkItems);
+  fetchJsonCached("./data/bulk-index.json")
+    .then((data) => {
+      bulkDatasets = Array.isArray(data?.datasets) ? data.datasets : [];
+      renderBulkItems();
+    })
+    .catch(() => {
+      bulkList.replaceChildren(el("p", { class: "muted" }, "Open ./data/bulk-index.json directly for the full 150-dataset catalog."));
+    });
+
+  return el("section", { class: "panel v2-workbench" }, [
+    el("div", { class: "v2-workbench-head" }, [
+      el("h2", {}, "Developer & Agent API Workbench"),
+      el("span", { class: "v2-api-cadence" }, "Zero auth · Static JSON"),
+    ]),
+    grid,
+    el("details", { class: "v2-bulk-details" }, [
+      el("summary", {}, "Bulk Open Data Catalog (150 public datasets with agent query hints)"),
+      bulkSearch,
+      bulkList,
+    ]),
+  ]);
+}
+
 /** Enhance the Agents tab rendered by app.js without modifying app.js. */
 export function enhanceAgentsView(root) {
   if (!root) return;
@@ -498,6 +592,9 @@ export function enhanceAgentsView(root) {
       previewPre.replaceWith(holder);
     }
   }
+
+  // 3b. Add Developer API Workbench + Bulk Catalog
+  view.appendChild(buildDeveloperWorkbench());
 
   // 4. Add collapsible Live JSON preview (collapsed by default)
   const jsonDetails = buildCollapsibleJsonPreview(rawHeadline);
