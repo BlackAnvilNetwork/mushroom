@@ -10,6 +10,8 @@ import { buildIntelligenceProfile, renderBadgeStrip } from "./intelligence-badge
 import { countMarketBackedSignals, selectLiveGeopoliticsItems, selectMarketBackedArticles } from "./observatory-live-select.js";
 import { renderDeltaBar, renderGdeltPulseSvg, renderRegimeGaugeSvg, renderSparklineSvg } from "./sparklines.js";
 import { mountSignalMarketStrip } from "./prediction-markets-ui.js";
+import { mountMarketRegimeScene } from "./three-visuals.js";
+import { renderAttentionArenaSection } from "./arena-3d.js";
 import { fmtAge, fmtPct, fmtUsd } from "./util.js";
 
 function el(tag, attrs = {}, children = []) {
@@ -148,6 +150,35 @@ export function renderObservatoryHero({
   wrap.append(deskNav);
 
   // =========================================================================
+  // CENTERPIECE: ATTENTION BATTLE ROYALE (3D THREE.JS DATA PVP ARENA)
+  // =========================================================================
+  if (activeDesk === "all") {
+    const arenaClusters = (book?.clusters?.length ? book.clusters : digest?.analysis?.clusters) || [];
+    const arenaSection = renderAttentionArenaSection({
+      signals,
+      clusters: arenaClusters,
+      marketIndex,
+      getSignalMarketMatch,
+      nowMs,
+      onInspectSignal,
+    });
+    // Subtle pointer-tracked specular sheen (rAF-throttled)
+    let sheenRaf = 0;
+    arenaSection.addEventListener("pointermove", (e) => {
+      if (sheenRaf) return;
+      sheenRaf = requestAnimationFrame(() => {
+        sheenRaf = 0;
+        const rect = arenaSection.getBoundingClientRect();
+        if (rect.width && rect.height) {
+          arenaSection.style.setProperty("--mx", (((e.clientX - rect.left) / rect.width) * 100).toFixed(1) + "%");
+          arenaSection.style.setProperty("--my", (((e.clientY - rect.top) / rect.height) * 100).toFixed(1) + "%");
+        }
+      });
+    }, { passive: true });
+    wrap.append(arenaSection);
+  }
+
+  // =========================================================================
   // DESK 1: MARKETS & CRYPTO (Regime + Macro/DeFi/Basis + Sparkline Ticker)
   // =========================================================================
   if (activeDesk === "all" || activeDesk === "markets") {
@@ -176,25 +207,30 @@ export function renderObservatoryHero({
         value: `${curve.bill.toFixed(2)}% / ${curve.note.toFixed(2)}%`,
         sub: spread > 0 ? `Inverted −${Math.abs(spread)}bp` : `+${Math.abs(spread)}bp`,
         tone: spread > 0 ? "down" : "up",
+        viz: { kind: "bidir", pct: Math.min(50, Math.abs(spread) / 2.5), dir: spread > 0 ? "left" : "right" },
       });
     }
     if (venues.length >= 2) {
       const sortedV = [...venues].sort((a, b) => (a.bps || 0) - (b.bps || 0));
       const low = sortedV[0];
       const high = sortedV[sortedV.length - 1];
+      const basisBp = (high.bps || 0) - (low.bps || 0);
       macroTiles.push({
         label: "BTC Venue Basis",
-        value: `${((high.bps || 0) - (low.bps || 0)).toFixed(1)} bp`,
+        value: `${basisBp.toFixed(1)} bp`,
         sub: `${low.name} vs ${high.name}`,
         tone: "neutral",
+        viz: { kind: "bidir", pct: Math.min(48, Math.max(8, Math.abs(basisBp) * 3.2)), dir: basisBp >= 0 ? "right" : "left" },
       });
     }
     if (defi?.top) {
+      const defiPct = Math.round((defi.topShare || 0) * 100);
       macroTiles.push({
         label: "DeFi Concentration",
-        value: `${defi.top.name} ${Math.round((defi.topShare || 0) * 100)}%`,
+        value: `${defi.top.name} ${defiPct}%`,
         sub: defi.stableNow ? `Stables ${fmtUsd(defi.stableNow)}` : `HHI ${(defi.hhi || 0).toFixed(2)}`,
         tone: "neutral",
+        viz: { kind: "bar", pct: Math.max(5, Math.min(100, defiPct)), tone: "is-info" },
       });
     }
     if (Number.isFinite(dom) && dom > 0) {
@@ -203,6 +239,7 @@ export function renderObservatoryHero({
         value: `BTC ${dom.toFixed(1)}%`,
         sub: Number.isFinite(gCap) && gCap > 0 ? `${fmtUsd(gCap)} (${Number.isFinite(gChg) ? fmtPct(gChg) : "—"})` : "Global cap",
         tone: Number.isFinite(gChg) && gChg < 0 ? "down" : "up",
+        viz: { kind: "bar", pct: Math.max(10, Math.min(95, dom)), tone: Number.isFinite(gChg) && gChg < 0 ? "is-danger" : "is-good" },
       });
     }
     if (macroTiles.length < 4 && (book?.fear != null || digest?.analysis?.fear != null)) {
@@ -212,15 +249,59 @@ export function renderObservatoryHero({
         value: `${fear} / 100`,
         sub: book?.fearLabel || digest?.analysis?.fearLabel || "Sentiment",
         tone: fear <= 25 ? "down" : fear >= 70 ? "up" : "neutral",
+        viz: { kind: "spectrum", pct: Math.max(2, Math.min(98, Number(fear) || 50)) },
       });
     }
 
     const tapeItems = (book?.tape || []).filter((row) => row && row.metrics?.price_usd != null).slice(0, 8);
+    const validChgs = tapeItems.map((c) => ({ sym: c.metrics.symbol || c.title, chg: Number(c.metrics.change_pct) })).filter((x) => Number.isFinite(x.chg));
+    const maxAbsChg = Math.max(1, ...validChgs.map((x) => Math.abs(x.chg)));
+    const sortedChgs = [...validChgs].sort((a, b) => b.chg - a.chg);
+    const topWinner = sortedChgs[0] || null;
+    const topLoser = sortedChgs.length > 1 ? sortedChgs[sortedChgs.length - 1] : null;
+    const upCoins = validChgs.filter((x) => x.chg >= 0).length;
+    const downCoins = validChgs.length - upCoins;
+    const upPct = validChgs.length ? Math.round((upCoins / validChgs.length) * 100) : 50;
+
+    // Winners vs Losers Tug-of-War Strip
+    const tugStrip = validChgs.length
+      ? el("div", { class: "vi-tug-strip", "aria-label": "Market winners vs losers breadth tug of war" }, [
+          topWinner
+            ? el("span", { class: "vi-tug-callout is-win" }, [
+                el("em", {}, "Leader"),
+                el("strong", {}, topWinner.sym),
+                el("b", {}, fmtPct(topWinner.chg) + " ▲"),
+              ])
+            : el("span", {}),
+          el("div", { class: "vi-tug-bar-wrap" }, [
+            el("div", { class: "vi-tug-labels" }, [
+              el("span", { class: "up" }, upCoins + " Advancing (" + upPct + "%)"),
+              el("span", {}, "Market Breadth"),
+              el("span", { class: "down" }, downCoins + " Declining (" + (100 - upPct) + "%)"),
+            ]),
+            el("div", { class: "vi-tug-track" }, [
+              el("span", { class: "vi-tug-seg-up", style: "width:" + upPct + "%" }),
+              el("span", { class: "vi-tug-seg-down", style: "width:" + (100 - upPct) + "%" }),
+            ]),
+          ]),
+          topLoser
+            ? el("span", { class: "vi-tug-callout is-lose" }, [
+                el("em", {}, "Laggard"),
+                el("strong", {}, topLoser.sym),
+                el("b", {}, fmtPct(topLoser.chg) + " ▼"),
+              ])
+            : el("span", {}),
+        ])
+      : null;
+
     const tickerStrip = el("div", { class: "v2-ticker-strip", role: "region", "aria-label": "Live crypto market ticker" });
     for (const coin of tapeItems) {
       const sym = coin.metrics.symbol || coin.title;
       const change = Number(coin.metrics.change_pct);
       const isUp = Number.isFinite(change) ? change >= 0 : true;
+      const isLeader = topWinner && sym === topWinner.sym && topWinner.chg > 0;
+      const isLaggard = topLoser && sym === topLoser.sym && topLoser.chg < 0;
+      const barPct = Number.isFinite(change) ? Math.max(8, Math.min(100, Math.round((Math.abs(change) / maxAbsChg) * 100))) : 0;
       const series = seriesForCoin(sym, boardSeries);
       const spark = series?.points?.length >= 2
         ? renderSparklineSvg(series.points.slice(-45), {
@@ -242,17 +323,53 @@ export function renderObservatoryHero({
           },
           [
             el("div", { class: "v2-ticker-top" }, [
-              el("span", { class: "v2-ticker-sym" }, sym),
+              el("span", { class: "v2-ticker-sym" }, [
+                sym,
+                isLeader ? el("span", { class: "vi-ticker-tag is-leader" }, "LEADER") : null,
+                isLaggard ? el("span", { class: "vi-ticker-tag is-laggard" }, "LAGGARD") : null,
+              ]),
               el("span", { class: `v2-ticker-chg ${isUp ? "up" : "down"}`, "data-lm-key": `ticker-chg-${sym}` }, Number.isFinite(change) ? fmtPct(change) : "—"),
             ]),
             el("div", { class: "v2-ticker-bot" }, [
               el("strong", { class: "v2-ticker-price", "data-lm-key": `ticker-price-${sym}` }, fmtUsd(coin.metrics.price_usd)),
               spark,
             ]),
+            barPct ? el("span", { class: `vi-ticker-bar ${isUp ? "up" : "down"}`, style: `width:${barPct}%` }) : null,
           ],
         ),
       );
     }
+
+    // 3D Three.js Live Market Regime & Liquidity Field container
+    const regime3dHost = el("div", { class: "vi-regime-stage", "aria-label": "3D Market Regime and Liquidity Field" });
+    mountMarketRegimeScene(regime3dHost, {
+      score: regimeScore,
+      label: regimeLabel,
+      coins: tapeItems.map((c) => ({
+        symbol: c.metrics.symbol || c.title,
+        change: Number(c.metrics.change_pct || 0),
+        price: Number(c.metrics.price_usd || 0),
+      })),
+      dominance: dom,
+    });
+
+    const renderMacroViz = (viz) => {
+      if (!viz) return null;
+      if (viz.kind === "spectrum") {
+        return el("div", { class: "vi-micro-spectrum" }, [
+          el("span", { class: "vi-micro-needle", style: "left:" + viz.pct + "%" }),
+        ]);
+      }
+      if (viz.kind === "bidir") {
+        const leftStyle = viz.dir === "left" ? "right:50%;width:" + viz.pct + "%;background:var(--vi-danger)" : "left:50%;width:" + viz.pct + "%;background:var(--vi-good)";
+        return el("div", { class: "vi-micro-bidir" }, [
+          el("span", { class: "vi-micro-bidir-fill", style: leftStyle }),
+        ]);
+      }
+      return el("div", { class: "vi-micro-bar" }, [
+        el("div", { class: "vi-micro-fill " + (viz.tone || ""), style: "width:" + viz.pct + "%" }),
+      ]);
+    };
 
     const marketsDesk = el("section", { class: "v3-desk v3-desk-markets", "data-desk": "markets" }, [
       el("header", { class: "v3-desk-head" }, [
@@ -266,7 +383,7 @@ export function renderObservatoryHero({
       el("div", { class: "v3-markets-grid" }, [
         el("article", { class: "v2-bento-card v2-card-regime" }, [
           el("div", { class: "v2-regime-main" }, [
-            renderRegimeGaugeSvg(regimeScore, regimeLabel),
+            regime3dHost,
             el("div", { class: "v2-regime-copy" }, [
               el("p", { class: "v2-editorial-lead" }, leadText),
               regimeParts.length
@@ -303,11 +420,13 @@ export function renderObservatoryHero({
                 el("span", { class: "v2-macro-label" }, t.label),
                 el("strong", { class: "v2-macro-val", "data-lm-key": `macro-${t.label}` }, t.value),
                 el("small", { class: t.tone === "down" ? "down" : t.tone === "up" ? "up" : "" }, t.sub),
+                renderMacroViz(t.viz),
               ]),
             ),
           ),
         ]),
       ]),
+      tugStrip,
       tapeItems.length ? tickerStrip : null,
     ]);
     wrap.append(marketsDesk);
@@ -461,7 +580,14 @@ export function renderObservatoryHero({
                       renderRankBadge(item.rank),
                       el("span", { class: "v2-cluster-title" }, item.title),
                       el("span", { class: "v2-cluster-meta" }, [
-                        item.isCluster ? el("b", {}, `${item.count}×`) : el("em", {}, item.source),
+                        item.isCluster
+                          ? el("span", { class: "vi-cluster-meter" }, [
+                              el("span", { class: "vi-cluster-bar" }, [
+                                el("i", { style: "width:" + Math.min(100, Math.max(18, Math.round((Number(item.count) || 2) * 12))) + "%" }),
+                              ]),
+                              el("b", {}, `${item.count}×`),
+                            ])
+                          : el("em", {}, item.source),
                         ageStr ? el("span", { class: "v2-cluster-age" }, ageStr) : null,
                       ]),
                     ],

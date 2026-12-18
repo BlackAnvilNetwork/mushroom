@@ -1,0 +1,2483 @@
+/* ============================================================================
+   Mushroom — Visual Intelligence, 3D Arena & Show-Don't-Tell Micro-Graphics
+   Loaded LAST in index.html. Preserves open de-boxified editorial layout and
+   preserves the Polymarket + Kalshi bordered card/row standard everywhere.
+   ============================================================================ */
+
+:root {
+  --vi-good: #5ce09e;
+  --vi-good-soft: rgba(92, 224, 158, 0.16);
+  --vi-danger: #ff7b61;
+  --vi-danger-soft: rgba(255, 123, 97, 0.16);
+  --vi-accent: #e4b15a;
+  --vi-accent-soft: rgba(228, 177, 90, 0.16);
+  --vi-info: #6ea8fe;
+  --vi-info-soft: rgba(110, 168, 254, 0.16);
+  --vi-apex: #ffd166;
+  --vi-stage-bg: radial-gradient(ellipse at 50% 42%, rgba(92, 224, 158, 0.065) 0%, rgba(228, 177, 90, 0.03) 44%, transparent 78%);
+  --vi-sheen: radial-gradient(380px circle at var(--mx, 50%) var(--my, 50%), rgba(228, 177, 90, 0.055), transparent 70%);
+}
+
+:root[data-theme="light"] {
+  --vi-good: #147245;
+  --vi-good-soft: rgba(20, 114, 69, 0.14);
+  --vi-danger: #b83227;
+  --vi-danger-soft: rgba(184, 50, 39, 0.14);
+  --vi-accent: #94600c;
+  --vi-accent-soft: rgba(148, 96, 12, 0.14);
+  --vi-info: #1d5fa7;
+  --vi-info-soft: rgba(29, 95, 167, 0.13);
+  --vi-apex: #a66300;
+  --vi-stage-bg: radial-gradient(ellipse at 50% 42%, rgba(20, 114, 69, 0.055) 0%, rgba(148, 96, 12, 0.035) 46%, transparent 78%);
+  --vi-sheen: radial-gradient(380px circle at var(--mx, 50%) var(--my, 50%), rgba(148, 96, 12, 0.048), transparent 70%);
+}
+
+/* ============================================================================
+   1. ATTENTION BATTLE ROYALE — 3D PVP ARENA (OBSERVATORY CENTERPIECE)
+   ============================================================================ */
+.vi-arena-section {
+  position: relative;
+  padding: 0.4rem 0 1.35rem;
+  margin-bottom: 1.5rem;
+  border-bottom: 1px solid var(--ed-rule-strong);
+  background-image: var(--vi-sheen);
+}
+
+.vi-arena-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.65rem;
+}
+
+.vi-arena-title-group {
+  min-width: 0;
+  max-width: 660px;
+}
+
+.vi-arena-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  color: var(--vi-accent);
+  text-transform: uppercase;
+  margin-bottom: 0.25rem;
+}
+
+.vi-live-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--vi-good);
+  box-shadow: 0 0 10px var(--vi-good);
+  animation: vi-pulse-dot 1.8s ease-in-out infinite;
+}
+
+.vi-arena-head h2 {
+  margin: 0 0 0.2rem;
+  font-size: clamp(1.3rem, 2.2vw, 1.65rem);
+  line-height: 1.15;
+}
+
+.vi-arena-sub {
+  margin: 0;
+  font-size: 0.84rem;
+  color: var(--muted);
+  line-height: 1.4;
+}
+
+.vi-arena-controls {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.45rem;
+}
+
+.vi-arena-filters,
+.vi-arena-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  flex-wrap: wrap;
+}
+
+.vi-arena-chip {
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  padding: 0.26rem 0.58rem;
+  font-size: 0.75rem;
+  font-weight: 500;
+  border-radius: 3px;
+  cursor: pointer;
+  transition: color 0.14s ease, background-color 0.14s ease;
+}
+
+.vi-arena-chip:hover {
+  color: var(--text);
+  background: var(--ed-hover);
+}
+
+.vi-arena-chip.is-active {
+  color: var(--text);
+  background: var(--ed-tag-bg);
+  font-weight: 600;
+  box-shadow: inset 0 -2px 0 var(--vi-accent);
+}
+
+.vi-arena-btn {
+  border: 1px solid var(--ed-rule-strong);
+  background: transparent;
+  color: var(--text);
+  padding: 0.3rem 0.68rem;
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 0.72rem;
+  font-weight: 500;
+  border-radius: 4px;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease;
+}
+
+.vi-arena-btn:hover {
+  border-color: var(--vi-accent);
+  background: var(--vi-accent-soft);
+}
+
+.vi-arena-btn.is-primary {
+  border-color: var(--vi-accent);
+  color: var(--vi-accent);
+  background: var(--vi-accent-soft);
+  font-weight: 600;
+}
+
+.vi-arena-btn.is-primary:hover {
+  background: color-mix(in srgb, var(--vi-accent) 28%, transparent);
+}
+
+.vi-arena-btn.is-on {
+  border-color: color-mix(in srgb, var(--vi-good) 55%, transparent);
+  color: var(--vi-good);
+}
+
+.vi-arena-status {
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 0.72rem;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  padding-left: 0.3rem;
+}
+
+/* Open 3D WebGL Stage (zero heavy card frame — clean top/bottom hairline) */
+/* ----------------------------------------------------------------------------
+   1B. DATA-FIRST 3D ARENA VIEWPORT (DEEP-INK DRAFTING STAGE — DARK & LIGHT)
+   ---------------------------------------------------------------------------- */
+.vi-arena-viewport {
+  position: relative;
+  width: 100%;
+  height: 500px;
+  margin-top: 0.7rem;
+  border-radius: 12px;
+  overflow: hidden;
+  background: radial-gradient(ellipse at 50% 48%, #151e2d 0%, #0d121a 68%, #090d13 100%);
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.34);
+  color: #f1f5f9;
+}
+
+:root[data-theme="light"] .vi-arena-viewport {
+  background: radial-gradient(ellipse at 50% 48%, #182233 0%, #101622 70%, #0b1019 100%);
+  border: 1px solid rgba(24, 34, 48, 0.36);
+  box-shadow: 0 14px 34px rgba(20, 28, 40, 0.18);
+}
+
+.vi-arena-stage {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.vi-arena-stage .vi-three-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+}
+
+.vi-arena-stage .vi-three-canvas:active {
+  cursor: grabbing;
+}
+
+.vi-arena-fallback {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  padding: 2rem;
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 0.82rem;
+  color: #94a3b8;
+  text-align: center;
+}
+
+/* Top "HEAD-TO-HEAD DATA DUEL" Broadcast Strip */
+.vi-duel-broadcast {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 6;
+  padding: 0.55rem 0.9rem 0.5rem;
+  background: linear-gradient(180deg, rgba(9, 13, 20, 0.94) 0%, rgba(11, 16, 25, 0.82) 78%, rgba(11, 16, 25, 0) 100%);
+  pointer-events: none;
+}
+
+.vi-duel-idle {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  flex-wrap: wrap;
+  font-size: 0.78rem;
+}
+
+.vi-duel-kicker {
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: #fde047;
+  padding: 2px 7px;
+  border-radius: 4px;
+  background: rgba(253, 224, 71, 0.14);
+  border: 1px solid rgba(253, 224, 71, 0.38);
+}
+
+.vi-duel-idle-text {
+  color: #e2e8f0;
+  font-weight: 500;
+}
+
+.vi-duel-top {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 0.7rem;
+}
+
+.vi-duel-fighter {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.vi-duel-fighter.is-right {
+  justify-content: flex-end;
+  text-align: right;
+}
+
+.vi-duel-badge {
+  flex: 0 0 auto;
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 0.68rem;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 4px;
+  font-variant-numeric: tabular-nums;
+  background: rgba(56, 189, 248, 0.16);
+  color: #7dd3fc;
+  border: 1px solid rgba(56, 189, 248, 0.4);
+}
+
+.vi-duel-fighter.is-victor .vi-duel-badge {
+  background: rgba(253, 224, 71, 0.18);
+  color: #fde047;
+  border-color: rgba(253, 224, 71, 0.55);
+}
+
+.vi-duel-fighter.is-fallen .vi-duel-badge {
+  background: rgba(255, 123, 97, 0.16);
+  color: #fca5a5;
+  border-color: rgba(255, 123, 97, 0.42);
+}
+
+.vi-duel-headline {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: #f8fafc;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.vi-duel-vs-center {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 1.1;
+}
+
+.vi-duel-phase {
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 0.6rem;
+  font-weight: 600;
+  letter-spacing: 0.09em;
+  color: #94a3b8;
+  text-transform: uppercase;
+}
+
+.vi-duel-vs {
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 0.78rem;
+  font-weight: 800;
+  color: #fde047;
+  letter-spacing: 0.06em;
+}
+
+.vi-duel-tug-track {
+  display: flex;
+  height: 5px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: rgba(148, 163, 184, 0.18);
+  margin: 0.35rem 0 0.3rem;
+}
+
+.vi-duel-tug-left {
+  background: #38bdf8;
+  transition: width 0.35s ease;
+}
+
+.vi-duel-tug-left.is-win {
+  background: linear-gradient(90deg, #38bdf8, #fde047);
+}
+
+.vi-duel-tug-right {
+  background: #ff7b61;
+  transition: width 0.35s ease;
+}
+
+.vi-duel-tug-right.is-win {
+  background: linear-gradient(90deg, #fde047, #34d399);
+}
+
+.vi-duel-verdict {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 0.69rem;
+  color: #cbd5e1;
+}
+
+.vi-duel-verdict-tag {
+  flex: 0 0 auto;
+  font-size: 0.6rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  padding: 1px 6px;
+  border-radius: 3px;
+  background: rgba(52, 211, 153, 0.18);
+  color: #6ee7b7;
+  border: 1px solid rgba(52, 211, 153, 0.4);
+}
+
+.vi-duel-verdict-copy {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Projected 3D->2D High-Density Live Intelligence Cards */
+.vi-arena-cards-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.vi-proj-card {
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.18rem;
+  padding: 0.42rem 0.56rem;
+  border-radius: 8px;
+  text-align: left;
+  background: rgba(11, 16, 25, 0.88);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border: 1px solid rgba(148, 163, 184, 0.34);
+  color: #f8fafc;
+  cursor: pointer;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.42);
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.vi-proj-card:hover {
+  background: rgba(17, 25, 39, 0.96);
+  border-color: #fde047;
+}
+
+.vi-proj-card.is-champion {
+  border-color: rgba(253, 224, 71, 0.78);
+  background: rgba(24, 20, 10, 0.90);
+}
+
+.vi-proj-card.is-attacker {
+  border-color: rgba(56, 189, 248, 0.82);
+  background: rgba(10, 23, 36, 0.92);
+}
+
+.vi-proj-card.is-defender {
+  border-color: rgba(255, 123, 97, 0.82);
+  background: rgba(34, 15, 15, 0.92);
+}
+
+.vi-proj-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.35rem;
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 0.62rem;
+  font-weight: 700;
+}
+
+.vi-proj-role {
+  letter-spacing: 0.06em;
+  color: #94a3b8;
+}
+
+.vi-proj-card.is-champion .vi-proj-role { color: #fde047; }
+.vi-proj-card.is-attacker .vi-proj-role { color: #38bdf8; }
+.vi-proj-card.is-defender .vi-proj-role { color: #ff7b61; }
+
+.vi-proj-pwr {
+  color: #f8fafc;
+  font-variant-numeric: tabular-nums;
+}
+
+.vi-proj-title {
+  font-size: 0.74rem;
+  font-weight: 600;
+  line-height: 1.24;
+  color: #f8fafc;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.vi-proj-metrics {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.35rem;
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 0.61rem;
+  color: #94a3b8;
+}
+
+.vi-proj-metrics em {
+  font-style: normal;
+  color: #fde047;
+  font-weight: 600;
+  flex: 0 0 auto;
+}
+
+/* Floating 3D->2D Combat Popups */
+.vi-arena-popups-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 7;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.vi-combat-popup {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 0.74rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  padding: 3px 9px;
+  border-radius: 5px;
+  white-space: nowrap;
+  background: rgba(10, 15, 24, 0.92);
+  border: 1px solid rgba(253, 224, 71, 0.65);
+  color: #fde047;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+  animation: vi-popup-float 1.8s cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
+}
+
+.vi-combat-popup.is-good {
+  border-color: rgba(52, 211, 153, 0.75);
+  color: #6ee7b7;
+}
+
+.vi-combat-popup.is-danger {
+  border-color: rgba(255, 123, 97, 0.75);
+  color: #fca5a5;
+}
+
+@keyframes vi-popup-float {
+  0%   { opacity: 0; transform: translate(-50%, -20%) scale(0.86); }
+  16%  { opacity: 1; transform: translate(-50%, -60%) scale(1.04); }
+  75%  { opacity: 1; transform: translate(-50%, -115%) scale(1); }
+  100% { opacity: 0; transform: translate(-50%, -155%) scale(0.96); }
+}
+
+/* Bottom 5-Segment Data Legend Strip */
+.vi-arena-legend {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  padding: 0.42rem 0.85rem;
+  background: linear-gradient(0deg, rgba(9, 13, 20, 0.94) 0%, rgba(9, 13, 20, 0.72) 80%, rgba(9, 13, 20, 0) 100%);
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 0.65rem;
+  color: #cbd5e1;
+}
+
+.vi-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  white-space: nowrap;
+}
+
+.vi-legend-item i {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+}
+
+.vi-legend-hint {
+  margin-left: auto;
+  color: #94a3b8;
+  font-size: 0.62rem;
+}
+
+/* ----------------------------------------------------------------------------
+   1C. OPEN EDITORIAL TACTICAL DECK BELOW 3D STAGE
+   ---------------------------------------------------------------------------- */
+.vi-arena-deck {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1fr);
+  gap: 1.25rem;
+  margin-top: 1rem;
+  padding-top: 0.9rem;
+  border-top: 1px solid var(--ed-rule);
+}
+
+.vi-arena-col {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.vi-col-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 0.67rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+  padding-bottom: 0.32rem;
+  border-bottom: 1px solid var(--ed-rule);
+}
+
+.vi-col-sub {
+  font-weight: 500;
+  opacity: 0.85;
+}
+
+.vi-champ-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.vi-champ-kicker {
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 0.67rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--vi-apex);
+}
+
+.vi-lv-pill {
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 0.68rem;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 4px;
+  background: var(--vi-accent-soft);
+  color: var(--vi-accent);
+  font-variant-numeric: tabular-nums;
+}
+
+.vi-champ-title-btn {
+  text-align: left;
+  background: transparent;
+  border: none;
+  padding: 0;
+  color: var(--text);
+  font-family: var(--serif, "Fraunces", Georgia, serif);
+  font-size: 1.06rem;
+  font-weight: 600;
+  line-height: 1.28;
+  cursor: pointer;
+}
+
+.vi-champ-title-btn:hover {
+  color: var(--accent);
+}
+
+.vi-champ-math {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 0.7rem;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.vi-champ-math .is-cluster { color: var(--vi-info); font-weight: 600; }
+.vi-champ-math .is-market  { color: var(--vi-accent); font-weight: 600; }
+.vi-champ-math .is-surge   { color: var(--vi-good); font-weight: 600; }
+.vi-champ-math .is-conquest{ color: var(--vi-apex); font-weight: 600; }
+
+.vi-seg-mini-bar {
+  display: flex;
+  width: 100%;
+  height: 7px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--ed-tag-bg);
+  gap: 1px;
+}
+
+.vi-seg-mini-bar.is-thin {
+  height: 5px;
+  flex: 1 1 auto;
+}
+
+.vi-ev-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.vi-ev-tag {
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 0.64rem;
+  font-weight: 600;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: var(--ed-tag-bg);
+  color: var(--text);
+}
+
+.vi-ev-tag.is-info   { background: var(--vi-info-soft); color: var(--vi-info); }
+.vi-ev-tag.is-accent { background: var(--vi-accent-soft); color: var(--vi-accent); }
+.vi-ev-tag.is-good   { background: var(--vi-good-soft); color: var(--vi-good); }
+
+.vi-contender-list,
+.vi-log-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.38rem;
+}
+
+.vi-contender-row {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  width: 100%;
+  text-align: left;
+  padding: 0.34rem 0.42rem;
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid var(--ed-rule);
+  color: var(--text);
+  cursor: pointer;
+  transition: background-color 0.14s ease;
+}
+
+.vi-contender-row:hover {
+  background: var(--ed-hover);
+}
+
+.vi-contender-row.is-fighting {
+  background: var(--vi-info-soft);
+}
+
+.vi-contender-top {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.78rem;
+}
+
+.vi-desk-badge {
+  flex: 0 0 auto;
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 0.62rem;
+  font-weight: 700;
+}
+
+.vi-contender-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 500;
+}
+
+.vi-contender-pwr {
+  flex: 0 0 auto;
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+
+.vi-contender-bot {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.vi-contender-meta {
+  flex: 0 0 auto;
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 0.63rem;
+  color: var(--muted);
+}
+
+.vi-log-item {
+  padding-bottom: 0.38rem;
+  border-bottom: 1px solid var(--ed-rule);
+}
+
+.vi-log-head {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.76rem;
+}
+
+.vi-log-round {
+  flex: 0 0 auto;
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 0.62rem;
+  font-weight: 700;
+  color: var(--vi-accent);
+}
+
+.vi-log-win {
+  flex: 1 1 auto;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--text);
+}
+
+.vi-log-score {
+  flex: 0 0 auto;
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 0.66rem;
+  color: var(--vi-good);
+  font-variant-numeric: tabular-nums;
+}
+
+.vi-log-verdict {
+  margin-top: 0.14rem;
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 0.65rem;
+  color: var(--muted);
+  line-height: 1.32;
+}
+
+.vi-log-empty {
+  margin: 0.4rem 0;
+  font-size: 0.76rem;
+  color: var(--muted);
+}
+
+@media (max-width: 980px) {
+  .vi-arena-deck {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 640px) {
+  .vi-arena-viewport {
+    height: 410px;
+  }
+  .vi-duel-top {
+    grid-template-columns: 1fr;
+    gap: 0.25rem;
+  }
+  .vi-duel-fighter.is-right {
+    justify-content: flex-start;
+    text-align: left;
+  }
+  .vi-duel-vs-center {
+    flex-direction: row;
+    gap: 0.45rem;
+    justify-content: flex-start;
+  }
+  .vi-legend-hint {
+    display: none;
+  }
+}
+
+/* ============================================================================
+   2. OBSERVATORY — 3D MARKET REGIME FIELD & WINNERS VS LOSERS TUG-OF-WAR
+   ============================================================================ */
+.vi-regime-stage {
+  position: relative;
+  width: 210px;
+  min-width: 190px;
+  height: 170px;
+  flex-shrink: 0;
+  overflow: visible;
+}
+
+.vi-three-canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.vi-regime-hud {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  pointer-events: none;
+  line-height: 1.1;
+}
+
+.vi-regime-hud-score {
+  display: flex;
+  align-items: baseline;
+  gap: 0.15rem;
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.vi-regime-num {
+  font-size: 1.38rem;
+  font-weight: 700;
+}
+
+.vi-regime-num.is-good, .vi-regime-lbl.is-good { color: var(--vi-good); }
+.vi-regime-num.is-danger, .vi-regime-lbl.is-danger { color: var(--vi-danger); }
+.vi-regime-num.is-accent, .vi-regime-lbl.is-accent { color: var(--vi-accent); }
+
+.vi-regime-den {
+  font-size: 0.72rem;
+  color: var(--muted);
+}
+
+.vi-regime-hud-meta {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 0.68rem;
+  margin-top: 0.15rem;
+}
+
+.vi-regime-breadth {
+  display: inline-flex;
+  gap: 0.3rem;
+}
+
+.vi-regime-breadth em { font-style: normal; font-weight: 600; }
+.vi-regime-breadth .up { color: var(--vi-good); }
+.vi-regime-breadth .down { color: var(--vi-danger); }
+
+/* Winners vs Losers Tug-of-War Strip */
+.vi-tug-strip {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.85rem;
+  padding: 0.62rem 0;
+  margin: 0.35rem 0 0.5rem;
+  border-top: 1px solid var(--ed-rule);
+  border-bottom: 1px solid var(--ed-rule);
+}
+
+.vi-tug-callout {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.4rem;
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 0.74rem;
+  white-space: nowrap;
+}
+
+.vi-tug-callout em {
+  font-style: normal;
+  font-size: 0.64rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.vi-tug-callout strong {
+  color: var(--text);
+}
+
+.vi-tug-callout.is-win b { color: var(--vi-good); }
+.vi-tug-callout.is-lose b { color: var(--vi-danger); }
+
+.vi-tug-bar-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 0.22rem;
+  min-width: 0;
+}
+
+.vi-tug-labels {
+  display: flex;
+  justify-content: space-between;
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 0.66rem;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.vi-tug-labels .up { color: var(--vi-good); font-weight: 600; }
+.vi-tug-labels .down { color: var(--vi-danger); font-weight: 600; }
+
+.vi-tug-track {
+  position: relative;
+  display: flex;
+  height: 6px;
+  width: 100%;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--ed-tag-bg);
+}
+
+.vi-tug-seg-up {
+  background: linear-gradient(90deg, color-mix(in srgb, var(--vi-good) 70%, transparent), var(--vi-good));
+  height: 100%;
+  transition: width 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.vi-tug-seg-down {
+  background: linear-gradient(90deg, var(--vi-danger), color-mix(in srgb, var(--vi-danger) 70%, transparent));
+  height: 100%;
+  transition: width 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Macro Tile Micro-Graphics (zero box added — sits cleanly inside open 2x2 hairline rail) */
+.vi-micro-bar {
+  position: relative;
+  width: 100%;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--ed-tag-bg);
+  margin-top: 0.32rem;
+  overflow: hidden;
+}
+
+.vi-micro-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--vi-accent);
+}
+
+.vi-micro-fill.is-good { background: var(--vi-good); }
+.vi-micro-fill.is-danger { background: var(--vi-danger); }
+.vi-micro-fill.is-info { background: var(--vi-info); }
+
+.vi-micro-spectrum {
+  position: relative;
+  width: 100%;
+  height: 5px;
+  border-radius: 999px;
+  margin-top: 0.32rem;
+  background: linear-gradient(90deg, var(--vi-danger) 0%, var(--vi-accent) 50%, var(--vi-good) 100%);
+}
+
+.vi-micro-needle {
+  position: absolute;
+  top: -3px;
+  width: 3px;
+  height: 11px;
+  border-radius: 2px;
+  background: var(--text);
+  transform: translateX(-50%);
+  box-shadow: 0 0 6px rgba(0, 0, 0, 0.5);
+}
+
+.vi-micro-bidir {
+  position: relative;
+  width: 100%;
+  height: 5px;
+  border-radius: 999px;
+  margin-top: 0.32rem;
+  background: var(--ed-tag-bg);
+}
+
+.vi-micro-bidir::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: -2px;
+  bottom: -2px;
+  width: 1px;
+  background: var(--ed-rule-strong);
+}
+
+.vi-micro-bidir-fill {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-radius: 999px;
+}
+
+/* Enriched Open Crypto Ticker Momentum Hairline & Leader/Laggard Accent */
+.v2-ticker-card {
+  position: relative;
+  overflow: hidden;
+}
+
+.vi-ticker-bar {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 2px;
+  border-radius: 2px;
+  opacity: 0.85;
+}
+
+.vi-ticker-bar.up { background: var(--vi-good); }
+.vi-ticker-bar.down { background: var(--vi-danger); }
+
+.vi-ticker-tag {
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 0.58rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  padding: 0.05rem 0.28rem;
+  border-radius: 2px;
+  margin-left: 0.3rem;
+}
+
+.vi-ticker-tag.is-leader { background: var(--vi-good-soft); color: var(--vi-good); }
+.vi-ticker-tag.is-laggard { background: var(--vi-danger-soft); color: var(--vi-danger); }
+
+/* Geopolitics Narrative Cluster Coverage Meter */
+.vi-cluster-meter {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.vi-cluster-bar {
+  width: 44px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--ed-tag-bg);
+  overflow: hidden;
+  display: inline-block;
+}
+
+.vi-cluster-bar > i {
+  display: block;
+  height: 100%;
+  background: var(--vi-info);
+  border-radius: 999px;
+}
+
+/* ============================================================================
+   3. GLOBAL RADIO MAP — 3D GLOBE / 2D ATLAS TOGGLE
+   ============================================================================ */
+.rm-mode-toggle {
+  position: absolute;
+  top: 0.65rem;
+  left: 0.65rem;
+  z-index: 6;
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 5px;
+  border: 1px solid var(--ed-rule-strong);
+  background: color-mix(in srgb, var(--v2-bg, #0d120f) 86%, transparent);
+  backdrop-filter: blur(8px);
+}
+
+.rm-mode-btn {
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 0.7rem;
+  font-weight: 600;
+  padding: 0.24rem 0.56rem;
+  border-radius: 3px;
+  cursor: pointer;
+  transition: color 0.14s ease, background-color 0.14s ease;
+}
+
+.rm-mode-btn:hover { color: var(--text); }
+
+.rm-mode-btn.is-active {
+  background: var(--vi-accent-soft);
+  color: var(--vi-accent);
+}
+
+.rm-map-stage {
+  min-height: 440px;
+}
+
+@media (max-width: 600px) {
+  .rm-map-stage {
+    min-height: 310px;
+  }
+}
+
+.rm-globe-host {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  background: var(--vi-stage-bg);
+}
+
+.vi-globe-canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+/* ============================================================================
+   4. MEASURED — "WHO'S WINNING" RIBBON & INLINE PROPORTIONAL BARS
+   ============================================================================ */
+.vi-winners-ribbon {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 1.25rem;
+  padding: 0.85rem 0;
+  margin: 0.6rem 0 1rem;
+  border-top: 1px solid var(--ed-rule);
+  border-bottom: 1px solid var(--ed-rule);
+}
+
+.vi-ribbon-col {
+  min-width: 0;
+}
+
+.vi-ribbon-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: 0.45rem;
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 0.7rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.vi-ribbon-head.is-win { color: var(--vi-good); }
+.vi-ribbon-head.is-lose { color: var(--vi-danger); }
+
+.vi-ribbon-row {
+  display: grid;
+  grid-template-columns: 58px minmax(0, 1fr) 64px;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.24rem 0;
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 0.74rem;
+}
+
+.vi-ribbon-sym {
+  font-weight: 600;
+  color: var(--text);
+}
+
+.vi-ribbon-track {
+  height: 5px;
+  border-radius: 999px;
+  background: var(--ed-tag-bg);
+  overflow: hidden;
+}
+
+.vi-ribbon-bar-up {
+  height: 100%;
+  background: var(--vi-good);
+  border-radius: 999px;
+}
+
+.vi-ribbon-bar-down {
+  height: 100%;
+  background: var(--vi-danger);
+  border-radius: 999px;
+}
+
+.vi-ribbon-val {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.vi-ribbon-val.up { color: var(--vi-good); }
+.vi-ribbon-val.down { color: var(--vi-danger); }
+
+.vi-tbl-mag-wrap {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+}
+
+.vi-tbl-mag-bar {
+  width: 48px;
+  height: 3px;
+  border-radius: 999px;
+  background: var(--ed-tag-bg);
+  overflow: hidden;
+}
+
+.vi-tbl-mag-bar > i {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+}
+
+.vi-tbl-mag-bar > i.up { background: var(--vi-good); }
+.vi-tbl-mag-bar > i.down { background: var(--vi-danger); }
+
+/* ============================================================================
+   5. EXPLORE — RANK MICRO-BARS & S-TIER INTENSITY ACCENT
+   ============================================================================ */
+.vi-rank-meter {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.vi-rank-track {
+  width: 34px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--ed-tag-bg);
+  overflow: hidden;
+  display: inline-block;
+}
+
+.vi-rank-fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--vi-accent);
+}
+
+.vi-rank-fill.is-s { background: var(--vi-good); }
+.vi-rank-fill.is-a { background: var(--vi-accent); }
+.vi-rank-fill.is-b { background: var(--vi-info); }
+
+.v3-exp-card.is-tier-s {
+  border-left: 2px solid var(--vi-good) !important;
+  padding-left: 0.85rem !important;
+}
+
+/* ============================================================================
+   6. FEEDS — LIVE FLEET HEALTH PROPORTION BAR & PER-GROUP MINI-BARS
+   ============================================================================ */
+.vi-fleet-health {
+  padding: 0.55rem 0 0.75rem;
+  margin-bottom: 0.55rem;
+  border-bottom: 1px solid var(--ed-rule);
+}
+
+.vi-fleet-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 0.7rem;
+  color: var(--muted);
+  margin-bottom: 0.35rem;
+}
+
+.vi-fleet-legend {
+  display: inline-flex;
+  gap: 0.85rem;
+}
+
+.vi-fleet-legend .ok { color: var(--vi-good); }
+.vi-fleet-legend .snap { color: var(--vi-info); }
+.vi-fleet-legend .err { color: var(--vi-danger); }
+
+.vi-fleet-bar {
+  display: flex;
+  width: 100%;
+  height: 7px;
+  border-radius: 999px;
+  overflow: hidden;
+  gap: 2px;
+  background: var(--ed-tag-bg);
+}
+
+.vi-fleet-seg-ok { background: var(--vi-good); height: 100%; }
+.vi-fleet-seg-snap { background: var(--vi-info); height: 100%; }
+.vi-fleet-seg-err { background: var(--vi-danger); height: 100%; }
+
+.vi-group-summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.75rem;
+  width: calc(100% - 1.5rem);
+}
+
+.vi-group-mini-bar {
+  display: inline-flex;
+  width: 72px;
+  height: 5px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--ed-tag-bg);
+  gap: 1px;
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
+.vi-group-mini-meta {
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 0.68rem;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ============================================================================
+   7. POLYMARKET + KALSHI — SUBTLE INLINE YES% PROBABILITY BAR INSIDE .pm-row
+      (Preserves the exact bordered .pm-strip and .pm-row framing!)
+   ============================================================================ */
+.pm-row {
+  position: relative;
+  overflow: hidden;
+}
+
+.pm-row::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: var(--pm-prob, 0%);
+  background: linear-gradient(90deg, color-mix(in srgb, var(--vi-good) 9%, transparent), color-mix(in srgb, var(--vi-good) 4%, transparent));
+  pointer-events: none;
+  z-index: 0;
+}
+
+.pm-row > * {
+  position: relative;
+  z-index: 1;
+}
+
+/* ============================================================================
+   8. ANIMATIONS & RESPONSIVE BREAKPOINTS
+   ============================================================================ */
+@keyframes vi-pulse-dot {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.45; transform: scale(0.85); }
+}
+
+@keyframes vi-banner-pop {
+  0% { opacity: 0.3; transform: translateY(-4px); }
+  100% { opacity: 1; transform: translateY(0); }
+}
+
+@media (max-width: 900px) {
+  .vi-arena-hud-grid {
+    grid-template-columns: 1fr;
+    gap: 1rem;
+  }
+  .vi-arena-champion {
+    padding-right: 0;
+    padding-bottom: 0.85rem;
+    border-right: none;
+    border-bottom: 1px solid var(--ed-rule);
+  }
+  .vi-arena-controls {
+    align-items: flex-start;
+  }
+  .vi-tug-strip {
+    grid-template-columns: 1fr;
+    gap: 0.45rem;
+  }
+  .vi-winners-ribbon {
+    grid-template-columns: 1fr;
+    gap: 0.85rem;
+  }
+}
+
+@media (max-width: 600px) {
+  .vi-arena-stage-wrap {
+    height: 255px;
+  }
+  .vi-regime-stage {
+    width: 100%;
+    height: 156px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vi-live-dot,
+  .vi-arena-banner.is-flash {
+    animation: none !important;
+  }
+}
+
+
+/* ============================================================================
+   LIGHT-MODE HEADER, NAV TABS & ACTION BUTTON CONTRAST GUARANTEE
+   Prevents washed-out brand/nav/Refresh text on Archival Broadsheet Light.
+   ============================================================================ */
+:root[data-theme="light"] header.top {
+  background: rgba(245, 241, 232, 0.96);
+  border-bottom-color: rgba(24, 34, 26, 0.16);
+  color: #1b2317;
+}
+
+:root[data-theme="light"] .brand,
+:root[data-theme="light"] a.brand,
+html[data-theme="light"] .brand strong {
+  color: #182014 !important;
+}
+
+html[data-theme="light"] .brand em {
+  color: #4a5546 !important;
+}
+
+:root[data-theme="light"] nav.tabs {
+  background: rgba(245, 241, 232, 0.94);
+  border-bottom-color: rgba(24, 34, 26, 0.14);
+}
+
+:root[data-theme="light"] nav.tabs button[data-view] {
+  color: #43503f !important;
+}
+
+:root[data-theme="light"] nav.tabs button[data-view]:hover,
+:root[data-theme="light"] nav.tabs button[data-view][aria-current="page"] {
+  color: #141c11 !important;
+}
+
+html[data-theme="light"] #refresh,
+html[data-theme="light"] #theme {
+  background: #ece5d6 !important;
+  color: #182014 !important;
+  border-color: rgba(24, 34, 26, 0.34) !important;
+}
+
+html[data-theme="light"] #refresh:hover,
+html[data-theme="light"] #theme:hover {
+  background: #e2d8c3 !important;
+  border-color: #7d500c !important;
+}
+
+:root[data-theme="light"] .top-meta p,
+:root[data-theme="light"] .lm-pulse,
+:root[data-theme="light"] .lm-pulse-meta {
+  color: #43503f !important;
+}
+
+:root[data-theme="light"] .lm-pulse-text {
+  color: #182014 !important;
+}
+
+:root[data-theme="light"] #search {
+  background: #fbf8f1 !important;
+  color: #182014 !important;
+  border-color: rgba(24, 34, 26, 0.24) !important;
+}
+
+:root[data-theme="light"] #search::placeholder {
+  color: #5b6656 !important;
+}
+
+
+/* ----------------------------------------------------------------------------
+   1D. SPOTLIGHT 2-COLUMN DUEL CARDS, SVG CONNECTORS, PHASE PILL & MOBILE STACK
+   ---------------------------------------------------------------------------- */
+.vi-duel-connectors {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 4;
+  pointer-events: none;
+}
+
+.vi-duel-slot {
+  position: absolute;
+  top: 104px;
+  z-index: 6;
+  width: min(278px, 26vw);
+  pointer-events: auto;
+}
+
+.vi-duel-slot.is-left {
+  left: 16px;
+}
+
+.vi-duel-slot.is-right {
+  right: 16px;
+}
+
+.vi-duel-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.34rem;
+  width: 100%;
+  padding: 0.62rem 0.72rem;
+  border-radius: 10px;
+  text-align: left;
+  background: rgba(10, 15, 24, 0.92);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 1.5px solid rgba(148, 163, 184, 0.35);
+  color: #f8fafc;
+  cursor: pointer;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.48);
+  transition: border-color 0.16s ease, transform 0.16s ease;
+}
+
+.vi-duel-card:hover {
+  transform: translateY(-1px);
+  border-color: #fde047;
+}
+
+.vi-duel-card.is-left {
+  border-color: rgba(56, 189, 248, 0.65);
+}
+
+.vi-duel-card.is-right {
+  border-color: rgba(253, 224, 71, 0.65);
+}
+
+.vi-duel-card.is-winning {
+  border-color: rgba(253, 224, 71, 0.92);
+  box-shadow: 0 0 0 1px rgba(253, 224, 71, 0.25), 0 14px 32px rgba(0, 0, 0, 0.55);
+}
+
+.vi-duel-card.is-losing {
+  opacity: 0.88;
+}
+
+.vi-duel-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.35rem;
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 0.63rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+}
+
+.vi-duel-card.is-left .vi-duel-card-role { color: #7dd3fc; }
+.vi-duel-card.is-right .vi-duel-card-role { color: #fde047; }
+
+.vi-duel-card-pwr {
+  color: #f8fafc;
+  font-variant-numeric: tabular-nums;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.vi-duel-card-title {
+  font-size: 0.82rem;
+  font-weight: 600;
+  line-height: 1.28;
+  color: #f8fafc;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.vi-duel-card-meta {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 0.63rem;
+  color: #94a3b8;
+}
+
+.vi-desk-pill {
+  font-weight: 700;
+}
+
+.vi-ko-pill {
+  margin-left: auto;
+  color: #fde047;
+  font-weight: 700;
+}
+
+.vi-duel-card-breakdown {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem 0.5rem;
+  padding-top: 0.3rem;
+  border-top: 1px solid rgba(148, 163, 184, 0.18);
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 0.62rem;
+  color: #cbd5e1;
+}
+
+.vi-bd-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.28rem;
+  white-space: nowrap;
+}
+
+.vi-bd-item i {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 2px;
+  flex: 0 0 auto;
+}
+
+/* Crystal-Clear Center Phase Pill right above the 3D Clash Beam */
+.vi-phase-pill {
+  position: absolute;
+  left: 50%;
+  top: 108px;
+  transform: translateX(-50%);
+  z-index: 6;
+  max-width: min(520px, 44vw);
+  padding: 0.3rem 0.78rem;
+  border-radius: 999px;
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+  background: rgba(10, 15, 24, 0.90);
+  border: 1.5px solid rgba(56, 189, 248, 0.65);
+  color: #7dd3fc;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.45);
+}
+
+.vi-phase-pill.is-p2 {
+  border-color: rgba(251, 146, 60, 0.85);
+  color: #fed7aa;
+  background: rgba(34, 18, 8, 0.92);
+}
+
+.vi-phase-pill.is-p3 {
+  border-color: rgba(253, 224, 71, 0.92);
+  color: #fde047;
+  background: rgba(28, 23, 8, 0.94);
+}
+
+/* Single Bystander Hover Tooltip */
+.vi-hover-tip {
+  position: absolute;
+  z-index: 8;
+  max-width: 240px;
+  padding: 0.34rem 0.55rem;
+  border-radius: 6px;
+  background: rgba(9, 13, 20, 0.95);
+  border: 1px solid rgba(148, 163, 184, 0.45);
+  color: #f1f5f9;
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 0.66rem;
+  line-height: 1.3;
+  pointer-events: none;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.5);
+}
+
+.vi-rank-num {
+  flex: 0 0 auto;
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 0.65rem;
+  font-weight: 700;
+  color: var(--muted);
+  min-width: 1.35rem;
+}
+
+/* Mobile-only stacked Duel Cards strip (cleanly below 3D canvas, zero overlap!) */
+.vi-mobile-duel-cards {
+  display: none;
+}
+
+@media (max-width: 820px) {
+  .vi-duel-slot,
+  .vi-duel-connectors {
+    display: none !important;
+  }
+  .vi-phase-pill {
+    top: auto;
+    bottom: 42px;
+    max-width: calc(100% - 24px);
+    font-size: 0.62rem;
+  }
+  .vi-mobile-duel-cards {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 0.55rem;
+    margin-top: 0.6rem;
+  }
+  .vi-mobile-duel-cards .vi-duel-card {
+    background: #101724;
+  }
+  .vi-arena-viewport {
+    height: 320px;
+  }
+}
+
+/* ============================================================================
+ * 2.5D SMASH BROS MUSHROOM WARRIOR PLATFORM FIGHTER ("MYCELIUM BATTLEFIELD")
+ * ============================================================================ */
+.vi-smash-arena .vi-smash-viewport {
+  position: relative;
+  height: auto !important;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  border-radius: 12px;
+  overflow: hidden;
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  background: #0b1120;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.34);
+}
+
+:root[data-theme="light"] .vi-smash-arena .vi-smash-viewport {
+  background: #ebe4d5;
+  border-color: rgba(88, 76, 58, 0.26);
+  box-shadow: 0 10px 26px rgba(55, 45, 30, 0.10);
+}
+
+/* Top VS Clash Verdict Bar */
+.vi-smash-vs-bar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.58rem 0.95rem;
+  background: rgba(8, 13, 24, 0.94);
+  border-bottom: 1px solid rgba(148, 163, 184, 0.18);
+}
+
+:root[data-theme="light"] .vi-smash-vs-bar {
+  background: #f5efe2;
+  border-bottom-color: rgba(88, 76, 58, 0.20);
+}
+
+.vi-smash-vs-side {
+  display: flex;
+  flex-direction: column;
+  gap: 0.14rem;
+  min-width: 0;
+}
+
+.vi-smash-vs-side.is-right {
+  text-align: right;
+  align-items: flex-end;
+}
+
+.vi-smash-vs-side.is-defeated {
+  opacity: 0.72;
+}
+
+.vi-vs-role {
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 0.64rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: #38bdf8;
+}
+
+.vi-vs-role.is-champ,
+.vi-vs-role.is-win-tag {
+  color: #fbbf24;
+}
+
+:root[data-theme="light"] .vi-vs-role {
+  color: #0369a1;
+}
+
+:root[data-theme="light"] .vi-vs-role.is-champ,
+:root[data-theme="light"] .vi-vs-role.is-win-tag {
+  color: #b45309;
+}
+
+.vi-vs-headline {
+  font-size: 0.80rem;
+  font-weight: 600;
+  color: #f1f5f9;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+:root[data-theme="light"] .vi-vs-headline {
+  color: #1c1917;
+}
+
+.vi-smash-vs-center {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.16rem;
+  text-align: center;
+}
+
+.vi-vs-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.16rem 0.56rem;
+  border-radius: 999px;
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 0.64rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  background: rgba(251, 191, 36, 0.16);
+  border: 1px solid rgba(251, 191, 36, 0.55);
+  color: #fde047;
+}
+
+.vi-vs-badge.is-live {
+  background: rgba(239, 68, 68, 0.22);
+  border-color: rgba(248, 113, 113, 0.7);
+  color: #fecaca;
+}
+
+:root[data-theme="light"] .vi-vs-badge {
+  background: #fef3c7;
+  border-color: #d97706;
+  color: #92400e;
+}
+
+:root[data-theme="light"] .vi-vs-badge.is-live {
+  background: #fee2e2;
+  border-color: #dc2626;
+  color: #991b1b;
+}
+
+.vi-vs-edge {
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 0.64rem;
+  font-weight: 600;
+  color: #cbd5e1;
+  max-width: 260px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+:root[data-theme="light"] .vi-vs-edge {
+  color: #44403c;
+}
+
+/* 2.5D Smash Canvas Stage + SVG Tethers + Following Quest Cards */
+.vi-smash-stage-wrap {
+  position: relative;
+  width: 100%;
+  height: 490px;
+  overflow: hidden;
+  user-select: none;
+}
+
+.vi-smash-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: pointer;
+}
+
+.vi-smash-tethers {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.vi-smash-card-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 3;
+}
+
+/* Following Floating Quest Card (tracks each warrior smoothly!) */
+.vi-warrior-card {
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.16rem;
+  padding: 0.34rem 0.48rem;
+  border-radius: 8px;
+  text-align: left;
+  cursor: pointer;
+  background: rgba(9, 14, 26, 0.88);
+  border: 1px solid color-mix(in srgb, var(--wc-accent, #38bdf8) 55%, rgba(148, 163, 184, 0.25));
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.44);
+  backdrop-filter: blur(6px);
+  color: #f1f5f9;
+  will-change: transform;
+  transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+
+.vi-warrior-card.is-champ {
+  border-color: rgba(251, 191, 36, 0.85);
+  box-shadow: 0 6px 20px rgba(245, 158, 11, 0.26);
+}
+
+.vi-warrior-card.is-dueling {
+  border-width: 1.5px;
+  box-shadow: 0 8px 24px rgba(56, 189, 248, 0.28);
+}
+
+.vi-warrior-card:hover,
+.vi-warrior-card.is-selected {
+  border-color: #fde047;
+}
+
+:root[data-theme="light"] .vi-warrior-card {
+  background: rgba(252, 249, 242, 0.94);
+  color: #1c1917;
+  box-shadow: 0 6px 16px rgba(40, 32, 20, 0.16);
+}
+
+.vi-wc-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.3rem;
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 0.60rem;
+  font-weight: 700;
+}
+
+.vi-wc-lv {
+  color: #fde047;
+}
+
+:root[data-theme="light"] .vi-wc-lv {
+  color: #92400e;
+}
+
+.vi-wc-desk {
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+
+.vi-wc-title {
+  font-size: 0.68rem;
+  font-weight: 600;
+  line-height: 1.2;
+  color: #f8fafc;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+:root[data-theme="light"] .vi-wc-title {
+  color: #1c1917;
+}
+
+.vi-wc-bar {
+  width: 100%;
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.22);
+  overflow: hidden;
+}
+
+.vi-wc-bar-fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  transition: width 220ms ease;
+}
+
+.vi-wc-foot {
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 0.56rem;
+  color: #94a3b8;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+:root[data-theme="light"] .vi-wc-foot {
+  color: #57534e;
+}
+
+/* Subtle bottom-left stage stat legend strip */
+.vi-smash-stage-legend {
+  position: absolute;
+  left: 10px;
+  bottom: 8px;
+  z-index: 4;
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+  padding: 0.22rem 0.55rem;
+  border-radius: 6px;
+  background: rgba(8, 13, 24, 0.72);
+  border: 1px solid rgba(148, 163, 184, 0.18);
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 0.58rem;
+  color: #cbd5e1;
+  pointer-events: none;
+}
+
+.vi-smash-stage-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.vi-smash-stage-legend i {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+}
+
+:root[data-theme="light"] .vi-smash-stage-legend {
+  background: rgba(250, 246, 238, 0.86);
+  border-color: rgba(88, 76, 58, 0.2);
+  color: #44403c;
+}
+
+/* Bottom 4-Slot Smash Bros Fighter Stat HUD */
+.vi-smash-hud {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.55rem;
+  padding: 0.65rem 0.75rem;
+  background: rgba(7, 11, 20, 0.96);
+  border-top: 1px solid rgba(148, 163, 184, 0.2);
+}
+
+:root[data-theme="light"] .vi-smash-hud {
+  background: #f3ecdd;
+  border-top-color: rgba(88, 76, 58, 0.22);
+}
+
+.vi-smash-slot {
+  display: flex;
+  flex-direction: column;
+  gap: 0.34rem;
+  padding: 0.5rem 0.58rem;
+  border-radius: 9px;
+  text-align: left;
+  cursor: pointer;
+  background: rgba(17, 25, 41, 0.9);
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  border-left: 3px solid var(--fighter-accent, #38bdf8);
+  color: #f1f5f9;
+  transition: transform 140ms ease, border-color 140ms ease;
+}
+
+.vi-smash-slot:hover {
+  transform: translateY(-1px);
+  border-color: rgba(251, 191, 36, 0.6);
+}
+
+.vi-smash-slot.is-champ {
+  border-left-color: #fbbf24;
+  background: linear-gradient(135deg, rgba(245, 158, 11, 0.14), rgba(17, 25, 41, 0.94));
+}
+
+.vi-smash-slot.is-selected {
+  border-color: #fde047;
+}
+
+:root[data-theme="light"] .vi-smash-slot {
+  background: #fcf9f2;
+  border-color: rgba(88, 76, 58, 0.22);
+  color: #1c1917;
+}
+
+:root[data-theme="light"] .vi-smash-slot.is-champ {
+  background: linear-gradient(135deg, #fef3c7, #fcf9f2);
+}
+
+.vi-smash-slot-top {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.vi-smash-avatar-wrap {
+  position: relative;
+  flex: 0 0 44px;
+  width: 44px;
+  height: 44px;
+  border-radius: 8px;
+  background: radial-gradient(circle at 50% 60%, rgba(255, 255, 255, 0.08), rgba(0, 0, 0, 0.35));
+  border: 1px solid color-mix(in srgb, var(--fighter-accent, #38bdf8) 55%, transparent);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+:root[data-theme="light"] .vi-smash-avatar-wrap {
+  background: radial-gradient(circle at 50% 60%, #ffffff, #e7dfd0);
+}
+
+.vi-smash-avatar {
+  width: 42px;
+  height: 42px;
+  object-fit: contain;
+}
+
+.vi-smash-crown {
+  position: absolute;
+  top: -7px;
+  right: -5px;
+  font-size: 0.72rem;
+  line-height: 1;
+}
+
+.vi-smash-slot-id {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.vi-smash-slot-meta {
+  display: flex;
+  align-items: center;
+  gap: 0.32rem;
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 0.60rem;
+  font-weight: 700;
+}
+
+.vi-smash-rank {
+  color: #94a3b8;
+}
+
+.vi-smash-lv {
+  color: #e2e8f0;
+}
+
+:root[data-theme="light"] .vi-smash-lv {
+  color: #44403c;
+}
+
+.vi-smash-slot-title {
+  font-size: 0.72rem;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-top: 0.1rem;
+}
+
+.vi-smash-dmg {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  line-height: 1.05;
+}
+
+.vi-smash-dmg-num {
+  font-size: 0.96rem;
+  font-weight: 800;
+  color: #f8fafc;
+}
+
+.vi-smash-dmg.is-warn .vi-smash-dmg-num {
+  color: #fbbf24;
+}
+
+.vi-smash-dmg.is-danger .vi-smash-dmg-num {
+  color: #f87171;
+}
+
+:root[data-theme="light"] .vi-smash-dmg-num {
+  color: #1c1917;
+}
+
+:root[data-theme="light"] .vi-smash-dmg.is-warn .vi-smash-dmg-num {
+  color: #b45309;
+}
+
+:root[data-theme="light"] .vi-smash-dmg.is-danger .vi-smash-dmg-num {
+  color: #b91c1c;
+}
+
+.vi-smash-ko-tag {
+  font-size: 0.56rem;
+  font-weight: 700;
+  color: #94a3b8;
+}
+
+.vi-smash-hp-track {
+  width: 100%;
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.22);
+  overflow: hidden;
+}
+
+.vi-smash-hp-fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  transition: width 240ms ease;
+}
+
+.vi-smash-stat-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.28rem;
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 0.58rem;
+  font-weight: 700;
+}
+
+.vi-smash-stat-pills span {
+  padding: 0.08rem 0.32rem;
+  border-radius: 4px;
+  background: rgba(148, 163, 184, 0.14);
+  color: #cbd5e1;
+}
+
+.vi-smash-stat-pills .is-atk { color: #38bdf8; }
+.vi-smash-stat-pills .is-crit { color: #fbbf24; }
+.vi-smash-stat-pills .is-spd { color: #34d399; }
+.vi-smash-stat-pills .is-pm { color: #c4b5fd; }
+
+:root[data-theme="light"] .vi-smash-stat-pills span {
+  background: rgba(88, 76, 58, 0.10);
+}
+:root[data-theme="light"] .vi-smash-stat-pills .is-atk { color: #0369a1; }
+:root[data-theme="light"] .vi-smash-stat-pills .is-crit { color: #b45309; }
+:root[data-theme="light"] .vi-smash-stat-pills .is-spd { color: #047857; }
+:root[data-theme="light"] .vi-smash-stat-pills .is-pm { color: #5b21b6; }
+
+/* Responsive Tablet & Mobile (390x844 clean compact layout, zero overlap!) */
+@media (max-width: 1060px) {
+  .vi-smash-hud {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 680px) {
+  .vi-smash-arena .vi-arena-controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.35rem;
+    width: 100%;
+  }
+  .vi-smash-arena .vi-arena-btn,
+  .vi-smash-arena .vi-arena-status {
+    padding: 0.32rem 0.56rem;
+    font-size: 0.68rem;
+  }
+  .vi-smash-vs-bar {
+    grid-template-columns: 1fr;
+    gap: 0.35rem;
+    padding: 0.5rem 0.65rem;
+  }
+  .vi-smash-vs-side.is-right {
+    text-align: left;
+    align-items: flex-start;
+  }
+  .vi-smash-stage-wrap {
+    height: 300px;
+  }
+  .vi-smash-stage-legend {
+    display: none;
+  }
+  .vi-smash-hud {
+    grid-template-columns: 1fr;
+    padding: 0.55rem;
+  }
+}
+
+
+/* Keep desktop arena header controls cleanly on one horizontal row */
+@media (min-width: 681px) {
+  .vi-smash-arena .vi-arena-controls {
+    display: flex;
+    flex-direction: row;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 0.42rem;
+    flex-shrink: 0;
+  }
+  .vi-smash-arena .vi-arena-btn,
+  .vi-smash-arena .vi-arena-status {
+    white-space: nowrap;
+  }
+}
+
+/* Top-10 Individual Update Smash Roster Strip & Tiered Following Cards */
+.vi-smash-hud.vi-smash-hud-top10 {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 0.42rem;
+  padding: 0.55rem 0.65rem;
+}
+
+.vi-smash-slot-mini {
+  padding: 0.36rem 0.44rem;
+  gap: 0.24rem;
+}
+
+.vi-smash-avatar-wrap.is-mini {
+  flex: 0 0 34px;
+  width: 34px;
+  height: 34px;
+}
+
+.vi-smash-avatar-wrap.is-mini .vi-smash-avatar {
+  width: 32px;
+  height: 32px;
+}
+
+.vi-smash-mini-pill {
+  padding: 0.04rem 0.26rem;
+  border-radius: 4px;
+  background: rgba(148, 163, 184, 0.16);
+  color: #cbd5e1;
+  font-size: 0.54rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 78px;
+}
+
+:root[data-theme="light"] .vi-smash-mini-pill {
+  background: rgba(88, 76, 58, 0.11);
+  color: #44403c;
+}
+
+.vi-smash-dmg.is-mini .vi-smash-dmg-num {
+  font-size: 0.78rem;
+}
+
+.vi-warrior-card.is-compact {
+  padding: 0.22rem 0.36rem;
+  gap: 0.10rem;
+  opacity: 0.90;
+}
+
+.vi-warrior-card.is-compact .vi-wc-title {
+  -webkit-line-clamp: 1;
+  font-size: 0.62rem;
+}
+
+.vi-warrior-card.is-compact .vi-wc-foot {
+  display: none;
+}
+
+@media (max-width: 1120px) {
+  .vi-smash-hud.vi-smash-hud-top10 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 680px) {
+  .vi-smash-hud.vi-smash-hud-top10 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.36rem;
+  }
+  .vi-smash-mini-pill {
+    display: none;
+  }
+}
+
+
+@media (max-width: 680px) {
+  .vi-smash-arena .vi-arena-controls {
+    flex-direction: row !important;
+    flex-wrap: wrap !important;
+    justify-content: flex-start !important;
+    align-items: center !important;
+    gap: 0.34rem !important;
+  }
+  .vi-smash-arena .vi-arena-controls > * {
+    width: auto !important;
+    flex: 0 0 auto !important;
+  }
+}
+
+/* Keep floating card header cleanly on 1 line (no wrapping) */
+.vi-wc-head {
+  flex-wrap: nowrap;
+  white-space: nowrap;
+}
+.vi-wc-lv,
+.vi-wc-desk {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.vi-warrior-card.is-compact .vi-wc-head {
+  font-size: 0.55rem;
+}
+
