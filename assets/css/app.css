@@ -298,6 +298,24 @@ main { padding: 0 22px 28px; max-width: 1440px; margin: 0 auto; }
   font-size: 2rem;
   color: var(--accent);
 }
+.measured-grid { display: grid; gap: 14px; margin: 14px 0 28px; }
+.measured-list {
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.measured-list li {
+  display: grid;
+  gap: 2px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--line);
+}
+.measured-list li:last-child { border-bottom: 0; padding-bottom: 0; }
+.measured-list a { color: var(--text); font-weight: 560; text-decoration: none; }
+.measured-list a:hover { color: var(--accent); }
+.measured-list span { font-family: var(--mono); font-size: 0.92rem; color: var(--text); }
 .bulk-now-hero .bulk-query {
   margin: 4px 0 10px;
   font-family: var(--serif);

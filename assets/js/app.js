@@ -1,5 +1,4 @@
 import { ADAPTERS } from "./adapters.js";
-import { WAVE2_ADAPTERS } from "./adapters-wave2.js";
 import { extractBulkContext, loadAllBulkDesks } from "./bulk-live.js";
 import { isFresh, SignalCache } from "./cache.js";
 import { renderCharts } from "./charts.js";
@@ -50,7 +49,7 @@ let renderQueued = false;
 const VIEWS = [
   ["digest", "Digest"],
   ["explore", "Explore"],
-  ["charts", "Charts"],
+  ["charts", "Measured"],
   ["sources", "Sources"],
   ["bulk", "Deep now"],
   ["agent", "Agents"],
@@ -386,8 +385,6 @@ function renderDigest() {
     );
   }
 
-  const coverageSection = renderCoverageStrip(digest.coverage);
-  if (coverageSection) wrap.append(coverageSection);
   const alertsSection = renderAlertsSection(digest.alerts);
   if (alertsSection) wrap.append(alertsSection);
   const pillarSection = renderPillarGrid(digest.categories);
@@ -413,13 +410,10 @@ function renderDigest() {
   const actions = h("ol", { class: "actions" }, book.actions.map((line) => h("li", {}, line)));
   wrap.append(h("section", { class: "panel tight" }, [h("h2", {}, "Readings"), actions]));
 
-  const charts = h("div", { class: "chart-grid" });
-  charts.innerHTML = renderCharts(state.signals);
-  wrap.append(charts);
-
+  // Per-feed measured statistics (actual values), not an inventory of source types.
   const table = h("table", { class: "ledger" }, [
     h("thead", {}, [
-      h("tr", {}, [h("th", {}, "Feed"), h("th", {}, "Desk"), h("th", { class: "num" }, "n"), h("th", {}, "Statistic")]),
+      h("tr", {}, [h("th", {}, "Feed"), h("th", {}, "Desk"), h("th", { class: "num" }, "n"), h("th", {}, "Reading")]),
     ]),
     h(
       "tbody",
@@ -434,7 +428,7 @@ function renderDigest() {
       ),
     ),
   ]);
-  wrap.append(h("section", { class: "panel tight" }, [h("h2", {}, `Every feed · ${book.ledger.length}`), table]));
+  wrap.append(h("section", { class: "panel tight" }, [h("h2", {}, `Feed readings · ${book.ledger.length}`), table]));
   return wrap;
 }
 
@@ -453,24 +447,6 @@ function digestNow() {
     state.digest ||
     buildDigest(state.signals, [...state.health.values()], new Date().toISOString(), ADAPTERS.length)
   );
-}
-
-function renderCoverageStrip(coverage) {
-  if (!coverage) return null;
-  const cells = PILLARS.filter((pillar) => (coverage.byPillar?.[pillar.id] || 0) > 0).map((pillar) =>
-    statCell(pillar.label, String(coverage.byPillar[pillar.id]), "signals this pull"),
-  );
-  cells.push(
-    statCell(
-      "Feeds reporting",
-      `${coverage.sourcesWithSignals ?? "—"} / ${coverage.adapterCount ?? "—"}`,
-      "sources with ≥1 signal",
-    ),
-  );
-  return h("section", { class: "panel tight" }, [
-    h("h2", {}, "Coverage"),
-    h("div", { class: "statbar coverage-strip" }, cells),
-  ]);
 }
 
 function renderAlertsSection(alerts) {
@@ -553,14 +529,6 @@ function renderMoversStrip(movers) {
   return h("section", { class: "panel tight" }, [h("h2", {}, "Movers"), row]);
 }
 
-function countByPillar(signals) {
-  const counts = Object.fromEntries(PILLARS.map((pillar) => [pillar.id, 0]));
-  for (const signal of signals) {
-    if (counts[signal.categoryId] != null) counts[signal.categoryId] += 1;
-  }
-  return counts;
-}
-
 function adapterHealthStatus(adapter) {
   const row = state.health.get(adapter.id);
   if (!row || row.status === "pending") return "missing";
@@ -610,28 +578,6 @@ function buildSignalIndexExport() {
       url: signal.url,
     })),
   };
-}
-
-function renderExploreCoverage(visibleCount, totalCount) {
-  const pillars = countByPillar(state.signals);
-  const strip = h("section", { class: "coverage-strip panel tight" }, [
-    h("div", { class: "coverage-head" }, [
-      h("span", {}, "Coverage"),
-      h(
-        "strong",
-        {},
-        `${visibleCount.toLocaleString("en-US")} visible · ${totalCount.toLocaleString("en-US")} total`,
-      ),
-    ]),
-    h(
-      "div",
-      { class: "coverage-pillars" },
-      PILLARS.map((pillar) =>
-        h("span", { class: `pill pillar-${pillar.id}` }, `${pillar.label} ${pillars[pillar.id].toLocaleString("en-US")}`),
-      ),
-    ),
-  ]);
-  return strip;
 }
 
 function renderDeskRundown() {
@@ -742,8 +688,18 @@ function renderExplore() {
       ),
     ]),
   ]);
-  wrap.append(h("div", { class: "view-head" }, [h("h1", {}, "Signal explorer"), h("p", {}, `${rows.length.toLocaleString("en-US")} match${rows.length === 1 ? "" : "es"}`)]));
-  wrap.append(renderExploreCoverage(rows.length, total));
+  wrap.append(
+    h("div", { class: "view-head" }, [
+      h("h1", {}, "Signal explorer"),
+      h(
+        "p",
+        {},
+        hiddenByFilters > 0
+          ? `${rows.length.toLocaleString("en-US")} showing · ${hiddenByFilters.toLocaleString("en-US")} hidden by filters`
+          : `${rows.length.toLocaleString("en-US")} signals`,
+      ),
+    ]),
+  );
   wrap.append(controls);
   if (state.pillar === "all" && !state.query.trim()) {
     wrap.append(renderDeskRundown());
@@ -826,80 +782,27 @@ function select(name, options, current, onChange) {
 
 function renderChartView() {
   const wrap = h("div", { class: "view" });
-  wrap.append(h("div", { class: "view-head" }, [h("h1", {}, "Graphs"), h("p", {}, "Drawn from the signals currently in memory.")]));
-  const grid = h("div", { class: "chart-grid" });
+  wrap.append(
+    h("div", { class: "view-head" }, [
+      h("h1", {}, "Measured readings"),
+      h("p", {}, "Actual prices, rates, magnitudes, and metrics from this pull — not a catalog of which source types exist."),
+    ]),
+  );
+  const grid = h("div", { class: "measured-grid" });
   grid.innerHTML = renderCharts(state.signals, state.health);
   wrap.append(grid);
   return wrap;
 }
 
-const WAVE2_IDS = new Set(WAVE2_ADAPTERS.map((adapter) => adapter.id));
-
-function adapterWave(adapter) {
-  return adapter.wave || (WAVE2_IDS.has(adapter.id) ? "wave2" : "core");
-}
-
-function adapterWaveCounts() {
-  const counts = { core: 0, wave2: 0, wave3: 0 };
-  for (const adapter of ADAPTERS) {
-    const wave = adapterWave(adapter);
-    counts[wave] = (counts[wave] || 0) + 1;
-  }
-  return counts;
-}
-
 function renderSources() {
   const wrap = h("div", { class: "view" });
-  const catalog = state.catalog?.sources || [];
   const query = (state.sourceQuery || "").trim().toLowerCase();
-  const category = state.sourceCategory || "all";
-  const cors = state.sourceCors || "all";
-  const filtered = catalog.filter((source) => {
-    if (category !== "all" && source.category !== category) return false;
-    if (cors === "open" && !source.cors_open) return false;
-    if (cors === "snapshot" && source.cors_open) return false;
-    if (!query) return true;
-    return `${source.name} ${source.id} ${source.category_label} ${source.auth}`.toLowerCase().includes(query);
-  });
   wrap.append(
     h("div", { class: "view-head" }, [
-      h("h1", {}, "Source directory"),
-      h("p", {}, `${filtered.length} of ${catalog.length} verified sources · adapter health reflects in-memory pulls, not the catalog probe alone.`),
+      h("h1", {}, "Feeds"),
+      h("p", {}, "Newest reading from each live feed in this browser session. Search filters the list."),
     ]),
   );
-  const waves = adapterWaveCounts();
-  const browserCount = ADAPTERS.filter((adapter) => adapter.delivery === "browser_direct").length;
-  let adaptersWithSignals = 0;
-  let adaptersSilent = 0;
-  let adaptersDegraded = 0;
-  for (const adapter of ADAPTERS) {
-    if ((state.bySource.get(adapter.id) || []).length) adaptersWithSignals += 1;
-    else adaptersSilent += 1;
-    const row = state.health.get(adapter.id);
-    if (row?.status === "degraded" || row?.status === "error") adaptersDegraded += 1;
-  }
-  wrap.append(
-    h("section", { class: "panel tight health-overview" }, [
-      h("h2", {}, "Adapter health"),
-      h("p", { class: "muted" }, "Every wired adapter — status from this browser session (ok · snapshot · error · missing). Silent = zero signals in memory."),
-      h("section", { class: "stat-strip" }, [
-        statTile(adaptersWithSignals.toLocaleString("en-US"), "With signals"),
-        statTile(adaptersSilent.toLocaleString("en-US"), "Silent"),
-        statTile(adaptersDegraded.toLocaleString("en-US"), "Degraded"),
-        statTile(ADAPTERS.length.toLocaleString("en-US"), "Wired total"),
-      ]),
-    ]),
-  );
-  wrap.append(
-    h("section", { class: "stat-strip" }, [
-      statTile(waves.core.toLocaleString("en-US"), "Core"),
-      statTile(waves.wave2.toLocaleString("en-US"), "Wave 2"),
-      statTile(waves.wave3.toLocaleString("en-US"), "Wave 3"),
-      statTile(browserCount.toLocaleString("en-US"), "Browser-direct"),
-      statTile(catalog.length.toLocaleString("en-US"), "Catalog sources"),
-    ]),
-  );
-  const categories = [...new Set(catalog.map((source) => source.category_label))].sort();
   wrap.append(
     h("div", { class: "filters" }, [
       h("label", {}, [
@@ -907,7 +810,7 @@ function renderSources() {
         h("input", {
           type: "search",
           value: state.sourceQuery || "",
-          placeholder: "Name, id, auth",
+          placeholder: "Feed name or id",
           id: "source-search",
           onInput: (event) => {
             state.sourceQuery = event.target.value;
@@ -916,42 +819,26 @@ function renderSources() {
           },
         }),
       ]),
-      h("label", {}, [
-        "Category",
-        select(
-          "source-category",
-          [["all", "All categories"], ...categories.map((label) => [catalog.find((source) => source.category_label === label).category, label])],
-          category,
-          (value) => {
-            state.sourceCategory = value;
-          },
-        ),
-      ]),
-      h("label", {}, [
-        "Delivery",
-        select(
-          "cors",
-          [
-            ["all", "All"],
-            ["open", "CORS-open"],
-            ["snapshot", "Snapshot only"],
-          ],
-          cors,
-          (value) => {
-            state.sourceCors = value;
-          },
-        ),
-      ]),
     ]),
   );
 
   const wired = h("div", { class: "health-list" });
-  const ordered = [...ADAPTERS].sort((a, b) => a.name.localeCompare(b.name));
+  const ordered = [...ADAPTERS]
+    .filter((adapter) => {
+      if (!query) return true;
+      return `${adapter.name} ${adapter.id} ${adapter.categoryLabel}`.toLowerCase().includes(query);
+    })
+    .sort((a, b) => {
+      const aN = (state.bySource.get(a.id) || []).length ? 0 : 1;
+      const bN = (state.bySource.get(b.id) || []).length ? 0 : 1;
+      return aN - bN || a.name.localeCompare(b.name);
+    });
   for (const adapter of ordered) {
     const row = state.health.get(adapter.id);
     const status = adapterHealthStatus(adapter);
     const silent = adapterIsSilent(adapter);
-    const signalCount = (state.bySource.get(adapter.id) || []).length;
+    const signals = state.bySource.get(adapter.id) || [];
+    const latest = [...signals].sort((a, b) => Date.parse(b.timestamp || 0) - Date.parse(a.timestamp || 0))[0];
     const remain = row?.fetchedAt ? adapter.ttlMinutes * 60000 - (Date.now() - Date.parse(row.fetchedAt)) : null;
     wired.append(
       h("article", { class: `health health-${status}${silent ? " health-silent" : ""}` }, [
@@ -960,14 +847,17 @@ function renderSources() {
           h("span", { class: `status status-${status}` }, status),
           silent ? h("span", { class: "status status-silent" }, "silent") : null,
         ]),
-        h("p", {}, [
-          `${adapter.categoryLabel} · ${adapterWave(adapter)} · cache ${adapter.ttlMinutes}m · ${adapter.delivery === "browser_direct" ? "browser" : "snapshot"}`,
-        ]),
+        latest
+          ? h("p", {}, [
+              h("a", { href: latest.url || "#", target: "_blank", rel: "noreferrer" }, latest.title),
+            ])
+          : h("p", { class: "muted" }, row?.error ? `No data — ${row.error}` : "No data in this pull yet."),
+        latest?.soundByte || latest?.summary
+          ? h("p", { class: "muted" }, latest.soundByte || latest.summary)
+          : null,
         h("p", { class: "muted" }, [
-          signalCount ? `${signalCount} signals in memory` : "silent — 0 signals in memory",
-          row?.latencyMs != null ? ` · ${row.latencyMs} ms` : "",
-          remain != null ? ` · ${remain > 0 ? `${fmtClock(remain)} left` : "due"}` : "",
-          row?.error ? ` · ${row.error}` : "",
+          latest?.timestamp ? `${latest.timestamp.slice(0, 16).replace("T", " ")}Z` : "",
+          remain != null ? `${latest?.timestamp ? " · " : ""}${remain > 0 ? `${fmtClock(remain)} left` : "due"}` : "",
         ]),
         adapter.delivery === "browser_direct"
           ? h(
@@ -983,31 +873,7 @@ function renderSources() {
       ]),
     );
   }
-  wrap.append(
-    h("section", {}, [
-      h("h2", {}, `All wired adapters · ${ADAPTERS.length} (core ${waves.core} · wave2 ${waves.wave2} · wave3 ${waves.wave3})`),
-      wired,
-    ]),
-  );
-
-  const table = h("div", { class: "directory" });
-  for (const source of filtered) {
-    table.append(
-      h("article", { class: "dir-card" }, [
-        h("header", {}, [
-          h("strong", {}, source.name),
-          h("span", { class: source.cors_open ? "status status-ok" : "status status-snapshot" }, source.cors_open ? "CORS open" : "snapshot"),
-        ]),
-        h("p", {}, `${source.category_label} · ${source.format} · ${source.method} · auth ${source.auth}`),
-        h("p", { class: "muted" }, [
-          `Cache ${source.suggested_cache_minutes}m · probe ${source.latency_ms} ms · ${source.sample_item_count_per_pull} ${source.count_unit || "items"}`,
-        ]),
-        h("p", { class: "muted" }, source.rate_limit_notes || ""),
-        h("a", { href: source.url, target: "_blank", rel: "noreferrer" }, "Endpoint"),
-      ]),
-    );
-  }
-  wrap.append(h("section", {}, [h("h2", {}, "Full verified catalog"), table]));
+  wrap.append(h("section", {}, [h("h2", {}, `Readings · ${ordered.length}`), wired]));
   if (state.focusSourceSearch) {
     queueMicrotask(() => {
       const field = document.querySelector("#source-search");
@@ -1019,19 +885,6 @@ function renderSources() {
     });
   }
   return wrap;
-}
-
-function statTile(value, label) {
-  return h("div", { class: "stat-tile" }, [h("b", {}, value), h("span", {}, label)]);
-}
-
-function fmtCount(value) {
-  const n = Number(value);
-  if (!Number.isFinite(n)) return "—";
-  if (n >= 1e12) return `${(n / 1e12).toFixed(2)}T`;
-  if (n >= 1e9) return `${(n / 1e9).toFixed(1)}B`;
-  if (n >= 1e6) return `${Math.round(n / 1e6).toLocaleString("en-US")}M`;
-  return n.toLocaleString("en-US");
 }
 
 function ensureBulkLive(force = false) {
@@ -1122,44 +975,16 @@ function renderBulk() {
           h("p", { class: "kicker" }, desk.cadence),
           h("h2", {}, desk.name),
           h("p", { class: "bulk-action" }, desk.action),
-          h("p", { class: "muted" }, desk.archive),
         ]),
         list,
         h("footer", { class: "bulk-now-foot" }, [
-          h("a", { href: desk.endpoint, target: "_blank", rel: "noreferrer" }, "API / dump"),
+          h("a", { href: desk.endpoint, target: "_blank", rel: "noreferrer" }, "Open live endpoint"),
           desk.error ? h("span", { class: "danger" }, desk.error) : null,
         ]),
       ]),
     );
   }
   wrap.append(grid);
-
-  const index = state.bulkIndex;
-  if (index?.datasets?.length) {
-    const details = h("details", { class: "bulk-index-drawer" }, [
-      h("summary", {}, `Static corpus index (${index.dataset_count || index.datasets.length} linked datasets — sizes only)`),
-      h("p", { class: "muted" }, "Kept for agents that need dump URLs. Prefer the live desks above for this window."),
-      h(
-        "ul",
-        { class: "bulk-index-list" },
-        index.datasets.slice(0, 40).map((dataset) =>
-          h("li", {}, [
-            h("a", { href: dataset.url, target: "_blank", rel: "noreferrer" }, dataset.name),
-            h(
-              "span",
-              { class: "muted" },
-              dataset.estimated_records
-                ? ` · ~${fmtCount(dataset.estimated_records)} · ${dataset.cadence || ""}`
-                : ` · ${dataset.cadence || ""}`,
-            ),
-          ]),
-        ),
-      ),
-      h("p", {}, [h("a", { href: "./data/bulk-index.json", target: "_blank", rel: "noreferrer" }, "bulk-index.json")]),
-    ]);
-    wrap.append(details);
-  }
-
   return wrap;
 }
 
