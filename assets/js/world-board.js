@@ -399,7 +399,10 @@ export function buildBoard(signals, seriesPack, now = new Date().toISOString()) 
     }),
   );
   const categories = DOMAINS.map((domain) => {
-    const signed = readings.filter((reading) => reading.domain === domain.id && reading.signed).map((reading) => reading.value);
+    const signed = readings
+      .filter((reading) => reading.domain === domain.id && reading.signed)
+      .filter((reading) => reading.domain !== "culture" || Math.abs(reading.value) < 500)
+      .map((reading) => reading.value);
     const boot = bootstrapMedian(signed, `cat:${domain.id}`);
     const hazards = readings.filter((reading) => reading.domain === domain.id && reading.hazard).length;
     return {
@@ -561,7 +564,11 @@ export function renderWorldBoard(board, state, actions) {
 
   const streamPanel = el("section", { class: "wb-panel" }, [
     el("h3", {}, state.boardSide === "gain" ? "Gain side" : state.boardSide === "loss" ? "Loss side" : "Both sides"),
-    el("p", { class: "muted" }, "Named readings. Gain only drops unsigned hazards and negative moves. Loss only keeps negative moves and unsigned hazards."),
+    el("p", { class: "muted" }, state.boardSide === "gain"
+      ? "Positive measured moves only. Unsigned hazards stay off this side."
+      : state.boardSide === "loss"
+        ? "Negative measured moves, plus unsigned hazards with a due date or a magnitude."
+        : "Named readings. Culture moves of 500% or more stay in this list and out of the culture bar, because a tiny prior-day base inflates the percent."),
   ]);
   if (!stream.length) streamPanel.append(el("p", { class: "muted" }, "No readings on this side."));
   for (const domainId of roleOrder) {
