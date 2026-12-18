@@ -3,6 +3,7 @@ import { extractBulkContext, loadAllBulkDesks } from "./bulk-live.js";
 import { isFresh, SignalCache } from "./cache.js";
 import { renderCharts } from "./charts.js";
 import { buildDigest, digestMarkdown, digestPrompt } from "./digest.js";
+import { landPaths, loadAtlas, projectPoint } from "./atlas-map.js";
 import { loadGdeltMentions, loadGdeltWindow, normalizeArchiveEvent } from "./gdelt-live.js";
 import { buildObservatory, httpUrl, loadObservatoryLive } from "./observatory.js";
 import { analyze, primaryMetric } from "./stats.js";
@@ -40,7 +41,9 @@ const state = {
   selectedWindow: null,
   mapKind: "all",
   worldMode: "cards",
+  mapLayer: "all",
   selectedEventId: null,
+  selectedPinId: null,
   mapView: null,
   leafletMap: null,
   seedReady: false,
@@ -371,7 +374,7 @@ function render() {
     ensureBulkLive();
   } else if (state.view === "agent") root.append(renderAgent());
   else root.append(renderDigest());
-  if (state.view === "digest" && state.worldMode === "map") mountWorldMap();
+  if (state.view === "digest" && state.worldMode === "map") mountAtlasMap();
 }
 
 function paintChrome() {
@@ -432,21 +435,12 @@ function filteredWorldEvents(world) {
 function articleCards(event) {
   const articles = event.articles || [];
   if (articles.length <= 1) return null;
-  const fallback = event.readable?.headline || event.headline || "";
   return h(
     "div",
-    { class: "article-grid" },
-    articles.slice(0, 8).map((article) => {
-      const title =
-        article.title && article.title !== article.source && !/^https?:/i.test(article.title) && article.title.length > 18
-          ? article.title
-          : fallback || article.source || "Open article";
-      return h("a", { class: "article-card", href: article.url, target: "_blank", rel: "noreferrer" }, [
-        h("p", { class: "kicker" }, article.source || "Article"),
-        h("strong", {}, title),
-        h("small", { class: "muted" }, "Open this article"),
-      ]);
-    }),
+    { class: "outlet-row" },
+    articles.slice(0, 8).map((article) =>
+      h("a", { class: "outlet-chip", href: article.url, target: "_blank", rel: "noreferrer" }, article.source || "Article"),
+    ),
   );
 }
 
@@ -483,17 +477,85 @@ function storyCard(event, { selected = false } = {}) {
       h("a", { href: primary?.url || event.url, target: "_blank", rel: "noreferrer" }, readable.headline || event.headline || event.title),
     ]),
     h("p", { class: "story-sentence" }, readable.sentence || event.title),
-    related.length > 1 ? h("p", { class: "muted" }, related.slice(1).join(" · ")) : null,
     h("p", { class: "muted" }, [
-      readable.who || "",
-      event.timestamp ? String(event.timestamp).slice(0, 16).replace("T", " ") + " UTC" : "",
+      event.timestamp ? String(event.timestamp).slice(11, 16) + " UTC" : "",
       primary?.source || "",
       (event.articles?.length || 0) > 1 ? `${event.articles.length} articles` : "",
+      related.length > 1 ? related[1] : "",
     ]
       .filter(Boolean)
       .join(" · ")),
     articleCards(event),
   ]);
+}
+
+function denseRows(rows) {
+  const list = h("div", { class: "dense-list" });
+  const linked = rows.filter((row) => httpUrl(row.url));
+  if (!linked.length) list.append(h("p", { class: "muted" }, "No linked readings yet."));
+  for (const row of linked) {
+    list.append(
+      h("a", { class: "dense-row", href: row.url, target: "_blank", rel: "noreferrer" }, [
+        h("strong", {}, row.title),
+        h("span", {}, [row.value, row.detail].filter(Boolean).join(" · ")),
+      ]),
+    );
+  }
+  return list;
+}
+
+function densePanel(title, rows) {
+  return h("section", { class: "dense-panel" }, [h("h2", {}, title), denseRows(rows)]);
+}
+
+function systemPins(obs) {
+  const pins = [];
+  const seen = new Set();
+  const add = (pin) => {
+    if (pin.lat == null || pin.lon == null || !httpUrl(pin.url)) return;
+    const key = `${pin.url}|${pin.lat}|${pin.lon}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    pins.push(pin);
+  };
+  for (const event of obs.world.events || []) {
+    add({
+      id: `event:${event.id || event.url}`,
+      layer: "events",
+      kind: event.kind || "event",
+      title: event.readable?.headline || event.title,
+      detail: event.readable?.sentence || "",
+      url: event.url,
+      lat: event.lat,
+      lon: event.lon,
+      event,
+    });
+  }
+  for (const signal of state.signals) {
+    const lat = Number(signal.geo?.lat);
+    const lon = Number(signal.geo?.lon);
+    if (!Number.isFinite(lat) || !Number.isFinite(lon)) continue;
+    const quake = /usgs_|quake_emsc/.test(signal.sourceId);
+    const earth = /eonet|gdacs|nws_|volcano|swpc|open_meteo|noaa_|usgs_water/.test(signal.sourceId);
+    const science = /inat_|gbif_/.test(signal.sourceId);
+    add({
+      id: `sig:${signal.id}`,
+      layer: quake ? "quakes" : earth ? "earth" : science ? "science" : signal.sourceId === "gdelt_events_15m" ? "events" : "other",
+      kind: quake ? "quake" : signal.categoryId || "other",
+      title: signal.title,
+      detail: [signal.source, signal.metrics?.magnitude != null ? `M${signal.metrics.magnitude}` : ""].filter(Boolean).join(" · "),
+      url: signal.url,
+      lat,
+      lon,
+    });
+  }
+  return pins;
+}
+
+function filteredPins(obs) {
+  const pins = systemPins(obs);
+  if (state.mapLayer === "all") return pins;
+  return pins.filter((pin) => pin.layer === state.mapLayer);
 }
 
 function renderWorldStage(world) {
@@ -630,59 +692,100 @@ async function ensureLeaflet() {
   return leafletLoader;
 }
 
-async function mountWorldMap() {
-  const host = document.querySelector("#world-leaflet");
+function pinColor(pin) {
+  if (pin.layer === "quakes") return "#ffb020";
+  if (pin.layer === "earth") return "#7dcea0";
+  if (pin.layer === "science") return "#c4a1ff";
+  if (pin.kind === "conflict") return "#ff6d4a";
+  if (pin.kind === "protest") return "#e4b15a";
+  if (pin.kind === "cooperation") return "#7dcea0";
+  if (pin.layer === "events") return "#7eb6ff";
+  return "#9ad0ff";
+}
+
+async function mountAtlasMap() {
+  const host = document.querySelector("#world-atlas");
   if (!host) return;
+  const width = 960;
+  const height = 480;
+  host.textContent = "Loading world map…";
   try {
-    const L = await ensureLeaflet();
-    if (!document.querySelector("#world-leaflet")) return;
-    if (state.leafletMap) {
-      state.leafletMap.remove();
-      state.leafletMap = null;
-    }
-    const map = L.map(host, { worldCopyJump: true, zoomControl: true, attributionControl: true });
-    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-      attribution: "&copy; OpenStreetMap",
-      maxZoom: 8,
-    }).addTo(map);
-    const pack = currentWindowPack();
-    const obs = buildObservatory(state.signals, state.windowIndex, state.selectedWindow, state.observatoryLive, pack);
-    const events = filteredWorldEvents(obs.world).filter((event) => event.lat != null && event.lon != null);
-    for (const event of events) {
-      const marker = L.circleMarker([event.lat, event.lon], {
-        radius: Math.max(6, Math.min(12, 5 + Math.log2((event.articles?.length || event.articlesCount || 1) + 1))),
-        color: "#0c120d",
-        weight: 1,
-        fillColor: kindColor(event.kind),
-        fillOpacity: 0.9,
-      }).addTo(map);
-      marker.bindTooltip(`${event.readable?.headline || event.title}<br>${event.readable?.sentence || ""}`, { direction: "top" });
-      marker.on("click", () => {
-        state.selectedEventId = event.id;
+    const countries = await loadAtlas();
+    if (!document.querySelector("#world-atlas")) return;
+    const obs = buildObservatory(state.signals, state.windowIndex, state.selectedWindow, state.observatoryLive, currentWindowPack());
+    const pins = filteredPins(obs);
+    const land = landPaths(countries, width, height)
+      .map((d) => `<path d="${d}" fill="#1d3a2a" stroke="#3f6b52" stroke-width="0.6"></path>`)
+      .join("");
+    const dots = pins
+      .map((pin) => {
+        const { x, y } = projectPoint(pin.lat, pin.lon, width, height);
+        const selected = pin.id === state.selectedPinId ? ' stroke="#f4efe4" stroke-width="1.5"' : "";
+        return `<circle class="atlas-pin" data-pin="${esc(pin.id)}" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${pin.layer === "events" ? 4.2 : 3.2}" fill="${pinColor(pin)}"${selected}><title>${esc(pin.title)}</title></circle>`;
+      })
+      .join("");
+    host.innerHTML = `<svg viewBox="0 0 ${width} ${height}" role="img" aria-label="World map of this pull">
+      <rect width="${width}" height="${height}" fill="#0b1720"></rect>
+      ${land}
+      ${dots}
+    </svg>`;
+    host.querySelectorAll(".atlas-pin").forEach((node) => {
+      node.addEventListener("click", () => {
+        state.selectedPinId = node.getAttribute("data-pin");
         render();
       });
-    }
-    if (state.mapView) map.setView(state.mapView.center, state.mapView.zoom);
-    else map.setView([22, 12], 2);
-    map.on("moveend", () => {
-      state.mapView = { center: map.getCenter(), zoom: map.getZoom() };
     });
-    state.leafletMap = map;
-    setTimeout(() => map.invalidateSize(), 40);
   } catch (error) {
     host.textContent = error.message || "Map failed to load";
   }
 }
 
 function renderDigest() {
-  const digest = digestNow();
   const book = analyze(state.signals);
   const obs = buildObservatory(state.signals, state.windowIndex, state.selectedWindow, state.observatoryLive, currentWindowPack());
   const wrap = h("div", { class: "view observatory" });
   wrap.append(
-    h("div", { class: "view-head" }, [
-      h("h1", {}, "Global intelligence"),
-      h("p", {}, "Named events, filings, papers, jobs, and orbits from this 15-minute pull. Every card opens the item it refers to."),
+    h("div", { class: "view-head dense-head" }, [
+      h("div", {}, [
+        h("h1", {}, "Global intelligence"),
+        h("p", {}, "The full pull is available as dense cards or as a world map."),
+      ]),
+      h("div", { class: "mode-toggle", role: "tablist", "aria-label": "Observatory view" }, [
+        h(
+          "button",
+          {
+            type: "button",
+            class: state.worldMode === "cards" ? "chip on" : "chip",
+            onClick: () => {
+              state.worldMode = "cards";
+              try {
+                localStorage.setItem("mushroom.worldMode", "cards");
+              } catch {
+                /* ignore */
+              }
+              render();
+            },
+          },
+          "Cards",
+        ),
+        h(
+          "button",
+          {
+            type: "button",
+            class: state.worldMode === "map" ? "chip on" : "chip",
+            onClick: () => {
+              state.worldMode = "map";
+              try {
+                localStorage.setItem("mushroom.worldMode", "map");
+              } catch {
+                /* ignore */
+              }
+              render();
+            },
+          },
+          "World map",
+        ),
+      ]),
     ]),
   );
   const tape = h("div", { class: "tape" });
@@ -698,228 +801,184 @@ function renderDigest() {
   }
   if (tape.childNodes.length) wrap.append(tape);
 
-  const feed = h("div", { class: "intel-feed" });
-  const featured = groupStories(obs.world.events).slice(0, 3);
-  for (const story of featured) feed.append(storyCard(story));
-  if (!obs.detections.length && !featured.length) feed.append(h("p", { class: "muted" }, "No linked items in this window yet."));
-  for (const det of obs.detections) {
-    if (det.kind === "Conflict" || det.kind === "World event") continue;
-    feed.append(
-      h("a", { class: "intel-card", href: det.url, target: "_blank", rel: "noreferrer" }, [
-        h("p", { class: "kicker" }, det.kind),
-        h("h3", {}, det.what),
-        det.detail ? h("p", {}, det.detail) : null,
-        h("p", { class: "muted" }, [det.source, det.when ? String(det.when).slice(0, 16).replace("T", " ") : ""].filter(Boolean).join(" · ")),
-      ]),
-    );
-  }
-  wrap.append(h("section", { class: "panel" }, [h("h2", {}, "Intelligence feed"), feed]));
-  wrap.append(renderWorldStage(obs.world));
-  if (!state.seedReady) {
-    wrap.append(h("p", { class: "muted" }, "Loading filings, papers, jobs, and the rest of this pull…"));
-    return wrap;
-  }
-  if (obs.quakes?.length) {
-    wrap.append(
-      intelCard(
-        "Earthquakes",
-        obs.quakes.slice(0, 8).map((quake) => ({
-          title: quake.title,
-          url: quake.url,
-          value: quake.metrics?.magnitude != null ? `M${Number(quake.metrics.magnitude).toFixed(1)}` : "",
-          detail: quake.source,
-        })),
-      ),
-    );
-  }
+  const windows = state.windowIndex?.windows || [];
+  const idx = Math.max(0, windows.findIndex((row) => row.window === state.selectedWindow));
+  const slider = windows.length
+    ? h("label", { class: "map-slider" }, [
+        `Window ${windows[idx]?.window_iso || ""}`,
+        h("input", {
+          type: "range",
+          min: "0",
+          max: String(windows.length - 1),
+          value: String(idx),
+          onChange: (event) => {
+            const next = windows[Number(event.target.value)];
+            if (!next) return;
+            state.selectedWindow = next.window;
+            state.selectedEventId = null;
+            state.selectedPinId = null;
+            ensureWindowPack(next.window);
+            render();
+          },
+        }),
+      ])
+    : null;
 
-  const topicRows = obs.liveTopics
-    .filter((row) => httpUrl(row.url))
-    .map((row) => ({
-      title: row.label,
-      url: row.url,
-      value: row.count != null ? `${row.count} works in 90 days` : "",
-      detail: row.prev != null ? `${row.prev} in the prior 90 days` : "",
-    }));
-  wrap.append(
-    h("div", { class: "obs-grid" }, [
-      topicRows.length
-        ? intelCard("Emerging research topics", topicRows)
-        : intelCard(
-            "Research papers",
-            obs.research.papers.slice(0, 8).map((paper) => ({
-              title: paper.title,
-              url: paper.url,
-              detail: paper.source,
-              value: paper.metrics?.cited_by != null ? `${paper.metrics.cited_by} citations` : "",
-            })),
-          ),
-      intelCard(
-        "Latest papers",
-        obs.research.papers.slice(0, 8).map((paper) => ({
-          title: paper.title,
-          url: paper.url,
-          detail: paper.source,
-          value: paper.metrics?.cited_by != null ? `${paper.metrics.cited_by} citations` : "",
-        })),
-      ),
-    ]),
-  );
-
-  wrap.append(
-    h("section", { class: "panel" }, [
-      h("h2", {}, "Corporate profiles"),
-      h(
-        "div",
-        { class: "profile-grid" },
-        obs.finance.profiles
-          .filter((profile) => httpUrl(profile.url))
-          .map((profile) =>
-            h("a", { class: "profile", href: profile.url, target: "_blank", rel: "noreferrer" }, [
-              h("p", { class: "kicker" }, profile.form),
-              h("h3", {}, profile.company),
-              h("p", {}, profile.cik ? `CIK ${profile.cik}` : "Open filing"),
-              profile.lei
-                ? h("p", { class: "muted" }, `LEI ${profile.lei}`)
-                : null,
-              h("p", { class: "muted" }, profile.when ? String(profile.when).slice(0, 16).replace("T", " ") + " UTC" : ""),
-            ]),
-          ),
-      ),
-    ]),
-  );
+  const worldStories = groupStories(filteredWorldEvents(obs.world));
   const debtSignal = state.signals.find((signal) => signal.sourceId === "treasury_debt_to_penny");
-  wrap.append(
-    h("div", { class: "obs-grid" }, [
-      intelCard(
-        "US debt",
-        obs.finance.debtUsd != null && httpUrl(debtSignal?.url)
-          ? [{ title: obs.finance.debtTitle || "US public debt outstanding", url: debtSignal.url, value: fmtUsd(obs.finance.debtUsd) }]
-          : [],
-      ),
-      intelCard(
-        "FX readings",
-        obs.finance.fx.map((row) => ({
+  const boards = [
+    densePanel(
+      "World stories",
+      worldStories.slice(0, 24).map((story) => ({
+        title: story.readable?.headline || story.title,
+        url: story.url,
+        value: story.readable?.place || "",
+        detail: [story.readable?.sentence, story.articles?.length > 1 ? `${story.articles.length} articles` : ""].filter(Boolean).join(" · "),
+      })),
+    ),
+    densePanel(
+      "Earthquakes",
+      (obs.quakes || []).slice(0, 16).map((quake) => ({
+        title: quake.title,
+        url: quake.url,
+        value: quake.metrics?.magnitude != null ? `M${Number(quake.metrics.magnitude).toFixed(1)}` : "",
+        detail: quake.source,
+      })),
+    ),
+    densePanel(
+      "Filings",
+      obs.finance.profiles.map((profile) => ({
+        title: profile.company,
+        url: profile.url,
+        value: profile.form,
+        detail: profile.cik ? `CIK ${profile.cik}` : "",
+      })),
+    ),
+    densePanel(
+      "Markets",
+      [
+        ...(obs.finance.debtUsd != null && httpUrl(debtSignal?.url)
+          ? [{ title: obs.finance.debtTitle || "US public debt", url: debtSignal.url, value: fmtUsd(obs.finance.debtUsd), detail: "" }]
+          : []),
+        ...obs.finance.fx.map((row) => ({
           title: row.metrics?.pair || row.title,
           url: row.url,
-          value: row.metrics?.rate != null ? String(row.metrics.rate) : primaryMetric(row) || "",
+          value: row.metrics?.rate != null ? String(row.metrics.rate) : "",
           detail: row.source,
         })),
-      ),
-    ]),
-  );
-
-  wrap.append(
-    h("div", { class: "obs-grid" }, [
-      intelCard(
-        "Public attention",
-        obs.knowledge.views.map((row) => ({
-          title: row.title,
-          url: row.url,
-          value: row.metrics?.views != null ? `${Number(row.metrics.views).toLocaleString("en-US")} views` : "",
-          detail: row.metrics?.rank != null ? `rank ${row.metrics.rank}` : row.source,
-        })),
-      ),
-      intelCard(
-        "Software adoption",
-        obs.tech.repos.map((row) => ({
+      ],
+    ),
+    densePanel(
+      "Research",
+      obs.research.papers.slice(0, 16).map((paper) => ({
+        title: paper.title,
+        url: paper.url,
+        value: paper.metrics?.cited_by != null ? `${paper.metrics.cited_by} cites` : "",
+        detail: paper.source,
+      })),
+    ),
+    densePanel(
+      "Attention",
+      obs.knowledge.views.map((row) => ({
+        title: row.title,
+        url: row.url,
+        value: row.metrics?.views != null ? `${Number(row.metrics.views).toLocaleString("en-US")} views` : "",
+        detail: row.source,
+      })),
+    ),
+    densePanel(
+      "Software",
+      [
+        ...obs.tech.repos.map((row) => ({
           title: row.title,
           url: row.url,
           value: row.metrics?.stars != null ? `★ ${row.metrics.stars}` : "",
-          detail: row.summary || row.source,
+          detail: row.source,
         })),
-      ),
-    ]),
-  );
-  if (obs.tech.advisories?.length) {
-    wrap.append(
-      intelCard(
-        "Security advisories",
-        obs.tech.advisories.map((row) => ({ title: row.title, url: row.url, detail: row.source })),
-      ),
-    );
-  }
-
-  wrap.append(
-    h("div", { class: "obs-grid" }, [
-      intelCard(
-        "Clinical trials",
-        obs.health.trials.map((row) => ({ title: row.title, url: row.url, detail: row.summary })),
-      ),
-      intelCard(
-        "Labor demand",
-        obs.health.jobs.map((row) => ({
+        ...obs.tech.advisories.map((row) => ({ title: row.title, url: row.url, value: "advisory", detail: row.source })),
+      ],
+    ),
+    densePanel(
+      "Trials and jobs",
+      [
+        ...obs.health.trials.slice(0, 8).map((row) => ({ title: row.title, url: row.url, value: "trial", detail: "" })),
+        ...obs.health.jobs.slice(0, 10).map((row) => ({
           title: row.title,
           url: row.url,
           value:
             row.metrics?.min_salary || row.metrics?.max_salary
               ? `${Number(row.metrics.min_salary || 0).toLocaleString("en-US")}–${Number(row.metrics.max_salary || 0).toLocaleString("en-US")}`
-              : "",
+              : "job",
           detail: row.source,
         })),
-      ),
-    ]),
-  );
+      ],
+    ),
+    densePanel(
+      "Orbit",
+      (obs.space.newest || []).map((row) => ({
+        title: row.name,
+        url: row.url,
+        value: row.norad ? `NORAD ${row.norad}` : "",
+        detail: row.epoch ? String(row.epoch).slice(0, 16).replace("T", " ") : "",
+      })),
+    ),
+  ];
 
-  const orbit = h("section", { class: "panel" }, [h("h2", {}, "Starlink constellation")]);
-  if (obs.space.sample?.length) {
-    const ow = 960;
-    const oh = 280;
-    const dots = obs.space.sample
-      .filter((row) => row.inc != null && row.motion != null && row.url)
-      .map((row) => {
-        const x = ((row.inc - 0) / 110) * (ow - 40) + 20;
-        const y = oh - 20 - ((row.motion - 12) / 6) * (oh - 40);
-        return `<a href="${esc(row.url)}" target="_blank" rel="noreferrer"><circle cx="${x.toFixed(1)}" cy="${Math.max(12, Math.min(oh - 12, y)).toFixed(1)}" r="3" fill="#7eb6ff"><title>${esc(row.name || "")}</title></circle></a>`;
-      })
-      .join("");
-    const plot = h("div", { class: "map-svg" });
-    plot.innerHTML = `<svg viewBox="0 0 ${ow} ${oh}" role="img" aria-label="Starlink inclination vs mean motion"><rect width="${ow}" height="${oh}" fill="#0c120d"></rect>${dots}</svg>`;
-    orbit.append(plot);
-    orbit.append(h("p", { class: "muted" }, "Each dot opens that satellite. Horizontal axis is inclination, vertical axis is mean motion."));
+  if (state.worldMode === "map") {
+    const layers = ["all", "events", "quakes", "earth", "science", "other"];
+    const pins = filteredPins(obs);
+    const selected = pins.find((pin) => pin.id === state.selectedPinId) || pins[0] || null;
+    const rail = h("div", { class: "map-rail" }, boards);
+    wrap.append(
+      h("div", { class: "map-filters" }, [
+        ...layers.map((layer) =>
+          h(
+            "button",
+            {
+              type: "button",
+              class: state.mapLayer === layer ? "chip on" : "chip",
+              onClick: () => {
+                state.mapLayer = layer;
+                render();
+              },
+            },
+            layer,
+          ),
+        ),
+        h("span", { class: "muted" }, `${pins.length} pins`),
+      ]),
+    );
+    wrap.append(
+      h("div", { class: "map-workspace" }, [
+        h("div", { class: "map-main" }, [
+          h("div", { id: "world-atlas", class: "world-atlas" }),
+          selected
+            ? h("article", { class: "story-card selected" }, [
+                h("p", { class: "kicker" }, selected.layer),
+                h("h3", {}, [h("a", { href: selected.url, target: "_blank", rel: "noreferrer" }, selected.title)]),
+                selected.detail ? h("p", { class: "story-sentence" }, selected.detail) : null,
+                selected.event ? articleCards(selected.event) : null,
+              ])
+            : null,
+          slider,
+        ]),
+        rail,
+      ]),
+    );
   } else {
-    orbit.append(h("p", { class: "muted" }, "Waiting on CelesTrak GP."));
-  }
-  wrap.append(orbit);
-  if (obs.space.newest?.length) {
-    wrap.append(
-      intelCard(
-        "Newest Starlink objects",
-        obs.space.newest.map((row) => ({
-          title: row.name,
-          url: row.url,
-          value: row.norad ? `NORAD ${row.norad}` : "",
-          detail: row.epoch ? String(row.epoch).slice(0, 19).replace("T", " ") : "",
-        })),
+    const worldPanel = h("section", { class: "dense-panel dense-world" }, [
+      h("h2", {}, "World stories"),
+      h(
+        "div",
+        { class: "dense-stories" },
+        worldStories.slice(0, 24).map((story) => storyCard(story)),
       ),
-    );
+    ]);
+    wrap.append(h("div", { class: "dense-board" }, [worldPanel, ...boards.slice(1)]));
+    if (slider) wrap.append(slider);
   }
 
-  const alerts = (digest.alerts || [])
-    .filter((alert) => {
-      if (!httpUrl(alert.url)) return false;
-      try {
-        const parsed = new URL(alert.url);
-        return (parsed.pathname && parsed.pathname !== "/") || Boolean(parsed.search);
-      } catch {
-        return false;
-      }
-    })
-    .slice(0, 8);
-  if (alerts.length) {
-    wrap.append(
-      intelCard(
-        "Watch now",
-        alerts.map((alert) => ({
-          title: alert.title,
-          url: alert.url,
-          value: alert.severity != null ? String(alert.severity) : "",
-          detail: alert.kind,
-        })),
-      ),
-    );
-  }
-
+  if (!state.seedReady) wrap.append(h("p", { class: "muted" }, "Loading the rest of this pull…"));
   return wrap;
 }
 
