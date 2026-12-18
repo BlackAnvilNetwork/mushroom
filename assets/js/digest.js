@@ -358,7 +358,7 @@ export function digestPrompt(digest) {
     "Watch now:",
     ...(briefing.watch_now || []).map((line) => `- ${line}`),
     "",
-    `Refresh: every ${briefing.next_refresh_minutes || 15} minutes. Deeper context: data/windows/current.json, data/windows/index.json, data/bulk-index.json (100M+ corpora, query live; not mirrored).`,
+    `Refresh: every ${briefing.next_refresh_minutes || 15} minutes. Deeper context: data/windows/current.json plus the Deep now desk (live OpenAlex/Crossref/GDELT/SEC/Wikipedia slices for this window). bulk-index.json is dump URLs only — do not treat record counts as the briefing.`,
     "",
     digestMarkdown(digest),
   ];

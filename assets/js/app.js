@@ -1,5 +1,6 @@
 import { ADAPTERS } from "./adapters.js";
 import { WAVE2_ADAPTERS } from "./adapters-wave2.js";
+import { extractBulkContext, loadAllBulkDesks } from "./bulk-live.js";
 import { isFresh, SignalCache } from "./cache.js";
 import { renderCharts } from "./charts.js";
 import { buildDigest, digestMarkdown, digestPrompt } from "./digest.js";
@@ -26,6 +27,9 @@ const state = {
   health: new Map(),
   catalog: null,
   bulkIndex: null,
+  bulkLive: null,
+  bulkLiveLoading: false,
+  bulkLiveError: null,
   query: "",
   pillar: "all",
   source: "all",
@@ -48,7 +52,7 @@ const VIEWS = [
   ["explore", "Explore"],
   ["charts", "Charts"],
   ["sources", "Sources"],
-  ["bulk", "100M+"],
+  ["bulk", "Deep now"],
   ["agent", "Agents"],
 ];
 
@@ -280,8 +284,10 @@ function render() {
   if (state.view === "explore") root.append(renderExplore());
   else if (state.view === "charts") root.append(renderChartView());
   else if (state.view === "sources") root.append(renderSources());
-  else if (state.view === "bulk") root.append(renderBulk());
-  else if (state.view === "agent") root.append(renderAgent());
+  else if (state.view === "bulk") {
+    root.append(renderBulk());
+    ensureBulkLive();
+  } else if (state.view === "agent") root.append(renderAgent());
   else root.append(renderDigest());
 }
 
@@ -718,23 +724,6 @@ function renderSources() {
   return wrap;
 }
 
-function heroNumber(text) {
-  const match = String(text || "").match(/(\d{1,3}(?:,\d{3})+|\d{6,})/);
-  return match ? match[1] : "";
-}
-
-const BULK_QUERIES = [
-  ["OpenAlex", (q) => `https://api.openalex.org/works?search=${encodeURIComponent(q)}`],
-  ["Crossref", (q) => `https://api.crossref.org/works?query=${encodeURIComponent(q)}`],
-  ["Wikidata", (q) => `https://www.wikidata.org/w/index.php?search=${encodeURIComponent(q)}`],
-  ["English Wikipedia", (q) => `https://en.wikipedia.org/w/index.php?search=${encodeURIComponent(q)}`],
-  ["GitHub", (q) => `https://github.com/search?q=${encodeURIComponent(q)}&type=repositories`],
-  ["GLEIF", (q) => `https://search.gleif.org/#/search/simple/${encodeURIComponent(q)}`],
-  ["SEC EDGAR", (q) => `https://efts.sec.gov/LATEST/search-index?q=${encodeURIComponent(q)}&dateRange=custom&startdt=2020-01-01&enddt=2026-12-31`],
-  ["ClinicalTrials", (q) => `https://clinicaltrials.gov/search?term=${encodeURIComponent(q)}`],
-  ["arXiv", (q) => `https://export.arxiv.org/api/query?search_query=all:${encodeURIComponent(q)}&max_results=10`],
-];
-
 function statTile(value, label) {
   return h("div", { class: "stat-tile" }, [h("b", {}, value), h("span", {}, label)]);
 }
@@ -748,68 +737,132 @@ function fmtCount(value) {
   return n.toLocaleString("en-US");
 }
 
-function bulkRecords(dataset) {
-  const key = String(dataset.name || "").toLowerCase();
-  const row = (state.bulkIndex?.datasets || []).find((item) => String(item.name || "").toLowerCase() === key);
-  return row?.estimated_records ?? dataset.estimated_records ?? null;
+function ensureBulkLive(force = false) {
+  if (state.bulkLiveLoading) return;
+  if (!force && state.bulkLive?.desks?.length) return;
+  refreshBulkLive();
+}
+
+async function refreshBulkLive() {
+  if (state.bulkLiveLoading) return;
+  state.bulkLiveLoading = true;
+  state.bulkLiveError = null;
+  scheduleRender();
+  try {
+    const digest = state.digest || buildDigest(state.signals, [...state.health.values()]);
+    state.bulkLive = await loadAllBulkDesks(digest, state.signals);
+  } catch (error) {
+    state.bulkLiveError = error.message || String(error);
+  } finally {
+    state.bulkLiveLoading = false;
+    scheduleRender();
+  }
 }
 
 function renderBulk() {
   const wrap = h("div", { class: "view" });
-  const index = state.bulkIndex;
-  const sets = state.catalog?.bulk_datasets?.length ? state.catalog.bulk_datasets : index?.datasets || [];
-  const total = index?.total_estimated_records;
-  const trimmed = index?.total_estimated_records_excluding_common_crawl_and_osm;
+  const digest = state.digest || buildDigest(state.signals, [...state.health.values()]);
+  const ctx = state.bulkLive?.ctx || extractBulkContext(digest, state.signals);
+  const desks = state.bulkLive?.desks || [];
+
   wrap.append(
     h("div", { class: "view-head" }, [
-      h("h1", {}, "Bulk corpora over 100 million"),
-      h("p", {}, "Free open corpora for agents and analysts. OpenAlex, Crossref, Wikidata, GDELT, GBIF, OSM and more — hundreds of millions to billions of records. Live 15-minute feeds stay on the Digest desk; these are the deep archives."),
+      h("h1", {}, "Deep archives · now"),
+      h("p", {}, "Not a warehouse inventory. Each desk queries the live edge of a bulk corpus against this 15-minute window — what to read, file, or check next."),
     ]),
   );
-  if (total) {
-    wrap.append(
-      h("section", { class: "bulk-hero" }, [
-        h("p", { class: "kicker" }, "Estimated records across indexed corpora"),
-        h("p", { class: "bulk-total" }, [total.toLocaleString("en-US"), h("small", {}, ` ≈ ${fmtCount(total)}`)]),
-        h("p", { class: "muted" }, [
-          `${(index.dataset_count || sets.length).toLocaleString("en-US")} datasets`,
-          trimmed ? ` · ${fmtCount(trimmed)} without Common Crawl and OSM` : "",
+
+  wrap.append(
+    h("section", { class: "bulk-hero bulk-now-hero" }, [
+      h("p", { class: "kicker" }, "Query context from Digest"),
+      h("p", { class: "bulk-query" }, ctx.query || "—"),
+      h("p", { class: "muted" }, [
+        ctx.places.length ? `Places: ${ctx.places.join(", ")} · ` : "",
+        ctx.topics.length ? `Topics: ${ctx.topics.slice(0, 6).join(", ")} · ` : "",
+        ctx.window ? `GDELT ${ctx.window}` : "Waiting on GDELT window",
+      ]),
+      h("div", { class: "bulk-toolbar" }, [
+        h(
+          "button",
+          {
+            type: "button",
+            disabled: state.bulkLiveLoading ? "disabled" : null,
+            onClick: () => refreshBulkLive(),
+          },
+          state.bulkLiveLoading ? "Querying corpora…" : "Refresh live slices",
+        ),
+        state.bulkLive?.fetchedAt
+          ? h("span", { class: "muted" }, `Fetched ${state.bulkLive.fetchedAt.slice(0, 19).replace("T", " ")}Z`)
+          : h("span", { class: "muted" }, "Open this tab to pull live hits"),
+      ]),
+      state.bulkLiveError ? h("p", { class: "danger" }, state.bulkLiveError) : null,
+    ]),
+  );
+
+  if (!desks.length && state.bulkLiveLoading) {
+    wrap.append(h("p", { class: "muted" }, "Pulling OpenAlex, Crossref, Wikipedia attention, SEC filings, GDELT, and the rest against this window…"));
+  }
+
+  const grid = h("div", { class: "bulk-now-grid" });
+  for (const desk of desks) {
+    const list = h("ul", { class: "bulk-hits" });
+    if (!desk.hits?.length) {
+      list.append(h("li", { class: "muted" }, desk.error ? `No live hits (${desk.error})` : "No live hits yet — refresh or wait for seed signals."));
+    } else {
+      for (const row of desk.hits.slice(0, 7)) {
+        list.append(
+          h("li", {}, [
+            h("a", { href: row.url || "#", target: "_blank", rel: "noreferrer" }, row.title),
+            row.why ? h("span", {}, row.why) : null,
+            row.meta ? h("small", { class: "muted" }, row.meta) : null,
+          ]),
+        );
+      }
+    }
+    grid.append(
+      h("article", { class: "bulk-now" }, [
+        h("header", {}, [
+          h("p", { class: "kicker" }, desk.cadence),
+          h("h2", {}, desk.name),
+          h("p", { class: "bulk-action" }, desk.action),
+          h("p", { class: "muted" }, desk.archive),
         ]),
-        index.note ? h("p", { class: "muted" }, index.note) : null,
-        h("a", { href: "./data/bulk-index.json", target: "_blank", rel: "noreferrer" }, "bulk-index.json"),
+        list,
+        h("footer", { class: "bulk-now-foot" }, [
+          h("a", { href: desk.endpoint, target: "_blank", rel: "noreferrer" }, "API / dump"),
+          desk.error ? h("span", { class: "danger" }, desk.error) : null,
+        ]),
       ]),
     );
   }
-  const grid = h("div", { class: "bulk-grid" });
-  for (const dataset of sets) {
-    const records = bulkRecords(dataset);
-    const stat = records ? records.toLocaleString("en-US") : heroNumber(dataset.measured) || heroNumber(dataset.estimate);
-    const query = BULK_QUERIES.find(([name]) => dataset.name.startsWith(name));
-    const card = h("article", { class: "bulk-card" }, [
-      h("p", { class: "bulk-stat" }, stat || "—"),
-      h("h2", {}, dataset.name),
-      h("p", {}, dataset.estimate || (records ? `~${fmtCount(records)} records` : "")),
-      h("p", { class: "muted" }, dataset.measured || dataset.agent_query_hint || ""),
-      h("p", { class: "muted" }, `Cadence ${dataset.cadence}`),
-      h("a", { href: dataset.url, target: "_blank", rel: "noreferrer" }, "Direct endpoint"),
-    ]);
-    if (query) {
-      const input = h("input", { type: "search", placeholder: `Search ${query[0]}`, "aria-label": `Search ${dataset.name}` });
-      card.append(
-        h("form", {
-          class: "inline-search",
-          onSubmit: (event) => {
-            event.preventDefault();
-            const term = input.value.trim();
-            if (!term) return;
-            window.open(query[1](term), "_blank", "noopener");
-          },
-        }, [input, h("button", { type: "submit" }, "Open")]),
-      );
-    }
-    grid.append(card);
-  }
   wrap.append(grid);
+
+  const index = state.bulkIndex;
+  if (index?.datasets?.length) {
+    const details = h("details", { class: "bulk-index-drawer" }, [
+      h("summary", {}, `Static corpus index (${index.dataset_count || index.datasets.length} linked datasets — sizes only)`),
+      h("p", { class: "muted" }, "Kept for agents that need dump URLs. Prefer the live desks above for this window."),
+      h(
+        "ul",
+        { class: "bulk-index-list" },
+        index.datasets.slice(0, 40).map((dataset) =>
+          h("li", {}, [
+            h("a", { href: dataset.url, target: "_blank", rel: "noreferrer" }, dataset.name),
+            h(
+              "span",
+              { class: "muted" },
+              dataset.estimated_records
+                ? ` · ~${fmtCount(dataset.estimated_records)} · ${dataset.cadence || ""}`
+                : ` · ${dataset.cadence || ""}`,
+            ),
+          ]),
+        ),
+      ),
+      h("p", {}, [h("a", { href: "./data/bulk-index.json", target: "_blank", rel: "noreferrer" }, "bulk-index.json")]),
+    ]);
+    wrap.append(details);
+  }
+
   return wrap;
 }
 
@@ -847,7 +900,7 @@ function renderAgent() {
     ["./data/manifest.json", "Fetch manifest"],
     ["./data/seed-snapshot.json", "Seed signals"],
     ["./data/search-index.json", "Compact search index"],
-    ["./data/bulk-index.json", "100M+ bulk corpora index (estimated_records)"],
+    ["./data/bulk-index.json", "Static bulk dump index (sizes/URLs only)"],
     ["./data/sources-catalog.json", "Full source catalog"],
     ["./data/sources.json", "Catalog copy for agents"],
   ]) {
