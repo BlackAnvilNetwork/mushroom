@@ -5,6 +5,8 @@
   "description": "Static GitHub Pages explorer for live public data. No build step.",
   "scripts": {
     "seed": "node tools/build-seed.mjs",
-    "serve": "python3 -m http.server 4173"
+    "serve": "python3 -m http.server 4173",
+    "gdelt": "python3 tools/gdelt-window.py",
+    "gdelt-archive": "python3 tools/gdelt-archive.py"
   }
 }

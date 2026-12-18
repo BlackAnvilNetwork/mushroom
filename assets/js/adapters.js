@@ -12,6 +12,9 @@ import {
   utcParts,
 } from "./util.js";
 import { WAVE2_ADAPTERS } from "./adapters-wave2.js";
+import { NEWS_ADAPTERS } from "./adapters-news.js";
+import { WAVE3_ADAPTERS } from "./adapters-wave3.js";
+import { SCIENCE_ADAPTERS } from "./adapters-science.js";
 
 const P = {
   business: ["business", "Business"],
@@ -2160,4 +2163,19 @@ const CORE_ADAPTERS = [
   }),
 ];
 
-export const ADAPTERS = [...CORE_ADAPTERS, ...WAVE2_ADAPTERS];
+function uniqueAdapters(list) {
+  const seen = new Set();
+  return list.filter((adapter) => {
+    if (!adapter?.id || seen.has(adapter.id)) return false;
+    seen.add(adapter.id);
+    return true;
+  });
+}
+
+export const ADAPTERS = uniqueAdapters([
+  ...CORE_ADAPTERS,
+  ...WAVE2_ADAPTERS,
+  ...WAVE3_ADAPTERS,
+  ...SCIENCE_ADAPTERS,
+  ...NEWS_ADAPTERS,
+]);

@@ -272,6 +272,69 @@ main { padding: 0 22px 28px; max-width: 1440px; margin: 0 auto; }
   font-size: 2rem;
   color: var(--accent);
 }
+.briefing {
+  display: grid;
+  grid-template-columns: 1.2fr 1fr;
+  gap: 12px;
+  margin: 14px 0;
+}
+.briefing-card {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--accent);
+  border-radius: 16px;
+  box-shadow: var(--shadow);
+  padding: 16px;
+}
+.briefing-watch { border-left-color: var(--danger); }
+.briefing-watch .kicker { color: var(--danger); }
+.briefing-card .kicker { margin-bottom: 10px; }
+.briefing-card ul, .briefing-list { margin: 0; padding-left: 1.1rem; display: grid; gap: 8px; }
+.briefing-tell li { font-size: 1.02rem; line-height: 1.4; }
+.briefing-foot {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  color: var(--faint);
+  font-family: var(--mono);
+  font-size: 0.72rem;
+}
+.briefing-panel p { margin: 8px 0; color: var(--muted); }
+.briefing-list { font-size: 0.9rem; margin-bottom: 8px; }
+.stat-strip { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0; }
+.stat-tile {
+  display: grid;
+  gap: 2px;
+  min-width: 110px;
+  padding: 10px 14px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.stat-tile b { font-family: var(--serif); font-size: 1.6rem; font-weight: 560; color: var(--accent); }
+.stat-tile span { color: var(--muted); font-size: 0.75rem; }
+.bulk-hero {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-top: 3px solid var(--accent);
+  border-radius: 16px;
+  box-shadow: var(--shadow);
+  padding: 18px;
+  margin: 14px 0;
+}
+.bulk-hero p { margin: 0 0 6px; }
+.bulk-hero a { color: var(--accent); }
+.bulk-total {
+  font-family: var(--serif);
+  font-size: clamp(1.8rem, 5vw, 3.4rem);
+  letter-spacing: -0.03em;
+  line-height: 1.1;
+  color: var(--accent);
+  overflow-wrap: anywhere;
+}
+.bulk-total small { font-size: 0.4em; color: var(--muted); letter-spacing: 0; }
 .inline-search { display: flex; gap: 6px; margin-top: 8px; }
 .agent-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .agent-links { padding: 0; list-style: none; display: grid; gap: 8px; }
@@ -314,6 +377,7 @@ dd { margin: 0; }
 @media (max-width: 980px) {
   .top { grid-template-columns: 1fr; }
   .pillar-grid, .chart-grid, .bulk-grid { grid-template-columns: 1fr 1fr; }
+  .briefing { grid-template-columns: 1fr; }
 }
 @media (max-width: 680px) {
   .top, .tabs, main, .colophon { padding-left: 14px; padding-right: 14px; }

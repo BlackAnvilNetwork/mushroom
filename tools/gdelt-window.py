@@ -108,7 +108,7 @@ def fnum(value: str) -> float | None:
         return None
 
 
-def parse_rows(rows: list[str], source_url: str) -> list[dict]:
+def parse_rows(rows: list[str], source_url: str, top_n: int | None = TOP_N) -> list[dict]:
     scored: list[tuple[float, dict]] = []
     window_stamp = stamp_iso(source_url)
     for line in rows:
@@ -167,7 +167,7 @@ def parse_rows(rows: list[str], source_url: str) -> list[dict]:
         }
         scored.append((rank, item))
     scored.sort(key=lambda pair: -pair[0])
-    return [item for _, item in scored[:TOP_N]]
+    return [item for _, item in (scored if top_n is None else scored[:top_n])]
 
 
 def main() -> int:

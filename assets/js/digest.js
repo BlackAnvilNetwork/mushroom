@@ -335,14 +335,22 @@ export function digestMarkdown(digest) {
 
 export function digestPrompt(digest) {
   const briefing = digest.briefing || {};
-  return [
+  const lines = [
     "You are an analyst reading Mushroom, a 15-minute public-data digest of the live world.",
     briefing.instruction ||
       "Use only the facts below. Cite the source name and URL when you mention a claim. Do not invent numbers.",
     "",
+    "Task: write a short briefing for a human. Start with 'Tell a human', then 'Watch now', then the single most important change since the last window. Keep it under 200 words and cite source name + URL for every claim. Say so when a desk is empty instead of guessing.",
+    "",
     "Tell a human in plain language:",
     ...(briefing.tell_a_human || []).map((line) => `- ${line}`),
     "",
+    "Watch now:",
+    ...(briefing.watch_now || []).map((line) => `- ${line}`),
+    "",
+    `Refresh: every ${briefing.next_refresh_minutes || 15} minutes. Deeper context: data/windows/current.json, data/windows/index.json, data/bulk-index.json (100M+ corpora, query live; not mirrored).`,
+    "",
     digestMarkdown(digest),
-  ].join("\n");
+  ];
+  return lines.join("\n");
 }

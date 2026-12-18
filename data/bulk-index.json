@@ -1,9 +1,9 @@
 {
-  "generated_at": "2026-12-18T07:37:52.791432Z",
-  "total_estimated_records": 132551536610,
-  "total_estimated_records_excluding_common_crawl_and_osm": 19151536610,
-  "dataset_count": 80,
-  "note": "Bulk corpora are linked/queried for agents \u2014 not fully mirrored on GitHub Pages. Live 15-minute feeds are digest + windows/current.json. Combined estimates far exceed 100,000,000 records.",
+  "generated_at": "2026-12-18T07:41:56Z",
+  "total_estimated_records": 351937034896,
+  "total_estimated_records_excluding_common_crawl_and_osm": 241337034896,
+  "dataset_count": 150,
+  "note": "Bulk corpora are linked/queried for agents \u2014 not fully mirrored on GitHub Pages. Live 15-minute feeds are digest + windows/current.json. Combined estimates far exceed 100,000,000 records. Estimates for the corpora added 2026-12-18 (see added_in_this_pass) are published or order-of-magnitude figures with a per-entry confidence field; units differ (documents, rows, entities) and are labelled.",
   "datasets": [
     {
       "name": "GDELT 2.0 events/mentions/GKG (15-min files)",
@@ -606,6 +606,744 @@
       "agent_query_hint": "Query/link OpenAlex authors + institutions graph via provider; not mirrored in-repo.",
       "measured": "Companion to OpenAlex works (300M).",
       "estimate": "Tens of millions of author/institution entities linking the 300M works graph."
+    },
+    {
+      "name": "MusicBrainz database dumps",
+      "url": "https://data.metabrainz.org/pub/musicbrainz/data/fullexport/",
+      "estimated_records": 50000000,
+      "cadence": "twice weekly dumps",
+      "agent_query_hint": "Fetch LATEST from data.metabrainz.org/pub/musicbrainz/data/fullexport/, or use musicbrainz.org/ws/2/<entity>?query=<q>&fmt=json (1 req/s).",
+      "unit": "entities",
+      "confidence": "medium",
+      "access": "open (CC0 core data)"
+    },
+    {
+      "name": "Wiktionary (all language editions)",
+      "url": "https://dumps.wikimedia.org/enwiktionary/latest/",
+      "estimated_records": 12000000,
+      "cadence": "every ~2 weeks (dumps), live API continuous",
+      "agent_query_hint": "en.wiktionary.org/w/api.php?action=query&meta=siteinfo&siprop=statistics&format=json; bulk: enwiktionary-latest-pages-articles.xml.bz2; structured JSONL at kaikki.org.",
+      "unit": "entries",
+      "confidence": "medium",
+      "access": "open (CC BY-SA)"
+    },
+    {
+      "name": "Project Gutenberg catalog and texts",
+      "url": "https://www.gutenberg.org/cache/epub/feeds/",
+      "estimated_records": 75000,
+      "cadence": "daily catalog; new books weekly",
+      "agent_query_hint": "Fetch gutenberg.org/cache/epub/feeds/pg_catalog.csv, then gutenberg.org/cache/epub/<id>/pg<id>.txt; Gutendex (gutendex.com/books?search=<q>) wraps it as JSON.",
+      "unit": "books",
+      "confidence": "high",
+      "access": "open (public domain, US)"
+    },
+    {
+      "name": "LibriVox audiobook catalog",
+      "url": "https://librivox.org/api/feed/audiobooks?format=json&limit=1",
+      "estimated_records": 20000,
+      "cadence": "continuous",
+      "agent_query_hint": "librivox.org/api/feed/audiobooks?format=json&limit=50&offset=0&title=^<q>; audio on archive.org.",
+      "unit": "recordings",
+      "confidence": "medium",
+      "access": "open (public domain recordings)"
+    },
+    {
+      "name": "Openverse media index",
+      "url": "https://api.openverse.org/v1/images/",
+      "estimated_records": 800000000,
+      "cadence": "continuous (Common Crawl and provider ingest)",
+      "agent_query_hint": "api.openverse.org/v1/images/?q=<q>&page_size=20; /v1/audio/; filter by license, source. Dataset snapshots on AWS Open Data.",
+      "unit": "image+audio records",
+      "confidence": "medium",
+      "access": "open API (anonymous low rate; free key for more)"
+    },
+    {
+      "name": "Crossref Open Funder Registry / funders",
+      "url": "https://api.crossref.org/funders",
+      "estimated_records": 30000,
+      "cadence": "monthly registry refresh, continuous API",
+      "agent_query_hint": "api.crossref.org/funders?query=<q>&rows=20; api.crossref.org/funders/<id>/works for funded outputs; now superseded by ROR for new IDs.",
+      "unit": "funders",
+      "confidence": "medium",
+      "access": "open (CC0 metadata)"
+    },
+    {
+      "name": "ROR research organization registry (with GRID legacy)",
+      "url": "https://zenodo.org/communities/ror-data/records",
+      "estimated_records": 120000,
+      "cadence": "every ~2 months data dump (Zenodo); live API continuous",
+      "agent_query_hint": "api.ror.org/v2/organizations?query=<q>; full JSON/CSV dump from Zenodo community ror-data.",
+      "unit": "organizations",
+      "confidence": "high",
+      "access": "open (CC0)"
+    },
+    {
+      "name": "DOE PAGES and OSTI.GOV records",
+      "url": "https://www.osti.gov/api/v1/records",
+      "estimated_records": 5000000,
+      "cadence": "daily",
+      "agent_query_hint": "osti.gov/api/v1/records?q=<q>&rows=20&page=1; add has_fulltext=true; DOE Data Explorer at osti.gov/dataexplorer.",
+      "unit": "records",
+      "confidence": "low",
+      "access": "open (US Government work; API key not required)"
+    },
+    {
+      "name": "NSF awards (bulk XML/JSON by year)",
+      "url": "https://www.nsf.gov/awardsearch/download.jsp",
+      "estimated_records": 520000,
+      "cadence": "weekly",
+      "agent_query_hint": "api.nsf.gov/services/v1/awards.json?keyword=<q>&printFields=id,title,piName; bulk: nsf.gov/awardsearch/download?DownloadFileName=<year>&All=true.",
+      "unit": "awards",
+      "confidence": "medium",
+      "access": "open (US Government work)"
+    },
+    {
+      "name": "NIH RePORTER projects and publications",
+      "url": "https://api.reporter.nih.gov/",
+      "estimated_records": 3200000,
+      "cadence": "weekly",
+      "agent_query_hint": "POST api.reporter.nih.gov/v2/projects/search with criteria JSON; bulk CSVs at reporter.nih.gov/exporter.",
+      "unit": "projects",
+      "confidence": "medium",
+      "access": "open (US Government work)"
+    },
+    {
+      "name": "CMS Open Payments (industry payments to physicians)",
+      "url": "https://openpaymentsdata.cms.gov/",
+      "estimated_records": 120000000,
+      "cadence": "annual (June) with updates",
+      "agent_query_hint": "openpaymentsdata.cms.gov/api/1/datastore/query/<dataset-id>/0?limit=100; yearly CSV zips from the downloads page.",
+      "unit": "payment records",
+      "confidence": "medium",
+      "access": "open (US Government work, no key for downloads)"
+    },
+    {
+      "name": "CMS Medicare provider utilization and Part D prescribers",
+      "url": "https://data.cms.gov/data.json",
+      "estimated_records": 250000000,
+      "cadence": "annual",
+      "agent_query_hint": "data.cms.gov/data-api/v1/dataset/<uuid>/data?size=100&offset=0; list datasets at data.cms.gov/data.json.",
+      "unit": "rows",
+      "confidence": "low",
+      "access": "open (US Government work)"
+    },
+    {
+      "name": "FRED / ALFRED economic series (bulk CSV)",
+      "url": "https://fred.stlouisfed.org/",
+      "estimated_records": 250000000,
+      "cadence": "daily",
+      "agent_query_hint": "fred.stlouisfed.org/graph/fredgraph.csv?id=UNRATE (no key); api.stlouisfed.org/fred/series/observations needs free api_key; ALFRED via realtime_start/realtime_end.",
+      "unit": "observations",
+      "confidence": "low",
+      "access": "open site CSV (fredgraph.csv, no key); API needs free key"
+    },
+    {
+      "name": "Kenneth French Data Library",
+      "url": "https://mba.tuck.dartmouth.edu/pages/faculty/ken.french/data_library.html",
+      "estimated_records": 5000000,
+      "cadence": "monthly",
+      "agent_query_hint": "Download mba.tuck.dartmouth.edu/pages/faculty/ken.french/ftp/F-F_Research_Data_Factors_CSV.zip; mirror via pandas_datareader famafrench.",
+      "unit": "rows",
+      "confidence": "medium",
+      "access": "open (free CSV zips; cite author)"
+    },
+    {
+      "name": "CryptoCompare historical OHLCV",
+      "url": "https://min-api.cryptocompare.com/data/v2/histoday",
+      "estimated_records": 12000000,
+      "cadence": "continuous",
+      "agent_query_hint": "min-api.cryptocompare.com/data/v2/histoday?fsym=BTC&tsym=USD&limit=2000&api_key=<key>.",
+      "unit": "daily candles",
+      "confidence": "low",
+      "access": "free tier needs API key; not fully open"
+    },
+    {
+      "name": "Blockchain.com charts API",
+      "url": "https://api.blockchain.info/charts/transactions-per-second?timespan=all&format=json",
+      "estimated_records": 400000,
+      "cadence": "hourly to daily",
+      "agent_query_hint": "api.blockchain.info/charts/<name>?timespan=all&format=json&sampled=true; names listed at blockchain.com/charts.",
+      "unit": "data points",
+      "confidence": "medium",
+      "access": "open (no key; rate limited)"
+    },
+    {
+      "name": "Bitcoin blockchain via mempool.space / Blockstream Esplora",
+      "url": "https://mempool.space/api/blocks/tip/height",
+      "estimated_records": 1200000000,
+      "cadence": "every ~10 min (new block)",
+      "agent_query_hint": "mempool.space/api/blocks/tip/height; /api/block/<hash>/txs/<start>; /api/v1/mining/hashrate/all for history; blockstream.info/api mirrors Esplora.",
+      "unit": "transactions",
+      "confidence": "medium",
+      "access": "open API (public rate limits; self-host for bulk)"
+    },
+    {
+      "name": "Lightning Network gossip graph",
+      "url": "https://mempool.space/api/v1/lightning/statistics/latest",
+      "estimated_records": 200000,
+      "cadence": "every ~10 min",
+      "agent_query_hint": "mempool.space/api/v1/lightning/nodes/rankings/connectivity; /api/v1/lightning/statistics/latest; gossip_store from a local lnd/CLN.",
+      "unit": "nodes+channels (snapshots)",
+      "confidence": "low",
+      "access": "open API; gossip also via own node"
+    },
+    {
+      "name": "Rapid7 Open Data (Project Sonar)",
+      "url": "https://opendata.rapid7.com/",
+      "estimated_records": 2000000000,
+      "cadence": "weekly to monthly",
+      "agent_query_hint": "Sign in at opendata.rapid7.com, then download fdns_any / rdns / https scan .json.gz files.",
+      "unit": "scan records",
+      "confidence": "low",
+      "access": "free account/registration; access terms apply"
+    },
+    {
+      "name": "Censys public research datasets",
+      "url": "https://search.censys.io/search?resource=hosts",
+      "estimated_records": 200000000,
+      "cadence": "daily",
+      "agent_query_hint": "Use Censys research access or the BigQuery public dataset; REST API needs an account.",
+      "unit": "host records",
+      "confidence": "low",
+      "access": "free research access (BigQuery / account terms)"
+    },
+    {
+      "name": "Certificate Transparency logs (Google CT and others)",
+      "url": "https://ct.googleapis.com/logs/us1/argon2026h2/ct/v1/get-sth",
+      "estimated_records": 15000000000,
+      "cadence": "continuous",
+      "agent_query_hint": "<log>/ct/v1/get-sth for tree_size; <log>/ct/v1/get-entries?start=<n>&end=<m>; crt.sh/?q=<domain>&output=json; loglist at gstatic.com/ct/log_list/v3/log_list.json.",
+      "unit": "log entries",
+      "confidence": "low",
+      "access": "open (RFC 6962 APIs); crt.sh as aggregator"
+    },
+    {
+      "name": "Majestic Million",
+      "url": "https://downloads.majestic.com/majestic_million.csv",
+      "estimated_records": 1000000,
+      "cadence": "daily",
+      "agent_query_hint": "Download downloads.majestic.com/majestic_million.csv; columns GlobalRank, Domain, TldRank, RefSubNets.",
+      "unit": "domains",
+      "confidence": "high",
+      "access": "open (CC BY 3.0)"
+    },
+    {
+      "name": "Tranco top sites ranking",
+      "url": "https://tranco-list.eu/top-1m.csv.zip",
+      "estimated_records": 1000000,
+      "cadence": "daily",
+      "agent_query_hint": "tranco-list.eu/top-1m.csv.zip; tranco-list.eu/api/lists/date/<YYYY-MM-DD>.",
+      "unit": "domains",
+      "confidence": "high",
+      "access": "open (research ranking; cite Tranco)"
+    },
+    {
+      "name": "Cisco Umbrella popularity list",
+      "url": "https://s3-us-west-1.amazonaws.com/umbrella-static/top-1m.csv.zip",
+      "estimated_records": 1000000,
+      "cadence": "daily",
+      "agent_query_hint": "Fetch umbrella-static/top-1m.csv.zip (rank,domain); Tranco bundles it historically.",
+      "unit": "domains",
+      "confidence": "medium",
+      "access": "open download; verify the list is still published"
+    },
+    {
+      "name": "Google Books Ngrams",
+      "url": "https://storage.googleapis.com/books/ngrams/books/datasetsv3.html",
+      "estimated_records": 10000000000,
+      "cadence": "static (version 3, 2020)",
+      "agent_query_hint": "Download shards from storage.googleapis.com/books/ngrams/books/20200217/eng/<n>-<shard>.gz; phrase API at books.google.com/ngrams/json?content=<q>.",
+      "unit": "ngram rows",
+      "confidence": "low",
+      "access": "open (CC BY 3.0)"
+    },
+    {
+      "name": "OPUS parallel corpora",
+      "url": "https://opus.nlpl.eu/",
+      "estimated_records": 3000000000,
+      "cadence": "irregular",
+      "agent_query_hint": "opus.nlpl.eu/opusapi/?source=en&target=fr for the corpus list; download Moses/TMX per corpus.",
+      "unit": "sentence pairs",
+      "confidence": "low",
+      "access": "open (per-corpus licenses)"
+    },
+    {
+      "name": "ParaCrawl web-scale parallel corpora",
+      "url": "https://paracrawl.eu/",
+      "estimated_records": 500000000,
+      "cadence": "release per version",
+      "agent_query_hint": "Download language-pair TSV from paracrawl.eu/releases; also in HF datasets and OPUS.",
+      "unit": "sentence pairs",
+      "confidence": "low",
+      "access": "open (CC0 for the corpus, content is crawled web)"
+    },
+    {
+      "name": "OSCAR multilingual web corpus",
+      "url": "https://oscar-project.org/",
+      "estimated_records": 1000000000,
+      "cadence": "periodic (yearly)",
+      "agent_query_hint": "huggingface.co/datasets/oscar-corpus/OSCAR-2301 (accept terms, then stream by language).",
+      "unit": "documents",
+      "confidence": "low",
+      "access": "gated on Hugging Face (terms and login)"
+    },
+    {
+      "name": "RedPajama-Data-v2",
+      "url": "https://huggingface.co/datasets/togethercomputer/RedPajama-Data-V2",
+      "estimated_records": 100000000000,
+      "cadence": "static",
+      "agent_query_hint": "datasets.load_dataset('togethercomputer/RedPajama-Data-V2', name='sample') then partition/snapshot options.",
+      "unit": "documents",
+      "confidence": "medium",
+      "access": "open (Apache-2.0 tooling; underlying data is web text)"
+    },
+    {
+      "name": "Dolma (AI2 pretraining corpus)",
+      "url": "https://huggingface.co/datasets/allenai/dolma",
+      "estimated_records": 4000000000,
+      "cadence": "versioned releases",
+      "agent_query_hint": "datasets.load_dataset('allenai/dolma', streaming=True) or download URL lists from the repo.",
+      "unit": "documents",
+      "confidence": "low",
+      "access": "open (ImpACT license terms)"
+    },
+    {
+      "name": "FineWeb and FineWeb-Edu",
+      "url": "https://huggingface.co/datasets/HuggingFaceFW/fineweb",
+      "estimated_records": 22000000000,
+      "cadence": "periodic CC dumps",
+      "agent_query_hint": "datasets.load_dataset('HuggingFaceFW/fineweb', name='sample-10BT', streaming=True).",
+      "unit": "documents",
+      "confidence": "low",
+      "access": "open (ODC-By)"
+    },
+    {
+      "name": "The Pile",
+      "url": "https://huggingface.co/datasets/EleutherAI/pile",
+      "estimated_records": 210000000,
+      "cadence": "static",
+      "agent_query_hint": "Check EleutherAI release notes and mirrors; components such as PubMed Central, ArXiv, FreeLaw, USPTO are individually available.",
+      "unit": "documents",
+      "confidence": "medium",
+      "access": "availability limited after copyright takedowns; verify before use"
+    },
+    {
+      "name": "LAION-5B / Re-LAION",
+      "url": "https://laion.ai/blog/relaion-5b/",
+      "estimated_records": 5500000000,
+      "cadence": "static",
+      "agent_query_hint": "Download parquet metadata, then img2dataset for images; check current Re-LAION hosting.",
+      "unit": "image-text pairs",
+      "confidence": "medium",
+      "access": "metadata parquet open (CC BY 4.0); images are third-party URLs"
+    },
+    {
+      "name": "ImageNet (ILSVRC and full 21k)",
+      "url": "https://www.image-net.org/download.php",
+      "estimated_records": 14197122,
+      "cadence": "static",
+      "agent_query_hint": "Register at image-net.org; official URLs and licence apply. Not redistributable here.",
+      "unit": "images",
+      "confidence": "high",
+      "access": "non-commercial research terms; registration required"
+    },
+    {
+      "name": "MS COCO",
+      "url": "https://cocodataset.org/#download",
+      "estimated_records": 1830000,
+      "cadence": "static",
+      "agent_query_hint": "Download from images.cocodataset.org/annotations/annotations_trainval2017.zip and image zips.",
+      "unit": "images+instances",
+      "confidence": "high",
+      "access": "annotations CC BY 4.0; images per Flickr terms"
+    },
+    {
+      "name": "Open Images V7",
+      "url": "https://storage.googleapis.com/openimages/web/index.html",
+      "estimated_records": 9000000,
+      "cadence": "static (V7, 2022)",
+      "agent_query_hint": "storage.googleapis.com/openimages/web/download_v7.html; fiftyone or AWS s3://open-images-dataset.",
+      "unit": "images",
+      "confidence": "high",
+      "access": "annotations CC BY 4.0; images CC BY 2.0"
+    },
+    {
+      "name": "AudioSet",
+      "url": "https://research.google.com/audioset/",
+      "estimated_records": 2084320,
+      "cadence": "static",
+      "agent_query_hint": "storage.googleapis.com/us_audioset/youtube_corpus/v1/csv/unbalanced_train_segments.csv.",
+      "unit": "10s clips",
+      "confidence": "high",
+      "access": "annotations CC BY 4.0; audio is YouTube-hosted"
+    },
+    {
+      "name": "Mozilla Common Voice",
+      "url": "https://commonvoice.mozilla.org/en/datasets",
+      "estimated_records": 25000000,
+      "cadence": "quarterly releases",
+      "agent_query_hint": "Download per-language tar from commonvoice.mozilla.org or HF mozilla-foundation/common_voice_*.",
+      "unit": "audio clips",
+      "confidence": "low",
+      "access": "open (CC0)"
+    },
+    {
+      "name": "LibriSpeech",
+      "url": "https://www.openslr.org/12",
+      "estimated_records": 292000,
+      "cadence": "static",
+      "agent_query_hint": "openslr.org/12 tarballs; train-clean-100/360, train-other-500.",
+      "unit": "utterances",
+      "confidence": "high",
+      "access": "open (CC BY 4.0)"
+    },
+    {
+      "name": "CORD-19 (COVID-19 Open Research Dataset)",
+      "url": "https://ai2-semanticscholar-cord-19.s3-us-west-2.amazonaws.com/historical_releases.html",
+      "estimated_records": 1056000,
+      "cadence": "frozen (final release 2022)",
+      "agent_query_hint": "Historical releases on S3; same content is queryable via Semantic Scholar / OpenAlex.",
+      "unit": "papers",
+      "confidence": "medium",
+      "access": "open (per-paper licenses)"
+    },
+    {
+      "name": "Johns Hopkins CSSE COVID-19 time series",
+      "url": "https://github.com/CSSEGISandData/COVID-19",
+      "estimated_records": 6000000,
+      "cadence": "frozen March 2023",
+      "agent_query_hint": "raw.githubusercontent.com/CSSEGISandData/COVID-19/master/csse_covid_19_data/csse_covid_19_time_series/time_series_covid19_confirmed_global.csv.",
+      "unit": "rows",
+      "confidence": "medium",
+      "access": "open (CC BY 4.0)"
+    },
+    {
+      "name": "Our World in Data COVID-19",
+      "url": "https://github.com/owid/covid-19-data",
+      "estimated_records": 430000,
+      "cadence": "frozen (archived)",
+      "agent_query_hint": "covid.ourworldindata.org/data/owid-covid-data.csv; JSON variant owid-covid-data.json.",
+      "unit": "rows",
+      "confidence": "high",
+      "access": "open (CC BY)"
+    },
+    {
+      "name": "Climate TRACE emissions assets",
+      "url": "https://climatetrace.org/data",
+      "estimated_records": 350000000,
+      "cadence": "annual with monthly updates",
+      "agent_query_hint": "Download sector zips from climatetrace.org/data; API at api.climatetrace.org/v6.",
+      "unit": "emitting assets",
+      "confidence": "low",
+      "access": "open (CC BY 4.0)"
+    },
+    {
+      "name": "EDGAR (JRC) greenhouse gas emissions",
+      "url": "https://edgar.jrc.ec.europa.eu/",
+      "estimated_records": 5000000,
+      "cadence": "annual",
+      "agent_query_hint": "edgar.jrc.ec.europa.eu/dataset_ghg2024 and gridmaps zips.",
+      "unit": "rows/cells",
+      "confidence": "low",
+      "access": "open (CC BY 4.0)"
+    },
+    {
+      "name": "Global Carbon Project budgets",
+      "url": "https://globalcarbonbudget.org/carbonbudget/",
+      "estimated_records": 100000,
+      "cadence": "annual (Nov/Dec)",
+      "agent_query_hint": "globalcarbonbudgetdata.org downloads (xlsx/csv).",
+      "unit": "rows",
+      "confidence": "medium",
+      "access": "open (CC BY 4.0)"
+    },
+    {
+      "name": "IEA free data subsets",
+      "url": "https://www.iea.org/data-and-statistics/data-product/free-energy-statistics",
+      "estimated_records": 1000000,
+      "cadence": "varies",
+      "agent_query_hint": "Use iea.org/data-and-statistics; prefer OWID energy and EIA for open full series.",
+      "unit": "rows",
+      "confidence": "low",
+      "access": "free subsets only; most IEA data is paid"
+    },
+    {
+      "name": "EIA bulk downloads and API v2",
+      "url": "https://www.eia.gov/opendata/bulk/",
+      "estimated_records": 200000000,
+      "cadence": "hourly (EIA-930) to annual",
+      "agent_query_hint": "www.eia.gov/opendata/bulk/<ID>.zip (e.g. ELEC.zip, PET.zip); api.eia.gov/v2/ needs api_key.",
+      "unit": "data points",
+      "confidence": "low",
+      "access": "open bulk; API needs free key"
+    },
+    {
+      "name": "ENTSO-E Transparency Platform",
+      "url": "https://transparency.entsoe.eu/",
+      "estimated_records": 1000000000,
+      "cadence": "15 min to hourly",
+      "agent_query_hint": "web-api.tp.entsoe.eu/api?securityToken=<token>&documentType=A65&processType=A16...",
+      "unit": "data points",
+      "confidence": "low",
+      "access": "free security token (registration)"
+    },
+    {
+      "name": "Open Power System Data",
+      "url": "https://data.open-power-system-data.org/",
+      "estimated_records": 5000000,
+      "cadence": "periodic",
+      "agent_query_hint": "data.open-power-system-data.org/time_series/latest/time_series_60min_singleindex.csv.",
+      "unit": "rows",
+      "confidence": "medium",
+      "access": "open (CC BY / ODbL packages)"
+    },
+    {
+      "name": "WRI Global Power Plant Database",
+      "url": "https://datasets.wri.org/dataset/globalpowerplantdatabase",
+      "estimated_records": 34936,
+      "cadence": "static (v1.3)",
+      "agent_query_hint": "Download global_power_plant_database_v_1_3.zip from the WRI datasets page.",
+      "unit": "plants",
+      "confidence": "high",
+      "access": "open (CC BY 4.0)"
+    },
+    {
+      "name": "Resource Watch catalog",
+      "url": "https://resourcewatch.org/data/explore",
+      "estimated_records": 400,
+      "cadence": "continuous",
+      "agent_query_hint": "api.resourcewatch.org/v1/dataset?page[size]=50&sort=-updatedAt.",
+      "unit": "datasets",
+      "confidence": "low",
+      "access": "open API; per-dataset licenses"
+    },
+    {
+      "name": "Global Forest Watch alerts and tree cover",
+      "url": "https://data.globalforestwatch.org/",
+      "estimated_records": 200000000,
+      "cadence": "daily to weekly",
+      "agent_query_hint": "data-api.globalforestwatch.org/dataset; data.globalforestwatch.org downloads; also on AWS Open Data.",
+      "unit": "alert records",
+      "confidence": "low",
+      "access": "open (CC BY 4.0); GFW Data API key for programmatic use"
+    },
+    {
+      "name": "Global Fishing Watch public datasets",
+      "url": "https://globalfishingwatch.org/data-download/",
+      "estimated_records": 400000000,
+      "cadence": "quarterly to daily",
+      "agent_query_hint": "gateway.api.globalfishingwatch.org/v3/... needs free token; bulk CSV from data-download page.",
+      "unit": "rows",
+      "confidence": "low",
+      "access": "open (CC BY 4.0; free API token)"
+    },
+    {
+      "name": "NOAA / MarineCadastre US AIS vessel tracks",
+      "url": "https://hub.marinecadastre.gov/pages/vesseltraffic",
+      "estimated_records": 10000000000,
+      "cadence": "annual archives (daily files)",
+      "agent_query_hint": "Download AIS_<year>_<mm>_<dd>.zip from coast.noaa.gov/htdata/CMSP/AISDataHandler.",
+      "unit": "AIS position messages",
+      "confidence": "low",
+      "access": "open (US Government work)"
+    },
+    {
+      "name": "Danish Maritime Authority AIS",
+      "url": "https://web.ais.dk/aisdata/",
+      "estimated_records": 20000000000,
+      "cadence": "daily",
+      "agent_query_hint": "web.ais.dk/aisdata/aisdk-<YYYY-MM-DD>.zip.",
+      "unit": "AIS position messages",
+      "confidence": "low",
+      "access": "open download"
+    },
+    {
+      "name": "OpenSky Network historical state vectors",
+      "url": "https://opensky-network.org/data/impala",
+      "estimated_records": 5000000000,
+      "cadence": "continuous",
+      "agent_query_hint": "opensky-network.org/api/states/all (live); Zenodo records for COVID-19 flight datasets.",
+      "unit": "state vectors",
+      "confidence": "low",
+      "access": "free research account; Impala access requires approval; Zenodo flight lists open"
+    },
+    {
+      "name": "FAA NASR 28-day subscription",
+      "url": "https://www.faa.gov/air_traffic/flight_info/aeronav/aero_data/NASR_Subscription/",
+      "estimated_records": 400000,
+      "cadence": "every 28 days (AIRAC)",
+      "agent_query_hint": "Download the cycle zip (APT, NAV, FIX, AWY CSV/text) from the NASR page.",
+      "unit": "records",
+      "confidence": "medium",
+      "access": "open (US Government work)"
+    },
+    {
+      "name": "OurAirports",
+      "url": "https://davidmegginson.github.io/ourairports-data/airports.csv",
+      "estimated_records": 190000,
+      "cadence": "daily",
+      "agent_query_hint": "davidmegginson.github.io/ourairports-data/{airports,runways,airport-frequencies,navaids}.csv.",
+      "unit": "rows",
+      "confidence": "high",
+      "access": "open (public domain)"
+    },
+    {
+      "name": "OpenCorporates (open data for public benefit)",
+      "url": "https://opencorporates.com/info/our-data",
+      "estimated_records": 220000000,
+      "cadence": "continuous",
+      "agent_query_hint": "api.opencorporates.com/v0.4/companies/search?q=<q>&api_token=<token> after approval.",
+      "unit": "companies",
+      "confidence": "medium",
+      "access": "bulk is not freely downloadable; free for public-benefit applicants; API key needed"
+    },
+    {
+      "name": "UK Companies House free data products",
+      "url": "https://download.companieshouse.gov.uk/en_output.html",
+      "estimated_records": 17000000,
+      "cadence": "monthly (company data), daily (PSC)",
+      "agent_query_hint": "download.companieshouse.gov.uk/BasicCompanyDataAsOneFile-<date>.zip; PSC at /en_pscdata.html; streaming API needs a key.",
+      "unit": "records",
+      "confidence": "medium",
+      "access": "open (OGL v3)"
+    },
+    {
+      "name": "Natural Earth",
+      "url": "https://www.naturalearthdata.com/downloads/",
+      "estimated_records": 100000,
+      "cadence": "irregular",
+      "agent_query_hint": "naturalearth.s3.amazonaws.com/10m_cultural/ne_10m_admin_0_countries.zip.",
+      "unit": "features",
+      "confidence": "medium",
+      "access": "open (public domain)"
+    },
+    {
+      "name": "GADM administrative areas",
+      "url": "https://gadm.org/download_world.html",
+      "estimated_records": 356508,
+      "cadence": "irregular (v4.1)",
+      "agent_query_hint": "geodata.ucdavis.edu/gadm/gadm4.1/gadm_410-gpkg.zip.",
+      "unit": "admin units",
+      "confidence": "high",
+      "access": "free for non-commercial; redistribution restricted"
+    },
+    {
+      "name": "geoBoundaries",
+      "url": "https://www.geoboundaries.org/api/current/gbOpen/ALL/ALL/",
+      "estimated_records": 500000,
+      "cadence": "regular",
+      "agent_query_hint": "www.geoboundaries.org/api/current/gbOpen/<ISO3>/<ADM#>/ returns download URLs.",
+      "unit": "boundary polygons",
+      "confidence": "low",
+      "access": "open (CC BY 4.0)"
+    },
+    {
+      "name": "WorldPop gridded population",
+      "url": "https://hub.worldpop.org/rest/data",
+      "estimated_records": 12000,
+      "cadence": "annual",
+      "agent_query_hint": "hub.worldpop.org/rest/data/pop/wpgp for index; files at data.worldpop.org.",
+      "unit": "raster datasets",
+      "confidence": "medium",
+      "access": "open (CC BY 4.0)"
+    },
+    {
+      "name": "NASA POWER daily meteorology and solar",
+      "url": "https://power.larc.nasa.gov/api/temporal/daily/point?parameters=T2M&community=RE&longitude=0&latitude=0&start=20250101&end=20250103&format=JSON",
+      "estimated_records": 3300000000,
+      "cadence": "daily",
+      "agent_query_hint": "power.larc.nasa.gov/api/temporal/daily/point?parameters=T2M&community=RE&longitude=0&latitude=0&start=20250101&end=20250131&format=JSON.",
+      "unit": "grid-cell days (per parameter)",
+      "confidence": "medium",
+      "access": "open API (no key)"
+    },
+    {
+      "name": "USGS NWIS instantaneous values",
+      "url": "https://waterservices.usgs.gov/nwis/iv/?format=json&sites=01646500&parameterCd=00060&period=PT2H",
+      "estimated_records": 10000000000,
+      "cadence": "every 15 min",
+      "agent_query_hint": "waterservices.usgs.gov/nwis/iv/?format=json&sites=01646500&parameterCd=00060&period=P1D.",
+      "unit": "readings",
+      "confidence": "low",
+      "access": "open (no key)"
+    },
+    {
+      "name": "EPA AirNow and AQS historical air quality",
+      "url": "https://files.airnowtech.org/",
+      "estimated_records": 1500000000,
+      "cadence": "hourly",
+      "agent_query_hint": "files.airnowtech.org/airnow/<yyyy>/<yyyymmdd>/HourlyData_<yyyymmddhh>.dat; aqs.epa.gov/aqsweb/airdata/hourly_44201_<year>.zip.",
+      "unit": "hourly readings",
+      "confidence": "low",
+      "access": "files open; AirNow API needs a free key, AQS API needs email+key"
+    },
+    {
+      "name": "Open Charge Map EV charging",
+      "url": "https://api.openchargemap.io/v3/poi/",
+      "estimated_records": 350000,
+      "cadence": "continuous",
+      "agent_query_hint": "api.openchargemap.io/v3/poi/?output=json&countrycode=US&maxresults=100&key=<key>.",
+      "unit": "charging locations",
+      "confidence": "medium",
+      "access": "open data (CC BY-SA); API key recommended"
+    },
+    {
+      "name": "Transitland GTFS feeds and stops",
+      "url": "https://www.transit.land/",
+      "estimated_records": 4000000,
+      "cadence": "continuous",
+      "agent_query_hint": "transit.land/api/v2/rest/stops?apikey=<key>&limit=100.",
+      "unit": "stops",
+      "confidence": "low",
+      "access": "free key required for API"
+    },
+    {
+      "name": "Mobility Database GTFS catalog",
+      "url": "https://files.mobilitydatabase.org/feeds_v2.csv",
+      "estimated_records": 1000000000,
+      "cadence": "daily",
+      "agent_query_hint": "files.mobilitydatabase.org/feeds_v2.csv for feed URLs; download feeds and parse GTFS.",
+      "unit": "stop_times (aggregate)",
+      "confidence": "low",
+      "access": "catalog open; each feed has its own license"
+    }
+  ],
+  "added_in_this_pass": {
+    "count": 70,
+    "estimated_records": 219385498286
+  },
+  "skipped_or_restricted": [
+    {
+      "name": "Yahoo Finance historical",
+      "reason": "Not an open licensed dataset; ToS prohibit bulk redistribution."
+    },
+    {
+      "name": "Alexa top sites",
+      "reason": "Retired in 2022."
+    },
+    {
+      "name": "COCA (Corpus of Contemporary American English)",
+      "reason": "Full corpus is paid; only free samples."
+    },
+    {
+      "name": "AISHub",
+      "reason": "Data exchange requires contributing a feed; not open bulk."
+    },
+    {
+      "name": "exactEarth",
+      "reason": "Commercial; see NOAA MarineCadastre, Danish AIS and Global Fishing Watch alternatives."
+    },
+    {
+      "name": "Wikidata dumps / Freebase",
+      "reason": "Wikidata already listed; Freebase is frozen/legacy and covered by Wikidata."
+    },
+    {
+      "name": "Open Library works/editions; HDX catalog",
+      "reason": "Already listed as Open Library and HDX humanitarian datasets."
+    },
+    {
+      "name": "WhatsApp",
+      "reason": "No open data."
     }
   ]
 }

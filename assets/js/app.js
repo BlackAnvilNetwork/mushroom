@@ -1,4 +1,5 @@
 import { ADAPTERS } from "./adapters.js";
+import { WAVE2_ADAPTERS } from "./adapters-wave2.js";
 import { isFresh, SignalCache } from "./cache.js";
 import { moverStrip, renderCharts } from "./charts.js";
 import { buildDigest, digestMarkdown, digestPrompt } from "./digest.js";
@@ -22,6 +23,7 @@ const state = {
   bySource: new Map(),
   health: new Map(),
   catalog: null,
+  bulkIndex: null,
   query: "",
   pillar: "all",
   source: "all",
@@ -86,11 +88,13 @@ async function loadJson(path) {
 
 async function boot() {
   bindShell();
-  const [seed, catalog] = await Promise.all([
+  const [seed, catalog, bulkIndex] = await Promise.all([
     loadJson("./data/seed-snapshot.json").catch((error) => ({ signals: [], health: [], error: error.message })),
     loadJson("./data/sources-catalog.json").catch(() => null),
+    loadJson("./data/bulk-index.json").catch(() => null),
   ]);
   state.catalog = catalog;
+  state.bulkIndex = bulkIndex;
   for (const signal of seed.signals || []) {
     if (!state.bySource.has(signal.sourceId)) state.bySource.set(signal.sourceId, []);
     state.bySource.get(signal.sourceId).push(signal);
@@ -306,6 +310,32 @@ function renderDigest() {
       ]),
     ]),
   );
+  const briefing = digest.briefing || {};
+  const tell = briefing.tell_a_human || [];
+  const watch = briefing.watch_now || [];
+  if (tell.length || watch.length) {
+    wrap.append(
+      h("section", { class: "briefing" }, [
+        tell.length
+          ? h("article", { class: "briefing-card briefing-tell" }, [
+              h("p", { class: "kicker" }, "Tell a human"),
+              h("ul", {}, tell.map((line) => h("li", {}, line))),
+            ])
+          : null,
+        watch.length
+          ? h("article", { class: "briefing-card briefing-watch" }, [
+              h("p", { class: "kicker" }, "Watch now"),
+              h("ul", {}, watch.map((line) => h("li", {}, line))),
+            ])
+          : null,
+        h("footer", { class: "briefing-foot" }, [
+          h("span", {}, `Window ${digest.window_minutes || 15} min${briefing.gdelt_window ? ` · GDELT ${briefing.gdelt_window}` : ""}`),
+          h("button", { type: "button", class: "text-btn", onClick: () => copyText(digestPrompt(digest), "Briefing prompt copied") }, "Copy briefing prompt"),
+          h("span", { id: "copy-status", class: "muted", "aria-live": "polite" }, ""),
+        ]),
+      ]),
+    );
+  }
   const movers = h("div", { class: "mover-row" });
   movers.innerHTML = moverStrip(digest);
   if (movers.childNodes.length) wrap.append(h("section", { class: "panel" }, [h("h2", {}, "Market tape"), movers]));
@@ -505,6 +535,21 @@ function renderChartView() {
   return wrap;
 }
 
+const WAVE2_IDS = new Set(WAVE2_ADAPTERS.map((adapter) => adapter.id));
+
+function adapterWave(adapter) {
+  return adapter.wave || (WAVE2_IDS.has(adapter.id) ? "wave2" : "core");
+}
+
+function adapterWaveCounts() {
+  const counts = { core: 0, wave2: 0, wave3: 0 };
+  for (const adapter of ADAPTERS) {
+    const wave = adapterWave(adapter);
+    counts[wave] = (counts[wave] || 0) + 1;
+  }
+  return counts;
+}
+
 function renderSources() {
   const wrap = h("div", { class: "view" });
   const catalog = state.catalog?.sources || [];
@@ -522,6 +567,18 @@ function renderSources() {
     h("div", { class: "view-head" }, [
       h("h1", {}, "Source directory"),
       h("p", {}, `${filtered.length} of ${catalog.length} verified sources. Live adapters are marked on the health strip.`),
+    ]),
+  );
+  const waves = adapterWaveCounts();
+  const browserCount = ADAPTERS.filter((adapter) => adapter.delivery === "browser_direct").length;
+  wrap.append(
+    h("section", { class: "stat-strip" }, [
+      statTile(ADAPTERS.length.toLocaleString("en-US"), "Wired adapters"),
+      statTile(waves.core.toLocaleString("en-US"), "Core"),
+      statTile(waves.wave2.toLocaleString("en-US"), "Wave 2"),
+      statTile(waves.wave3.toLocaleString("en-US"), "Wave 3"),
+      statTile(browserCount.toLocaleString("en-US"), "Browser-direct"),
+      statTile(catalog.length.toLocaleString("en-US"), "Catalog sources"),
     ]),
   );
   const categories = [...new Set(catalog.map((source) => source.category_label))].sort();
@@ -583,7 +640,7 @@ function renderSources() {
           h("span", { class: `status status-${status}` }, status),
         ]),
         h("p", {}, [
-          `${adapter.categoryLabel} · cache ${adapter.ttlMinutes}m · ${adapter.delivery === "browser_direct" ? "browser" : "snapshot"}`,
+          `${adapter.categoryLabel} · ${adapterWave(adapter)} · cache ${adapter.ttlMinutes}m · ${adapter.delivery === "browser_direct" ? "browser" : "snapshot"}`,
         ]),
         h("p", { class: "muted" }, [
           row?.count != null ? `${row.count} signals` : "not loaded",
@@ -605,7 +662,7 @@ function renderSources() {
       ]),
     );
   }
-  wrap.append(h("section", {}, [h("h2", {}, `Wired adapters · ${ADAPTERS.length}`), wired]));
+  wrap.append(h("section", {}, [h("h2", {}, `Wired adapters · ${ADAPTERS.length} (core ${waves.core} · wave2 ${waves.wave2} · wave3 ${waves.wave3})`), wired]));
 
   const table = h("div", { class: "directory" });
   for (const source of filtered) {
@@ -655,24 +712,61 @@ const BULK_QUERIES = [
   ["arXiv", (q) => `https://export.arxiv.org/api/query?search_query=all:${encodeURIComponent(q)}&max_results=10`],
 ];
 
+function statTile(value, label) {
+  return h("div", { class: "stat-tile" }, [h("b", {}, value), h("span", {}, label)]);
+}
+
+function fmtCount(value) {
+  const n = Number(value);
+  if (!Number.isFinite(n)) return "—";
+  if (n >= 1e12) return `${(n / 1e12).toFixed(2)}T`;
+  if (n >= 1e9) return `${(n / 1e9).toFixed(1)}B`;
+  if (n >= 1e6) return `${Math.round(n / 1e6).toLocaleString("en-US")}M`;
+  return n.toLocaleString("en-US");
+}
+
+function bulkRecords(dataset) {
+  const key = String(dataset.name || "").toLowerCase();
+  const row = (state.bulkIndex?.datasets || []).find((item) => String(item.name || "").toLowerCase() === key);
+  return row?.estimated_records ?? dataset.estimated_records ?? null;
+}
+
 function renderBulk() {
   const wrap = h("div", { class: "view" });
-  const sets = state.catalog?.bulk_datasets || [];
+  const index = state.bulkIndex;
+  const sets = state.catalog?.bulk_datasets?.length ? state.catalog.bulk_datasets : index?.datasets || [];
+  const total = index?.total_estimated_records;
+  const trimmed = index?.total_estimated_records_excluding_common_crawl_and_osm;
   wrap.append(
     h("div", { class: "view-head" }, [
       h("h1", {}, "Bulk corpora over 100 million"),
       h("p", {}, "Free open corpora for agents and analysts. OpenAlex, Crossref, Wikidata, GDELT, GBIF, OSM and more — hundreds of millions to billions of records. Live 15-minute feeds stay on the Digest desk; these are the deep archives."),
     ]),
   );
+  if (total) {
+    wrap.append(
+      h("section", { class: "bulk-hero" }, [
+        h("p", { class: "kicker" }, "Estimated records across indexed corpora"),
+        h("p", { class: "bulk-total" }, [total.toLocaleString("en-US"), h("small", {}, ` ≈ ${fmtCount(total)}`)]),
+        h("p", { class: "muted" }, [
+          `${(index.dataset_count || sets.length).toLocaleString("en-US")} datasets`,
+          trimmed ? ` · ${fmtCount(trimmed)} without Common Crawl and OSM` : "",
+        ]),
+        index.note ? h("p", { class: "muted" }, index.note) : null,
+        h("a", { href: "./data/bulk-index.json", target: "_blank", rel: "noreferrer" }, "bulk-index.json"),
+      ]),
+    );
+  }
   const grid = h("div", { class: "bulk-grid" });
   for (const dataset of sets) {
-    const stat = heroNumber(dataset.measured) || heroNumber(dataset.estimate);
+    const records = bulkRecords(dataset);
+    const stat = records ? records.toLocaleString("en-US") : heroNumber(dataset.measured) || heroNumber(dataset.estimate);
     const query = BULK_QUERIES.find(([name]) => dataset.name.startsWith(name));
     const card = h("article", { class: "bulk-card" }, [
       h("p", { class: "stat" }, stat || "—"),
       h("h2", {}, dataset.name),
-      h("p", {}, dataset.estimate || ""),
-      h("p", { class: "muted" }, dataset.measured || ""),
+      h("p", {}, dataset.estimate || (records ? `~${fmtCount(records)} records` : "")),
+      h("p", { class: "muted" }, dataset.measured || dataset.agent_query_hint || ""),
       h("p", { class: "muted" }, `Cadence ${dataset.cadence}`),
       h("a", { href: dataset.url, target: "_blank", rel: "noreferrer" }, "Direct endpoint"),
     ]);
@@ -705,21 +799,32 @@ function renderAgent() {
       h("p", {}, "Copy the current 15-minute digest, or fetch the static JSON that ships with the site."),
     ]),
   );
+  const briefing = digest.briefing || {};
+  if (briefing.instruction) {
+    wrap.append(
+      h("section", { class: "panel briefing-panel" }, [
+        h("h2", {}, "Briefing for your agent"),
+        briefing.instruction ? h("p", {}, briefing.instruction) : null,
+        h("p", { class: "muted" }, `${briefing.tell_a_human?.length || 0} tell-a-human lines and ${briefing.watch_now?.length || 0} watch-now items are on the Digest desk and included in every copy button below. Refreshes every ${briefing.next_refresh_minutes || 15} minutes.`),
+      ]),
+    );
+  }
   const actions = h("div", { class: "agent-actions" }, [
     h("button", { type: "button", onClick: () => copyText(JSON.stringify(digest, null, 2), "Digest JSON copied") }, "Copy digest JSON"),
     h("button", { type: "button", onClick: () => copyText(digestMarkdown(digest), "Markdown copied") }, "Copy Markdown"),
-    h("button", { type: "button", onClick: () => copyText(digestPrompt(digest), "Prompt copied") }, "Copy LLM context"),
+    h("button", { type: "button", onClick: () => copyText(digestPrompt(digest), "Prompt copied") }, "Copy briefing prompt"),
   ]);
   wrap.append(actions);
   wrap.append(h("p", { id: "copy-status", class: "muted", "aria-live": "polite" }, ""));
   const links = h("ul", { class: "agent-links" });
   for (const [href, label] of [
     ["./data/windows/current.json", "Current 15-minute world slice"],
+    ["./data/windows/index.json", "Index of recent 15-minute windows"],
     ["./data/digest.json", "Seed digest JSON"],
     ["./data/manifest.json", "Fetch manifest"],
     ["./data/seed-snapshot.json", "Seed signals"],
     ["./data/search-index.json", "Compact search index"],
-    ["./data/bulk-index.json", "100M+ bulk corpora index"],
+    ["./data/bulk-index.json", "100M+ bulk corpora index (estimated_records)"],
     ["./data/sources-catalog.json", "Full source catalog"],
     ["./data/sources.json", "Catalog copy for agents"],
   ]) {

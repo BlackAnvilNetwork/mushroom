@@ -62,11 +62,12 @@
       "Wave2 expansion (2026-12-18, America/Phoenix): 228 new candidates were live-probed from the build box with the same MushroomAggregator user agent and CORS Origin header; 193 passed the verification rule and were appended with candidate_wave=wave2-2026-12-18, 35 failed or need keys and were appended to failed_or_key_required.",
       "Wave2 latency_ms, http_status, response_bytes and sample counts are single-sample live measurements; adapters for these ids are not yet wired in assets/adapters.js, so they are catalog candidates.",
       "Bulk datasets expanded from 16 to 59 corpora. Many bulk estimates are published or order-of-magnitude figures (Common Crawl, OpenStreetMap, NOAA NCEI, ERA5, Comtrade); each entry states what was measured live and what is estimated. data/bulk-index.json carries machine-readable estimated_records.",
-      "Demo-key sources (NASA DONKI, FEC, EIA, WAQI) use shared DEMO_KEY or demo tokens and may be throttled; register free keys for production."
+      "Demo-key sources (NASA DONKI, FEC, EIA, WAQI) use shared DEMO_KEY or demo tokens and may be throttled; register free keys for production.",
+      "Bulk datasets expanded again by 70 corpora (MusicBrainz, ROR, Open Payments, CT logs, FineWeb/Dolma/RedPajama, LAION, EIA/ENTSO-E, AIS, and more). Entry URLs were probed once (200/206 for most; 401/403 where keys or bot blocking apply); sizes are published or order-of-magnitude estimates, not downloaded counts. Restricted or non-open sources are listed in skipped_or_restricted_bulk."
     ],
     "wave2_test_run": "2026-12-18 (America/Phoenix), live probe of 228 additional candidates",
-    "bulk_datasets_count": 59,
-    "bulk_estimated_records_total": 129651536610
+    "bulk_datasets_count": 150,
+    "bulk_estimated_records_total": 351937034896
   },
   "sources": [
     {
@@ -16643,6 +16644,530 @@
       "cadence": "daily",
       "measured": "Companion to OpenAlex works (300M).",
       "estimate": "Tens of millions of author/institution entities linking the 300M works graph."
+    },
+    {
+      "name": "MusicBrainz database dumps",
+      "url": "https://data.metabrainz.org/pub/musicbrainz/data/fullexport/",
+      "cadence": "twice weekly dumps",
+      "measured": "Not downloaded in this pass; entry URL probe: HTTP 200 from build box 2026-12-18 (ranged GET). Size basis: ~2.8M artists, ~4.8M releases, ~40M recordings, plus works/labels/places; published stats pages.",
+      "estimate": "~50,000,000 entities (confidence: medium). Access: open (CC0 core data)."
+    },
+    {
+      "name": "Wiktionary (all language editions)",
+      "url": "https://dumps.wikimedia.org/enwiktionary/latest/",
+      "cadence": "every ~2 weeks (dumps), live API continuous",
+      "measured": "Not downloaded in this pass; entry URL probe: HTTP 200 from build box 2026-12-18 (ranged GET). Size basis: English Wiktionary ~9M pages; other editions add millions; Wikimedia siteinfo statistics. Structured extraction via kaikki.org.",
+      "estimate": "~12,000,000 entries (confidence: medium). Access: open (CC BY-SA)."
+    },
+    {
+      "name": "Project Gutenberg catalog and texts",
+      "url": "https://www.gutenberg.org/cache/epub/feeds/",
+      "cadence": "daily catalog; new books weekly",
+      "measured": "Not downloaded in this pass; entry URL probe: HTTP 206 from build box 2026-12-18 (ranged GET). Size basis: ~75,000 ebooks in the catalog; rdf-files.tar.bz2 and pg_catalog.csv list them all.",
+      "estimate": "~75,000 books (confidence: high). Access: open (public domain, US)."
+    },
+    {
+      "name": "LibriVox audiobook catalog",
+      "url": "https://librivox.org/api/feed/audiobooks?format=json&limit=1",
+      "cadence": "continuous",
+      "measured": "Not downloaded in this pass; entry URL probe: HTTP 200 from build box 2026-12-18 (ranged GET). Size basis: Roughly 20,000 volunteer audiobooks; API paginates with limit/offset.",
+      "estimate": "~20,000 recordings (confidence: medium). Access: open (public domain recordings)."
+    },
+    {
+      "name": "Openverse media index",
+      "url": "https://api.openverse.org/v1/images/",
+      "cadence": "continuous (Common Crawl and provider ingest)",
+      "measured": "Not downloaded in this pass; entry URL probe: HTTP 200 from build box 2026-12-18 (ranged GET). Size basis: Openverse states 800M+ openly licensed images and audio works; stats endpoint reports per-source counts.",
+      "estimate": "~800,000,000 image+audio records (confidence: medium). Access: open API (anonymous low rate; free key for more)."
+    },
+    {
+      "name": "Crossref Open Funder Registry / funders",
+      "url": "https://api.crossref.org/funders",
+      "cadence": "monthly registry refresh, continuous API",
+      "measured": "Not downloaded in this pass; entry URL probe: HTTP 200 from build box 2026-12-18 (ranged GET). Size basis: ~30k funder records; each links to millions of Crossref works via funder DOIs.",
+      "estimate": "~30,000 funders (confidence: medium). Access: open (CC0 metadata)."
+    },
+    {
+      "name": "ROR research organization registry (with GRID legacy)",
+      "url": "https://zenodo.org/communities/ror-data/records",
+      "cadence": "every ~2 months data dump (Zenodo); live API continuous",
+      "measured": "Not downloaded in this pass; entry URL probe: HTTP 200 from build box 2026-12-18 (ranged GET). Size basis: ROR holds ~120k organizations; GRID (~100k) was retired 2021 and its IDs are included as external IDs.",
+      "estimate": "~120,000 organizations (confidence: high). Access: open (CC0)."
+    },
+    {
+      "name": "DOE PAGES and OSTI.GOV records",
+      "url": "https://www.osti.gov/api/v1/records",
+      "cadence": "daily",
+      "measured": "Not downloaded in this pass; entry URL probe: HTTP 200 from build box 2026-12-18 (ranged GET). Size basis: OSTI.GOV holds millions of DOE technical reports, journal articles, datasets; DOE PAGES accepted manuscripts are a subset (hundreds of thousands).",
+      "estimate": "~5,000,000 records (confidence: low). Access: open (US Government work; API key not required)."
+    },
+    {
+      "name": "NSF awards (bulk XML/JSON by year)",
+      "url": "https://www.nsf.gov/awardsearch/download.jsp",
+      "cadence": "weekly",
+      "measured": "Not downloaded in this pass; entry URL probe: HTTP 206 from build box 2026-12-18 (ranged GET). Size basis: ~500k+ awards since 1959 per NSF award search; yearly zip files of XML.",
+      "estimate": "~520,000 awards (confidence: medium). Access: open (US Government work)."
+    },
+    {
+      "name": "NIH RePORTER projects and publications",
+      "url": "https://api.reporter.nih.gov/",
+      "cadence": "weekly",
+      "measured": "Not downloaded in this pass; entry URL probe: HTTP 206 from build box 2026-12-18 (ranged GET). Size basis: ~3M+ NIH-funded projects since 1985; ExPORTER CSV bulk also links millions of publications and patents.",
+      "estimate": "~3,200,000 projects (confidence: medium). Access: open (US Government work)."
+    },
+    {
+      "name": "CMS Open Payments (industry payments to physicians)",
+      "url": "https://openpaymentsdata.cms.gov/",
+      "cadence": "annual (June) with updates",
+      "measured": "Not downloaded in this pass; entry URL probe: HTTP 200 from build box 2026-12-18 (ranged GET). Size basis: General payments run ~14-15M rows per program year across 2013 onward; research and ownership files add more.",
+      "estimate": "~120,000,000 payment records (confidence: medium). Access: open (US Government work, no key for downloads)."
+    },
+    {
+      "name": "CMS Medicare provider utilization and Part D prescribers",
+      "url": "https://data.cms.gov/data.json",
+      "cadence": "annual",
+      "measured": "Not downloaded in this pass; entry URL probe: HTTP 200 from build box 2026-12-18 (ranged GET). Size basis: Part B by provider/service ~10M rows per year, Part D prescriber/drug ~25M per year, multiple years plus DME and inpatient files; sum is a rough order of magnitude.",
+      "estimate": "~250,000,000 rows (confidence: low). Access: open (US Government work)."
+    },
+    {
+      "name": "FRED / ALFRED economic series (bulk CSV)",
+      "url": "https://fred.stlouisfed.org/",
+      "cadence": "daily",
+      "measured": "Not downloaded in this pass; entry URL probe: HTTP 200 from build box 2026-12-18 (ranged GET). Size basis: ~800k+ series; fred.stlouisfed.org/graph/fredgraph.csv?id=<SERIES> needs no key. ALFRED adds vintage history. Observation total is an extrapolation.",
+      "estimate": "~250,000,000 observations (confidence: low). Access: open site CSV (fredgraph.csv, no key); API needs free key."
+    },
+    {
+      "name": "Kenneth French Data Library",
+      "url": "https://mba.tuck.dartmouth.edu/pages/faculty/ken.french/data_library.html",
+      "cadence": "monthly",
+      "measured": "Not downloaded in this pass; entry URL probe: HTTP 206 from build box 2026-12-18 (ranged GET). Size basis: ~300 factor and portfolio datasets, daily from 1926 and monthly series.",
+      "estimate": "~5,000,000 rows (confidence: medium). Access: open (free CSV zips; cite author)."
+    },
+    {
+      "name": "CryptoCompare historical OHLCV",
+      "url": "https://min-api.cryptocompare.com/data/v2/histoday",
+      "cadence": "continuous",
+      "measured": "Not downloaded in this pass; entry URL probe: HTTP 401 from build box 2026-12-18 (ranged GET); likely needs key, login or blocks bots. Size basis: Roughly 8k+ coins by ~1.5k days daily candles; minute/hour history is rate-limited on the free tier.",
+      "estimate": "~12,000,000 daily candles (confidence: low). Access: free tier needs API key; not fully open."
+    },
+    {
+      "name": "Blockchain.com charts API",
+      "url": "https://api.blockchain.info/charts/transactions-per-second?timespan=all&format=json",
+      "cadence": "hourly to daily",
+      "measured": "Not downloaded in this pass; entry URL probe: HTTP 502 from build box 2026-12-18 (ranged GET). Size basis: ~60 Bitcoin charts with ~6k daily points each.",
+      "estimate": "~400,000 data points (confidence: medium). Access: open (no key; rate limited)."
+    },
+    {
+      "name": "Bitcoin blockchain via mempool.space / Blockstream Esplora",
+      "url": "https://mempool.space/api/blocks/tip/height",
+      "cadence": "every ~10 min (new block)",
+      "measured": "Not downloaded in this pass; entry URL probe: HTTP 200 from build box 2026-12-18 (ranged GET). Size basis: Bitcoin chain holds on the order of 1B+ transactions; block height from /blocks/tip/height.",
+      "estimate": "~1,200,000,000 transactions (confidence: medium). Access: open API (public rate limits; self-host for bulk)."
+    },
+    {
+      "name": "Lightning Network gossip graph",
+      "url": "https://mempool.space/api/v1/lightning/statistics/latest",
+      "cadence": "every ~10 min",
+      "measured": "Not downloaded in this pass; entry URL probe: HTTP 200 from build box 2026-12-18 (ranged GET). Size basis: Current graph on the order of 10k-15k nodes and 40k-60k public channels; figure covers retained historical snapshots as a rough bound.",
+      "estimate": "~200,000 nodes+channels (snapshots) (confidence: low). Access: open API; gossip also via own node."
+    },
+    {
+      "name": "Rapid7 Open Data (Project Sonar)",
+      "url": "https://opendata.rapid7.com/",
+      "cadence": "weekly to monthly",
+      "measured": "Not downloaded in this pass; entry URL probe: HTTP 206 from build box 2026-12-18 (ranged GET). Size basis: Forward DNS and reverse DNS sets historically held billions of records; Sonar studies now sit behind sign-in, so check current access.",
+      "estimate": "~2,000,000,000 scan records (confidence: low). Access: free account/registration; access terms apply."
+    },
+    {
+      "name": "Censys public research datasets",
+      "url": "https://search.censys.io/search?resource=hosts",
+      "cadence": "daily",
+      "measured": "Not downloaded in this pass; entry URL probe: HTTP 403 from build box 2026-12-18 (ranged GET); likely needs key, login or blocks bots. Size basis: Internet-wide host and certificate snapshots; scale shown is an order-of-magnitude bound per snapshot.",
+      "estimate": "~200,000,000 host records (confidence: low). Access: free research access (BigQuery / account terms)."
+    },
+    {
+      "name": "Certificate Transparency logs (Google CT and others)",
+      "url": "https://ct.googleapis.com/logs/us1/argon2026h2/ct/v1/get-sth",
+      "cadence": "continuous",
+      "measured": "Not downloaded in this pass; entry URL probe: HTTP 206 from build box 2026-12-18 (ranged GET). Size basis: CT logs together hold well above 10B certificate entries; per-log tree_size from get-sth.",
+      "estimate": "~15,000,000,000 log entries (confidence: low). Access: open (RFC 6962 APIs); crt.sh as aggregator."
+    },
+    {
+      "name": "Majestic Million",
+      "url": "https://downloads.majestic.com/majestic_million.csv",
+      "cadence": "daily",
+      "measured": "Not downloaded in this pass; entry URL probe: HTTP 206 from build box 2026-12-18 (ranged GET). Size basis: Top 1M domains by referring subnets; single CSV.",
+      "estimate": "~1,000,000 domains (confidence: high). Access: open (CC BY 3.0)."
+    },
+    {
+      "name": "Tranco top sites ranking",
+      "url": "https://tranco-list.eu/top-1m.csv.zip",
+      "cadence": "daily",
+      "measured": "Not downloaded in this pass; entry URL probe: HTTP 206 from build box 2026-12-18 (ranged GET). Size basis: Combines Majestic, Umbrella, Farsight, Chrome UX; 1M domains per daily list, with archives of past lists.",
+      "estimate": "~1,000,000 domains (confidence: high). Access: open (research ranking; cite Tranco)."
+    },
+    {
+      "name": "Cisco Umbrella popularity list",
+      "url": "https://s3-us-west-1.amazonaws.com/umbrella-static/top-1m.csv.zip",
+      "cadence": "daily",
+      "measured": "Not downloaded in this pass; entry URL probe: HTTP 206 from build box 2026-12-18 (ranged GET). Size basis: Top 1M DNS-queried domains; availability has been changing, so confirm before depending on it.",
+      "estimate": "~1,000,000 domains (confidence: medium). Access: open download; verify the list is still published."
+    },
+    {
+      "name": "Google Books Ngrams",
+      "url": "https://storage.googleapis.com/books/ngrams/books/datasetsv3.html",
+      "cadence": "static (version 3, 2020)",
+      "measured": "Not downloaded in this pass; entry URL probe: HTTP 206 from build box 2026-12-18 (ranged GET). Size basis: Version 3 spans 1-5 grams across several languages, trillions of tokens; row count is an order-of-magnitude estimate.",
+      "estimate": "~10,000,000,000 ngram rows (confidence: low). Access: open (CC BY 3.0)."
+    },
+    {
+      "name": "OPUS parallel corpora",
+      "url": "https://opus.nlpl.eu/",
+      "cadence": "irregular",
+      "measured": "Not downloaded in this pass; entry URL probe: HTTP 200 from build box 2026-12-18 (ranged GET). Size basis: OPUS aggregates OpenSubtitles, ParaCrawl, Europarl, UN, etc.; published totals are billions of aligned segments.",
+      "estimate": "~3,000,000,000 sentence pairs (confidence: low). Access: open (per-corpus licenses)."
+    },
+    {
+      "name": "ParaCrawl web-scale parallel corpora",
+      "url": "https://paracrawl.eu/",
+      "cadence": "release per version",
+      "measured": "Not downloaded in this pass; entry URL probe: HTTP 200 from build box 2026-12-18 (ranged GET). Size basis: Releases cover 40+ languages vs English with hundreds of millions of pairs.",
+      "estimate": "~500,000,000 sentence pairs (confidence: low). Access: open (CC0 for the corpus, content is crawled web)."
+    },
+    {
+      "name": "OSCAR multilingual web corpus",
+      "url": "https://oscar-project.org/",
+      "cadence": "periodic (yearly)",
+      "measured": "Not downloaded in this pass; entry URL probe: HTTP 206 from build box 2026-12-18 (ranged GET). Size basis: Common Crawl derived, ~150+ languages, around a billion documents in recent editions.",
+      "estimate": "~1,000,000,000 documents (confidence: low). Access: gated on Hugging Face (terms and login)."
+    },
+    {
+      "name": "RedPajama-Data-v2",
+      "url": "https://huggingface.co/datasets/togethercomputer/RedPajama-Data-V2",
+      "cadence": "static",
+      "measured": "Not downloaded in this pass; entry URL probe: HTTP 200 from build box 2026-12-18 (ranged GET). Size basis: Together reports ~30T tokens and >100B raw documents with quality signals.",
+      "estimate": "~100,000,000,000 documents (confidence: medium). Access: open (Apache-2.0 tooling; underlying data is web text)."
+    },
+    {
+      "name": "Dolma (AI2 pretraining corpus)",
+      "url": "https://huggingface.co/datasets/allenai/dolma",
+      "cadence": "versioned releases",
+      "measured": "Not downloaded in this pass; entry URL probe: HTTP 200 from build box 2026-12-18 (ranged GET). Size basis: ~3T tokens in v1.6/1.7; document counts are an estimate from released shard stats.",
+      "estimate": "~4,000,000,000 documents (confidence: low). Access: open (ImpACT license terms)."
+    },
+    {
+      "name": "FineWeb and FineWeb-Edu",
+      "url": "https://huggingface.co/datasets/HuggingFaceFW/fineweb",
+      "cadence": "periodic CC dumps",
+      "measured": "Not downloaded in this pass; entry URL probe: HTTP 200 from build box 2026-12-18 (ranged GET). Size basis: FineWeb reports ~15T tokens; FineWeb-Edu ~1.3T tokens. Document count is an estimate.",
+      "estimate": "~22,000,000,000 documents (confidence: low). Access: open (ODC-By)."
+    },
+    {
+      "name": "The Pile",
+      "url": "https://huggingface.co/datasets/EleutherAI/pile",
+      "cadence": "static",
+      "measured": "Not downloaded in this pass; entry URL probe: HTTP 200 from build box 2026-12-18 (ranged GET). Size basis: 825 GiB, 22 sub-corpora, ~210M documents.",
+      "estimate": "~210,000,000 documents (confidence: medium). Access: availability limited after copyright takedowns; verify before use."
+    },
+    {
+      "name": "LAION-5B / Re-LAION",
+      "url": "https://laion.ai/blog/relaion-5b/",
+      "cadence": "static",
+      "measured": "Not downloaded in this pass; entry URL probe: HTTP 206 from build box 2026-12-18 (ranged GET). Size basis: Re-LAION-5B was republished after safety filtering; original 5.85B pairs.",
+      "estimate": "~5,500,000,000 image-text pairs (confidence: medium). Access: metadata parquet open (CC BY 4.0); images are third-party URLs."
+    },
+    {
+      "name": "ImageNet (ILSVRC and full 21k)",
+      "url": "https://www.image-net.org/download.php",
+      "cadence": "static",
+      "measured": "Not downloaded in this pass; entry URL probe: unreachable from build box 2026-12-18 (URLError). Size basis: 14.2M images across 21,841 synsets; ILSVRC-1k is 1.28M training images.",
+      "estimate": "~14,197,122 images (confidence: high). Access: non-commercial research terms; registration required."
+    },
+    {
+      "name": "MS COCO",
+      "url": "https://cocodataset.org/#download",
+      "cadence": "static",
+      "measured": "Not downloaded in this pass; entry URL probe: HTTP 206 from build box 2026-12-18 (ranged GET). Size basis: ~330k images, ~1.5M object instances, 5 captions per image.",
+      "estimate": "~1,830,000 images+instances (confidence: high). Access: annotations CC BY 4.0; images per Flickr terms."
+    },
+    {
+      "name": "Open Images V7",
+      "url": "https://storage.googleapis.com/openimages/web/index.html",
+      "cadence": "static (V7, 2022)",
+      "measured": "Not downloaded in this pass; entry URL probe: HTTP 206 from build box 2026-12-18 (ranged GET). Size basis: ~9M images, ~16M boxes, ~61M image-level labels.",
+      "estimate": "~9,000,000 images (confidence: high). Access: annotations CC BY 4.0; images CC BY 2.0."
+    },
+    {
+      "name": "AudioSet",
+      "url": "https://research.google.com/audioset/",
+      "cadence": "static",
+      "measured": "Not downloaded in this pass; entry URL probe: HTTP 206 from build box 2026-12-18 (ranged GET). Size basis: 2.08M segments across 527 classes; fetch the CSV, not audio.",
+      "estimate": "~2,084,320 10s clips (confidence: high). Access: annotations CC BY 4.0; audio is YouTube-hosted."
+    },
+    {
+      "name": "Mozilla Common Voice",
+      "url": "https://commonvoice.mozilla.org/en/datasets",
+      "cadence": "quarterly releases",
+      "measured": "Not downloaded in this pass; entry URL probe: HTTP 206 from build box 2026-12-18 (ranged GET). Size basis: Recent releases list ~30k hours in 100+ languages; clip count estimated at ~25M.",
+      "estimate": "~25,000,000 audio clips (confidence: low). Access: open (CC0)."
+    },
+    {
+      "name": "LibriSpeech",
+      "url": "https://www.openslr.org/12",
+      "cadence": "static",
+      "measured": "Not downloaded in this pass; entry URL probe: HTTP 200 from build box 2026-12-18 (ranged GET). Size basis: ~1000 hours, ~292k utterances.",
+      "estimate": "~292,000 utterances (confidence: high). Access: open (CC BY 4.0)."
+    },
+    {
+      "name": "CORD-19 (COVID-19 Open Research Dataset)",
+      "url": "https://ai2-semanticscholar-cord-19.s3-us-west-2.amazonaws.com/historical_releases.html",
+      "cadence": "frozen (final release 2022)",
+      "measured": "Not downloaded in this pass; entry URL probe: HTTP 206 from build box 2026-12-18 (ranged GET). Size basis: Final release carried over 1M papers and preprints.",
+      "estimate": "~1,056,000 papers (confidence: medium). Access: open (per-paper licenses)."
+    },
+    {
+      "name": "Johns Hopkins CSSE COVID-19 time series",
+      "url": "https://github.com/CSSEGISandData/COVID-19",
+      "cadence": "frozen March 2023",
+      "measured": "Not downloaded in this pass; entry URL probe: HTTP 206 from build box 2026-12-18 (ranged GET). Size basis: Daily reports and time series for ~3.5k locations over ~1,100 days.",
+      "estimate": "~6,000,000 rows (confidence: medium). Access: open (CC BY 4.0)."
+    },
+    {
+      "name": "Our World in Data COVID-19",
+      "url": "https://github.com/owid/covid-19-data",
+      "cadence": "frozen (archived)",
+      "measured": "Not downloaded in this pass; entry URL probe: HTTP 206 from build box 2026-12-18 (ranged GET). Size basis: ~430k country-date rows.",
+      "estimate": "~430,000 rows (confidence: high). Access: open (CC BY)."
+    },
+    {
+      "name": "Climate TRACE emissions assets",
+      "url": "https://climatetrace.org/data",
+      "cadence": "annual with monthly updates",
+      "measured": "Not downloaded in this pass; entry URL probe: HTTP 206 from build box 2026-12-18 (ranged GET). Size basis: Project reports hundreds of millions of tracked sources in recent versions; confirm current count.",
+      "estimate": "~350,000,000 emitting assets (confidence: low). Access: open (CC BY 4.0)."
+    },
+    {
+      "name": "EDGAR (JRC) greenhouse gas emissions",
+      "url": "https://edgar.jrc.ec.europa.eu/",
+      "cadence": "annual",
+      "measured": "Not downloaded in this pass; entry URL probe: HTTP 200 from build box 2026-12-18 (ranged GET). Size basis: Country-sector-year tables plus 0.1 degree grids by year; rough combined count.",
+      "estimate": "~5,000,000 rows/cells (confidence: low). Access: open (CC BY 4.0)."
+    },
+    {
+      "name": "Global Carbon Project budgets",
+      "url": "https://globalcarbonbudget.org/carbonbudget/",
+      "cadence": "annual (Nov/Dec)",
+      "measured": "Not downloaded in this pass; entry URL probe: HTTP 200 from build box 2026-12-18 (ranged GET). Size basis: Global, national and land-use carbon budget tables; small but heavily reused.",
+      "estimate": "~100,000 rows (confidence: medium). Access: open (CC BY 4.0)."
+    },
+    {
+      "name": "IEA free data subsets",
+      "url": "https://www.iea.org/data-and-statistics/data-product/free-energy-statistics",
+      "cadence": "varies",
+      "measured": "Not downloaded in this pass; entry URL probe: HTTP 403 from build box 2026-12-18 (ranged GET); likely needs key, login or blocks bots. Size basis: Free energy statistics and Data Browser extracts; bulk detail is licensed.",
+      "estimate": "~1,000,000 rows (confidence: low). Access: free subsets only; most IEA data is paid."
+    },
+    {
+      "name": "EIA bulk downloads and API v2",
+      "url": "https://www.eia.gov/opendata/bulk/",
+      "cadence": "hourly (EIA-930) to annual",
+      "measured": "Not downloaded in this pass; entry URL probe: HTTP 403 from build box 2026-12-18 (ranged GET); likely needs key, login or blocks bots. Size basis: Bulk manifests cover ~1M+ series; EIA-930 hourly grid data alone is tens of millions of rows.",
+      "estimate": "~200,000,000 data points (confidence: low). Access: open bulk; API needs free key."
+    },
+    {
+      "name": "ENTSO-E Transparency Platform",
+      "url": "https://transparency.entsoe.eu/",
+      "cadence": "15 min to hourly",
+      "measured": "Not downloaded in this pass; entry URL probe: HTTP 206 from build box 2026-12-18 (ranged GET). Size basis: Load, generation per type, flows, prices across 35+ countries since 2015.",
+      "estimate": "~1,000,000,000 data points (confidence: low). Access: free security token (registration)."
+    },
+    {
+      "name": "Open Power System Data",
+      "url": "https://data.open-power-system-data.org/",
+      "cadence": "periodic",
+      "measured": "Not downloaded in this pass; entry URL probe: HTTP 200 from build box 2026-12-18 (ranged GET). Size basis: Time series (60-min, 30-min, 15-min), conventional and renewable plants, weather.",
+      "estimate": "~5,000,000 rows (confidence: medium). Access: open (CC BY / ODbL packages)."
+    },
+    {
+      "name": "WRI Global Power Plant Database",
+      "url": "https://datasets.wri.org/dataset/globalpowerplantdatabase",
+      "cadence": "static (v1.3)",
+      "measured": "Not downloaded in this pass; entry URL probe: HTTP 200 from build box 2026-12-18 (ranged GET). Size basis: 34,936 power plants in 167 countries.",
+      "estimate": "~34,936 plants (confidence: high). Access: open (CC BY 4.0)."
+    },
+    {
+      "name": "Resource Watch catalog",
+      "url": "https://resourcewatch.org/data/explore",
+      "cadence": "continuous",
+      "measured": "Not downloaded in this pass; entry URL probe: HTTP 200 from build box 2026-12-18 (ranged GET). Size basis: Aggregator of ~400 environmental/social layers, each with their own size.",
+      "estimate": "~400 datasets (confidence: low). Access: open API; per-dataset licenses."
+    },
+    {
+      "name": "Global Forest Watch alerts and tree cover",
+      "url": "https://data.globalforestwatch.org/",
+      "cadence": "daily to weekly",
+      "measured": "Not downloaded in this pass; entry URL probe: HTTP 200 from build box 2026-12-18 (ranged GET). Size basis: GLAD/integrated deforestation alerts number in the hundreds of millions of pixels; tree cover loss is global 30 m raster.",
+      "estimate": "~200,000,000 alert records (confidence: low). Access: open (CC BY 4.0); GFW Data API key for programmatic use."
+    },
+    {
+      "name": "Global Fishing Watch public datasets",
+      "url": "https://globalfishingwatch.org/data-download/",
+      "cadence": "quarterly to daily",
+      "measured": "Not downloaded in this pass; entry URL probe: HTTP 206 from build box 2026-12-18 (ranged GET). Size basis: Apparent fishing effort by gridcell/day and vessel identity tables; row count approximate.",
+      "estimate": "~400,000,000 rows (confidence: low). Access: open (CC BY 4.0; free API token)."
+    },
+    {
+      "name": "NOAA / MarineCadastre US AIS vessel tracks",
+      "url": "https://hub.marinecadastre.gov/pages/vesseltraffic",
+      "cadence": "annual archives (daily files)",
+      "measured": "Not downloaded in this pass; entry URL probe: HTTP 200 from build box 2026-12-18 (ranged GET). Size basis: Daily US coastal AIS files since 2009; several million rows per day. AISHub is data-sharing only, so it is not listed as open.",
+      "estimate": "~10,000,000,000 AIS position messages (confidence: low). Access: open (US Government work)."
+    },
+    {
+      "name": "Danish Maritime Authority AIS",
+      "url": "https://web.ais.dk/aisdata/",
+      "cadence": "daily",
+      "measured": "Not downloaded in this pass; entry URL probe: unreachable from build box 2026-12-18 (URLError). Size basis: Daily CSV zips with tens of millions of messages per day; this is a conservative multi-year lower-bound estimate.",
+      "estimate": "~20,000,000,000 AIS position messages (confidence: low). Access: open download."
+    },
+    {
+      "name": "OpenSky Network historical state vectors",
+      "url": "https://opensky-network.org/data/impala",
+      "cadence": "continuous",
+      "measured": "Not downloaded in this pass; entry URL probe: unreachable from build box 2026-12-18 (URLError). Size basis: Multi-billion ADS-B state vectors; open Zenodo flight-list releases cover tens of millions of flights.",
+      "estimate": "~5,000,000,000 state vectors (confidence: low). Access: free research account; Impala access requires approval; Zenodo flight lists open."
+    },
+    {
+      "name": "FAA NASR 28-day subscription",
+      "url": "https://www.faa.gov/air_traffic/flight_info/aeronav/aero_data/NASR_Subscription/",
+      "cadence": "every 28 days (AIRAC)",
+      "measured": "Not downloaded in this pass; entry URL probe: HTTP 403 from build box 2026-12-18 (ranged GET); likely needs key, login or blocks bots. Size basis: Airports, runways, navaids, fixes, airways, procedures.",
+      "estimate": "~400,000 records (confidence: medium). Access: open (US Government work)."
+    },
+    {
+      "name": "OurAirports",
+      "url": "https://davidmegginson.github.io/ourairports-data/airports.csv",
+      "cadence": "daily",
+      "measured": "Not downloaded in this pass; entry URL probe: HTTP 206 from build box 2026-12-18 (ranged GET). Size basis: ~80k airports plus runways, frequencies, navaids.",
+      "estimate": "~190,000 rows (confidence: high). Access: open (public domain)."
+    },
+    {
+      "name": "OpenCorporates (open data for public benefit)",
+      "url": "https://opencorporates.com/info/our-data",
+      "cadence": "continuous",
+      "measured": "Not downloaded in this pass; entry URL probe: HTTP 206 from build box 2026-12-18 (ranged GET). Size basis: Claims 200M+ companies in 140+ jurisdictions; open licence applies to public-benefit use.",
+      "estimate": "~220,000,000 companies (confidence: medium). Access: bulk is not freely downloadable; free for public-benefit applicants; API key needed."
+    },
+    {
+      "name": "UK Companies House free data products",
+      "url": "https://download.companieshouse.gov.uk/en_output.html",
+      "cadence": "monthly (company data), daily (PSC)",
+      "measured": "Not downloaded in this pass; entry URL probe: HTTP 206 from build box 2026-12-18 (ranged GET). Size basis: ~5.6M live companies in BasicCompanyData; PSC snapshot adds over 10M person records.",
+      "estimate": "~17,000,000 records (confidence: medium). Access: open (OGL v3)."
+    },
+    {
+      "name": "Natural Earth",
+      "url": "https://www.naturalearthdata.com/downloads/",
+      "cadence": "irregular",
+      "measured": "Not downloaded in this pass; entry URL probe: HTTP 200 from build box 2026-12-18 (ranged GET). Size basis: 1:10m/50m/110m cultural and physical layers, ~hundreds of layers.",
+      "estimate": "~100,000 features (confidence: medium). Access: open (public domain)."
+    },
+    {
+      "name": "GADM administrative areas",
+      "url": "https://gadm.org/download_world.html",
+      "cadence": "irregular (v4.1)",
+      "measured": "Not downloaded in this pass; entry URL probe: HTTP 206 from build box 2026-12-18 (ranged GET). Size basis: 356,508 administrative areas across 6 levels.",
+      "estimate": "~356,508 admin units (confidence: high). Access: free for non-commercial; redistribution restricted."
+    },
+    {
+      "name": "geoBoundaries",
+      "url": "https://www.geoboundaries.org/api/current/gbOpen/ALL/ALL/",
+      "cadence": "regular",
+      "measured": "Not downloaded in this pass; entry URL probe: HTTP 200 from build box 2026-12-18 (ranged GET). Size basis: Global ADM0-ADM5 boundaries for ~200 countries; polygon count approximate.",
+      "estimate": "~500,000 boundary polygons (confidence: low). Access: open (CC BY 4.0)."
+    },
+    {
+      "name": "WorldPop gridded population",
+      "url": "https://hub.worldpop.org/rest/data",
+      "cadence": "annual",
+      "measured": "Not downloaded in this pass; entry URL probe: HTTP 200 from build box 2026-12-18 (ranged GET). Size basis: Hundreds of country-year rasters at 100 m / 1 km; unit is rasters not cells.",
+      "estimate": "~12,000 raster datasets (confidence: medium). Access: open (CC BY 4.0)."
+    },
+    {
+      "name": "NASA POWER daily meteorology and solar",
+      "url": "https://power.larc.nasa.gov/api/temporal/daily/point?parameters=T2M&community=RE&longitude=0&latitude=0&start=20250101&end=20250103&format=JSON",
+      "cadence": "daily",
+      "measured": "Not downloaded in this pass; entry URL probe: HTTP 200 from build box 2026-12-18 (ranged GET). Size basis: 0.5 x 0.625 degree grid (~207k cells) over ~16k days, ~300 parameters; count is cell-days for a single parameter.",
+      "estimate": "~3,300,000,000 grid-cell days (per parameter) (confidence: medium). Access: open API (no key)."
+    },
+    {
+      "name": "USGS NWIS instantaneous values",
+      "url": "https://waterservices.usgs.gov/nwis/iv/?format=json&sites=01646500&parameterCd=00060&period=PT2H",
+      "cadence": "every 15 min",
+      "measured": "Not downloaded in this pass; entry URL probe: HTTP 200 from build box 2026-12-18 (ranged GET). Size basis: ~12k real-time sites at 15 min with several parameters each, archived since ~2007; estimated.",
+      "estimate": "~10,000,000,000 readings (confidence: low). Access: open (no key)."
+    },
+    {
+      "name": "EPA AirNow and AQS historical air quality",
+      "url": "https://files.airnowtech.org/",
+      "cadence": "hourly",
+      "measured": "Not downloaded in this pass; entry URL probe: HTTP 206 from build box 2026-12-18 (ranged GET). Size basis: AirNow hourly files and AQS pre-generated yearly files cover decades; sum is a rough bound.",
+      "estimate": "~1,500,000,000 hourly readings (confidence: low). Access: files open; AirNow API needs a free key, AQS API needs email+key."
+    },
+    {
+      "name": "Open Charge Map EV charging",
+      "url": "https://api.openchargemap.io/v3/poi/",
+      "cadence": "continuous",
+      "measured": "Not downloaded in this pass; entry URL probe: HTTP 403 from build box 2026-12-18 (ranged GET); likely needs key, login or blocks bots. Size basis: ~300k+ charge points worldwide.",
+      "estimate": "~350,000 charging locations (confidence: medium). Access: open data (CC BY-SA); API key recommended."
+    },
+    {
+      "name": "Transitland GTFS feeds and stops",
+      "url": "https://www.transit.land/",
+      "cadence": "continuous",
+      "measured": "Not downloaded in this pass; entry URL probe: HTTP 200 from build box 2026-12-18 (ranged GET). Size basis: Thousands of feeds and millions of stops; count estimated.",
+      "estimate": "~4,000,000 stops (confidence: low). Access: free key required for API."
+    },
+    {
+      "name": "Mobility Database GTFS catalog",
+      "url": "https://files.mobilitydatabase.org/feeds_v2.csv",
+      "cadence": "daily",
+      "measured": "Not downloaded in this pass; entry URL probe: HTTP 206 from build box 2026-12-18 (ranged GET). Size basis: ~6k feeds; stop_times totals are order-of-magnitude.",
+      "estimate": "~1,000,000,000 stop_times (aggregate) (confidence: low). Access: catalog open; each feed has its own license."
+    }
+  ],
+  "skipped_or_restricted_bulk": [
+    {
+      "name": "Yahoo Finance historical",
+      "reason": "Not an open licensed dataset; ToS prohibit bulk redistribution."
+    },
+    {
+      "name": "Alexa top sites",
+      "reason": "Retired in 2022."
+    },
+    {
+      "name": "COCA (Corpus of Contemporary American English)",
+      "reason": "Full corpus is paid; only free samples."
+    },
+    {
+      "name": "AISHub",
+      "reason": "Data exchange requires contributing a feed; not open bulk."
+    },
+    {
+      "name": "exactEarth",
+      "reason": "Commercial; see NOAA MarineCadastre, Danish AIS and Global Fishing Watch alternatives."
+    },
+    {
+      "name": "Wikidata dumps / Freebase",
+      "reason": "Wikidata already listed; Freebase is frozen/legacy and covered by Wikidata."
+    },
+    {
+      "name": "Open Library works/editions; HDX catalog",
+      "reason": "Already listed as Open Library and HDX humanitarian datasets."
+    },
+    {
+      "name": "WhatsApp",
+      "reason": "No open data."
     }
   ]
 }
