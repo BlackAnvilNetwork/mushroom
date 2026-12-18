@@ -16,6 +16,7 @@ import { renderTop100CryptoPanel } from "./measured-top100.js";
 import { classifyContentDesk, CONTENT_DESKS, matchesTierFilter, rankFeed, rankSignal, renderRankBadge, renderRankingBar } from "./ranking.js";
 import { buildCohortContext, buildIntelligenceProfile, renderBadgeStrip } from "./intelligence-badges.js";
 import { sanitizeSignal, sanitizeSignalUrl } from "./signal-hygiene.js";
+import { applyHashParams, renderRadioView, setRadioHostView } from "./radio-map.js";
 import {
   applyClusterBoost,
   dedupeSignals,
@@ -91,7 +92,7 @@ const state = {
   source: "all",
   sort: "score",
   window: "all",
-  view: location.hash.replace("#", "") || "digest",
+  view: (location.hash.replace(/^#/, "").split("&")[0] || "digest"),
   pageSize: 100,
   feedStatus: "all",
   feedDesk: "all",
@@ -114,6 +115,7 @@ const VIEWS = [
   ["sources", "Feeds"],
   ["bulk", "Deep now"],
   ["agent", "Agents"],
+  ["radio", "Radio"],
 ];
 
 function scheduleRender() {
@@ -556,8 +558,14 @@ function render() {
     root.append(renderBulk());
     ensureBulkLive();
   } else if (state.view === "agent") root.append(renderAgent());
+  else if (state.view === "radio") root.append(renderRadioView());
   else root.append(renderDigest());
   if (state.view === "digest" && state.worldMode === "map") mountAtlasMap();
+  setRadioHostView(state.view, () => {
+    state.view = "radio";
+    location.hash = "radio";
+    render();
+  });
 }
 
 function syncAppbarHeight() {
@@ -2869,10 +2877,12 @@ function bindShell() {
     updateBackToTop();
   }
   window.addEventListener("hashchange", () => {
-    const next = location.hash.replace("#", "");
+    const next = location.hash.replace(/^#/, "").split("&")[0];
     if (VIEWS.some(([id]) => id === next) && next !== state.view) {
       state.view = next;
       render();
+    } else if (next === "radio") {
+      applyHashParams(false);
     }
   });
   document.addEventListener("keydown", (event) => {

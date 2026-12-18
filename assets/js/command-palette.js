@@ -52,6 +52,7 @@ function buildResults(query) {
     { group: "Navigate", title: "Feeds · Source Health Telemetry", hint: `${(ctx.adapters || []).length} configured feeds`, run: () => ctx.goView?.("sources") },
     { group: "Navigate", title: "Deep now · Archive Research Desks", hint: "OpenAlex, Crossref, GDELT, SEC, Wiki", run: () => ctx.goView?.("bulk") },
     { group: "Navigate", title: "Agents · JSON & API Workbench", hint: "Static endpoints, curl & bulk catalog", run: () => ctx.goView?.("agent") },
+    { group: "Navigate", title: "Radio · Global Live Radio Map", hint: "210+ live stations · 19 genres · uninterrupted playback", run: () => ctx.goView?.("radio") },
     { group: "Actions", title: "Toggle Light / Dark Theme", hint: "Switch between Obsidian & Broadsheet themes", run: () => ctx.toggleTheme?.() },
     { group: "Actions", title: "Refresh All Live Feeds", hint: "Force sweep across browser-direct adapters", run: () => ctx.refreshAll?.() },
   ];

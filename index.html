@@ -17,6 +17,7 @@
   <link rel="stylesheet" href="./assets/css/deep-agents-upgrades.css" id="deep-agents-upgrades-css">
   <link rel="stylesheet" href="./assets/css/design-system.css" id="design-system-css">
   <link rel="stylesheet" href="./assets/css/v2-cockpit.css" id="v2-cockpit-css">
+  <link rel="stylesheet" href="./assets/css/radio-map.css" id="radio-map-css">
   <script>
     try {
       var theme = localStorage.getItem("mushroom.theme");
@@ -57,6 +58,7 @@
     <button type="button" data-view="sources">Feeds</button>
     <button type="button" data-view="bulk">Deep now</button>
     <button type="button" data-view="agent">Agents</button>
+    <button type="button" data-view="radio">Radio</button>
   </nav>
   <main id="main">
     <div class="skeleton-shell" aria-busy="true" aria-label="Loading snapshot">
@@ -103,6 +105,10 @@
     <button type="button" data-view="agent">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.4 16.6L4.8 12l4.6-4.6L8 6l-6 6 6 6 1.4-1.4zm5.2 0l4.6-4.6-4.6-4.6L16 6l6 6-6 6-1.4-1.4z"/></svg>
       <span>Agents</span>
+    </button>
+    <button type="button" data-view="radio">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm-4.95-2.95a7 7 0 0 0 0 9.9l1.41-1.41a5 5 0 0 1 0-7.08L7.05 7.05zm9.9 0l-1.41 1.41a5 5 0 0 1 0 7.08l1.41 1.41a7 7 0 0 0 0-9.9zM4.22 4.22a11 11 0 0 0 0 15.56l1.42-1.42a9 9 0 0 1 0-12.72L4.22 4.22zm15.56 0l-1.42 1.42a9 9 0 0 1 0 12.72l1.42 1.42a11 11 0 0 0 0-15.56z"/></svg>
+      <span>Radio</span>
     </button>
   </nav>
   <button id="back-to-top" class="back-to-top" type="button" aria-label="Back to top" hidden>↑</button>
