@@ -363,17 +363,75 @@ export function renderAttentionArenaSection({
   // =========================================================================
   // RUNTIME STATE (10 Individual Update Warriors, Projectiles, Slashes, KOs)
   // =========================================================================
-  const ctx = canvas.getContext("2d");
+  const ctx = canvas.getContext("2d", { alpha: false, desynchronized: true }) || canvas.getContext("2d");
   const fighters = new Map(); // contenderId -> Fighter
   const cardEls = new Map();  // contenderId -> DOM Card entry
+  const hudSlotEls = new Map(); // contenderId -> pooled HUD slot entry
+  let lastHudOrderKey = "";
   const projectiles = [];
   const slashes = [];
   const particles = [];
   const popups = [];
   const blastEffects = [];
   const lootOrbs = [];
+  let latestTethers = []; // Computed in updateFollowingCards, drawn batched on 2D canvas
 
-  const spores = Array.from({ length: 34 }, (_, i) => ({
+  // Cached stage dimensions & DPR (updated only on mount + ResizeObserver, never in hot loop)
+  let stageCssW = STAGE_W;
+  let stageCssH = STAGE_H;
+  let canvasTargetW = STAGE_W;
+  let canvasTargetH = STAGE_H;
+
+  // Pre-rendered static 4-tier Smash Battlefield offscreen cache (rebuilt ONLY on resize or theme switch)
+  const stageCacheCanvas = document.createElement("canvas");
+  const stageCacheCtx = stageCacheCanvas.getContext("2d", { alpha: false });
+  let stageCacheW = 0;
+  let stageCacheH = 0;
+  let stageCacheLight = null;
+
+  // Pre-baked radial glow sprites (eliminates per-frame createRadialGradient & shadowBlur)
+  const glowSpriteCache = new Map();
+  function getGlowSprite(innerColor, midColor = null) {
+    const key = midColor ? innerColor + "|" + midColor : innerColor;
+    let spr = glowSpriteCache.get(key);
+    if (spr) return spr;
+    spr = document.createElement("canvas");
+    spr.width = 64;
+    spr.height = 64;
+    const gctx = spr.getContext("2d");
+    if (gctx) {
+      const g = gctx.createRadialGradient(32, 32, 2, 32, 32, 32);
+      if (midColor) {
+        g.addColorStop(0, innerColor);
+        g.addColorStop(0.35, midColor);
+        g.addColorStop(1, "rgba(0,0,0,0)");
+      } else {
+        g.addColorStop(0, innerColor);
+        g.addColorStop(1, "rgba(0,0,0,0)");
+      }
+      gctx.fillStyle = g;
+      gctx.fillRect(0, 0, 64, 64);
+    }
+    glowSpriteCache.set(key, spr);
+    return spr;
+  }
+
+  // Pre-cached rank badge widths so measureText is never called per frame
+  const badgeWidthCache = new Map();
+
+  function syncCanvasSize() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+    stageCssW = stageWrap.clientWidth || STAGE_W;
+    stageCssH = stageWrap.clientHeight || STAGE_H;
+    canvasTargetW = Math.max(1, Math.round(stageCssW * dpr));
+    canvasTargetH = Math.max(1, Math.round(stageCssH * dpr));
+    if (canvas.width !== canvasTargetW || canvas.height !== canvasTargetH) {
+      canvas.width = canvasTargetW;
+      canvas.height = canvasTargetH;
+    }
+  }
+
+  const spores = Array.from({ length: 28 }, (_, i) => ({
     x: (i * 97) % STAGE_W,
     y: (i * 61) % STAGE_H,
     r: 1.4 + (i % 4) * 0.7,
@@ -396,13 +454,14 @@ export function renderAttentionArenaSection({
   let lastTs = 0;
   let clock = 0;
   let hudDirtyAt = 0;
+  let isStageVisible = true;
 
   function isLightTheme() {
     return document.documentElement.dataset.theme === "light";
   }
 
   function isCompactViewport() {
-    return (stageWrap.clientWidth || window.innerWidth) < 640;
+    return (stageCssW || window.innerWidth) < 640;
   }
 
   // =========================================================================
@@ -696,64 +755,142 @@ export function renderAttentionArenaSection({
     const alive = session.getAlive().sort((a, b) => b.effectivePower - a.effectivePower);
     const top10 = alive.slice(0, TOP_N);
     const champId = top10[0]?.id;
+    const orderKey = top10.map((c) => c.id).join(",");
+    const orderChanged = orderKey !== lastHudOrderKey;
 
-    smashHud.replaceChildren();
+    if (orderChanged) {
+      lastHudOrderKey = orderKey;
+      const keepIds = new Set(top10.map((c) => c.id));
+      for (const [id, entry] of hudSlotEls.entries()) {
+        if (!keepIds.has(id)) {
+          entry.slot.remove();
+          hudSlotEls.delete(id);
+        }
+      }
+    }
+
+    const orderedNodes = orderChanged ? [] : null;
     top10.forEach((c, idx) => {
       const f = fighters.get(c.id);
       const dk = deskInfo(c.desk);
       const sprKey = spriteKeyForContender(c, idx);
       const isChamp = c.id === champId;
       const isSel = c.id === selectedId;
-      const isDueling = activeClash && (c.id === activeClash.winnerId || c.id === activeClash.loserId);
+      const isDueling = Boolean(activeClash && (c.id === activeClash.winnerId || c.id === activeClash.loserId));
       const hpPct = f ? clamp(Math.round((f.hp / Math.max(1, f.maxHp)) * 100), 6, 100) : 100;
       const dmgPct = f ? f.dmgPct : 0;
       const tint = RANK_TINTS[idx % RANK_TINTS.length];
+      const accent = isChamp ? "#fbbf24" : tint;
 
-      const slot = el("button", {
-        type: "button",
-        class: "vi-smash-slot vi-smash-slot-mini"
-          + (isChamp ? " is-champ" : "")
-          + (isSel ? " is-selected" : "")
-          + (isDueling ? " is-dueling" : ""),
-        style: "--fighter-accent:" + (isChamp ? "#fbbf24" : tint),
-        onClick: () => {
-          selectedId = c.id;
-          persistedSelectedId = c.id;
-          renderDeck();
-          renderSmashHud();
-        },
-        onDblclick: () => onInspectSignal?.(c.signal),
-      }, [
-        el("div", { class: "vi-smash-slot-top" }, [
-          el("div", { class: "vi-smash-avatar-wrap is-mini" }, [
-            el("img", {
-              src: SPRITE_FILES[sprKey],
-              alt: dk.role,
-              class: "vi-smash-avatar",
-              width: "34",
-              height: "34",
-              loading: "eager",
-            }),
-            isChamp ? el("span", { class: "vi-smash-crown" }, "👑") : null,
-          ]),
-          el("div", { class: "vi-smash-slot-id" }, [
-            el("div", { class: "vi-smash-slot-meta" }, [
-              el("span", { class: "vi-smash-rank", style: "color:" + (isChamp ? "#fbbf24" : tint) }, "#" + (idx + 1)),
-              el("span", { class: "vi-smash-lv" }, c.effectivePower + " REL"),
-              el("span", { class: "vi-smash-mini-pill" }, compactStatPill(c)),
+      let entry = hudSlotEls.get(c.id);
+      if (!entry) {
+        const crownEl = el("span", { class: "vi-smash-crown" }, "👑");
+        const imgEl = el("img", {
+          src: SPRITE_FILES[sprKey],
+          alt: dk.role,
+          class: "vi-smash-avatar",
+          width: "34",
+          height: "34",
+          loading: "eager",
+        });
+        const rankEl = el("span", { class: "vi-smash-rank" });
+        const lvEl = el("span", { class: "vi-smash-lv" });
+        const pillEl = el("span", { class: "vi-smash-mini-pill" });
+        const titleEl = el("div", { class: "vi-smash-slot-title" });
+        const dmgNumEl = el("span", { class: "vi-smash-dmg-num" });
+        const dmgWrapEl = el("div", { class: "vi-smash-dmg is-mini" }, [dmgNumEl]);
+        const hpFillEl = el("span", { class: "vi-smash-hp-fill" });
+
+        const slot = el("button", {
+          type: "button",
+          class: "vi-smash-slot vi-smash-slot-mini",
+          onClick: () => {
+            selectedId = c.id;
+            persistedSelectedId = c.id;
+            renderDeck();
+            renderSmashHud();
+          },
+          onDblclick: () => onInspectSignal?.(c.signal),
+        }, [
+          el("div", { class: "vi-smash-slot-top" }, [
+            el("div", { class: "vi-smash-avatar-wrap is-mini" }, [imgEl, crownEl]),
+            el("div", { class: "vi-smash-slot-id" }, [
+              el("div", { class: "vi-smash-slot-meta" }, [rankEl, lvEl, pillEl]),
+              titleEl,
             ]),
-            el("div", { class: "vi-smash-slot-title" }, truncate(c.shortTitle || c.title, 34)),
+            dmgWrapEl,
           ]),
-          el("div", { class: "vi-smash-dmg is-mini" + (dmgPct >= 80 ? " is-danger" : dmgPct >= 40 ? " is-warn" : "") }, [
-            el("span", { class: "vi-smash-dmg-num" }, dmgPct + "%"),
-          ]),
-        ]),
-        el("div", { class: "vi-smash-hp-track" }, [
-          el("span", { class: "vi-smash-hp-fill", style: "width:" + hpPct + "%;background:" + (isChamp ? "#fbbf24" : tint) }),
-        ]),
-      ]);
-      smashHud.append(slot);
+          el("div", { class: "vi-smash-hp-track" }, [hpFillEl]),
+        ]);
+
+        entry = {
+          slot, crownEl, imgEl, rankEl, lvEl, pillEl, titleEl, dmgWrapEl, dmgNumEl, hpFillEl,
+          lastClass: "", lastAccent: "", lastRank: "", lastLv: "", lastPill: "", lastTitle: "",
+          lastDmgClass: "", lastDmg: -1, lastHp: -1, lastChamp: null, lastSrc: SPRITE_FILES[sprKey],
+        };
+        hudSlotEls.set(c.id, entry);
+      }
+
+      const nextClass = "vi-smash-slot vi-smash-slot-mini"
+        + (isChamp ? " is-champ" : "")
+        + (isSel ? " is-selected" : "")
+        + (isDueling ? " is-dueling" : "");
+      if (entry.lastClass !== nextClass) {
+        entry.slot.className = nextClass;
+        entry.lastClass = nextClass;
+      }
+      if (entry.lastAccent !== accent) {
+        entry.slot.style.setProperty("--fighter-accent", accent);
+        entry.rankEl.style.color = accent;
+        entry.hpFillEl.style.background = accent;
+        entry.lastAccent = accent;
+      }
+      if (entry.lastChamp !== isChamp) {
+        entry.crownEl.style.display = isChamp ? "" : "none";
+        entry.lastChamp = isChamp;
+      }
+      const nextSrc = SPRITE_FILES[sprKey];
+      if (entry.lastSrc !== nextSrc) {
+        entry.imgEl.src = nextSrc;
+        entry.lastSrc = nextSrc;
+      }
+      const nextRank = "#" + (idx + 1);
+      if (entry.lastRank !== nextRank) {
+        entry.rankEl.textContent = nextRank;
+        entry.lastRank = nextRank;
+      }
+      const nextLv = c.effectivePower + " REL";
+      if (entry.lastLv !== nextLv) {
+        entry.lvEl.textContent = nextLv;
+        entry.lastLv = nextLv;
+      }
+      const nextPill = compactStatPill(c);
+      if (entry.lastPill !== nextPill) {
+        entry.pillEl.textContent = nextPill;
+        entry.lastPill = nextPill;
+      }
+      const nextTitle = truncate(c.shortTitle || c.title, 34);
+      if (entry.lastTitle !== nextTitle) {
+        entry.titleEl.textContent = nextTitle;
+        entry.lastTitle = nextTitle;
+      }
+      const nextDmgClass = "vi-smash-dmg is-mini" + (dmgPct >= 80 ? " is-danger" : dmgPct >= 40 ? " is-warn" : "");
+      if (entry.lastDmgClass !== nextDmgClass) {
+        entry.dmgWrapEl.className = nextDmgClass;
+        entry.lastDmgClass = nextDmgClass;
+      }
+      if (entry.lastDmg !== dmgPct) {
+        entry.dmgNumEl.textContent = dmgPct + "%";
+        entry.lastDmg = dmgPct;
+      }
+      if (entry.lastHp !== hpPct) {
+        entry.hpFillEl.style.width = hpPct + "%";
+        entry.lastHp = hpPct;
+      }
+      if (orderedNodes) orderedNodes.push(entry.slot);
     });
+
+    if (orderedNodes) smashHud.replaceChildren(...orderedNodes);
   }
 
   // =========================================================================
@@ -775,7 +912,9 @@ export function renderAttentionArenaSection({
         onPointerenter: () => { hoveredId = f.id; },
         onPointerleave: () => { if (hoveredId === f.id) hoveredId = null; },
       });
-      const headRow = el("div", { class: "vi-wc-head" });
+      const lvEl = el("span", { class: "vi-wc-lv" });
+      const deskEl = el("span", { class: "vi-wc-desk" });
+      const headRow = el("div", { class: "vi-wc-head" }, [lvEl, deskEl]);
       const titleEl = el("div", { class: "vi-wc-title" });
       const barWrap = el("div", { class: "vi-wc-bar" });
       const hpFill = el("span", { class: "vi-wc-bar-fill" });
@@ -783,43 +922,76 @@ export function renderAttentionArenaSection({
       const footEl = el("div", { class: "vi-wc-foot" });
       root.append(headRow, titleEl, barWrap, footEl);
       cardLayer.append(root);
-      entry = { root, headRow, titleEl, hpFill, footEl, x: 0, y: 0, initialized: false };
+      entry = {
+        root, headRow, lvEl, deskEl, titleEl, hpFill, footEl,
+        x: 0, y: 0, initialized: false,
+        lastClass: "", lastAccent: "", lastLv: "", lastDesk: "",
+        lastTitle: "", lastHpPct: -1, lastFoot: "", lastVisible: true,
+        lastW: 0, lastTx: -9999, lastTy: -9999,
+      };
       cardEls.set(f.id, entry);
     }
 
     const c = f.contender;
     const isChamp = f.rank === 1;
-    const isDueling = activeClash && (c.id === activeClash.winnerId || c.id === activeClash.loserId);
+    const isDueling = Boolean(activeClash && (c.id === activeClash.winnerId || c.id === activeClash.loserId));
     const accent = isChamp ? "#fbbf24" : f.tint;
 
-    entry.root.className = "vi-warrior-card"
+    const nextClass = "vi-warrior-card"
       + (featured ? " is-featured" : " is-compact")
       + (isChamp ? " is-champ" : "")
       + (isDueling ? " is-dueling" : "")
       + (c.id === selectedId ? " is-selected" : "");
-    entry.root.style.setProperty("--wc-accent", accent);
+    if (entry.lastClass !== nextClass) {
+      entry.root.className = nextClass;
+      entry.lastClass = nextClass;
+    }
+    if (entry.lastAccent !== accent) {
+      entry.root.style.setProperty("--wc-accent", accent);
+      entry.deskEl.style.color = accent;
+      entry.hpFill.style.background = accent;
+      entry.lastAccent = accent;
+    }
 
-    entry.headRow.replaceChildren(
-      el("span", { class: "vi-wc-lv" }, (isChamp ? "👑 " : "") + "#" + f.rank + " · " + c.effectivePower + " REL"),
-      el("span", { class: "vi-wc-desk", style: "color:" + accent }, compactStatPill(c)),
-    );
-    entry.titleEl.textContent = truncate(c.shortTitle || c.title, featured ? 36 : 24);
+    const nextLv = (isChamp ? "👑 " : "") + "#" + f.rank + " · " + c.effectivePower + " REL";
+    if (entry.lastLv !== nextLv) {
+      entry.lvEl.textContent = nextLv;
+      entry.lastLv = nextLv;
+    }
+    const nextDesk = compactStatPill(c);
+    if (entry.lastDesk !== nextDesk) {
+      entry.deskEl.textContent = nextDesk;
+      entry.lastDesk = nextDesk;
+    }
+    const nextTitle = truncate(c.shortTitle || c.title, featured ? 36 : 24);
+    if (entry.lastTitle !== nextTitle) {
+      entry.titleEl.textContent = nextTitle;
+      entry.lastTitle = nextTitle;
+    }
     const hpPct = clamp(Math.round((f.hp / Math.max(1, f.maxHp)) * 100), 5, 100);
-    entry.hpFill.style.width = hpPct + "%";
-    entry.hpFill.style.background = accent;
-    entry.footEl.textContent = featured ? (f.dmgPct + "% DMG · " + truncate(extractLiveMetricText(c), 20)) : "";
+    if (entry.lastHpPct !== hpPct) {
+      entry.hpFill.style.width = hpPct + "%";
+      entry.lastHpPct = hpPct;
+    }
+    const nextFoot = featured ? (f.dmgPct + "% DMG · " + truncate(extractLiveMetricText(c), 20)) : "";
+    if (entry.lastFoot !== nextFoot) {
+      entry.footEl.textContent = nextFoot;
+      entry.lastFoot = nextFoot;
+    }
 
     return entry;
   }
 
   function updateFollowingCards(dt) {
-    const stageRectW = stageWrap.clientWidth || STAGE_W;
-    const stageRectH = stageWrap.clientHeight || STAGE_H;
+    const stageRectW = stageCssW || STAGE_W;
+    const stageRectH = stageCssH || STAGE_H;
     const compactVp = stageRectW < 640;
 
-    const activeFighters = [...fighters.values()].filter((f) => !f.koState);
-    // On desktop: all 10 active fighters have their own following card!
-    // On mobile (<640px): show top 3 (clashing pair + #1) so stage stays uncrowded!
+    const activeFighters = [];
+    for (const f of fighters.values()) {
+      if (!f.koState) activeFighters.push(f);
+    }
+
     let visibleList = activeFighters;
     if (compactVp) {
       const priority = (f) => {
@@ -832,25 +1004,37 @@ export function renderAttentionArenaSection({
 
     const visibleSet = new Set(visibleList.map((f) => f.id));
     for (const [id, entry] of cardEls.entries()) {
-      if (!visibleSet.has(id)) entry.root.style.display = "none";
+      const shouldShow = visibleSet.has(id);
+      if (entry.lastVisible !== shouldShow) {
+        entry.root.style.display = shouldShow ? "" : "none";
+        entry.lastVisible = shouldShow;
+      }
     }
 
     const scaleX = stageRectW / STAGE_W;
     const scaleY = stageRectH / STAGE_H;
+    const invScaleX = STAGE_W / stageRectW;
+    const invScaleY = STAGE_H / stageRectH;
     const padX = 8;
     const padTop = 8;
     const padBottom = 30;
 
     const placed = [];
     for (const f of visibleList) {
-      const isDueling = activeClash && (f.id === activeClash.winnerId || f.id === activeClash.loserId);
+      const isDueling = Boolean(activeClash && (f.id === activeClash.winnerId || f.id === activeClash.loserId));
       const featured = !compactVp && (f.rank <= 3 || isDueling || f.id === selectedId || f.id === hoveredId);
       const cardW = compactVp ? Math.min(134, Math.floor(stageRectW * 0.36)) : (featured ? 158 : 126);
-      const cardH = compactVp ? 44 : (featured ? 58 : 40);
+      const cardH = compactVp ? 46 : (featured ? 64 : 44);
 
       const entry = ensureCardForFighter(f, featured);
-      entry.root.style.display = "";
-      entry.root.style.width = cardW + "px";
+      if (!entry.lastVisible) {
+        entry.root.style.display = "";
+        entry.lastVisible = true;
+      }
+      if (entry.lastW !== cardW) {
+        entry.root.style.width = cardW + "px";
+        entry.lastW = cardW;
+      }
 
       const sx = f.x * scaleX;
       const sy = f.y * scaleY;
@@ -877,13 +1061,11 @@ export function renderAttentionArenaSection({
         entry.y += (ty - entry.y) * lerp;
       }
 
-      const actualH = Math.max(cardH, entry.root.offsetHeight || cardH);
-      placed.push({ f, entry, sx, sy: warriorTopY, w: cardW, h: actualH });
+      placed.push({ f, entry, sx, sy: warriorTopY, w: cardW, h: cardH });
     }
 
-    // Fast 2D AABB repulsion so all 10 following cards stay readable & don't stack on top of each other or warrior sprites
     const gap = 5;
-    for (let iter = 0; iter < 6; iter += 1) {
+    for (let iter = 0; iter < 3; iter += 1) {
       for (let i = 0; i < placed.length; i += 1) {
         for (let j = i + 1; j < placed.length; j += 1) {
           const a = placed[i];
@@ -924,22 +1106,24 @@ export function renderAttentionArenaSection({
       }
     }
 
-    tetherSvg.setAttribute("viewBox", "0 0 " + stageRectW + " " + stageRectH);
-    const lines = [];
+    const tethers = [];
     for (const p of placed) {
-      p.entry.root.style.transform = "translate3d(" + p.entry.x.toFixed(1) + "px," + p.entry.y.toFixed(1) + "px,0)";
-      const cx = p.entry.x + p.w / 2;
-      const cy = p.entry.y + p.h;
-      const stroke = p.f.rank === 1 ? "#fbbf24" : p.f.tint;
-      lines.push(
-        '<line x1="' + cx.toFixed(1) + '" y1="' + cy.toFixed(1)
-        + '" x2="' + p.sx.toFixed(1) + '" y2="' + (p.sy + 4).toFixed(1)
-        + '" stroke="' + stroke + '" stroke-width="1.25" stroke-dasharray="2.5 2.5" stroke-opacity="0.62" />'
-        + '<circle cx="' + p.sx.toFixed(1) + '" cy="' + (p.sy + 4).toFixed(1)
-        + '" r="2.4" fill="' + stroke + '" fill-opacity="0.88" />',
-      );
+      const nx = Math.round(p.entry.x * 2) / 2;
+      const ny = Math.round(p.entry.y * 2) / 2;
+      if (Math.abs(nx - p.entry.lastTx) >= 0.4 || Math.abs(ny - p.entry.lastTy) >= 0.4) {
+        p.entry.root.style.transform = "translate3d(" + nx + "px," + ny + "px,0)";
+        p.entry.lastTx = nx;
+        p.entry.lastTy = ny;
+      }
+      tethers.push({
+        x1: (nx + p.w * 0.5) * invScaleX,
+        y1: (ny + p.h) * invScaleY,
+        x2: p.sx * invScaleX,
+        y2: (p.sy + 4) * invScaleY,
+        color: p.f.rank === 1 ? "#fbbf24" : p.f.tint,
+      });
     }
-    tetherSvg.innerHTML = lines.join("");
+    latestTethers = tethers;
   }
 
   // =========================================================================
@@ -1384,33 +1568,16 @@ export function renderAttentionArenaSection({
   // =========================================================================
   // 2.5D STACKED PAPER-THEATER / SMASH BATTLEFIELD CANVAS RENDERER
   // =========================================================================
-  function drawPlatform(p, light) {
+  function drawStaticPlatform(g, p, light) {
     const { x, y, w, h, tier } = p;
-    ctx.save();
+    g.save();
 
-    ctx.fillStyle = light ? "rgba(62, 54, 42, 0.14)" : "rgba(2, 6, 14, 0.45)";
-    ctx.beginPath();
-    ctx.ellipse(x + w / 2, y + h + 15, w * 0.45, tier === "main" ? 15 : 8, 0, 0, Math.PI * 2);
-    ctx.fill();
+    g.fillStyle = light ? "rgba(62, 54, 42, 0.14)" : "rgba(2, 6, 14, 0.45)";
+    g.beginPath();
+    g.ellipse(x + w / 2, y + h + 15, w * 0.45, tier === "main" ? 15 : 8, 0, 0, Math.PI * 2);
+    g.fill();
 
-    if (tier === "main" || tier === "apex") {
-      const rootCount = tier === "main" ? 11 : 4;
-      for (let i = 0; i < rootCount; i += 1) {
-        const rx = x + (w / (rootCount + 1)) * (i + 1);
-        const rLen = (tier === "main" ? 28 : 18) + ((i * 19) % 22);
-        const sway = Math.sin(clock * 1.4 + i) * 4;
-        ctx.strokeStyle = tier === "apex"
-          ? (light ? "rgba(217, 119, 6, 0.45)" : "rgba(250, 204, 21, 0.42)")
-          : (light ? "rgba(13, 148, 136, 0.35)" : "rgba(56, 189, 248, 0.35)");
-        ctx.lineWidth = tier === "main" ? 2.1 : 1.5;
-        ctx.beginPath();
-        ctx.moveTo(rx, y + h - 2);
-        ctx.quadraticCurveTo(rx + sway, y + h + rLen * 0.5, rx - sway * 0.6, y + h + rLen);
-        ctx.stroke();
-      }
-    }
-
-    const bevelGrad = ctx.createLinearGradient(x, y, x, y + h + 8);
+    const bevelGrad = g.createLinearGradient(x, y, x, y + h + 8);
     if (tier === "apex") {
       bevelGrad.addColorStop(0, light ? "#927245" : "#44341e");
       bevelGrad.addColorStop(1, light ? "#614928" : "#22180c");
@@ -1418,16 +1585,16 @@ export function renderAttentionArenaSection({
       bevelGrad.addColorStop(0, light ? "#7c7467" : "#253143");
       bevelGrad.addColorStop(1, light ? "#514b41" : "#111827");
     }
-    ctx.fillStyle = bevelGrad;
-    ctx.beginPath();
-    ctx.moveTo(x + 6, y + 6);
-    ctx.lineTo(x + w - 6, y + 6);
-    ctx.lineTo(x + w - 20, y + h + 6);
-    ctx.lineTo(x + 20, y + h + 6);
-    ctx.closePath();
-    ctx.fill();
+    g.fillStyle = bevelGrad;
+    g.beginPath();
+    g.moveTo(x + 6, y + 6);
+    g.lineTo(x + w - 6, y + 6);
+    g.lineTo(x + w - 20, y + h + 6);
+    g.lineTo(x + 20, y + h + 6);
+    g.closePath();
+    g.fill();
 
-    const topGrad = ctx.createLinearGradient(x, y - 4, x, y + 10);
+    const topGrad = g.createLinearGradient(x, y - 4, x, y + 10);
     if (tier === "apex") {
       topGrad.addColorStop(0, light ? "#f59e0b" : "#fbbf24");
       topGrad.addColorStop(1, light ? "#b45309" : "#92400e");
@@ -1435,67 +1602,45 @@ export function renderAttentionArenaSection({
       topGrad.addColorStop(0, light ? "#5a8f69" : "#2dd4bf");
       topGrad.addColorStop(1, light ? "#3d664a" : "#0f766e");
     }
-    ctx.fillStyle = topGrad;
-    ctx.beginPath();
-    ctx.roundRect(x, y - 2, w, 10, 5);
-    ctx.fill();
+    g.fillStyle = topGrad;
+    g.beginPath();
+    g.roundRect(x, y - 2, w, 10, 5);
+    g.fill();
 
-    ctx.strokeStyle = tier === "apex"
+    g.strokeStyle = tier === "apex"
       ? "rgba(254, 240, 138, 0.85)"
       : (light ? "rgba(236, 253, 245, 0.7)" : "rgba(153, 246, 228, 0.65)");
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.moveTo(x + 8, y);
-    ctx.lineTo(x + w - 8, y);
-    ctx.stroke();
-
-    if (tier === "main") {
-      const pulse = 0.45 + Math.sin(clock * 2.4) * 0.25;
-      ctx.strokeStyle = light
-        ? "rgba(14, 116, 144, " + (pulse * 0.65).toFixed(2) + ")"
-        : "rgba(56, 189, 248, " + pulse.toFixed(2) + ")";
-      ctx.lineWidth = 2;
-      ctx.setLineDash([14, 18]);
-      ctx.beginPath();
-      ctx.moveTo(x + 48, y + 20);
-      ctx.lineTo(x + w - 48, y + 20);
-      ctx.stroke();
-      ctx.setLineDash([]);
-    }
+    g.lineWidth = 1.5;
+    g.beginPath();
+    g.moveTo(x + 8, y);
+    g.lineTo(x + w - 8, y);
+    g.stroke();
 
     if (tier === "apex") {
-      ctx.font = "700 9px ui-monospace, SFMono-Regular, Menlo, monospace";
-      ctx.textAlign = "center";
-      ctx.fillStyle = light ? "rgba(254, 243, 199, 0.92)" : "rgba(253, 224, 71, 0.9)";
-      ctx.fillText("SUMMIT THRONE · #1 RELEVANCY", x + w / 2, y + 18);
+      g.font = "700 9px ui-monospace, SFMono-Regular, Menlo, monospace";
+      g.textAlign = "center";
+      g.fillStyle = light ? "rgba(254, 243, 199, 0.92)" : "rgba(253, 224, 71, 0.9)";
+      g.fillText("SUMMIT THRONE · #1 RELEVANCY", x + w / 2, y + 18);
     }
 
-    ctx.restore();
+    g.restore();
   }
 
-  function drawScene() {
-    if (!ctx) return;
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const cssW = stageWrap.clientWidth || STAGE_W;
-    const cssH = stageWrap.clientHeight || STAGE_H;
-    const targetW = Math.max(1, Math.round(cssW * dpr));
-    const targetH = Math.max(1, Math.round(cssH * dpr));
-    if (canvas.width !== targetW || canvas.height !== targetH) {
-      canvas.width = targetW;
-      canvas.height = targetH;
-    }
+  function ensureStageCache(light) {
+    if (!stageCacheCtx) return;
+    if (stageCacheW === canvasTargetW && stageCacheH === canvasTargetH && stageCacheLight === light) return;
+    stageCacheW = canvasTargetW;
+    stageCacheH = canvasTargetH;
+    stageCacheLight = light;
+    stageCacheCanvas.width = canvasTargetW;
+    stageCacheCanvas.height = canvasTargetH;
 
-    const light = isLightTheme();
-    ctx.save();
-    ctx.scale(targetW / STAGE_W, targetH / STAGE_H);
+    const g = stageCacheCtx;
+    g.save();
+    g.scale(canvasTargetW / STAGE_W, canvasTargetH / STAGE_H);
 
-    if (shakeTime > 0) {
-      const mag = shakeAmp * (shakeTime / 0.3);
-      ctx.translate((Math.random() - 0.5) * mag, (Math.random() - 0.5) * mag);
-    }
-
-    // LAYER 0: Sky Backdrop
-    const sky = ctx.createLinearGradient(0, 0, 0, STAGE_H);
+    // LAYER 0: Sky Backdrop (cached!)
+    const sky = g.createLinearGradient(0, 0, 0, STAGE_H);
     if (light) {
       sky.addColorStop(0, "#ede6d6");
       sky.addColorStop(0.55, "#e2dac7");
@@ -1505,12 +1650,10 @@ export function renderAttentionArenaSection({
       sky.addColorStop(0.55, "#101b30");
       sky.addColorStop(1, "#0b1322");
     }
-    ctx.fillStyle = sky;
-    ctx.fillRect(0, 0, STAGE_W, STAGE_H);
+    g.fillStyle = sky;
+    g.fillRect(0, 0, STAGE_W, STAGE_H);
 
-    const px = pointerParallaxX * 14;
-    const py = pointerParallaxY * 7;
-    const orbGrad = ctx.createRadialGradient(480 - px * 0.4, 155 - py * 0.4, 12, 480 - px * 0.4, 155 - py * 0.4, 220);
+    const orbGrad = g.createRadialGradient(480, 155, 12, 480, 155, 220);
     if (light) {
       orbGrad.addColorStop(0, "rgba(255, 250, 230, 0.85)");
       orbGrad.addColorStop(0.45, "rgba(245, 198, 120, 0.25)");
@@ -1520,58 +1663,131 @@ export function renderAttentionArenaSection({
       orbGrad.addColorStop(0.45, "rgba(99, 102, 241, 0.09)");
       orbGrad.addColorStop(1, "rgba(15, 23, 42, 0)");
     }
-    ctx.fillStyle = orbGrad;
-    ctx.fillRect(0, 0, STAGE_W, STAGE_H);
+    g.fillStyle = orbGrad;
+    g.fillRect(0, 0, STAGE_W, STAGE_H);
 
-    // LAYER 1: Distant Parallax Hills & Giant Mushroom Silhouettes
-    ctx.fillStyle = light ? "rgba(148, 144, 124, 0.30)" : "rgba(20, 34, 58, 0.65)";
-    ctx.beginPath();
-    ctx.moveTo(0, STAGE_H);
-    ctx.lineTo(0, 375 - py * 0.3);
-    ctx.quadraticCurveTo(220 - px * 0.3, 285, 460 - px * 0.3, 355);
-    ctx.quadraticCurveTo(710 - px * 0.3, 270, STAGE_W, 345);
-    ctx.lineTo(STAGE_W, STAGE_H);
-    ctx.closePath();
-    ctx.fill();
+    // LAYER 1: Distant Hills & Giant Mushroom Silhouettes (cached!)
+    g.fillStyle = light ? "rgba(148, 144, 124, 0.30)" : "rgba(20, 34, 58, 0.65)";
+    g.beginPath();
+    g.moveTo(0, STAGE_H);
+    g.lineTo(0, 375);
+    g.quadraticCurveTo(220, 285, 460, 355);
+    g.quadraticCurveTo(710, 270, STAGE_W, 345);
+    g.lineTo(STAGE_W, STAGE_H);
+    g.closePath();
+    g.fill();
 
     const drawBgMushroom = (mx, my, capW, stemH, alpha) => {
-      ctx.save();
-      ctx.globalAlpha = alpha;
-      ctx.fillStyle = light ? "#9b927d" : "#17253f";
-      ctx.fillRect(mx - capW * 0.14, my, capW * 0.28, stemH);
-      ctx.beginPath();
-      ctx.ellipse(mx, my, capW * 0.52, capW * 0.28, 0, Math.PI, Math.PI * 2);
-      ctx.closePath();
-      ctx.fill();
-      ctx.restore();
+      g.save();
+      g.globalAlpha = alpha;
+      g.fillStyle = light ? "#9b927d" : "#17253f";
+      g.fillRect(mx - capW * 0.14, my, capW * 0.28, stemH);
+      g.beginPath();
+      g.ellipse(mx, my, capW * 0.52, capW * 0.28, 0, Math.PI, Math.PI * 2);
+      g.closePath();
+      g.fill();
+      g.restore();
     };
-    drawBgMushroom(64 - px * 0.5, 325, 114, 195, 0.5);
-    drawBgMushroom(900 - px * 0.5, 312, 126, 210, 0.5);
-    drawBgMushroom(225 - px * 0.3, 370, 72, 150, 0.35);
-    drawBgMushroom(748 - px * 0.3, 362, 78, 155, 0.35);
+    drawBgMushroom(64, 325, 114, 195, 0.5);
+    drawBgMushroom(900, 312, 126, 210, 0.5);
+    drawBgMushroom(225, 370, 72, 150, 0.35);
+    drawBgMushroom(748, 362, 78, 155, 0.35);
 
+    // LAYER 2: Static Multi-Tier Smash Platforms (cached!)
+    for (const p of PLATFORMS) drawStaticPlatform(g, p, light);
+    g.restore();
+  }
+
+  function drawScene() {
+    if (!ctx) return;
+    if (canvasTargetW <= 1 || canvasTargetH <= 1) syncCanvasSize();
+    const light = isLightTheme();
+    ensureStageCache(light);
+
+    ctx.save();
+    ctx.scale(canvasTargetW / STAGE_W, canvasTargetH / STAGE_H);
+
+    if (shakeTime > 0) {
+      const mag = shakeAmp * (shakeTime / 0.3);
+      ctx.translate((Math.random() - 0.5) * mag, (Math.random() - 0.5) * mag);
+    }
+
+    // SINGLE BLIT for Sky + Hills + Silhouettes + 4-Tier Smash Platforms!
+    ctx.drawImage(stageCacheCanvas, 0, 0, STAGE_W, STAGE_H);
+
+    // Subtle live ambient motion: gently swaying mycelium roots & pulsing main rim (batched paths, zero gradients!)
+    ctx.lineWidth = 2.0;
+    ctx.strokeStyle = light ? "rgba(13, 148, 136, 0.34)" : "rgba(56, 189, 248, 0.34)";
+    ctx.beginPath();
+    const mainPlat = PLATFORMS[0];
+    for (let i = 0; i < 9; i += 1) {
+      const rx = mainPlat.x + (mainPlat.w / 10) * (i + 1);
+      const rLen = 28 + ((i * 19) % 22);
+      const sway = Math.sin(clock * 1.4 + i) * 3.5;
+      ctx.moveTo(rx, mainPlat.y + mainPlat.h - 2);
+      ctx.quadraticCurveTo(rx + sway, mainPlat.y + mainPlat.h + rLen * 0.5, rx - sway * 0.6, mainPlat.y + mainPlat.h + rLen);
+    }
+    ctx.stroke();
+
+    const pulse = 0.45 + Math.sin(clock * 2.4) * 0.25;
+    ctx.globalAlpha = light ? pulse * 0.65 : pulse;
+    ctx.strokeStyle = light ? "#0e7490" : "#38bdf8";
+    ctx.lineWidth = 2;
+    ctx.setLineDash([14, 18]);
+    ctx.beginPath();
+    ctx.moveTo(mainPlat.x + 48, mainPlat.y + 20);
+    ctx.lineTo(mainPlat.x + mainPlat.w - 48, mainPlat.y + 20);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.globalAlpha = 1;
+
+    // Floating spores (zero per-frame string allocations)
+    const sporeColors = light
+      ? { gold: "#b45309", cyan: "#0e7490", emerald: "#059669" }
+      : { gold: "#fde047", cyan: "#38bdf8", emerald: "#34d399" };
     for (const s of spores) {
       const tw = 0.32 + 0.55 * (0.5 + 0.5 * Math.sin(clock * 2.2 + s.phase));
-      ctx.fillStyle = s.hue === "gold"
-        ? (light ? "rgba(180, 83, 9, " + (tw * 0.42).toFixed(2) + ")" : "rgba(253, 224, 71, " + tw.toFixed(2) + ")")
-        : s.hue === "cyan"
-          ? (light ? "rgba(14, 116, 144, " + (tw * 0.38).toFixed(2) + ")" : "rgba(56, 189, 248, " + tw.toFixed(2) + ")")
-          : (light ? "rgba(5, 150, 105, " + (tw * 0.38).toFixed(2) + ")" : "rgba(52, 211, 153, " + tw.toFixed(2) + ")");
+      ctx.globalAlpha = light ? tw * 0.4 : tw;
+      ctx.fillStyle = sporeColors[s.hue];
       ctx.beginPath();
       ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
       ctx.fill();
     }
+    ctx.globalAlpha = 1;
 
-    // LAYER 2: Multi-Tier Smash Platforms
-    for (const p of PLATFORMS) drawPlatform(p, light);
+    // LAYER 2.5: Card Tether Lines (drawn directly on 2D canvas — ZERO SVG DOM mutation!)
+    if (latestTethers.length) {
+      ctx.save();
+      ctx.lineWidth = 1.25;
+      ctx.setLineDash([2.5, 2.5]);
+      for (const t of latestTethers) {
+        ctx.globalAlpha = 0.62;
+        ctx.strokeStyle = t.color;
+        ctx.beginPath();
+        ctx.moveTo(t.x1, t.y1);
+        ctx.lineTo(t.x2, t.y2);
+        ctx.stroke();
+      }
+      ctx.setLineDash([]);
+      ctx.globalAlpha = 0.88;
+      for (const t of latestTethers) {
+        ctx.fillStyle = t.color;
+        ctx.beginPath();
+        ctx.arc(t.x2, t.y2, 2.4, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
 
     // LAYER 3: All 10 Depth-Sorted Individual Mushroom Warriors!
     const sortedFighters = [...fighters.values()].sort((a, b) => a.y - b.y);
+    ctx.font = "800 9px ui-monospace, SFMono-Regular, Menlo, monospace";
+    ctx.textAlign = "center";
+
     for (const f of sortedFighters) {
       const isChamp = f.rank === 1;
-      const isDueling = activeClash && (f.id === activeClash.winnerId || f.id === activeClash.loserId);
+      const isDueling = Boolean(activeClash && (f.id === activeClash.winnerId || f.id === activeClash.loserId));
       const isSel = f.id === selectedId;
-      // Scale subtly by rank so #1 stands tall on the Summit while all 10 fit crisply
       const rankScale = isChamp ? 1.12 : (f.rank <= 3 ? 0.96 : 0.84);
       const size = Math.round(78 * rankScale);
       const ringColor = isChamp ? "#fbbf24" : f.tint;
@@ -1614,23 +1830,26 @@ export function renderAttentionArenaSection({
       ctx.translate(f.x + lunge, f.y - bob);
       ctx.rotate(tilt);
 
+      // Pre-baked glow sprite halo (ZERO per-frame createRadialGradient!)
       if (isChamp || isDueling || isSel) {
-        const halo = ctx.createRadialGradient(0, -size * 0.45, 5, 0, -size * 0.45, size * 0.60);
-        halo.addColorStop(0, isChamp ? "rgba(251, 191, 36, 0.34)" : f.desk.glow);
-        halo.addColorStop(1, "rgba(0, 0, 0, 0)");
-        ctx.fillStyle = halo;
-        ctx.beginPath();
-        ctx.arc(0, -size * 0.45, size * 0.60, 0, Math.PI * 2);
-        ctx.fill();
+        const haloSpr = getGlowSprite(isChamp ? "rgba(251, 191, 36, 0.36)" : f.desk.glow);
+        const hr = size * 0.62;
+        ctx.drawImage(haloSpr, -hr, -size * 0.45 - hr, hr * 2, hr * 2);
       }
 
       ctx.scale(f.facing, 1);
 
       const img = sprites[f.spriteKey];
       if (img && img.complete && img.naturalWidth > 0) {
-        if (f.hitFlash > 0) ctx.filter = "brightness(2.1) contrast(1.1)";
         ctx.drawImage(img, -size / 2, -size + 3, size, size);
-        ctx.filter = "none";
+        // Hardware-accelerated additive hit flash (ZERO ctx.filter CPU stall!)
+        if (f.hitFlash > 0) {
+          ctx.save();
+          ctx.globalCompositeOperation = "lighter";
+          ctx.globalAlpha = 0.72;
+          ctx.drawImage(img, -size / 2, -size + 3, size, size);
+          ctx.restore();
+        }
       } else {
         ctx.fillStyle = ringColor;
         ctx.beginPath();
@@ -1641,12 +1860,14 @@ export function renderAttentionArenaSection({
       }
       ctx.restore();
 
-      // Individual #1-#10 Rank Crest pill right at the warrior's feet
+      // Individual #1-#10 Rank Crest pill right at the warrior's feet (cached text width!)
       if (!f.koState) {
-        ctx.save();
         const badgeText = "#" + f.rank;
-        ctx.font = "800 9px ui-monospace, SFMono-Regular, Menlo, monospace";
-        const tw = ctx.measureText(badgeText).width + 8;
+        let tw = badgeWidthCache.get(badgeText);
+        if (!tw) {
+          tw = ctx.measureText(badgeText).width + 8;
+          badgeWidthCache.set(badgeText, tw);
+        }
         ctx.fillStyle = light ? "rgba(28, 25, 23, 0.88)" : "rgba(6, 10, 18, 0.88)";
         ctx.strokeStyle = ringColor;
         ctx.lineWidth = 1.2;
@@ -1655,9 +1876,7 @@ export function renderAttentionArenaSection({
         ctx.fill();
         ctx.stroke();
         ctx.fillStyle = ringColor;
-        ctx.textAlign = "center";
         ctx.fillText(badgeText, f.x, f.y + 5.5);
-        ctx.restore();
       }
 
       // Floating Golden Crown above #1 Summit Leader
@@ -1683,16 +1902,10 @@ export function renderAttentionArenaSection({
       }
     }
 
-    // LAYER 4: Projectiles, Slashes, Loot Orbs, Particles, Blast Pillars, Popups
+    // LAYER 4: Projectiles (pre-baked glow sprites!), Slashes, Loot Orbs, Particles, Blast Pillars, Popups
     for (const pr of projectiles) {
-      const g = ctx.createRadialGradient(pr.x, pr.y, 2, pr.x, pr.y, 15);
-      g.addColorStop(0, "#ffffff");
-      g.addColorStop(0.35, pr.color);
-      g.addColorStop(1, "rgba(0,0,0,0)");
-      ctx.fillStyle = g;
-      ctx.beginPath();
-      ctx.arc(pr.x, pr.y, 15, 0, Math.PI * 2);
-      ctx.fill();
+      const boltSpr = getGlowSprite("#ffffff", pr.color);
+      ctx.drawImage(boltSpr, pr.x - 16, pr.y - 16, 32, 32);
     }
 
     for (const sl of slashes) {
@@ -1739,32 +1952,26 @@ export function renderAttentionArenaSection({
 
     for (const b of blastEffects) {
       const t = b.life / b.maxLife;
-      ctx.save();
+      const r = 165 * (1.2 - t * 0.4);
+      const blastSpr = getGlowSprite("#fde047", b.color);
       ctx.globalAlpha = t;
-      const g = ctx.createRadialGradient(b.x, b.y, 8, b.x, b.y, 165 * (1.2 - t * 0.4));
-      g.addColorStop(0, "#ffffff");
-      g.addColorStop(0.3, "#fde047");
-      g.addColorStop(0.65, b.color);
-      g.addColorStop(1, "rgba(0,0,0,0)");
-      ctx.fillStyle = g;
-      ctx.beginPath();
-      ctx.arc(b.x, b.y, 165 * (1.2 - t * 0.4), 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
+      ctx.drawImage(blastSpr, b.x - r, b.y - r, r * 2, r * 2);
     }
+    ctx.globalAlpha = 1;
 
-    for (const p of popups) {
-      const t = clamp(p.life / p.maxLife, 0, 1);
-      ctx.save();
-      ctx.globalAlpha = Math.min(1, t * 1.4);
-      ctx.font = (p.big ? "800 14px" : "700 10.5px") + " ui-monospace, SFMono-Regular, Menlo, monospace";
+    if (popups.length) {
       ctx.textAlign = "center";
       ctx.lineWidth = 3.2;
       ctx.strokeStyle = light ? "rgba(255,255,255,0.92)" : "rgba(6, 10, 18, 0.92)";
-      ctx.strokeText(p.text, p.x, p.y);
-      ctx.fillStyle = p.color;
-      ctx.fillText(p.text, p.x, p.y);
-      ctx.restore();
+      for (const p of popups) {
+        const t = clamp(p.life / p.maxLife, 0, 1);
+        ctx.globalAlpha = Math.min(1, t * 1.4);
+        ctx.font = (p.big ? "800 14px" : "700 10.5px") + " ui-monospace, SFMono-Regular, Menlo, monospace";
+        ctx.strokeText(p.text, p.x, p.y);
+        ctx.fillStyle = p.color;
+        ctx.fillText(p.text, p.x, p.y);
+      }
+      ctx.globalAlpha = 1;
     }
 
     ctx.restore();
@@ -1778,6 +1985,8 @@ export function renderAttentionArenaSection({
       session = getOrCreateSession(deskFilter, true);
       fighters.clear();
       for (const entry of cardEls.values()) entry.root.remove();
+      hudSlotEls.clear();
+      lastHudOrderKey = "";
       cardEls.clear();
       syncFightersFromSession();
     }
@@ -1882,17 +2091,60 @@ export function renderAttentionArenaSection({
     }
   });
 
-  // Live 1-minute sweep: newly rising updates enter Top 10 while falling stories get launched off or slain!
+  // Live 1-minute pulse: NEVER reload the game — keep surviving warriors on stage,
+  // launch/slay departed warriors that fell out of Top 10, and drop in new challengers!
+  function syncPulseSignals(newSignals) {
+    if (disposed || !Array.isArray(newSignals) || !newSignals.length) return;
+    const nowMs = Date.now();
+
+    // 1. When receiving a full pulse snapshot (>= TOP_N signals), retire contenders
+    //    that fell out of the new pulse FIRST so they get launched off / slain and open slots!
+    if (newSignals.length >= TOP_N) {
+      const freshById = new Map();
+      for (const s of newSignals) {
+        if (s && s.id) freshById.set(String(s.id), s);
+      }
+      if (freshById.size >= TOP_N) {
+        for (const c of session.state.contenders) {
+          if (!c.alive) continue;
+          const sid = String(c.signal?.id || c.id);
+          if (!freshById.has(sid) && !freshById.has(String(c.id))) {
+            c.alive = false;
+            c.eliminatedAt = nowMs;
+          } else {
+            const updatedSig = freshById.get(sid) || freshById.get(String(c.id));
+            if (updatedSig) c.signal = updatedSig;
+          }
+        }
+      }
+    }
+
+    // 2. Score & inject newly arrived pulse signals into the live session
+    injectWave(session.state, newSignals, {
+      clusters,
+      marketIndex,
+      getSignalMarketMatch,
+      nowMs,
+      deskFilter,
+      maxActive: 28,
+      maxPerWave: TOP_N,
+    });
+
+    // 3. Incrementally diff Top 10 fighters in-place (surviving stay put, departed get KO'd, new drop in!)
+    syncFightersFromSession();
+    renderVsBar();
+    renderDeck();
+    renderSmashHud();
+  }
+
   const onSignalsUpdated = (ev) => {
     const fresh = ev?.detail?.signals;
     if (Array.isArray(fresh) && fresh.length) {
-      injectWave(session.state, fresh, { clusters, marketIndex, getSignalMarketMatch, nowMs: Date.now(), desk: deskFilter });
-      syncFightersFromSession();
-      renderDeck();
-      renderSmashHud();
+      syncPulseSignals(fresh);
     }
   };
   window.addEventListener("mushroom:signals-updated", onSignalsUpdated);
+  section.syncPulseSignals = syncPulseSignals;
 
   // =========================================================================
   // MAIN 60FPS ANIMATION LOOP
@@ -1905,60 +2157,108 @@ export function renderAttentionArenaSection({
   let disposed = false;
   const reduced = prefersReducedMotion();
 
-  function tick(ts) {
-    if (disposed) return;
+  let wasConnected = section.isConnected;
+
+  function scheduleNextFrame() {
+    if (disposed || rafId || !isStageVisible || document.hidden) return;
     rafId = requestAnimationFrame(tick);
+  }
+
+  function tick(ts) {
+    rafId = 0;
+    if (disposed) return;
+    if (section.isConnected) {
+      wasConnected = true;
+    } else if (wasConnected) {
+      unregisterThreeDisposer(disposer);
+      disposer();
+      return;
+    }
+    if (!isStageVisible || document.hidden) return;
+
     if (!lastTs) lastTs = ts;
     const dt = Math.min(0.05, Math.max(0.004, (ts - lastTs) / 1000));
     lastTs = ts;
     clock += dt;
 
     if (!reduced) stepPhysicsAndAI(dt);
-    drawScene();
     updateFollowingCards(dt);
+    drawScene();
 
     if (ts - hudDirtyAt > 420) {
       hudDirtyAt = ts;
       renderSmashHud();
     }
+    rafId = requestAnimationFrame(tick);
   }
-  drawScene();
+
+  syncCanvasSize();
   updateFollowingCards(0.016);
+  drawScene();
+
   const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(() => {
-    if (!disposed) { drawScene(); updateFollowingCards(0.016); }
+    if (disposed) return;
+    syncCanvasSize();
+    updateFollowingCards(0.016);
+    drawScene();
   }) : null;
   ro?.observe(stageWrap);
-  rafId = requestAnimationFrame(tick);
+
+  const io = typeof IntersectionObserver !== "undefined" ? new IntersectionObserver((entries) => {
+    isStageVisible = entries.some((e) => e.isIntersecting);
+    if (isStageVisible && !document.hidden) {
+      lastTs = 0;
+      scheduleNextFrame();
+    } else if (!isStageVisible && rafId) {
+      cancelAnimationFrame(rafId);
+      rafId = 0;
+    }
+  }, { threshold: 0.01, rootMargin: "120px" }) : null;
+  io?.observe(stageWrap);
+
+  const onVisibilityChange = () => {
+    if (!document.hidden && isStageVisible) {
+      lastTs = 0;
+      scheduleNextFrame();
+    } else if (document.hidden && rafId) {
+      cancelAnimationFrame(rafId);
+      rafId = 0;
+    }
+  };
+  document.addEventListener("visibilitychange", onVisibilityChange);
+
+  const themeObs = typeof MutationObserver !== "undefined" ? new MutationObserver(() => {
+    if (!disposed) {
+      stageCacheLight = null;
+      drawScene();
+    }
+  }) : null;
+  themeObs?.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+
+  scheduleNextFrame();
 
   const openingTimer = setTimeout(() => {
-    if (!disposed && session.state.round === 0 && autoBattle) triggerClash();
+    if (!disposed && session.state.round === 0 && autoBattle && isStageVisible && !document.hidden) triggerClash();
   }, 700);
 
   const autoTimer = setInterval(() => {
-    if (!disposed && autoBattle && !activeClash && !document.hidden) triggerClash();
+    if (!disposed && autoBattle && !activeClash && isStageVisible && !document.hidden) triggerClash();
   }, 6500);
 
   const disposer = () => {
+    if (disposed) return;
     disposed = true;
-    cancelAnimationFrame(rafId);
+    if (rafId) cancelAnimationFrame(rafId);
+    rafId = 0;
     clearTimeout(openingTimer);
     clearInterval(autoTimer);
     ro?.disconnect();
+    io?.disconnect();
+    themeObs?.disconnect();
+    document.removeEventListener("visibilitychange", onVisibilityChange);
     window.removeEventListener("mushroom:signals-updated", onSignalsUpdated);
   };
   registerThreeDisposer(disposer);
-
-  let wasConnected = section.isConnected;
-  const obs = new MutationObserver(() => {
-    if (section.isConnected) {
-      wasConnected = true;
-    } else if (wasConnected) {
-      obs.disconnect();
-      unregisterThreeDisposer(disposer);
-      disposer();
-    }
-  });
-  obs.observe(document.body, { childList: true, subtree: true });
 
   return section;
 }

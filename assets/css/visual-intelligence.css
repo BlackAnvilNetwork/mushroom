@@ -1934,6 +1934,7 @@ html[data-theme="light"] #theme:hover {
   height: 490px;
   overflow: hidden;
   user-select: none;
+  contain: layout style paint;
 }
 
 .vi-smash-canvas {
@@ -1950,6 +1951,7 @@ html[data-theme="light"] #theme:hover {
   height: 100%;
   pointer-events: none;
   z-index: 2;
+  display: none;
 }
 
 .vi-smash-card-layer {
@@ -1957,9 +1959,10 @@ html[data-theme="light"] #theme:hover {
   inset: 0;
   pointer-events: none;
   z-index: 3;
+  contain: layout style paint;
 }
 
-/* Following Floating Quest Card (tracks each warrior smoothly!) */
+/* Following Floating Quest Card (tracks each warrior smoothly at 60 FPS — no backdrop-filter readback!) */
 .vi-warrior-card {
   position: absolute;
   top: 0;
@@ -1972,13 +1975,12 @@ html[data-theme="light"] #theme:hover {
   border-radius: 8px;
   text-align: left;
   cursor: pointer;
-  background: rgba(9, 14, 26, 0.88);
-  border: 1px solid color-mix(in srgb, var(--wc-accent, #38bdf8) 55%, rgba(148, 163, 184, 0.25));
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.44);
-  backdrop-filter: blur(6px);
+  background: rgba(9, 14, 26, 0.94);
+  border: 1px solid color-mix(in srgb, var(--wc-accent, #38bdf8) 58%, rgba(148, 163, 184, 0.28));
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.42);
   color: #f1f5f9;
   will-change: transform;
-  transition: border-color 140ms ease, box-shadow 140ms ease;
+  contain: layout style paint;
 }
 
 .vi-warrior-card.is-champ {
@@ -1997,7 +1999,7 @@ html[data-theme="light"] #theme:hover {
 }
 
 :root[data-theme="light"] .vi-warrior-card {
-  background: rgba(252, 249, 242, 0.94);
+  background: rgba(252, 249, 242, 0.97);
   color: #1c1917;
   box-shadow: 0 6px 16px rgba(40, 32, 20, 0.16);
 }

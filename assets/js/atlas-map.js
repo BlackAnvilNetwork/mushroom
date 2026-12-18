@@ -866,6 +866,10 @@ export function upgradeAtlasMap(host, pinMetaMap = new Map()) {
     }
 
     zoomReadout.textContent = `${globeZoom.toFixed(1)}×`;
+    if (activeWorldGlobeCtrl && globeHost.firstElementChild) {
+      activeWorldGlobeCtrl.update({ pins: globePins });
+      return;
+    }
     if (activeWorldGlobeCtrl) {
       activeWorldGlobeCtrl.dispose();
       activeWorldGlobeCtrl = null;

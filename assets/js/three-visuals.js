@@ -17,6 +17,8 @@
 import * as THREE from "../vendor/three.module.min.js";
 
 const activeDisposers = new Set();
+const activeScenesByRole = new Map(); // role -> { role, container, dispose }
+const activeSceneRecords = new Set(); // { role, container, dispose }
 
 export function registerThreeDisposer(fn) {
   if (typeof fn === "function") activeDisposers.add(fn);
@@ -27,10 +29,67 @@ export function unregisterThreeDisposer(fn) {
 }
 
 export function disposeAllThreeScenes() {
+  for (const rec of [...activeSceneRecords]) {
+    try { rec.dispose(); } catch {}
+  }
+  activeScenesByRole.clear();
+  activeSceneRecords.clear();
   for (const fn of [...activeDisposers]) {
     try { fn(); } catch {}
   }
   activeDisposers.clear();
+}
+
+function cleanupBeforeMount(role, container) {
+  // 1. Dispose any previous scene occupying the same role/slot
+  const existingRole = activeScenesByRole.get(role);
+  if (existingRole) {
+    try { existingRole.dispose(); } catch {}
+  }
+  // 2. Dispose any scene on the same host element OR already detached from DOM
+  for (const rec of [...activeSceneRecords]) {
+    if (rec.container === container || (rec.container && !rec.container.isConnected)) {
+      try { rec.dispose(); } catch {}
+    }
+  }
+}
+
+function registerManagedScene(role, container, rawDispose) {
+  let done = false;
+  const dispose = () => {
+    if (done) return;
+    done = true;
+    activeSceneRecords.delete(rec);
+    if (activeScenesByRole.get(role) === rec) activeScenesByRole.delete(role);
+    activeDisposers.delete(dispose);
+    try { rawDispose(); } catch {}
+  };
+  const rec = { role, container, dispose };
+  activeScenesByRole.set(role, rec);
+  activeSceneRecords.add(rec);
+  activeDisposers.add(dispose);
+  return dispose;
+}
+
+function releaseWebGLRenderer(renderer, scene) {
+  if (scene) {
+    try {
+      scene.traverse((obj) => {
+        if (obj.geometry && typeof obj.geometry.dispose === "function") {
+          obj.geometry.dispose();
+        }
+        const mats = Array.isArray(obj.material) ? obj.material : (obj.material ? [obj.material] : []);
+        for (const m of mats) {
+          if (m && typeof m.dispose === "function") m.dispose();
+        }
+      });
+    } catch {}
+  }
+  if (renderer) {
+    try { renderer.dispose(); } catch {}
+    try { renderer.forceContextLoss(); } catch {}
+    try { renderer.domElement?.remove(); } catch {}
+  }
 }
 
 function isLightTheme() {
@@ -125,16 +184,27 @@ function createWebGLRenderer(width, height) {
 }
 
 /* ---------- Visibility-aware 60 FPS RAF loop ---------- */
-function createVisibilityLoop(container, onFrame) {
+function createVisibilityLoop(container, onFrame, onDetached) {
   let rafId = 0;
   let disposed = false;
   let isVisible = true;
+  let seenConnected = Boolean(container?.isConnected);
   let prevMs = performance.now();
 
   const shouldRun = () => !disposed && isVisible && !document.hidden;
 
   const tick = (now) => {
     rafId = 0;
+    if (disposed) return;
+    if (container) {
+      if (container.isConnected) {
+        seenConnected = true;
+      } else if (seenConnected) {
+        if (typeof onDetached === "function") onDetached();
+        else disposed = true;
+        return;
+      }
+    }
     if (!shouldRun()) return;
     const dt = Math.min(0.05, Math.max(0.001, (now - prevMs) / 1000));
     prevMs = now;
@@ -174,6 +244,7 @@ function createVisibilityLoop(container, onFrame) {
   kick();
 
   return {
+    setOnDetached(fn) { onDetached = fn; },
     kick,
     renderOnce() {
       if (!disposed) onFrame(0.016, performance.now() * 0.001);
@@ -436,6 +507,7 @@ function createSporeStarfield(count, innerR, outerR, colorHex, opacity) {
    ============================================================================ */
 export function mountMarketRegimeScene(container, data = {}) {
   if (!container) return { dispose() {} };
+  cleanupBeforeMount("market-regime", container);
 
   const score = Math.max(0, Math.min(100, Number(data.score ?? 50)));
   const label = String(data.label || "Neutral");
@@ -749,16 +821,15 @@ export function mountMarketRegimeScene(container, data = {}) {
     : null;
   ro?.observe(container);
 
-  const dispose = () => {
+  const dispose = registerManagedScene("market-regime", container, () => {
     loop.dispose();
     themeObs.disconnect();
     ro?.disconnect();
     container.removeEventListener("pointermove", onMove);
     container.removeEventListener("pointerleave", onLeave);
-    renderer.dispose();
-    unregisterThreeDisposer(dispose);
-  };
-  registerThreeDisposer(dispose);
+    releaseWebGLRenderer(renderer, scene);
+  });
+  loop.setOnDetached(dispose);
   return { dispose };
 }
 
@@ -767,6 +838,7 @@ export function mountMarketRegimeScene(container, data = {}) {
    ============================================================================ */
 export function mountWorldGlobeScene(container, options = {}) {
   if (!container) return { update() {}, focusPin() {}, setZoom() {}, resetView() {}, dispose() {} };
+  cleanupBeforeMount("world-globe", container);
 
   let pins = Array.isArray(options.pins) ? options.pins : [];
   let countries = Array.isArray(options.countries) ? options.countries : [];
@@ -1446,7 +1518,7 @@ export function mountWorldGlobeScene(container, options = {}) {
     : null;
   ro?.observe(container);
 
-  const dispose = () => {
+  const dispose = registerManagedScene("world-globe", container, () => {
     loop.dispose();
     themeObs.disconnect();
     ro?.disconnect();
@@ -1455,10 +1527,9 @@ export function mountWorldGlobeScene(container, options = {}) {
     renderer.domElement.removeEventListener("pointerup", onPointerUp);
     renderer.domElement.removeEventListener("pointerleave", onPointerLeave);
     renderer.domElement.removeEventListener("wheel", onWheel);
-    renderer.dispose();
-    unregisterThreeDisposer(dispose);
-  };
-  registerThreeDisposer(dispose);
+    releaseWebGLRenderer(renderer, scene);
+  });
+  loop.setOnDetached(dispose);
 
   return {
     update(next = {}) {
@@ -1495,6 +1566,7 @@ export function mountWorldGlobeScene(container, options = {}) {
    ============================================================================ */
 export function mountRadioGlobeScene(container, options = {}) {
   if (!container) return { update() {}, flyTo() {}, setZoom() {}, resetView() {}, dispose() {} };
+  cleanupBeforeMount("radio-globe", container);
 
   let stations = Array.isArray(options.stations) ? options.stations : [];
   let activeStation = options.activeStation || stations[0] || null;
@@ -2076,7 +2148,7 @@ export function mountRadioGlobeScene(container, options = {}) {
     : null;
   ro?.observe(container);
 
-  const dispose = () => {
+  const dispose = registerManagedScene("radio-globe", container, () => {
     loop.dispose();
     themeObs.disconnect();
     ro?.disconnect();
@@ -2085,10 +2157,9 @@ export function mountRadioGlobeScene(container, options = {}) {
     renderer.domElement.removeEventListener("pointerup", onPointerUp);
     renderer.domElement.removeEventListener("pointerleave", onPointerLeave);
     renderer.domElement.removeEventListener("wheel", onWheel);
-    renderer.dispose();
-    unregisterThreeDisposer(dispose);
-  };
-  registerThreeDisposer(dispose);
+    releaseWebGLRenderer(renderer, scene);
+  });
+  loop.setOnDetached(dispose);
 
   return {
     update(next = {}) {
