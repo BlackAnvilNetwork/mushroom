@@ -202,11 +202,27 @@ async function runAdapter(adapter, { force = false } = {}) {
   }
 }
 
+function adapterNeedsSweepBoost(adapter) {
+  const count = (state.bySource.get(adapter.id) || []).length;
+  if (!count) return true;
+  const status = state.health.get(adapter.id)?.status;
+  return status === "error" || status === "degraded";
+}
+
+function sortSweepQueue(adapters) {
+  return [...adapters].sort((a, b) => {
+    const boostA = adapterNeedsSweepBoost(a) ? 0 : 1;
+    const boostB = adapterNeedsSweepBoost(b) ? 0 : 1;
+    if (boostA !== boostB) return boostA - boostB;
+    return a.priority - b.priority;
+  });
+}
+
 async function refreshStale() {
   if (state.sweeping) return;
   state.sweeping = true;
   scheduleRender();
-  const queue = [...ADAPTERS].sort((a, b) => a.priority - b.priority);
+  const queue = sortSweepQueue(ADAPTERS);
   await mapPool(queue, (adapter) => runAdapter(adapter, { force: false }), { concurrency: 4 });
   state.sweeping = false;
   state.nextSweep = Date.now() + SWEEP_MS;
@@ -218,7 +234,7 @@ async function refreshAll() {
   if (state.sweeping) return;
   state.sweeping = true;
   scheduleRender();
-  const queue = [...ADAPTERS].sort((a, b) => a.priority - b.priority);
+  const queue = sortSweepQueue(ADAPTERS);
   await mapPool(queue, (adapter) => runAdapter(adapter, { force: adapter.delivery === "browser_direct" }), { concurrency: 4 });
   state.sweeping = false;
   state.nextSweep = Date.now() + SWEEP_MS;

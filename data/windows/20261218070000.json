@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-18T07:47:03.517Z",
+  "generated_at": "2026-12-18T08:06:12.081Z",
   "window_minutes": 15,
   "gdelt": {
     "window": "20261218070000",
@@ -10,7 +10,7 @@
   },
   "briefing": {
     "instruction": "Read this as the current 15-minute public-data slice of the world. Cite source name + URL for every claim. Prefer alerts and GDELT events for geopolitical/physical risk, markets movers for price action, and opportunities for jobs/grants. Do not invent numbers outside this payload.",
-    "what_changed": "Mushroom 15-minute world slice at 2026-12-18T07:47:03.517Z: 4,582 live signals across 410 sources. GDELT window: UNIVERSITY ↔ MEDIA fought in London, London, City of, United Kingdom. Crypto sentiment is Extreme Fear at 10 on the Fear & Greed index. Bitcoin is $44,765 (-1.0% 24h). SEC current filings: 4 - Sysco Holdings Corp (0002134688) (Issuer). Hacker News: Mistral 5 Nano and Flash. Trending: Epstein files release. Largest quake in the USGS/EMSC pulls is M7.4 — 295 km ESE of Attu Station, Alaska.",
+    "what_changed": "Regime 31/100, risk-off. BTC $44,765 (-1.0%). Of 15 liquid coins, 8 are up (breadth 53%, σ 2.59 pp). Total crypto cap -3.0%, 2.0 pp weaker than BTC. Largest repeated story maps to trade / semis.",
     "watch_now": [
       "earthquake: M 7.4 - 295 km ESE of Attu Station, Alaska",
       "earthquake: M 6.8 - 3 km S of Nueva Palestina, Mexico",
@@ -31,7 +31,7 @@
     "gdelt_window": "20261218070000",
     "next_refresh_minutes": 15
   },
-  "headline": "Mushroom 15-minute world slice at 2026-12-18T07:47:03.517Z: 4,582 live signals across 410 sources. GDELT window: UNIVERSITY ↔ MEDIA fought in London, London, City of, United Kingdom. Crypto sentiment is Extreme Fear at 10 on the Fear & Greed index. Bitcoin is $44,765 (-1.0% 24h). SEC current filings: 4 - Sysco Holdings Corp (0002134688) (Issuer). Hacker News: Mistral 5 Nano and Flash. Trending: Epstein files release. Largest quake in the USGS/EMSC pulls is M7.4 — 295 km ESE of Attu Station, Alaska.",
+  "headline": "Regime 31/100, risk-off. BTC $44,765 (-1.0%). Of 15 liquid coins, 8 are up (breadth 53%, σ 2.59 pp). Total crypto cap -3.0%, 2.0 pp weaker than BTC. Largest repeated story maps to trade / semis.",
   "alerts": [
     {
       "kind": "earthquake",
@@ -88,46 +88,46 @@
       "severity": "WATCH"
     },
     {
-      "kind": "space_weather",
-      "title": "WATCH: Geomagnetic Storm Category G1 Predicted",
-      "url": "https://www.swpc.noaa.gov/products/alerts-watches-and-warnings",
-      "severity": "watch"
+      "kind": "disaster",
+      "title": "Drought in Burundi, Democratic Republic of Congo, Central African Republic, Cameroon, Djibouti, Eritrea, Ethiopia, Kenya, Nigeria, Rwanda, Sudan, Somalia, South Sudan, Chad, Tanzania, Uganda",
+      "url": "https://www.gdacs.org/report.aspx?eventtype=DR&eventid=1027450",
+      "severity": "Orange"
     },
     {
-      "kind": "space_weather",
-      "title": "WATCH: Geomagnetic Storm Category G1 Predicted",
-      "url": "https://www.swpc.noaa.gov/products/alerts-watches-and-warnings",
-      "severity": "watch"
+      "kind": "disaster",
+      "title": "Tropical Cyclone MURASU-26",
+      "url": "https://www.gdacs.org/report.aspx?eventtype=TC&eventid=1001346",
+      "severity": "Red"
     },
     {
-      "kind": "market",
-      "title": "Crypto Fear & Greed is Extreme Fear (10)",
-      "url": "https://alternative.me/crypto/fear-and-greed-index/",
-      "severity": "Extreme Fear"
+      "kind": "disaster",
+      "title": "Tropical Cyclone ARNAB-26",
+      "url": "https://www.gdacs.org/report.aspx?eventtype=TC&eventid=1001345",
+      "severity": "Red"
     },
     {
-      "kind": "world_event",
-      "title": "UNIVERSITY ↔ MEDIA fought in London, London, City of, United Kingdom",
-      "url": "https://www.radiotimes.com/tv/entertainment/masterchef-the-critics-festive-special-cast-line-up/",
-      "severity": -9.5
+      "kind": "disaster",
+      "title": "Tropical Cyclone CHAMPI-26",
+      "url": "https://www.gdacs.org/report.aspx?eventtype=TC&eventid=1001338",
+      "severity": "Red"
     },
     {
-      "kind": "world_event",
-      "title": "RUSSIAN ↔ UKRAINE fought in Kremlin, Moskva, Russia",
-      "url": "http://www.goskagit.com/news/ap_business/european-union-leaders-rally-behind-zelenskyy-as-the-us-moves-closer-to-putin/article_034cdbc1-fd7d-5c39-913a-9ac3ad5d8411.html",
-      "severity": -10
+      "kind": "disaster",
+      "title": "Drought in Belize, Costa Rica, Dominican Republic, Guatemala, Honduras, Mexico, Nicaragua, El Salvador",
+      "url": "https://www.gdacs.org/report.aspx?eventtype=DR&eventid=1027449",
+      "severity": "Orange"
     },
     {
-      "kind": "world_event",
-      "title": "UKRAINE ↔ RUSSIA fought in Ryazan, Ryazanskaya Oblast', Russia",
-      "url": "http://www.goskagit.com/news/ap_business/european-union-leaders-rally-behind-zelenskyy-as-the-us-moves-closer-to-putin/article_034cdbc1-fd7d-5c39-913a-9ac3ad5d8411.html",
-      "severity": -10
+      "kind": "disaster",
+      "title": "Drought in Brunei, Indonesia, Cambodia, Laos, Malaysia, Papua New Guinea, Philippines, Singapore, Vietnam",
+      "url": "https://www.gdacs.org/report.aspx?eventtype=DR&eventid=1018545",
+      "severity": "Orange"
     },
     {
-      "kind": "world_event",
-      "title": "NARCO TERRORIST ↔ MEDIA fought in Washington, District of Columbia, United States",
-      "url": "https://english.news.cn/20261218/061168cae816412090f6e3f8e64d6bfe/c.html",
-      "severity": -10
+      "kind": "disaster",
+      "title": "Drought in Albania, Austria, Bosnia and Herzegovina, Belgium, Bulgaria, Belarus, Switzerland, Czech Republic, Germany, Denmark, Spain, France, Greece, Croatia, Hungary, Ireland, Italy, Liechtenstein, Luxembourg, Montene…",
+      "url": "https://www.gdacs.org/report.aspx?eventtype=DR&eventid=1018332",
+      "severity": "Orange"
     }
   ],
   "categories": {
@@ -653,9 +653,9 @@
     }
   ],
   "stats": {
-    "signals": 4582,
-    "sources_reporting": 410,
-    "sources_degraded": 52,
+    "signals": 4602,
+    "sources_reporting": 412,
+    "sources_degraded": 49,
     "gdelt_events": 80
   },
   "agent_instruction": "This file is the current 15-minute world slice for humans and agents. Combine with data/bulk-index.json for corpora over 100M records. Refresh by running node tools/build-seed.mjs."
