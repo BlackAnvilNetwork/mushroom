@@ -167,6 +167,7 @@ export async function fetchText(url, { timeout = 22000, headers = {} } = {}) {
   if (!response.ok) {
     const error = new Error(`HTTP ${response.status}`);
     error.status = response.status;
+    error.retryAfter = response.headers?.get?.("retry-after") || null;
     throw error;
   }
   const text = await response.text();
