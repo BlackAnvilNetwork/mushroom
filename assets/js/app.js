@@ -7,6 +7,7 @@ import { landPaths, loadAtlas, projectPoint } from "./atlas-map.js";
 import { loadGdeltMentions, loadGdeltWindow, normalizeArchiveEvent } from "./gdelt-live.js";
 import { buildObservatory, httpUrl, loadObservatoryLive } from "./observatory.js";
 import { analyze, primaryMetric } from "./stats.js";
+import { buildBoard, loadBoardSeries, renderWorldBoard } from "./world-board.js";
 import {
   applyClusterBoost,
   dedupeSignals,
@@ -40,7 +41,13 @@ const state = {
   observatoryLoading: false,
   selectedWindow: null,
   mapKind: "all",
-  worldMode: "cards",
+  worldMode: "board",
+  boardSide: "both",
+  boardRole: "general",
+  boardDomain: "all",
+  boardPick: null,
+  boardSeries: null,
+  boardSeriesLoading: false,
   mapLayer: "all",
   selectedEventId: null,
   selectedPinId: null,
@@ -115,7 +122,7 @@ async function boot() {
   bindShell();
   try {
     const savedMode = localStorage.getItem("mushroom.worldMode");
-    if (savedMode === "map" || savedMode === "cards") state.worldMode = savedMode;
+    if (savedMode === "map" || savedMode === "cards" || savedMode === "board") state.worldMode = savedMode;
   } catch {
     /* ignore */
   }
@@ -142,6 +149,7 @@ async function boot() {
   state.seedGeneratedAt = seed.generated_at || null;
   state.seedReady = true;
   rebuild();
+  ensureBoardSeries();
   state.cacheMode = await cache.open();
   let cacheHits = 0;
   for (const entry of cache.entries()) {
@@ -166,6 +174,29 @@ async function boot() {
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible" && Date.now() >= state.nextSweep) refreshStale();
   });
+}
+
+async function ensureBoardSeries() {
+  if (state.boardSeriesLoading) return;
+  state.boardSeriesLoading = true;
+  scheduleRender();
+  try {
+    state.boardSeries = await loadBoardSeries(state.signals);
+  } catch (error) {
+    state.boardSeries = { series: [], error: error.message || "Series refresh failed." };
+  }
+  state.boardSeriesLoading = false;
+  scheduleRender();
+}
+
+function setWorldMode(mode) {
+  state.worldMode = mode;
+  try {
+    localStorage.setItem("mushroom.worldMode", mode);
+  } catch {
+    /* ignore */
+  }
+  render();
 }
 
 function currentWindowPack() {
@@ -1064,23 +1095,24 @@ function renderDigest() {
     h("div", { class: "view-head dense-head" }, [
       h("div", {}, [
         h("h1", {}, "Global intelligence"),
-        h("p", {}, "The full pull is available as dense cards or as a world map."),
+        h("p", {}, "Signed readings on the two-sided board, dense cards, or the world map."),
       ]),
       h("div", { class: "mode-toggle", role: "tablist", "aria-label": "Observatory view" }, [
         h(
           "button",
           {
             type: "button",
+            class: state.worldMode === "board" ? "chip on" : "chip",
+            onClick: () => setWorldMode("board"),
+          },
+          "Board",
+        ),
+        h(
+          "button",
+          {
+            type: "button",
             class: state.worldMode === "cards" ? "chip on" : "chip",
-            onClick: () => {
-              state.worldMode = "cards";
-              try {
-                localStorage.setItem("mushroom.worldMode", "cards");
-              } catch {
-                /* ignore */
-              }
-              render();
-            },
+            onClick: () => setWorldMode("cards"),
           },
           "Cards",
         ),
@@ -1089,15 +1121,7 @@ function renderDigest() {
           {
             type: "button",
             class: state.worldMode === "map" ? "chip on" : "chip",
-            onClick: () => {
-              state.worldMode = "map";
-              try {
-                localStorage.setItem("mushroom.worldMode", "map");
-              } catch {
-                /* ignore */
-              }
-              render();
-            },
+            onClick: () => setWorldMode("map"),
           },
           "World map",
         ),
@@ -1159,7 +1183,29 @@ function renderDigest() {
       ]);
   const board = h("div", { class: "dense-board" }, [worldPanel, ...boards]);
 
-  if (state.worldMode === "map") {
+  if (state.worldMode === "board") {
+    const board = buildBoard(state.signals, state.boardSeries, state.seedGeneratedAt || new Date().toISOString());
+    wrap.append(
+      renderWorldBoard(board, state, {
+        setSide: (side) => {
+          state.boardSide = side;
+          render();
+        },
+        setRole: (role) => {
+          state.boardRole = role;
+          render();
+        },
+        setDomain: (domain) => {
+          state.boardDomain = domain;
+          render();
+        },
+        pick: (id) => {
+          state.boardPick = id;
+          render();
+        },
+      }),
+    );
+  } else if (state.worldMode === "map") {
     const layers = ["all", "events", "quakes", "earth", "science", "other"];
     const pins = filteredPins(obs);
     const selected = pins.find((pin) => pin.id === state.selectedPinId) || pins[0] || null;
