@@ -1,0 +1,332 @@
+// Universal Slide-Over Signal / Alert / Cluster / Market Inspector Drawer.
+// Accessible dialog with Escape, backdrop click, related-signal pivoting, sparklines & copy actions.
+
+import { renderSparklineSvg } from "./sparklines.js";
+import { fmtAge, fmtUsd } from "./util.js";
+
+let drawerEl = null;
+let lastFocus = null;
+let currentContext = null;
+
+function el(tag, attrs = {}, children = []) {
+  const node = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (v == null || v === false) continue;
+    if (k === "class") node.className = v;
+    else if (k.startsWith("on") && typeof v === "function") node.addEventListener(k.slice(2).toLowerCase(), v);
+    else node.setAttribute(k, String(v));
+  }
+  for (const child of Array.isArray(children) ? children : [children]) {
+    if (child == null || child === false) continue;
+    node.append(typeof child === "string" || typeof child === "number" ? document.createTextNode(String(child)) : child);
+  }
+  return node;
+}
+
+function formatMetricVal(key, value) {
+  if (value == null || value === "") return "—";
+  if (typeof value === "number") {
+    if (/usd|price|tvl|debt|market_cap|mcap|amount/i.test(key)) return fmtUsd(value);
+    if (/pct|change|share/i.test(key)) return `${value > 0 ? "+" : ""}${value.toFixed(2)}%`;
+    if (/bps|bp/i.test(key)) return `${value > 0 ? "+" : ""}${value.toFixed(1)} bp`;
+    return value.toLocaleString("en-US", { maximumFractionDigits: 3 });
+  }
+  return String(value);
+}
+
+async function copyString(text, statusEl, okMsg) {
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch {
+    const area = el("textarea", { class: "offscreen" }, text);
+    document.body.append(area);
+    area.select();
+    document.execCommand("copy");
+    area.remove();
+  }
+  if (statusEl) {
+    statusEl.textContent = okMsg;
+    setTimeout(() => {
+      if (statusEl.textContent === okMsg) statusEl.textContent = "";
+    }, 2400);
+  }
+}
+
+function ensureDrawer() {
+  if (drawerEl) return drawerEl;
+  const root = document.querySelector("#v2-inspector-root") || document.body.appendChild(el("div", { id: "v2-inspector-root" }));
+  const backdrop = el("div", {
+    class: "v2-drawer-backdrop",
+    hidden: "true",
+    onClick: (e) => {
+      if (e.target === backdrop) closeInspector();
+    },
+  });
+  const panel = el("aside", {
+    class: "v2-drawer",
+    role: "dialog",
+    "aria-modal": "true",
+    "aria-label": "Intelligence inspector",
+    tabindex: "-1",
+  });
+  backdrop.append(panel);
+  root.replaceChildren(backdrop);
+  drawerEl = { backdrop, panel };
+
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && isInspectorOpen()) {
+      event.preventDefault();
+      closeInspector();
+    }
+  });
+  return drawerEl;
+}
+
+export function isInspectorOpen() {
+  return Boolean(drawerEl && !drawerEl.backdrop.hidden);
+}
+
+export function closeInspector() {
+  if (!drawerEl || drawerEl.backdrop.hidden) return;
+  drawerEl.backdrop.classList.remove("is-open");
+  drawerEl.backdrop.hidden = true;
+  document.documentElement.classList.remove("v2-drawer-open");
+  if (lastFocus && typeof lastFocus.focus === "function") {
+    try { lastFocus.focus(); } catch { /* ignore */ }
+  }
+  lastFocus = null;
+}
+
+function findMatchingSeries(item, boardSeries) {
+  const series = boardSeries?.series || [];
+  if (!series.length) return null;
+  const hay = `${item.title || ""} ${item.symbol || ""} ${item.id || ""}`.toLowerCase();
+  if (/\b(btc|bitcoin)\b/.test(hay)) return series.find((s) => s.id === "bitcoin-usd") || null;
+  if (/\b(eth|ether|ethereum)\b/.test(hay)) return series.find((s) => s.id === "ethereum-usd") || null;
+  if (/\b(eur|usd\/eur|eur\/usd)\b/.test(hay)) return series.find((s) => s.id === "usd-eur") || null;
+  return series.find((s) => s.title && hay.includes(s.title.toLowerCase())) || null;
+}
+
+function findRelatedSignals(item, allSignals) {
+  if (!Array.isArray(allSignals) || !allSignals.length) return [];
+  const words = new Set(
+    String(item.title || "")
+      .toLowerCase()
+      .split(/[^a-z0-9]+/)
+      .filter((w) => w.length >= 4 && !/^(with|from|that|this|into|over|near|about|after|their|have|will|station|north|south|east|west|island|region|central)$/.test(w)),
+  );
+  const cat = String(item.categoryId || item.category || "").toLowerCase();
+  const scored = [];
+  for (const s of allSignals) {
+    if (s.id === item.id || s.title === item.title) continue;
+    let score = 0;
+    const sTitle = String(s.title || "").toLowerCase();
+    for (const w of words) {
+      if (sTitle.includes(w)) score += 3;
+    }
+    if (cat && (String(s.categoryId || "").toLowerCase() === cat || String(s.category || "").toLowerCase() === cat)) {
+      score += 1;
+    }
+    if (score >= 2) scored.push({ s, score });
+  }
+  scored.sort((a, b) => b.score - a.score || (b.s.score || 0) - (a.s.score || 0));
+  return scored.slice(0, 5).map((x) => x.s);
+}
+
+export function openInspector(item, ctx = {}) {
+  if (!item) return;
+  currentContext = ctx;
+  const { backdrop, panel } = ensureDrawer();
+  if (!isInspectorOpen()) lastFocus = document.activeElement;
+
+  const toneClass =
+    item.tone === "danger" || item.severity === "critical" || item.severity === "high" ? "is-danger" :
+    item.tone === "good" ? "is-good" :
+    item.tone === "info" ? "is-info" :
+    "is-accent";
+
+  const statusEl = el("span", { class: "v2-drawer-status", "aria-live": "polite" });
+
+  // Build metrics array
+  const metricsEntries = [];
+  if (item.metrics && typeof item.metrics === "object") {
+    for (const [k, v] of Object.entries(item.metrics)) {
+      if (v != null && v !== "" && typeof v !== "object") metricsEntries.push([k, v]);
+    }
+  }
+  if (item.source && !metricsEntries.some(([k]) => k.toLowerCase() === "source")) {
+    metricsEntries.unshift(["Source", item.source]);
+  }
+  if (item.timestamp) {
+    metricsEntries.push(["Observed", `${fmtAge(item.timestamp)} (${String(item.timestamp).slice(0, 16).replace("T", " ")}Z)`]);
+  }
+  if (typeof item.score === "number" && Number.isFinite(item.score)) {
+    metricsEntries.push(["Signal score", item.score.toFixed(3)]);
+  }
+
+  // Sparkline lookup
+  const matchedSeries = item.sparklinePoints
+    ? { title: item.title, unit: item.sparklineUnit || "", points: item.sparklinePoints }
+    : findMatchingSeries(item, ctx.boardSeries);
+
+  let sparkSection = null;
+  if (matchedSeries?.points?.length >= 2) {
+    const pts = matchedSeries.points;
+    const first = Number(pts[0]?.v ?? pts[0]);
+    const last = Number(pts[pts.length - 1]?.v ?? pts[pts.length - 1]);
+    const deltaPct = first ? ((last - first) / Math.abs(first)) * 100 : 0;
+    const svg = renderSparklineSvg(pts, {
+      width: 390,
+      height: 58,
+      tone: deltaPct >= 0 ? "good" : "danger",
+      label: `${matchedSeries.title} history`,
+    });
+    if (svg) {
+      sparkSection = el("section", { class: "v2-drawer-section v2-drawer-spark" }, [
+        el("div", { class: "v2-drawer-spark-head" }, [
+          el("span", {}, `${matchedSeries.title} (${pts.length}d)`),
+          el("strong", { class: deltaPct >= 0 ? "up" : "down" }, `${deltaPct >= 0 ? "+" : ""}${deltaPct.toFixed(1)}% window`),
+        ]),
+        svg,
+      ]);
+    }
+  }
+
+  // Related signals
+  const related = item.related?.length ? item.related : findRelatedSignals(item, ctx.signals);
+
+  const mdCitation = `- **${item.title}** (${item.source || item.category || "Mushroom"})${item.url ? ` — ${item.url}` : ""}${item.summary ? `\n  > ${item.summary}` : ""}`;
+  const rawPayload = item.raw || item;
+
+  panel.replaceChildren(
+    el("header", { class: "v2-drawer-head" }, [
+      el("div", { class: "v2-drawer-badges" }, [
+        el("span", { class: `v2-badge ${toneClass}` }, item.badge || item.category || "Signal"),
+        item.kind ? el("span", { class: "v2-badge is-neutral" }, String(item.kind)) : null,
+      ]),
+      el("button", {
+        type: "button",
+        class: "v2-drawer-close",
+        "aria-label": "Close inspector",
+        onClick: () => closeInspector(),
+      }, "✕"),
+    ]),
+    el("div", { class: "v2-drawer-body" }, [
+      el("h2", { class: "v2-drawer-title" }, item.title || "Untitled signal"),
+      item.subtitle ? el("p", { class: "v2-drawer-lead" }, item.subtitle) : null,
+      item.summary && item.summary !== item.subtitle ? el("p", { class: "v2-drawer-summary" }, item.summary) : null,
+
+      sparkSection,
+
+      metricsEntries.length
+        ? el("section", { class: "v2-drawer-section" }, [
+            el("h3", { class: "v2-drawer-kicker" }, "Telemetry & Metadata"),
+            el(
+              "dl",
+              { class: "v2-drawer-kpi-grid" },
+              metricsEntries.slice(0, 10).map(([k, v]) =>
+                el("div", { class: "v2-drawer-kpi" }, [
+                  el("dt", {}, k.replace(/_/g, " ")),
+                  el("dd", {}, formatMetricVal(k, v)),
+                ]),
+              ),
+            ),
+          ])
+        : null,
+
+      item.tags?.length
+        ? el("div", { class: "v2-drawer-tags" }, item.tags.slice(0, 10).map((t) => el("span", {}, String(t))))
+        : null,
+
+      related.length
+        ? el("section", { class: "v2-drawer-section" }, [
+            el("h3", { class: "v2-drawer-kicker" }, "Related in this pull"),
+            el(
+              "ul",
+              { class: "v2-drawer-related" },
+              related.map((rel) =>
+                el("li", {}, [
+                  el(
+                    "button",
+                    {
+                      type: "button",
+                      class: "v2-drawer-rel-btn",
+                      onClick: () => openSignalInInspector(rel, currentContext),
+                    },
+                    [
+                      el("span", { class: "v2-rel-title" }, rel.title),
+                      el("small", {}, `${rel.source || rel.category || ""} · ${rel.timestamp ? fmtAge(rel.timestamp) : ""}`),
+                    ],
+                  ),
+                ]),
+              ),
+            ),
+          ])
+        : null,
+
+      el("details", { class: "v2-drawer-raw" }, [
+        el("summary", {}, "Raw JSON payload"),
+        el("pre", {}, JSON.stringify(rawPayload, null, 2)),
+      ]),
+    ]),
+    el("footer", { class: "v2-drawer-foot" }, [
+      el("div", { class: "v2-drawer-actions" }, [
+        item.url
+          ? el("a", { class: "v2-btn v2-btn-primary", href: item.url, target: "_blank", rel: "noreferrer" }, "Open source ↗")
+          : null,
+        el(
+          "button",
+          {
+            type: "button",
+            class: "v2-btn",
+            onClick: () => copyString(JSON.stringify(rawPayload, null, 2), statusEl, "Copied JSON"),
+          },
+          "Copy JSON",
+        ),
+        el(
+          "button",
+          {
+            type: "button",
+            class: "v2-btn",
+            onClick: () => copyString(mdCitation, statusEl, "Copied Markdown"),
+          },
+          "Copy MD",
+        ),
+      ]),
+      statusEl,
+    ]),
+  );
+
+  backdrop.hidden = false;
+  document.documentElement.classList.add("v2-drawer-open");
+  requestAnimationFrame(() => backdrop.classList.add("is-open"));
+  panel.focus();
+}
+
+export function openSignalInInspector(signal, ctx = {}) {
+  if (!signal) return;
+  const change = Number(signal.metrics?.change_pct);
+  const tone = Number.isFinite(change)
+    ? change >= 0 ? "good" : "danger"
+    : /alert|quake|kev|vuln|disaster/i.test(`${signal.kind} ${signal.category}`) ? "danger" : "accent";
+  openInspector(
+    {
+      id: signal.id,
+      title: signal.title,
+      category: signal.category,
+      categoryId: signal.categoryId,
+      kind: signal.kind,
+      source: signal.source,
+      timestamp: signal.timestamp,
+      score: signal.score,
+      subtitle: signal.soundByte,
+      summary: signal.summary,
+      url: signal.url,
+      metrics: signal.metrics,
+      tags: signal.tags,
+      tone,
+      raw: signal,
+    },
+    ctx,
+  );
+}
