@@ -1,19 +1,21 @@
 /**
- * Mushroom Attention Battle Royale — Spotlight 2-Column Data-First 3D Duel Arena
+ * Mushroom Global Intelligence — 2.5D Smash Bros Top-10 Relevancy Platform Fighter
+ * ("Mycelium Battlefield")
  *
- * Crystal-clear, zero-clutter visual storytelling:
- * - Only the 2 actively clashing contenders step forward onto the Left (-2.8, +1.4) and
- *   Right (+2.8, +1.4) spotlight pads as full-brightness 5-segment 3D Stacked Evidence-Bar Columns.
- * - Bystander contenders stand softly dimmed (opacity 0.30) in a semicircular gallery behind them
- *   with ZERO overlapping background plaques (hover any bystander for an instant tooltip).
- * - Between the two spotlighted columns, a bright 3D Energy Clash Beam + Power Tug-of-War
- *   Impact Orb visually pushes toward the weaker contender, topped by a clear Phase Pill.
- * - Exactly 2 non-overlapping Duel Cards (pinned LEFT and RIGHT) match the exact 2 clashing
- *   stories in the top VS bar, with glowing SVG connector lines to their 3D columns and exact
- *   color-coded evidence math.
+ * Each of the current Top 10 live updates/stories enters the multi-tier 2.5D Smash
+ * Battlefield as its own individual Mushroom Warrior fighting for relevancy:
+ *   - Base Relevancy  -> HP / Weight Armor
+ *   - Cluster Outlets -> Attack Power & Slash Damage
+ *   - Poly/Kalshi     -> Arcane Mana Bolts & Crit %
+ *   - Outlier / Vel   -> Dash Speed & Knockback Launch
+ *   - #1 Apex Leader  -> Golden Crown & High Summit Platform
+ *
+ * When a story falls from Top-10 relevancy (overtaken by a rising #11+ challenger
+ * or defeated in a clash), it is either launched off the platform into a Smash
+ * blast-zone KO or slain on stage in a spore burst — and the new challenger drops
+ * in from above on a glowing respawn halo!
  */
 
-import * as THREE from "../vendor/three.module.min.js";
 import { createArenaSession, injectWave } from "./arena-engine.js";
 import { mountSignalMarketStrip } from "./prediction-markets-ui.js";
 import { emitEvent, triggerRecalc } from "./live-motion.js";
@@ -40,26 +42,8 @@ function prefersReducedMotion() {
   return Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches);
 }
 
-const SEG_COLORS = {
-  base:     { hex: 0x647b96, css: "#7b93b0", label: "Base Rank" },
-  cluster:  { hex: 0x38bdf8, css: "#38bdf8", label: "Cluster Outlets" },
-  market:   { hex: 0xf59e0b, css: "#f59e0b", label: "Poly/Kalshi Odds" },
-  surge:    { hex: 0x34d399, css: "#34d399", label: "Surge/Outlier" },
-  conquest: { hex: 0xfde047, css: "#fde047", label: "Conquered PWR" },
-};
-
-const DESK_COLORS = {
-  markets:     { hex: 0xf59e0b, css: "#f59e0b", short: "MKT" },
-  macro:       { hex: 0xf59e0b, css: "#f59e0b", short: "MACRO" },
-  geopolitics: { hex: 0x38bdf8, css: "#38bdf8", short: "GEO" },
-  hazards:     { hex: 0xff7b61, css: "#ff7b61", short: "HAZ" },
-  earth:       { hex: 0xff7b61, css: "#ff7b61", short: "EARTH" },
-  tech:        { hex: 0x34d399, css: "#34d399", short: "TECH" },
-  cyber:       { hex: 0x34d399, css: "#34d399", short: "CYBER" },
-};
-
-function deskInfo(desk) {
-  return DESK_COLORS[desk] || DESK_COLORS.tech;
+function clamp(v, lo, hi) {
+  return Math.max(lo, Math.min(hi, v));
 }
 
 function truncate(str, max) {
@@ -67,135 +51,181 @@ function truncate(str, max) {
   return s.length > max ? s.slice(0, max - 1).trimEnd() + "…" : s;
 }
 
-function createRenderer(w, h) {
-  try {
-    const r = new THREE.WebGLRenderer({
-      antialias: true,
-      alpha: true,
-      powerPreference: "high-performance",
-      preserveDrawingBuffer: true,
-    });
-    r.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-    r.setSize(Math.max(1, w), Math.max(1, h), false);
-    r.setClearColor(0x0b1018, 1);
-    return r;
-  } catch {
-    return null;
+const SEG_COLORS = {
+  base:     { css: "#7b93b0", label: "Base HP" },
+  cluster:  { css: "#38bdf8", label: "ATK Cluster" },
+  market:   { css: "#f59e0b", label: "CRIT Poly/Kalshi" },
+  surge:    { css: "#34d399", label: "SPD Surge" },
+  conquest: { css: "#fde047", label: "KO Crown" },
+};
+
+const DESK_META = {
+  geopolitics: { css: "#f87171", glow: "rgba(248,113,113,0.45)", short: "GEO",   sprite: "geopolitics", role: "Red-Cap Vanguard" },
+  markets:     { css: "#f59e0b", glow: "rgba(245,158,11,0.48)",  short: "MKT",   sprite: "markets",     role: "Gold-Cap Knight" },
+  macro:       { css: "#f59e0b", glow: "rgba(245,158,11,0.48)",  short: "MACRO", sprite: "markets",     role: "Gold-Cap Knight" },
+  prediction:  { css: "#34d399", glow: "rgba(52,211,153,0.48)",  short: "POLY",  sprite: "prediction",  role: "Emerald-Cap Mystic" },
+  tech:        { css: "#38bdf8", glow: "rgba(56,189,248,0.48)",  short: "TECH",  sprite: "cyber",       role: "Sapphire-Cap Ranger" },
+  cyber:       { css: "#38bdf8", glow: "rgba(56,189,248,0.48)",  short: "CYBER", sprite: "cyber",       role: "Sapphire-Cap Ranger" },
+  hazards:     { css: "#fb923c", glow: "rgba(251,146,60,0.48)",  short: "HAZ",   sprite: "hazards",     role: "Ember-Cap Warden" },
+  earth:       { css: "#fb923c", glow: "rgba(251,146,60,0.48)",  short: "EARTH", sprite: "hazards",     role: "Ember-Cap Warden" },
+};
+
+// Distinct subtle aura rings per individual Top-10 rank so every update fighter stands apart
+const RANK_TINTS = [
+  "#fbbf24", "#38bdf8", "#fb7185", "#34d399", "#a78bfa",
+  "#f97316", "#22d3ee", "#facc15", "#e879f9", "#60a5fa",
+];
+
+function deskInfo(desk) {
+  return DESK_META[desk] || DESK_META.geopolitics;
+}
+
+function spriteKeyForContender(c, rankIdx = 0) {
+  if (c?.marketBacked && (c.marketBonus || 0) >= 12) return "prediction";
+  const base = deskInfo(c?.desk).sprite;
+  // Subtle variety when many stories share a desk: let high-velocity cyber/tech or market-backed stories show their matching class
+  if (base === "geopolitics" && c?.marketBacked) return "prediction";
+  if (base === "cyber" && rankIdx % 4 === 3 && (c?.surgeBonus || 0) > 0) return "hazards";
+  return base;
+}
+
+// ============================================================================
+// SHARED SPRITE CACHE (5 custom transparent WebP Mushroom Warrior class skins)
+// ============================================================================
+const SPRITE_FILES = {
+  geopolitics: "assets/img/warriors/warrior-geopolitics.webp",
+  markets:     "assets/img/warriors/warrior-markets.webp",
+  prediction:  "assets/img/warriors/warrior-prediction.webp",
+  cyber:       "assets/img/warriors/warrior-cyber.webp",
+  hazards:     "assets/img/warriors/warrior-hazards.webp",
+};
+
+const spriteCache = {};
+function ensureSpritesLoaded() {
+  for (const [key, src] of Object.entries(SPRITE_FILES)) {
+    if (spriteCache[key]) continue;
+    const img = new Image();
+    img.decoding = "async";
+    img.src = src;
+    spriteCache[key] = img;
   }
+  return spriteCache;
 }
 
 function computeSegments(c) {
-  const base = Math.max(20, Number(c.basePower || 50));
+  const base = Math.max(20, Number(c?.basePower || 50));
   let cluster = 0;
   let market = 0;
   let surge = 0;
-  let clusterDetail = "";
-  let marketDetail = "";
-  for (const ev of c.unlockedEvidence || []) {
+  for (const ev of c?.unlockedEvidence || []) {
     const b = Number(ev.bonus || 0);
-    if (ev.id === "cluster" || ev.id === "convergence") {
-      cluster += b;
-      if (ev.id === "cluster" && !clusterDetail) clusterDetail = ev.label || "";
-    } else if (ev.id === "market") {
-      market += b;
-      if (!marketDetail) marketDetail = ev.label || "";
-    } else {
-      surge += b;
-    }
+    if (ev.id === "cluster" || ev.id === "convergence") cluster += b;
+    else if (ev.id === "market") market += b;
+    else surge += b;
   }
-  const conquest = Math.max(0, Number(c.conquestBonus || 0));
-  return { base, cluster, market, surge, conquest, clusterDetail, marketDetail };
+  const conquest = Math.max(0, Number(c?.conquestBonus || 0));
+  return { base, cluster, market, surge, conquest };
+}
+
+function computeFighterStats(c) {
+  const segs = computeSegments(c);
+  const pwr = Math.max(30, Number(c?.effectivePower || c?.power || segs.base));
+  const maxHp = Math.round(90 + segs.base * 0.85 + segs.conquest * 0.6);
+  const atk = Math.round(14 + segs.cluster * 0.85 + segs.base * 0.14 + segs.conquest * 0.35);
+  const critPct = clamp(Math.round(8 + segs.market * 1.45 + (c?.marketBacked ? 10 : 0)), 8, 65);
+  const spd = Math.round(160 + segs.surge * 3.2 + (c?.level || 1) * 10);
+  const knockback = 1.0 + (pwr - 60) / 140;
+  return { segs, pwr, maxHp, atk, critPct, spd, knockback };
+}
+
+function compactStatPill(c) {
+  if (c?.marketSummary) return truncate(c.marketSummary, 16);
+  const cnt = Number(c?.corroborationCount || 0);
+  if (cnt > 1) return "×" + cnt + " sources";
+  if (Array.isArray(c?.evidenceChips) && c.evidenceChips.length) {
+    return truncate(c.evidenceChips[0], 16);
+  }
+  return (c?.effectivePower || 0) + " REL";
 }
 
 function extractLiveMetricText(c) {
-  if (c.marketSummary) {
+  if (c?.marketSummary) {
     const cl = (c.evidenceChips || []).find((ch) => /outlet|source/i.test(ch));
     return cl ? cl + " · " + c.marketSummary : c.marketSummary;
   }
-  if (Array.isArray(c.evidenceChips) && c.evidenceChips.length) {
+  if (Array.isArray(c?.evidenceChips) && c.evidenceChips.length) {
     return c.evidenceChips.slice(0, 2).join(" · ");
   }
-  return c.source || "Live Desk";
+  return c?.source || "Live Update";
 }
 
-function buildClashVerdict(entry) {
-  if (entry?.reason) {
-    return entry.reason + " · " + entry.winnerPower + " vs " + entry.loserPower + " PWR";
-  }
-  const w = entry.winner;
-  const l = entry.loser;
-  const tags = (w.unlockedEvidence || []).slice(0, 2).map((e) => e.label + " (+" + e.bonus + ")");
-  const lead = tags.length
-    ? tags.join(" + ") + " overpowered rival"
-    : "Base rank (" + w.basePower + " vs " + l.basePower + ") prevailed";
-  return lead + " · " + entry.winnerPower + " vs " + entry.loserPower + " PWR";
+function buildTieBreakFactor(winner, loser) {
+  if (winner?.marketBacked && !loser?.marketBacked) return "TIE-BREAK · Poly/Kalshi backed";
+  const wc = Number(winner?.corroborationCount || 0);
+  const lc = Number(loser?.corroborationCount || 0);
+  if (wc > lc) return "TIE-BREAK · " + wc + " outlets vs " + lc;
+  const we = (winner?.unlockedEvidence || []).length;
+  const le = (loser?.unlockedEvidence || []).length;
+  if (we > le) return "TIE-BREAK · " + we + " evidence buffs vs " + le;
+  return "TIE-BREAK · Higher signal relevancy";
 }
 
 function buildEdgeTag(entry) {
-  const diff = Math.max(1, Number(entry.winnerPower || 0) - Number(entry.loserPower || 0));
-  const chips = (entry.winner?.evidenceChips || []).slice(0, 2);
-  if (chips.length) {
-    return "+" + diff + " PWR EDGE (" + chips.join(" + ").toUpperCase() + ")";
-  }
-  const evs = (entry.winner?.unlockedEvidence || []).slice(0, 2).map((e) => e.label);
-  if (evs.length) {
-    return "+" + diff + " PWR EDGE (" + evs.join(" + ").toUpperCase() + ")";
-  }
-  return "+" + diff + " PWR EDGE";
+  const preDiff = Math.max(0, Number(entry?.winnerPowerBefore ?? entry?.winnerPower ?? 0) - Number(entry?.loserPower ?? 0));
+  if (preDiff <= 0) return buildTieBreakFactor(entry?.winner, entry?.loser);
+  const chips = (entry?.winner?.evidenceChips || []).slice(0, 2);
+  return chips.length ? "+" + preDiff + " REL EDGE · " + chips.join(" + ") : "+" + preDiff + " REL EDGE";
 }
 
-function buildDuelCardElement(c, roleLabel, roleClass, pwrOverride, isWinner, onInspect) {
-  const segs = computeSegments(c);
-  const pwr = pwrOverride ?? c.effectivePower;
-  const dk = deskInfo(c.desk);
-
-  const items = [
-    { css: SEG_COLORS.base.css, text: "Base " + segs.base },
-  ];
-  if (segs.cluster > 0) {
-    const clTag = segs.clusterDetail ? " (" + segs.clusterDetail + ")" : "";
-    items.push({ css: SEG_COLORS.cluster.css, text: "Cluster +" + segs.cluster + clTag });
+function buildClashVerdict(entry) {
+  if (!entry) return "";
+  const preW = Number(entry.winnerPowerBefore ?? entry.winnerPower ?? 0);
+  const lPwr = Number(entry.loserPower ?? 0);
+  const preDiff = Math.max(0, preW - lPwr);
+  if (preDiff <= 0) {
+    return buildTieBreakFactor(entry.winner, entry.loser) + " (" + preW + " vs " + lPwr + " REL)";
   }
-  if (segs.market > 0) {
-    const mkTag = c.marketSummary ? " (" + truncate(c.marketSummary, 18) + ")" : "";
-    items.push({ css: SEG_COLORS.market.css, text: "Poly/Kalshi +" + segs.market + mkTag });
-  }
-  if (segs.surge > 0) {
-    items.push({ css: SEG_COLORS.surge.css, text: "Surge +" + segs.surge });
-  }
-  if (segs.conquest > 0) {
-    items.push({ css: SEG_COLORS.conquest.css, text: "Conquests +" + segs.conquest });
-  }
-
-  return el("button", {
-    type: "button",
-    class: "vi-duel-card " + roleClass + (isWinner === true ? " is-winning" : isWinner === false ? " is-losing" : ""),
-    onClick: () => onInspect?.(c.signal),
-  }, [
-    el("div", { class: "vi-duel-card-top" }, [
-      el("span", { class: "vi-duel-card-role" }, roleLabel),
-      el("span", { class: "vi-duel-card-pwr" }, "LV " + c.level + " · " + pwr + " PWR"),
-    ]),
-    el("div", { class: "vi-duel-card-title" }, truncate(c.title, 78)),
-    el("div", { class: "vi-duel-card-meta" }, [
-      el("span", { class: "vi-desk-pill", style: "color:" + dk.css }, dk.short),
-      el("span", {}, truncate(c.source || "Live Desk", 24)),
-      c.conquests > 0 ? el("span", { class: "vi-ko-pill" }, c.conquests + " KO") : null,
-    ]),
-    el("div", { class: "vi-duel-card-breakdown" },
-      items.map((it) =>
-        el("span", { class: "vi-bd-item" }, [
-          el("i", { style: "background:" + it.css }),
-          it.text,
-        ]),
-      ),
-    ),
-  ]);
+  if (entry.reason) return entry.reason + " · " + preW + " vs " + lPwr + " REL";
+  return buildEdgeTag(entry) + " · " + preW + " vs " + lPwr + " REL";
 }
 
+// ============================================================================
+// MODULE-LEVEL PERSISTED SESSION (survives background 1-min live feed sweeps!)
+// ============================================================================
 const persistedSessions = new Map();
 let persistedDeskFilter = "all";
 let persistedAutoBattle = true;
+let persistedSelectedId = null;
+
+// ============================================================================
+// SMASH BROS "MYCELIUM BATTLEFIELD" STAGE GEOMETRY (Logical 960 x 520)
+// Wide multi-tier layout so all 10 individual update warriors have room to fight!
+// ============================================================================
+const STAGE_W = 960;
+const STAGE_H = 520;
+const GRAVITY = 1320;
+const TOP_N = 10;
+
+const PLATFORMS = [
+  { id: "main",  x: 74,  y: 424, w: 812, h: 34, solid: true,  tier: "main" },
+  { id: "left",  x: 108, y: 310, w: 214, h: 16, solid: false, tier: "mid" },
+  { id: "right", x: 638, y: 310, w: 214, h: 16, solid: false, tier: "mid" },
+  { id: "apex",  x: 364, y: 204, w: 232, h: 18, solid: false, tier: "apex" },
+];
+
+// 10 well-spaced starting positions across all 4 tiers (#1 on Apex, #2-#3 on Mids, #4-#10 on Main & Mids)
+const SPAWN_SLOTS = [
+  { x: 480, y: 204, plat: "apex" },   // #1 Apex Summit
+  { x: 192, y: 310, plat: "left" },   // #2 Left Mid
+  { x: 768, y: 310, plat: "right" },  // #3 Right Mid
+  { x: 278, y: 310, plat: "left" },   // #4 Left Mid Inner
+  { x: 682, y: 310, plat: "right" },  // #5 Right Mid Inner
+  { x: 152, y: 424, plat: "main" },   // #6 Main Far Left
+  { x: 300, y: 424, plat: "main" },   // #7 Main Mid-Left
+  { x: 480, y: 424, plat: "main" },   // #8 Main Center
+  { x: 660, y: 424, plat: "main" },   // #9 Main Mid-Right
+  { x: 808, y: 424, plat: "main" },   // #10 Main Far Right
+];
 
 export function renderAttentionArenaSection({
   signals = [],
@@ -205,37 +235,53 @@ export function renderAttentionArenaSection({
   nowMs = Date.now(),
   onInspectSignal = null,
 } = {}) {
-  const section = el("section", {
-    class: "vi-arena-section",
-    "aria-label": "Attention Battle Royale 3D Arena",
-  });
+  const sprites = ensureSpritesLoaded();
 
   let deskFilter = persistedDeskFilter;
   let autoBattle = persistedAutoBattle;
-  const getOrCreateSession = (filter, forceNew = false) => {
+
+  function getOrCreateSession(filter, forceNew = false) {
     if (!forceNew && persistedSessions.has(filter)) {
       const existing = persistedSessions.get(filter);
-      if (existing?.state?.contenders?.length >= 2) return existing;
+      if (existing?.state?.contenders?.length) {
+        if (signals.length) {
+          injectWave(existing.state, signals, { clusters, marketIndex, getSignalMarketMatch, nowMs, desk: filter });
+        }
+        return existing;
+      }
     }
+    // Keep a deep pool of 20 live contenders so #11+ challengers can constantly drop in when someone falls from Top 10!
     const created = createArenaSession({
       signals,
       clusters,
       marketIndex,
       getSignalMarketMatch,
       nowMs,
-      deskFilter: filter,
-      maxContenders: 14,
+      desk: filter,
+      maxContenders: 20,
     });
     persistedSessions.set(filter, created);
     return created;
-  };
+  }
+
   let session = getOrCreateSession(deskFilter, false);
 
-  // Header & Controls
-  const statusPill = el("span", { class: "vi-arena-status" }, "");
-  const btnAuto = el("button", { type: "button", class: "vi-arena-btn" + (autoBattle ? " is-on" : "") }, autoBattle ? "Auto-Battle: ON" : "Auto-Battle: OFF");
-  const btnClash = el("button", { type: "button", class: "vi-arena-btn is-primary", "data-arena-clash": "1" }, "Trigger Clash ⚔");
-  const btnReset = el("button", { type: "button", class: "vi-arena-btn" }, "Reset Royale");
+  const section = el("section", {
+    class: "vi-arena-section vi-smash-arena",
+    "aria-label": "Top 10 Relevancy 2.5D Mushroom Warrior Smash Arena",
+  });
+
+  // =========================================================================
+  // HEADER & SINGLE-ROW CONTROLS
+  // =========================================================================
+  const statusPill = el("span", { class: "vi-arena-status" }, "TOP 10 LIVE");
+  const btnAuto = el("button", {
+    type: "button",
+    class: "vi-arena-btn" + (autoBattle ? " is-on" : ""),
+    "aria-pressed": autoBattle ? "true" : "false",
+  }, autoBattle ? "Auto-Brawl: ON" : "Auto-Brawl: OFF");
+  const btnClash = el("button", { type: "button", class: "vi-arena-btn is-primary", "data-arena-clash": "1" }, "Next Clash / Challenger ⚔");
+  const btnReset = el("button", { type: "button", class: "vi-arena-btn" }, "Reset");
 
   const filterDesks = [
     ["all", "All Signals"],
@@ -259,10 +305,10 @@ export function renderAttentionArenaSection({
     el("div", { class: "vi-arena-title-group" }, [
       el("div", { class: "vi-arena-kicker" }, [
         el("span", { class: "vi-live-dot", "aria-hidden": "true" }),
-        "LIVE DATA PVP · SELF-PLAYING ATTENTION ROYALE",
+        "TOP 10 LIVE RELEVANCY FIGHT · 2.5D SMASH PLATFORMER",
       ]),
-      el("h2", { class: "vi-arena-title" }, "Attention Battle Royale"),
-      el("p", { class: "vi-arena-sub" }, "Two live stories step forward to duel for your attention. Each 3D bar is stacked by real evidence — stronger corroboration, Polymarket/Kalshi odds, and velocity overpower weaker rivals."),
+      el("h2", { class: "vi-arena-title" }, "Mushroom Warrior Arena"),
+      el("p", { class: "vi-arena-sub" }, "Each of the Top 10 live updates spawns as its own Mushroom Warrior fighting for relevancy across Mycelium Battlefield. When a story falls out of the Top 10, it is launched off the platform or slain — and the rising #11 challenger drops in from above."),
     ]),
     el("div", { class: "vi-arena-controls" }, [
       statusPill,
@@ -274,207 +320,668 @@ export function renderAttentionArenaSection({
   section.append(head, filterRow);
 
   // =========================================================================
-  // SPOTLIGHT 3D DUEL VIEWPORT
+  // 2.5D SMASH VIEWPORT (Top VS Bar + 10-Warrior Canvas + Following Cards + Top 10 Roster Strip)
   // =========================================================================
-  const viewport = el("div", { class: "vi-arena-viewport" });
-  const stageHost = el("div", { class: "vi-arena-stage", "aria-label": "3D Spotlight Data Duel Stage" });
+  const viewport = el("div", { class: "vi-arena-viewport vi-smash-viewport" });
 
-  // Top "HEAD-TO-HEAD DATA DUEL" Broadcast Strip
-  const duelStrip = el("div", { class: "vi-duel-broadcast", "aria-live": "polite" });
+  const vsBar = el("div", { class: "vi-smash-vs-bar" });
+  const vsLeft = el("div", { class: "vi-smash-vs-side is-left" });
+  const vsCenter = el("div", { class: "vi-smash-vs-center" });
+  const vsRight = el("div", { class: "vi-smash-vs-side is-right" });
+  vsBar.append(vsLeft, vsCenter, vsRight);
 
-  // SVG Connector Lines from Left/Right Duel Cards to the 2 Spotlighted 3D Columns
-  const svgNS = "http://www.w3.org/2000/svg";
-  const connectorSvg = document.createElementNS(svgNS, "svg");
-  connectorSvg.setAttribute("class", "vi-duel-connectors");
-  connectorSvg.setAttribute("aria-hidden", "true");
-
-  // Exactly 2 Pinned Desktop Duel Cards (LEFT = Challenger, RIGHT = Defender/Champion)
-  const leftCardSlot = el("div", { class: "vi-duel-slot is-left" });
-  const rightCardSlot = el("div", { class: "vi-duel-slot is-right" });
-
-  // Crystal-Clear Center Phase Pill right above the 3D Clash Beam
-  const phasePill = el("div", { class: "vi-phase-pill", "aria-live": "polite" });
-
-  // Hover tooltip for dimmed bystander columns (zero plaques until hovered!)
-  const hoverTip = el("div", { class: "vi-hover-tip", hidden: true });
-
-  // Floating Combat Popups
-  const popupLayer = el("div", { class: "vi-arena-popups-layer", "aria-hidden": "true" });
-
-  // Bottom 5-Segment Legend Strip
-  const legendStrip = el("div", { class: "vi-arena-legend", "aria-label": "3D stacked bar segment legend" }, [
-    el("span", { class: "vi-legend-item" }, [el("i", { style: "background:" + SEG_COLORS.base.css }), "Base Rank"]),
-    el("span", { class: "vi-legend-item" }, [el("i", { style: "background:" + SEG_COLORS.cluster.css }), "Cluster Outlets"]),
-    el("span", { class: "vi-legend-item" }, [el("i", { style: "background:" + SEG_COLORS.market.css }), "Poly/Kalshi Odds"]),
-    el("span", { class: "vi-legend-item" }, [el("i", { style: "background:" + SEG_COLORS.surge.css }), "Surge/Outlier"]),
-    el("span", { class: "vi-legend-item" }, [el("i", { style: "background:" + SEG_COLORS.conquest.css }), "Conquered PWR"]),
-    el("span", { class: "vi-legend-hint" }, "Hover bystander columns to inspect · Click any card or column for full brief"),
+  const stageWrap = el("div", { class: "vi-smash-stage-wrap", "aria-label": "2.5D Top-10 Mushroom Warrior Smash Stage" });
+  const canvas = el("canvas", { class: "vi-smash-canvas" });
+  const tetherSvg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  tetherSvg.setAttribute("class", "vi-smash-tethers");
+  tetherSvg.setAttribute("aria-hidden", "true");
+  const cardLayer = el("div", { class: "vi-smash-card-layer" });
+  const stageLegend = el("div", { class: "vi-smash-stage-legend" }, [
+    el("span", {}, [el("i", { style: "background:" + SEG_COLORS.cluster.css }), "ATK = Cluster ×N"]),
+    el("span", {}, [el("i", { style: "background:" + SEG_COLORS.market.css }), "CRIT = Poly/Kalshi"]),
+    el("span", {}, [el("i", { style: "background:" + SEG_COLORS.surge.css }), "SPD = Velocity"]),
+    el("span", {}, [el("i", { style: "background:" + SEG_COLORS.conquest.css }), "👑 = #1 Summit Leader"]),
   ]);
+  stageWrap.append(canvas, tetherSvg, cardLayer, stageLegend);
 
-  viewport.append(stageHost, duelStrip, connectorSvg, leftCardSlot, rightCardSlot, phasePill, hoverTip, popupLayer, legendStrip);
+  // Bottom Top-10 Smash Fighter Roster Strip
+  const smashHud = el("div", { class: "vi-smash-hud vi-smash-hud-top10", "aria-label": "Top 10 Active Smash Fighters Roster" });
+
+  viewport.append(vsBar, stageWrap, smashHud);
   section.append(viewport);
 
-  // Mobile-only stacked Duel Cards strip (below 3D canvas on < 640px so zero overlap!)
-  const mobileDuelStrip = el("div", { class: "vi-mobile-duel-cards" });
-  section.append(mobileDuelStrip);
-
   // =========================================================================
-  // OPEN EDITORIAL TACTICAL DECK BELOW THE STAGE (CHAMPION + TOP-5 STANDINGS + LOG)
+  // LOWER DECK: SELECTED UPDATE DOSSIER (with Polymarket/Kalshi box) + TOP-5 STANDINGS + KO LEDGER
   // =========================================================================
   const deck = el("div", { class: "vi-arena-deck" });
-  const champCol = el("div", { class: "vi-arena-col vi-arena-champ-col" });
-  const contendersCol = el("div", { class: "vi-arena-col vi-arena-contenders-col" });
-  const logCol = el("div", { class: "vi-arena-col vi-arena-log-col" });
+  const champCol = el("div", { class: "vi-arena-champ" });
+  const contendersCol = el("div", { class: "vi-arena-contenders" });
+  const logCol = el("div", { class: "vi-arena-log" });
   deck.append(champCol, contendersCol, logCol);
   section.append(deck);
 
   // =========================================================================
-  // DUEL STATE & HUD RENDERERS (GUARANTEED 1:1 MATCH BETWEEN VS BAR, CARDS, AND 3D)
+  // RUNTIME STATE (10 Individual Update Warriors, Projectiles, Slashes, KOs)
   // =========================================================================
-  let activeClash = null;
-  let lastShownDuel = null; // Keeps the spotlighted pair visible cleanly even between rounds
+  const ctx = canvas.getContext("2d");
+  const fighters = new Map(); // contenderId -> Fighter
+  const cardEls = new Map();  // contenderId -> DOM Card entry
+  const projectiles = [];
+  const slashes = [];
+  const particles = [];
+  const popups = [];
+  const blastEffects = [];
+  const lootOrbs = [];
+
+  const spores = Array.from({ length: 34 }, (_, i) => ({
+    x: (i * 97) % STAGE_W,
+    y: (i * 61) % STAGE_H,
+    r: 1.4 + (i % 4) * 0.7,
+    vx: ((i % 2 === 0 ? 1 : -1) * (5 + (i % 5) * 2.1)),
+    vy: -(4 + (i % 4) * 1.6),
+    phase: i * 0.7,
+    hue: i % 3 === 0 ? "gold" : i % 3 === 1 ? "cyan" : "emerald",
+  }));
+
+  let selectedId = persistedSelectedId;
   let hoveredId = null;
+  let activeClash = null;
+  let lastShownDuel = session.state.combatLog[0] || null;
+  let shakeTime = 0;
+  let shakeAmp = 0;
+  let hitFreeze = 0;
+  let pointerParallaxX = 0;
+  let pointerParallaxY = 0;
+  let rafId = 0;
+  let lastTs = 0;
+  let clock = 0;
+  let hudDirtyAt = 0;
 
-  function renderDuelHud(entry, phaseIndex = 2) {
-    duelStrip.replaceChildren();
-    leftCardSlot.replaceChildren();
-    rightCardSlot.replaceChildren();
-    mobileDuelStrip.replaceChildren();
+  function isLightTheme() {
+    return document.documentElement.dataset.theme === "light";
+  }
 
-    const champId = session.state.championId;
+  function isCompactViewport() {
+    return (stageWrap.clientWidth || window.innerWidth) < 640;
+  }
+
+  // =========================================================================
+  // TOP 10 FIGHTER SPAWNING & LIVE RELEVANCY SYNC
+  // =========================================================================
+  function createFighter(contender, rankIdx, fromRespawn = false) {
+    const slot = SPAWN_SLOTS[rankIdx % SPAWN_SLOTS.length];
+    const stats = computeFighterStats(contender);
+    const sx = clamp(slot.x, 118, STAGE_W - 118);
+    const sy = fromRespawn ? 112 : slot.y;
+    const tint = RANK_TINTS[rankIdx % RANK_TINTS.length];
+    return {
+      id: contender.id,
+      rank: rankIdx + 1,
+      tint,
+      contender,
+      stats,
+      spriteKey: spriteKeyForContender(contender, rankIdx),
+      desk: deskInfo(contender.desk),
+      x: sx,
+      y: sy,
+      vx: 0,
+      vy: 0,
+      facing: sx < STAGE_W / 2 ? 1 : -1,
+      onGround: !fromRespawn,
+      jumpsLeft: 2,
+      hp: stats.maxHp,
+      maxHp: stats.maxHp,
+      dmgPct: 0,
+      koState: null, // null | "launched" | "slain" | "gone"
+      koTimer: 0,
+      respawnHalo: fromRespawn ? 1.6 : 0,
+      attackCd: 0.45 + (rankIdx * 0.16),
+      attackAnim: 0,
+      hitstun: 0,
+      hitFlash: 0,
+      walkPhase: rankIdx * 1.15,
+      targetId: null,
+      aiTimer: 0.25 + rankIdx * 0.12,
+      dropThroughTimer: 0,
+    };
+  }
+
+  function launchOrSlayDeparting(f, label = "FELL FROM TOP 10!") {
+    const nearEdge = f.x < 260 || f.x > STAGE_W - 260;
+    const useRingOut = nearEdge || (f.rank % 2 === 0);
+    if (useRingOut) {
+      f.koState = "launched";
+      f.koTimer = 0;
+      f.onGround = false;
+      const dir = f.x < STAGE_W / 2 ? -1 : 1;
+      f.vx = dir * 690;
+      f.vy = -440;
+      spawnParticles(f.x, f.y - 32, "#fde047", 18, 300);
+      spawnPopup(f.x, f.y - 76, label, "#fde047", true);
+    } else {
+      f.koState = "slain";
+      f.koTimer = 0;
+      f.hp = 0;
+      f.vx = 0;
+      f.vy = -120;
+      spawnParticles(f.x, f.y - 34, "#f87171", 22, 260);
+      spawnParticles(f.x, f.y - 34, "#fde047", 12, 200);
+      spawnPopup(f.x, f.y - 76, "SLAIN · " + label, "#f87171", true);
+    }
+  }
+
+  function syncFightersFromSession() {
+    const alive = session.getAlive().sort((a, b) => b.effectivePower - a.effectivePower);
+    const top10 = alive.slice(0, TOP_N);
+    const top10Ids = new Set(top10.map((c) => c.id));
+    const isInitialSpawn = fighters.size === 0;
+
+    // Any warrior that fell out of Top 10 gets launched off the platform or slain!
+    for (const [id, f] of fighters.entries()) {
+      if (!top10Ids.has(id) && !f.koState) {
+        launchOrSlayDeparting(f, "FELL FROM TOP 10!");
+      }
+    }
+
+    top10.forEach((c, idx) => {
+      const existing = fighters.get(c.id);
+      if (existing) {
+        existing.rank = idx + 1;
+        existing.tint = RANK_TINTS[idx % RANK_TINTS.length];
+        existing.contender = c;
+        const nextStats = computeFighterStats(c);
+        const hpRatio = existing.maxHp > 0 ? existing.hp / existing.maxHp : 1;
+        existing.stats = nextStats;
+        existing.maxHp = nextStats.maxHp;
+        existing.hp = Math.max(16, Math.min(nextStats.maxHp, Math.round(nextStats.maxHp * hpRatio)));
+        existing.spriteKey = spriteKeyForContender(c, idx);
+        existing.desk = deskInfo(c.desk);
+      } else {
+        const nf = createFighter(c, idx, !isInitialSpawn);
+        fighters.set(c.id, nf);
+        if (!isInitialSpawn) {
+          spawnPopup(nf.x, nf.y - 24, "NEW TOP 10 · #" + nf.rank, "#34d399", false);
+        }
+      }
+    });
+
+    if (!selectedId || !top10Ids.has(selectedId)) {
+      selectedId = top10[0]?.id || null;
+      persistedSelectedId = selectedId;
+    }
+  }
+
+  // =========================================================================
+  // COMBAT VFX HELPERS
+  // =========================================================================
+  function spawnParticles(x, y, color, count = 12, speed = 220) {
+    for (let i = 0; i < count; i += 1) {
+      const ang = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.5;
+      const spd = speed * (0.4 + Math.random() * 0.75);
+      particles.push({
+        x, y,
+        vx: Math.cos(ang) * spd,
+        vy: Math.sin(ang) * spd - 45,
+        r: 2.0 + Math.random() * 3.2,
+        color,
+        life: 0.35 + Math.random() * 0.35,
+        maxLife: 0.7,
+      });
+    }
+  }
+
+  function spawnPopup(x, y, text, color = "#fde047", big = false) {
+    popups.push({
+      x: clamp(x, 85, STAGE_W - 85),
+      y: clamp(y, 38, STAGE_H - 40),
+      vy: big ? -46 : -34,
+      text,
+      color,
+      big,
+      life: big ? 1.45 : 0.9,
+      maxLife: big ? 1.45 : 0.9,
+    });
+  }
+
+  function spawnSlash(x, y, facing, color, crit = false) {
+    slashes.push({
+      x: x + facing * 24,
+      y: y - 36,
+      facing,
+      color,
+      crit,
+      life: crit ? 0.34 : 0.22,
+      maxLife: crit ? 0.34 : 0.22,
+    });
+  }
+
+  function spawnBlastPillar(x, y, color) {
+    blastEffects.push({
+      x: clamp(x, 12, STAGE_W - 12),
+      y: clamp(y, 12, STAGE_H - 12),
+      color,
+      life: 0.75,
+      maxLife: 0.75,
+    });
+    shakeTime = 0.28;
+    shakeAmp = 8.5;
+  }
+
+  function spawnLootOrbs(fromX, fromY, toId, color, count = 6) {
+    for (let i = 0; i < count; i += 1) {
+      lootOrbs.push({
+        x: fromX + (Math.random() - 0.5) * 30,
+        y: fromY - 28 + (Math.random() - 0.5) * 24,
+        vx: (Math.random() - 0.5) * 180,
+        vy: -130 - Math.random() * 110,
+        toId,
+        color: i % 2 === 0 ? "#fde047" : color,
+        life: 0.95 + i * 0.05,
+      });
+    }
+  }
+
+  function applyHit(attacker, defender, dmg, isCrit, isFinishingKo = false) {
+    const dir = defender.x >= attacker.x ? 1 : -1;
+    defender.hitFlash = 0.18;
+    defender.hitstun = isFinishingKo ? 1.2 : 0.2;
+    defender.dmgPct = Math.min(999, Math.round(defender.dmgPct + dmg * (isCrit ? 1.35 : 0.92)));
+    defender.hp = Math.max(isFinishingKo ? 0 : 12, defender.hp - dmg);
+
+    const kbScale = (0.72 + defender.dmgPct / 170) * attacker.stats.knockback;
+    if (isFinishingKo) {
+      // Alternate between dramatic Smash Ring-Out Launch KO and Slain-on-Stage Spore Defeat!
+      const useRingOut = (session.state.round % 2 === 1) || defender.x < 280 || defender.x > STAGE_W - 280;
+      hitFreeze = 0.085;
+      shakeTime = 0.28;
+      shakeAmp = 9.5;
+      spawnSlash(attacker.x, attacker.y, dir, "#fde047", true);
+      spawnLootOrbs(defender.x, defender.y - 28, attacker.id, attacker.desk.css, 7);
+
+      if (useRingOut) {
+        defender.koState = "launched";
+        defender.koTimer = 0;
+        defender.onGround = false;
+        defender.vx = dir * (690 + Math.random() * 110);
+        defender.vy = -460 - Math.random() * 90;
+        spawnParticles(defender.x, defender.y - 34, "#fde047", 22, 330);
+        spawnPopup(defender.x, defender.y - 78, "RING-OUT KO!", "#fde047", true);
+      } else {
+        defender.koState = "slain";
+        defender.koTimer = 0;
+        defender.vx = dir * 80;
+        defender.vy = -130;
+        spawnParticles(defender.x, defender.y - 34, "#f87171", 26, 290);
+        spawnParticles(defender.x, defender.y - 34, "#fde047", 14, 220);
+        spawnPopup(defender.x, defender.y - 78, "SLAIN · DROPPED OUT!", "#f87171", true);
+      }
+    } else {
+      defender.vx = dir * (155 + 125 * kbScale);
+      defender.vy = -(135 + 88 * kbScale);
+      defender.onGround = false;
+      spawnSlash(attacker.x, attacker.y, dir, isCrit ? "#fde047" : attacker.desk.css, isCrit);
+      spawnParticles(defender.x, defender.y - 32, isCrit ? "#fde047" : attacker.desk.css, isCrit ? 12 : 7, 195);
+      if (isCrit) {
+        shakeTime = Math.max(shakeTime, 0.1);
+        shakeAmp = Math.max(shakeAmp, 4);
+        spawnPopup(defender.x, defender.y - 68, "CRIT -" + dmg, "#fde047", false);
+      } else {
+        spawnPopup(defender.x, defender.y - 62, "-" + dmg, attacker.desk.css, false);
+      }
+    }
+    hudDirtyAt = 0;
+  }
+
+  // =========================================================================
+  // TOP VS BAR & BOTTOM TOP-10 SMASH ROSTER STRIP
+  // =========================================================================
+  function renderVsBar() {
+    const entry = activeClash?.entry || lastShownDuel;
+    vsLeft.replaceChildren();
+    vsCenter.replaceChildren();
+    vsRight.replaceChildren();
 
     if (!entry) {
-      // Pre-round fallback: show top 2 contenders in spotlight
       const top2 = session.getAlive().sort((a, b) => b.effectivePower - a.effectivePower).slice(0, 2);
       if (top2.length >= 2) {
-        const leftC = top2[1];
-        const rightC = top2[0];
-        duelStrip.append(
-          el("div", { class: "vi-duel-top" }, [
-            el("div", { class: "vi-duel-fighter is-left" }, [
-              el("span", { class: "vi-duel-badge" }, "LV " + leftC.level + " · " + leftC.effectivePower + " PWR"),
-              el("strong", { class: "vi-duel-headline" }, truncate(leftC.title, 52)),
-            ]),
-            el("div", { class: "vi-duel-vs-center" }, [
-              el("span", { class: "vi-duel-phase" }, "NEXT DUEL"),
-              el("span", { class: "vi-duel-vs" }, "⚡ VS ⚡"),
-            ]),
-            el("div", { class: "vi-duel-fighter is-right is-victor" }, [
-              el("strong", { class: "vi-duel-headline" }, truncate(rightC.title, 52)),
-              el("span", { class: "vi-duel-badge" }, "LV " + rightC.level + " · " + rightC.effectivePower + " PWR"),
-            ]),
-          ]),
+        const [a, b] = top2;
+        vsLeft.append(
+          el("span", { class: "vi-vs-role is-challenger" }, "⚔ #2 CHALLENGER · " + b.effectivePower + " REL"),
+          el("strong", { class: "vi-vs-headline" }, truncate(b.shortTitle || b.title, 46)),
         );
-        const lCard = buildDuelCardElement(leftC, "⚔ CHALLENGER", "is-left", leftC.effectivePower, null, onInspectSignal);
-        const rCard = buildDuelCardElement(rightC, "👑 #1 CHAMPION", "is-right", rightC.effectivePower, null, onInspectSignal);
-        leftCardSlot.append(lCard);
-        rightCardSlot.append(rCard);
-        mobileDuelStrip.append(
-          buildDuelCardElement(leftC, "⚔ CHALLENGER", "is-left", leftC.effectivePower, null, onInspectSignal),
-          buildDuelCardElement(rightC, "👑 #1 CHAMPION", "is-right", rightC.effectivePower, null, onInspectSignal),
+        vsCenter.append(
+          el("span", { class: "vi-vs-badge" }, "TOP 10 LIVE BRAWL"),
+          el("span", { class: "vi-vs-edge" }, "10 live updates fighting for relevancy"),
         );
-        phasePill.className = "vi-phase-pill is-p1";
-        phasePill.textContent = "⚡ LOCKING ON · PREPARING EVIDENCE DUEL";
+        vsRight.append(
+          el("span", { class: "vi-vs-role is-champ" }, "👑 #1 SUMMIT · " + a.effectivePower + " REL"),
+          el("strong", { class: "vi-vs-headline" }, truncate(a.shortTitle || a.title, 46)),
+        );
       }
       return;
     }
 
-    // Left = Attacker (Challenger), Right = Defender (or Champion) — EXACT SAME PAIR everywhere!
-    const leftC = session.state.contenders.find((x) => x.id === entry.attackerId) || entry.loser;
-    const rightC = session.state.contenders.find((x) => x.id === entry.defenderId) || entry.winner;
-    const leftWon = leftC.id === entry.winner.id;
-    const leftPwr = leftWon ? entry.winnerPower : entry.loserPower;
-    const rightPwr = leftWon ? entry.loserPower : entry.winnerPower;
-    const total = Math.max(1, leftPwr + rightPwr);
-    const leftPct = Math.max(18, Math.min(82, Math.round((leftPwr / total) * 100)));
+    const attackerIsWinner = entry.attackerId === entry.winnerId;
+    const leftC = attackerIsWinner ? entry.winner : entry.loser;
+    const rightC = attackerIsWinner ? entry.loser : entry.winner;
+    const leftPwr = attackerIsWinner ? (entry.winnerPowerBefore ?? entry.winnerPower) : entry.loserPower;
+    const rightPwr = attackerIsWinner ? entry.loserPower : (entry.winnerPowerBefore ?? entry.winnerPower);
 
-    const phaseShort = phaseIndex === 1
-      ? "R" + entry.round + " · CLASHING"
-      : phaseIndex === 2
-        ? "R" + entry.round + " · OVERPOWERING"
-        : "R" + entry.round + " · CONQUERED";
+    vsLeft.className = "vi-smash-vs-side is-left" + (attackerIsWinner ? " is-winner" : " is-defeated");
+    vsRight.className = "vi-smash-vs-side is-right" + (!attackerIsWinner ? " is-winner" : " is-defeated");
 
-    duelStrip.append(
-      el("div", { class: "vi-duel-top" }, [
-        el("div", { class: "vi-duel-fighter is-left" + (leftWon ? " is-victor" : " is-fallen") }, [
-          el("span", { class: "vi-duel-badge" }, "LV " + leftC.level + " · " + leftPwr + " PWR"),
-          el("strong", { class: "vi-duel-headline" }, truncate(leftC.title, 52)),
-        ]),
-        el("div", { class: "vi-duel-vs-center" }, [
-          el("span", { class: "vi-duel-phase" }, phaseShort),
-          el("span", { class: "vi-duel-vs" }, "⚡ VS ⚡"),
-        ]),
-        el("div", { class: "vi-duel-fighter is-right" + (!leftWon ? " is-victor" : " is-fallen") }, [
-          el("strong", { class: "vi-duel-headline" }, truncate(rightC.title, 52)),
-          el("span", { class: "vi-duel-badge" }, "LV " + rightC.level + " · " + rightPwr + " PWR"),
-        ]),
-      ]),
-      el("div", { class: "vi-duel-tug-track", "aria-label": "Duel power comparison" }, [
-        el("span", { class: "vi-duel-tug-left" + (leftWon ? " is-win" : ""), style: "width:" + leftPct + "%" }),
-        el("span", { class: "vi-duel-tug-right" + (!leftWon ? " is-win" : ""), style: "width:" + (100 - leftPct) + "%" }),
-      ]),
-      el("div", { class: "vi-duel-verdict" }, [
-        el("span", { class: "vi-duel-verdict-tag" }, "WHY IT WON"),
-        el("span", { class: "vi-duel-verdict-copy" }, buildClashVerdict(entry)),
-      ]),
+    vsLeft.append(
+      el("span", { class: "vi-vs-role" + (attackerIsWinner ? " is-win-tag" : "") },
+        (attackerIsWinner ? "🏆 SURVIVED · " : "💀 KO'd · ") + "LV " + leftC.level + " · " + leftPwr + " REL"),
+      el("strong", { class: "vi-vs-headline" }, truncate(leftC.shortTitle || leftC.title, 44)),
     );
 
-    const leftRole = leftC.id === champId ? "👑 CHAMPION · CHALLENGER" : "⚔ CHALLENGER";
-    const rightRole = rightC.id === champId ? "👑 #1 CHAMPION" : "🛡 DEFENDER";
+    const phaseLabel = activeClash
+      ? (activeClash.koTriggered ? "💥 FELL FROM TOP 10 · R" + entry.round : "⚔ CLASHING · R" + entry.round)
+      : "★ R" + entry.round + " RELEVANCY KO";
 
-    leftCardSlot.append(buildDuelCardElement(leftC, leftRole, "is-left", leftPwr, leftWon, onInspectSignal));
-    rightCardSlot.append(buildDuelCardElement(rightC, rightRole, "is-right", rightPwr, !leftWon, onInspectSignal));
-
-    mobileDuelStrip.append(
-      buildDuelCardElement(leftC, leftRole, "is-left", leftPwr, leftWon, onInspectSignal),
-      buildDuelCardElement(rightC, rightRole, "is-right", rightPwr, !leftWon, onInspectSignal),
+    vsCenter.append(
+      el("span", { class: "vi-vs-badge" + (activeClash ? " is-live" : "") }, phaseLabel),
+      el("span", { class: "vi-vs-edge" }, buildEdgeTag(entry)),
     );
 
-    if (phaseIndex === 1) {
-      phasePill.className = "vi-phase-pill is-p1";
-      phasePill.textContent = "⚡ CLASHING · COMPARING EVIDENCE";
-    } else if (phaseIndex === 2) {
-      phasePill.className = "vi-phase-pill is-p2";
-      phasePill.textContent = "🔥 OVERPOWERING · " + buildEdgeTag(entry);
-    } else {
-      const gain = Math.max(4, Number(entry.winnerPower || 0) - Number(entry.loserPower || 0));
-      phasePill.className = "vi-phase-pill is-p3";
-      phasePill.textContent = "👑 CONQUERED · ABSORBING +" + gain + " PWR → #1 THRONE";
-    }
+    vsRight.append(
+      el("span", { class: "vi-vs-role" + (!attackerIsWinner ? " is-win-tag" : "") },
+        (!attackerIsWinner ? "🏆 SURVIVED · " : "💀 KO'd · ") + "LV " + rightC.level + " · " + rightPwr + " REL"),
+      el("strong", { class: "vi-vs-headline" }, truncate(rightC.shortTitle || rightC.title, 44)),
+    );
   }
 
+  function renderSmashHud() {
+    const alive = session.getAlive().sort((a, b) => b.effectivePower - a.effectivePower);
+    const top10 = alive.slice(0, TOP_N);
+    const champId = top10[0]?.id;
+
+    smashHud.replaceChildren();
+    top10.forEach((c, idx) => {
+      const f = fighters.get(c.id);
+      const dk = deskInfo(c.desk);
+      const sprKey = spriteKeyForContender(c, idx);
+      const isChamp = c.id === champId;
+      const isSel = c.id === selectedId;
+      const isDueling = activeClash && (c.id === activeClash.winnerId || c.id === activeClash.loserId);
+      const hpPct = f ? clamp(Math.round((f.hp / Math.max(1, f.maxHp)) * 100), 6, 100) : 100;
+      const dmgPct = f ? f.dmgPct : 0;
+      const tint = RANK_TINTS[idx % RANK_TINTS.length];
+
+      const slot = el("button", {
+        type: "button",
+        class: "vi-smash-slot vi-smash-slot-mini"
+          + (isChamp ? " is-champ" : "")
+          + (isSel ? " is-selected" : "")
+          + (isDueling ? " is-dueling" : ""),
+        style: "--fighter-accent:" + (isChamp ? "#fbbf24" : tint),
+        onClick: () => {
+          selectedId = c.id;
+          persistedSelectedId = c.id;
+          renderDeck();
+          renderSmashHud();
+        },
+        onDblclick: () => onInspectSignal?.(c.signal),
+      }, [
+        el("div", { class: "vi-smash-slot-top" }, [
+          el("div", { class: "vi-smash-avatar-wrap is-mini" }, [
+            el("img", {
+              src: SPRITE_FILES[sprKey],
+              alt: dk.role,
+              class: "vi-smash-avatar",
+              width: "34",
+              height: "34",
+              loading: "eager",
+            }),
+            isChamp ? el("span", { class: "vi-smash-crown" }, "👑") : null,
+          ]),
+          el("div", { class: "vi-smash-slot-id" }, [
+            el("div", { class: "vi-smash-slot-meta" }, [
+              el("span", { class: "vi-smash-rank", style: "color:" + (isChamp ? "#fbbf24" : tint) }, "#" + (idx + 1)),
+              el("span", { class: "vi-smash-lv" }, c.effectivePower + " REL"),
+              el("span", { class: "vi-smash-mini-pill" }, compactStatPill(c)),
+            ]),
+            el("div", { class: "vi-smash-slot-title" }, truncate(c.shortTitle || c.title, 34)),
+          ]),
+          el("div", { class: "vi-smash-dmg is-mini" + (dmgPct >= 80 ? " is-danger" : dmgPct >= 40 ? " is-warn" : "") }, [
+            el("span", { class: "vi-smash-dmg-num" }, dmgPct + "%"),
+          ]),
+        ]),
+        el("div", { class: "vi-smash-hp-track" }, [
+          el("span", { class: "vi-smash-hp-fill", style: "width:" + hpPct + "%;background:" + (isChamp ? "#fbbf24" : tint) }),
+        ]),
+      ]);
+      smashHud.append(slot);
+    });
+  }
+
+  // =========================================================================
+  // FOLLOWING FLOATING UPDATE CARDS (All 10 on desktop, tiered for clarity!)
+  // =========================================================================
+  function ensureCardForFighter(f, featured) {
+    let entry = cardEls.get(f.id);
+    if (!entry) {
+      const root = el("button", {
+        type: "button",
+        class: "vi-warrior-card",
+        onClick: () => {
+          selectedId = f.id;
+          persistedSelectedId = f.id;
+          renderDeck();
+          renderSmashHud();
+        },
+        onDblclick: () => onInspectSignal?.(f.contender.signal),
+        onPointerenter: () => { hoveredId = f.id; },
+        onPointerleave: () => { if (hoveredId === f.id) hoveredId = null; },
+      });
+      const headRow = el("div", { class: "vi-wc-head" });
+      const titleEl = el("div", { class: "vi-wc-title" });
+      const barWrap = el("div", { class: "vi-wc-bar" });
+      const hpFill = el("span", { class: "vi-wc-bar-fill" });
+      barWrap.append(hpFill);
+      const footEl = el("div", { class: "vi-wc-foot" });
+      root.append(headRow, titleEl, barWrap, footEl);
+      cardLayer.append(root);
+      entry = { root, headRow, titleEl, hpFill, footEl, x: 0, y: 0, initialized: false };
+      cardEls.set(f.id, entry);
+    }
+
+    const c = f.contender;
+    const isChamp = f.rank === 1;
+    const isDueling = activeClash && (c.id === activeClash.winnerId || c.id === activeClash.loserId);
+    const accent = isChamp ? "#fbbf24" : f.tint;
+
+    entry.root.className = "vi-warrior-card"
+      + (featured ? " is-featured" : " is-compact")
+      + (isChamp ? " is-champ" : "")
+      + (isDueling ? " is-dueling" : "")
+      + (c.id === selectedId ? " is-selected" : "");
+    entry.root.style.setProperty("--wc-accent", accent);
+
+    entry.headRow.replaceChildren(
+      el("span", { class: "vi-wc-lv" }, (isChamp ? "👑 " : "") + "#" + f.rank + " · " + c.effectivePower + " REL"),
+      el("span", { class: "vi-wc-desk", style: "color:" + accent }, compactStatPill(c)),
+    );
+    entry.titleEl.textContent = truncate(c.shortTitle || c.title, featured ? 36 : 24);
+    const hpPct = clamp(Math.round((f.hp / Math.max(1, f.maxHp)) * 100), 5, 100);
+    entry.hpFill.style.width = hpPct + "%";
+    entry.hpFill.style.background = accent;
+    entry.footEl.textContent = featured ? (f.dmgPct + "% DMG · " + truncate(extractLiveMetricText(c), 20)) : "";
+
+    return entry;
+  }
+
+  function updateFollowingCards(dt) {
+    const stageRectW = stageWrap.clientWidth || STAGE_W;
+    const stageRectH = stageWrap.clientHeight || STAGE_H;
+    const compactVp = stageRectW < 640;
+
+    const activeFighters = [...fighters.values()].filter((f) => !f.koState);
+    // On desktop: all 10 active fighters have their own following card!
+    // On mobile (<640px): show top 3 (clashing pair + #1) so stage stays uncrowded!
+    let visibleList = activeFighters;
+    if (compactVp) {
+      const priority = (f) => {
+        if (activeClash && (f.id === activeClash.winnerId || f.id === activeClash.loserId)) return 10000 - f.rank;
+        if (f.id === selectedId) return 5000;
+        return 1000 - f.rank;
+      };
+      visibleList = [...activeFighters].sort((a, b) => priority(b) - priority(a)).slice(0, 3);
+    }
+
+    const visibleSet = new Set(visibleList.map((f) => f.id));
+    for (const [id, entry] of cardEls.entries()) {
+      if (!visibleSet.has(id)) entry.root.style.display = "none";
+    }
+
+    const scaleX = stageRectW / STAGE_W;
+    const scaleY = stageRectH / STAGE_H;
+    const padX = 8;
+    const padTop = 8;
+    const padBottom = 30;
+
+    const placed = [];
+    for (const f of visibleList) {
+      const isDueling = activeClash && (f.id === activeClash.winnerId || f.id === activeClash.loserId);
+      const featured = !compactVp && (f.rank <= 3 || isDueling || f.id === selectedId || f.id === hoveredId);
+      const cardW = compactVp ? Math.min(134, Math.floor(stageRectW * 0.36)) : (featured ? 158 : 126);
+      const cardH = compactVp ? 44 : (featured ? 58 : 40);
+
+      const entry = ensureCardForFighter(f, featured);
+      entry.root.style.display = "";
+      entry.root.style.width = cardW + "px";
+
+      const sx = f.x * scaleX;
+      const sy = f.y * scaleY;
+      const warriorTopY = sy - (compactVp ? 50 : (f.rank === 1 ? 76 : 64));
+
+      let tx = clamp(sx - cardW / 2, padX, stageRectW - cardW - padX);
+      let ty = warriorTopY - cardH - 12;
+      if (ty < padTop + 2) {
+        ty = clamp(sy - cardH * 0.7, padTop + 2, stageRectH - cardH - padBottom);
+        tx = sx >= stageRectW * 0.5
+          ? clamp(sx + 44, padX, stageRectW - cardW - padX)
+          : clamp(sx - cardW - 44, padX, stageRectW - cardW - padX);
+      } else {
+        ty = clamp(ty, padTop, stageRectH - cardH - padBottom);
+      }
+
+      const lerp = Math.min(1, dt * 10);
+      if (!entry.initialized) {
+        entry.x = tx;
+        entry.y = ty;
+        entry.initialized = true;
+      } else {
+        entry.x += (tx - entry.x) * lerp;
+        entry.y += (ty - entry.y) * lerp;
+      }
+
+      const actualH = Math.max(cardH, entry.root.offsetHeight || cardH);
+      placed.push({ f, entry, sx, sy: warriorTopY, w: cardW, h: actualH });
+    }
+
+    // Fast 2D AABB repulsion so all 10 following cards stay readable & don't stack on top of each other or warrior sprites
+    const gap = 5;
+    for (let iter = 0; iter < 6; iter += 1) {
+      for (let i = 0; i < placed.length; i += 1) {
+        for (let j = i + 1; j < placed.length; j += 1) {
+          const a = placed[i];
+          const b = placed[j];
+          const ox = Math.min(a.entry.x + a.w + gap, b.entry.x + b.w + gap) - Math.max(a.entry.x, b.entry.x);
+          const oy = Math.min(a.entry.y + a.h + gap, b.entry.y + b.h + gap) - Math.max(a.entry.y, b.entry.y);
+          if (ox > 0 && oy > 0) {
+            if (ox < oy * 1.45) {
+              const push = ox * 0.52;
+              if (a.entry.x <= b.entry.x) { a.entry.x -= push; b.entry.x += push; }
+              else { a.entry.x += push; b.entry.x -= push; }
+            } else {
+              const push = oy * 0.52;
+              if (a.entry.y <= b.entry.y) { a.entry.y -= push; b.entry.y += push; }
+              else { a.entry.y += push; b.entry.y -= push; }
+            }
+          }
+        }
+      }
+      for (const p of placed) {
+        for (const w of activeFighters) {
+          const wx = w.x * scaleX;
+          const wy = w.y * scaleY;
+          const wbL = wx - 28;
+          const wbR = wx + 28;
+          const wbT = wy - 66;
+          const wbB = wy;
+          const ox = Math.min(p.entry.x + p.w + 4, wbR) - Math.max(p.entry.x - 4, wbL);
+          const oy = Math.min(p.entry.y + p.h + 4, wbB) - Math.max(p.entry.y - 4, wbT);
+          if (ox > 0 && oy > 0) {
+            if (p.entry.y + p.h / 2 < wy - 34 && p.entry.y - oy >= padTop) p.entry.y -= oy;
+            else if (p.entry.x + p.w / 2 >= wx) p.entry.x += ox;
+            else p.entry.x -= ox;
+          }
+        }
+        p.entry.x = clamp(p.entry.x, padX, stageRectW - p.w - padX);
+        p.entry.y = clamp(p.entry.y, padTop, stageRectH - p.h - padBottom);
+      }
+    }
+
+    tetherSvg.setAttribute("viewBox", "0 0 " + stageRectW + " " + stageRectH);
+    const lines = [];
+    for (const p of placed) {
+      p.entry.root.style.transform = "translate3d(" + p.entry.x.toFixed(1) + "px," + p.entry.y.toFixed(1) + "px,0)";
+      const cx = p.entry.x + p.w / 2;
+      const cy = p.entry.y + p.h;
+      const stroke = p.f.rank === 1 ? "#fbbf24" : p.f.tint;
+      lines.push(
+        '<line x1="' + cx.toFixed(1) + '" y1="' + cy.toFixed(1)
+        + '" x2="' + p.sx.toFixed(1) + '" y2="' + (p.sy + 4).toFixed(1)
+        + '" stroke="' + stroke + '" stroke-width="1.25" stroke-dasharray="2.5 2.5" stroke-opacity="0.62" />'
+        + '<circle cx="' + p.sx.toFixed(1) + '" cy="' + (p.sy + 4).toFixed(1)
+        + '" r="2.4" fill="' + stroke + '" fill-opacity="0.88" />',
+      );
+    }
+    tetherSvg.innerHTML = lines.join("");
+  }
+
+  // =========================================================================
+  // LOWER DECK: SELECTED UPDATE DOSSIER + TOP-5 STANDINGS + KO LEDGER
+  // =========================================================================
   function renderDeck() {
     const alive = session.getAlive().sort((a, b) => b.effectivePower - a.effectivePower);
-    const total = session.state.contenders.length;
-    const champ = session.getChampion();
+    const top10 = alive.slice(0, TOP_N);
+    const bench = Math.max(0, alive.length - top10.length);
+    const champ = top10[0] || session.getChampion();
+    const focused = top10.find((c) => c.id === selectedId) || champ;
 
-    statusPill.textContent = "R" + session.state.round + " · " + alive.length + "/" + total + " ALIVE";
+    statusPill.textContent = "R" + session.state.round + " · TOP " + top10.length + " (+" + bench + " WAITING)";
 
-    // 1. Reigning Champion Column
     champCol.replaceChildren();
-    if (champ) {
-      const segs = computeSegments(champ);
+    if (focused) {
+      const segs = computeSegments(focused);
+      const st = computeFighterStats(focused);
+      const rankNum = Math.max(1, top10.findIndex((c) => c.id === focused.id) + 1);
+      const isChamp = rankNum === 1;
+      const dk = deskInfo(focused.desk);
+
       const champHead = el("div", { class: "vi-champ-head" }, [
-        el("span", { class: "vi-champ-kicker" }, "★ REIGNING CHAMPION · #1 ATTENTION"),
-        el("span", { class: "vi-lv-pill is-" + champ.levelTier }, "LV " + champ.level + " " + champ.levelTag + " · " + champ.effectivePower + " PWR"),
+        el("span", { class: "vi-champ-kicker" }, isChamp ? "👑 #1 SUMMIT LEADER · REIGNING UPDATE" : "🍄 #" + rankNum + " SELECTED UPDATE · " + dk.role.toUpperCase()),
+        el("span", { class: "vi-lv-pill is-" + focused.levelTier }, "LV " + focused.level + " " + focused.levelTag + " · " + focused.effectivePower + " REL"),
       ]);
       const champTitle = el("button", {
         type: "button",
         class: "vi-champ-title-btn",
-        onClick: () => onInspectSignal?.(champ.signal),
-      }, champ.title);
+        onClick: () => onInspectSignal?.(focused.signal),
+      }, focused.title);
 
       const mathLine = el("div", { class: "vi-champ-math" }, [
-        el("span", {}, "Base " + segs.base),
-        segs.cluster ? el("span", { class: "is-cluster" }, "+" + segs.cluster + " Cluster") : null,
-        segs.market ? el("span", { class: "is-market" }, "+" + segs.market + " Market") : null,
-        segs.surge ? el("span", { class: "is-surge" }, "+" + segs.surge + " Surge") : null,
-        segs.conquest ? el("span", { class: "is-conquest" }, "+" + segs.conquest + " Conquest") : null,
-        el("span", { class: "is-terr" }, "· " + Math.round(champ.territoryPct ?? champ.territory ?? 0) + "% Territory · " + champ.conquests + " KO"),
+        el("span", {}, "HP " + st.maxHp + " (Base " + segs.base + ")"),
+        el("span", { class: "is-cluster" }, "ATK " + st.atk + (segs.cluster ? " (+" + segs.cluster + ")" : "")),
+        el("span", { class: "is-market" }, "CRIT " + st.critPct + "%"),
+        el("span", { class: "is-surge" }, "SPD " + Math.round(st.spd / 10)),
+        el("span", { class: "is-terr" }, "· " + (focused.conquests || 0) + " KO"),
       ]);
 
-      const totP = Math.max(1, champ.effectivePower);
-      const segBar = el("div", { class: "vi-seg-mini-bar", title: "Stacked evidence power breakdown" }, [
+      const totP = Math.max(1, focused.effectivePower);
+      const segBar = el("div", { class: "vi-seg-mini-bar", title: "Live relevancy stat breakdown" }, [
         el("span", { style: "width:" + ((segs.base / totP) * 100).toFixed(1) + "%;background:" + SEG_COLORS.base.css }),
         segs.cluster ? el("span", { style: "width:" + ((segs.cluster / totP) * 100).toFixed(1) + "%;background:" + SEG_COLORS.cluster.css }) : null,
         segs.market ? el("span", { style: "width:" + ((segs.market / totP) * 100).toFixed(1) + "%;background:" + SEG_COLORS.market.css }) : null,
@@ -483,46 +990,53 @@ export function renderAttentionArenaSection({
       ]);
 
       const evTags = el("div", { class: "vi-ev-tags" },
-        (champ.unlockedEvidence || []).map((e) =>
+        (focused.unlockedEvidence || []).map((e) =>
           el("span", { class: "vi-ev-tag is-" + (e.tone || "accent"), title: e.detail || "" }, "+" + e.bonus + " " + e.label),
         ),
       );
 
       champCol.append(champHead, champTitle, mathLine, segBar, evTags);
 
-      if (champ.pmMatch?.matches?.length) {
+      // Preserve canonical bordered Polymarket / Kalshi Related Markets box!
+      if (focused.pmMatch?.matches?.length) {
         const pmHost = el("div", { class: "vi-champ-pm" });
-        mountSignalMarketStrip(pmHost, champ.signal, champ.pmMatch);
+        mountSignalMarketStrip(pmHost, focused.signal, focused.pmMatch);
         champCol.append(pmHost);
       }
     }
 
-    // 2. Live Top-5 Standings Rail (Zero Clutter)
+    // 2. Top-5 Standings Rail
     contendersCol.replaceChildren();
     contendersCol.append(
       el("div", { class: "vi-col-head" }, [
-        el("span", {}, "LIVE TOP-5 STANDINGS (" + alive.length + " ALIVE)"),
-        el("span", { class: "vi-col-sub" }, "PWR · LV · EVIDENCE"),
+        el("span", {}, "TOP-5 RELEVANCY LEADERS"),
+        el("span", { class: "vi-col-sub" }, "REL · LV · EVIDENCE"),
       ]),
     );
-    const maxPwr = Math.max(120, alive[0]?.effectivePower || 120);
+    const maxPwr = Math.max(120, top10[0]?.effectivePower || 120);
     const list = el("div", { class: "vi-contender-list" });
     const shownEntry = activeClash?.entry || lastShownDuel;
-    alive.slice(0, 5).forEach((c, idx) => {
+    top10.slice(0, 5).forEach((c, idx) => {
       const segs = computeSegments(c);
       const dk = deskInfo(c.desk);
       const isFighting = shownEntry && (c.id === shownEntry.attackerId || c.id === shownEntry.defenderId);
       const row = el("button", {
         type: "button",
-        class: "vi-contender-row" + (c.id === champ?.id ? " is-champ" : "") + (isFighting ? " is-fighting" : ""),
-        onClick: () => onInspectSignal?.(c.signal),
+        class: "vi-contender-row" + (idx === 0 ? " is-champ" : "") + (isFighting ? " is-fighting" : ""),
+        onClick: () => {
+          selectedId = c.id;
+          persistedSelectedId = c.id;
+          renderDeck();
+          renderSmashHud();
+        },
+        onDblclick: () => onInspectSignal?.(c.signal),
         onPointerenter: () => { hoveredId = c.id; },
         onPointerleave: () => { if (hoveredId === c.id) hoveredId = null; },
       }, [
         el("div", { class: "vi-contender-top" }, [
           el("span", { class: "vi-rank-num" }, "#" + (idx + 1)),
           el("span", { class: "vi-desk-badge", style: "color:" + dk.css }, dk.short),
-          el("span", { class: "vi-contender-title" }, truncate(c.shortTitle || c.title, 52)),
+          el("span", { class: "vi-contender-title" }, truncate(c.shortTitle || c.title, 46)),
           el("span", { class: "vi-contender-pwr" }, c.effectivePower),
         ]),
         el("div", { class: "vi-contender-bot" }, [
@@ -540,25 +1054,25 @@ export function renderAttentionArenaSection({
     });
     contendersCol.append(list);
 
-    // 3. Conquest Ledger
+    // 3. Fallen / Relevancy KO Ledger
     logCol.replaceChildren();
     logCol.append(
       el("div", { class: "vi-col-head" }, [
-        el("span", {}, "DATA CONQUEST LEDGER"),
-        el("span", { class: "vi-col-sub" }, session.state.conqueredLedger.length + " RESOLVED"),
+        el("span", {}, "RELEVANCY KO LEDGER"),
+        el("span", { class: "vi-col-sub" }, session.state.conqueredLedger.length + " FELL"),
       ]),
     );
     const logList = el("div", { class: "vi-log-list" });
     if (!session.state.combatLog.length) {
-      logList.append(el("p", { class: "vi-log-empty" }, "First duel launching automatically…"));
+      logList.append(el("p", { class: "vi-log-empty" }, "Top 10 live updates brawling on Mycelium Battlefield…"));
     } else {
       for (const entry of session.state.combatLog.slice(0, 5)) {
         logList.append(
           el("div", { class: "vi-log-item" }, [
             el("div", { class: "vi-log-head" }, [
               el("span", { class: "vi-log-round" }, "R" + entry.round),
-              el("strong", { class: "vi-log-win" }, truncate(entry.winner.shortTitle || entry.winner.title, 42)),
-              el("span", { class: "vi-log-score" }, entry.winnerPower + " vs " + entry.loserPower),
+              el("strong", { class: "vi-log-win" }, truncate(entry.winner.shortTitle || entry.winner.title, 38)),
+              el("span", { class: "vi-log-score" }, (entry.winnerPowerBefore ?? entry.winnerPower) + " vs " + entry.loserPower),
             ]),
             el("div", { class: "vi-log-verdict" }, buildClashVerdict(entry)),
           ]),
@@ -569,952 +1083,882 @@ export function renderAttentionArenaSection({
   }
 
   // =========================================================================
-  // THREE.JS SPOTLIGHT 2-COLUMN DUEL STAGE
+  // 2.5D PLATFORMER PHYSICS & 10-WARRIOR DATA-STAT COMBAT AI
   // =========================================================================
-  const initW = stageHost.clientWidth || 920;
-  const initH = stageHost.clientHeight || 480;
-  const renderer = createRenderer(initW, initH);
-
-  let syncSceneFromSession = () => {};
-  let playClashAnimation = () => {};
-  let disposeScene = () => {};
-  let cameraRef = null;
-
-  function spawnProjectedPopup(worldPos, text, tone = "gold") {
-    if (!cameraRef) return;
-    const v = worldPos.clone().project(cameraRef);
-    if (v.z > 1) return;
-    const w = stageHost.clientWidth || 920;
-    const h = stageHost.clientHeight || 480;
-    const px = (v.x * 0.5 + 0.5) * w;
-    const py = (-v.y * 0.5 + 0.5) * h;
-    const pop = el("div", {
-      class: "vi-combat-popup is-" + tone,
-      style: "left:" + Math.round(px) + "px;top:" + Math.round(py) + "px",
-    }, text);
-    popupLayer.append(pop);
-    setTimeout(() => pop.remove(), 1850);
-  }
-
-  if (renderer) {
-    renderer.domElement.className = "vi-three-canvas";
-    stageHost.append(renderer.domElement);
-
-    const scene = new THREE.Scene();
-    scene.fog = new THREE.FogExp2(0x0b1018, 0.036);
-
-    const camera = new THREE.PerspectiveCamera(40, Math.max(1, initW) / Math.max(1, initH), 0.1, 80);
-    cameraRef = camera;
-
-    // Front-facing broadcast angle: Left spotlight is ALWAYS on Left, Right spotlight is ALWAYS on Right!
-    let camYaw = 0;
-    let camPitch = 0.34;
-    let camDist = 11.4;
-    const camTarget = new THREE.Vector3(0, 1.7, 0.4);
-
-    const updateCamera = () => {
-      camera.position.set(
-        camTarget.x + Math.sin(camYaw) * Math.cos(camPitch) * camDist,
-        camTarget.y + Math.sin(camPitch) * camDist,
-        camTarget.z + Math.cos(camYaw) * Math.cos(camPitch) * camDist,
-      );
-      camera.lookAt(camTarget);
-    };
-    updateCamera();
-
-    // Lighting — dramatic dual spotlight rig over Left (-2.8, +1.4) and Right (+2.8, +1.4) pads
-    scene.add(new THREE.AmbientLight(0xdbeafe, 0.65));
-    const keyLight = new THREE.DirectionalLight(0xffffff, 1.35);
-    keyLight.position.set(0, 14, 10);
-    scene.add(keyLight);
-
-    const leftSpotLight = new THREE.PointLight(0x38bdf8, 2.2, 12);
-    leftSpotLight.position.set(-2.8, 5.2, 2.2);
-    scene.add(leftSpotLight);
-
-    const rightSpotLight = new THREE.PointLight(0xfde047, 2.2, 12);
-    rightSpotLight.position.set(2.8, 5.2, 2.2);
-    scene.add(rightSpotLight);
-
-    // Arena Floor — Polar Telemetry Grid + Left/Right Glowing Duel Spotlight Pads
-    const floorGroup = new THREE.Group();
-    scene.add(floorGroup);
-
-    const gridHelper = new THREE.PolarGridHelper(7.5, 12, 4, 64, 0x223044, 0x16202e);
-    gridHelper.position.y = 0.01;
-    floorGroup.add(gridHelper);
-
-    const LEFT_POS = new THREE.Vector3(-2.8, 0, 1.4);
-    const RIGHT_POS = new THREE.Vector3(2.8, 0, 1.4);
-
-    function makeSpotlightPad(pos, hex) {
-      const g = new THREE.Group();
-      g.position.set(pos.x, 0.02, pos.z);
-      const outer = new THREE.Mesh(
-        new THREE.RingGeometry(0.95, 1.12, 48),
-        new THREE.MeshBasicMaterial({ color: hex, side: THREE.DoubleSide, transparent: true, opacity: 0.78 }),
-      );
-      outer.rotation.x = -Math.PI / 2;
-      g.add(outer);
-
-      const disc = new THREE.Mesh(
-        new THREE.CircleGeometry(0.95, 48),
-        new THREE.MeshBasicMaterial({ color: hex, side: THREE.DoubleSide, transparent: true, opacity: 0.14 }),
-      );
-      disc.rotation.x = -Math.PI / 2;
-      disc.position.y = -0.005;
-      g.add(disc);
-      floorGroup.add(g);
-      return { g, outer, disc };
+  function stepPhysicsAndAI(dt) {
+    if (hitFreeze > 0) {
+      hitFreeze = Math.max(0, hitFreeze - dt);
+      return;
     }
 
-    const leftPadFx = makeSpotlightPad(LEFT_POS, 0x38bdf8);
-    const rightPadFx = makeSpotlightPad(RIGHT_POS, 0xfde047);
+    const list = [...fighters.values()];
 
-    // Persistent 3D Clash Beam + Impact Orb Rig (runs between Left & Right spotlight columns!)
-    const beamRig = new THREE.Group();
-    scene.add(beamRig);
-
-    const leftBeamMat = new THREE.MeshBasicMaterial({
-      color: 0x38bdf8,
-      transparent: true,
-      opacity: 0.92,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-    });
-    const leftBeamGlowMat = new THREE.MeshBasicMaterial({
-      color: 0x38bdf8,
-      transparent: true,
-      opacity: 0.34,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-    });
-    const rightBeamMat = new THREE.MeshBasicMaterial({
-      color: 0xfde047,
-      transparent: true,
-      opacity: 0.95,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-    });
-    const rightBeamGlowMat = new THREE.MeshBasicMaterial({
-      color: 0xf59e0b,
-      transparent: true,
-      opacity: 0.38,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-    });
-
-    const beamUnitGeo = new THREE.CylinderGeometry(0.09, 0.09, 1, 14, 1, true);
-    beamUnitGeo.rotateZ(Math.PI / 2);
-    const beamGlowUnitGeo = new THREE.CylinderGeometry(0.26, 0.26, 1, 14, 1, true);
-    beamGlowUnitGeo.rotateZ(Math.PI / 2);
-
-    const leftBeamCore = new THREE.Mesh(beamUnitGeo, leftBeamMat);
-    const leftBeamGlow = new THREE.Mesh(beamGlowUnitGeo, leftBeamGlowMat);
-    const rightBeamCore = new THREE.Mesh(beamUnitGeo, rightBeamMat);
-    const rightBeamGlow = new THREE.Mesh(beamGlowUnitGeo, rightBeamGlowMat);
-
-    // Central Power Tug-of-War Impact Orb (shifts toward the weaker contender!)
-    const orbGeo = new THREE.SphereGeometry(0.36, 20, 20);
-    const orbMat = new THREE.MeshBasicMaterial({
-      color: 0xffffff,
-      transparent: true,
-      opacity: 0.96,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-    });
-    const impactOrb = new THREE.Mesh(orbGeo, orbMat);
-
-    const orbHaloGeo = new THREE.SphereGeometry(0.68, 20, 20);
-    const orbHaloMat = new THREE.MeshBasicMaterial({
-      color: 0xfde047,
-      transparent: true,
-      opacity: 0.42,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-    });
-    const impactHalo = new THREE.Mesh(orbHaloGeo, orbHaloMat);
-
-    // Streaming energy sparks along the clash beam
-    const SPARK_COUNT = 28;
-    const sparkPositions = new Float32Array(SPARK_COUNT * 3);
-    const sparkGeo = new THREE.BufferGeometry();
-    sparkGeo.setAttribute("position", new THREE.BufferAttribute(sparkPositions, 3));
-    const sparkMat = new THREE.PointsMaterial({
-      color: 0xfef08a,
-      size: 0.16,
-      transparent: true,
-      opacity: 0.92,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-    });
-    const beamSparks = new THREE.Points(sparkGeo, sparkMat);
-
-    beamRig.add(leftBeamCore, leftBeamGlow, rightBeamCore, rightBeamGlow, impactOrb, impactHalo, beamSparks);
-    beamRig.visible = false;
-
-    // =========================================================================
-    // CONTENDER 3D STACKED EVIDENCE-BAR COLUMNS (ZERO BACKGROUND PLAQUES!)
-    // =========================================================================
-    const nodesGroup = new THREE.Group();
-    scene.add(nodesGroup);
-    const nodesById = new Map();
-    const pickableMeshes = [];
-
-    const unitBoxGeo = new THREE.BoxGeometry(0.86, 1, 0.86);
-    const unitEdgesGeo = new THREE.EdgesGeometry(unitBoxGeo);
-    const padGeo = new THREE.CylinderGeometry(0.62, 0.68, 0.08, 8);
-    const PWR_TO_H = 0.025; // 160 PWR = 4.0 units tall
-
-    function createContenderNode(c) {
-      const group = new THREE.Group();
-      const dk = deskInfo(c.desk);
-
-      const padMat = new THREE.MeshStandardMaterial({
-        color: 0x162030,
-        emissive: dk.hex,
-        emissiveIntensity: 0.22,
-        roughness: 0.5,
-        metalness: 0.4,
-        transparent: true,
-        opacity: 0.95,
-      });
-      const pad = new THREE.Mesh(padGeo, padMat);
-      pad.position.y = 0.04;
-      pad.userData.contenderId = c.id;
-      group.add(pad);
-      pickableMeshes.push(pad);
-
-      const segKeys = ["base", "cluster", "market", "surge", "conquest"];
-      const segMeshes = {};
-      for (const key of segKeys) {
-        const col = SEG_COLORS[key].hex;
-        const mat = new THREE.MeshStandardMaterial({
-          color: col,
-          emissive: col,
-          emissiveIntensity: key === "base" ? 0.16 : 0.36,
-          roughness: 0.28,
-          metalness: 0.25,
-          transparent: true,
-          opacity: 0.95,
-        });
-        const mesh = new THREE.Mesh(unitBoxGeo, mat);
-        mesh.userData.contenderId = c.id;
-        const edgeMat = new THREE.LineBasicMaterial({
-          color: 0xffffff,
-          transparent: true,
-          opacity: 0.26,
-        });
-        mesh.add(new THREE.LineSegments(unitEdgesGeo, edgeMat));
-        mesh.visible = false;
-        group.add(mesh);
-        pickableMeshes.push(mesh);
-        segMeshes[key] = { mesh, mat, edgeMat, curH: 0.001, targetH: 0.001 };
-      }
-
-      nodesGroup.add(group);
-      return {
-        id: c.id,
-        contender: c,
-        group,
-        pad,
-        padMat,
-        segMeshes,
-        targetPos: new THREE.Vector3(),
-        targetOpacity: 0.3,
-        curOpacity: 0.3,
-        isSpotlight: false,
-        totalH: 1.5,
-        collapsing: false,
-        collapseProgress: 0,
-      };
-    }
-
-    function getSpotlightIds() {
-      const entry = activeClash?.entry || lastShownDuel;
-      if (entry) {
-        return { leftId: entry.attackerId, rightId: entry.defenderId };
-      }
-      const top2 = session.getAlive().sort((a, b) => b.effectivePower - a.effectivePower);
-      if (top2.length >= 2) {
-        return { leftId: top2[1].id, rightId: top2[0].id };
-      }
-      return { leftId: null, rightId: top2[0]?.id || null };
-    }
-
-    function syncPositionsAndHeights(immediate = false) {
-      const alive = session.getAlive().sort((a, b) => b.effectivePower - a.effectivePower);
-      const { leftId, rightId } = getSpotlightIds();
-
-      // Bystanders sit neatly in a semicircular gallery behind the duel (z < -1.4)
-      const bystanders = alive.filter((c) => c.id !== leftId && c.id !== rightId);
-      const bCount = bystanders.length;
-
-      for (const c of session.state.contenders) {
-        const node = nodesById.get(c.id);
-        if (!node) continue;
-        node.contender = c;
-
-        const isLeft = c.id === leftId;
-        const isRight = c.id === rightId;
-
-        if (!c.alive && !node.collapsing && !isLeft && !isRight) {
-          node.group.visible = false;
-          continue;
+    // Advance active deterministic Relevancy Clash / Challenger KO
+    if (activeClash) {
+      activeClash.elapsed += dt;
+      const wF = fighters.get(activeClash.winnerId);
+      const lF = fighters.get(activeClash.loserId);
+      if (wF && lF && !activeClash.koTriggered) {
+        const dx = lF.x - wF.x;
+        const dy = lF.y - wF.y;
+        wF.facing = dx >= 0 ? 1 : -1;
+        lF.facing = dx >= 0 ? -1 : 1;
+        if (Math.abs(dx) > 66) {
+          wF.vx = Math.sign(dx) * Math.max(300, wF.stats.spd * 1.45);
+          lF.vx = -Math.sign(dx) * Math.max(210, lF.stats.spd * 1.05);
         }
-        node.group.visible = true;
-
-        if (isLeft) {
-          node.targetPos.copy(LEFT_POS);
-          node.isSpotlight = true;
-          node.targetOpacity = 0.96;
-        } else if (isRight) {
-          node.targetPos.copy(RIGHT_POS);
-          node.isSpotlight = true;
-          node.targetOpacity = 0.96;
-        } else {
-          const bIdx = bystanders.findIndex((b) => b.id === c.id);
-          const u = bCount > 1 ? bIdx / (bCount - 1) : 0.5;
-          const angle = Math.PI * 0.14 + u * Math.PI * 0.72; // Semicircle behind stage
-          const radius = bIdx % 2 === 0 ? 4.8 : 6.1;
-          node.targetPos.set(Math.cos(angle) * radius, 0, -Math.sin(angle) * radius + 0.35);
-          node.isSpotlight = false;
-          node.targetOpacity = 0.30;
+        if (dy < -45 && wF.onGround) {
+          wF.vy = -565;
+          wF.onGround = false;
         }
-
-        if (immediate) {
-          node.group.position.copy(node.targetPos);
-          node.curOpacity = node.targetOpacity;
-        }
-
-        const segs = computeSegments(c);
-        for (const key of ["base", "cluster", "market", "surge", "conquest"]) {
-          const val = segs[key];
-          node.segMeshes[key].targetH = val > 0 ? Math.max(0.14, val * PWR_TO_H) : 0;
-          if (immediate) node.segMeshes[key].curH = node.segMeshes[key].targetH;
-        }
-      }
-    }
-
-    function rebuildNodes() {
-      for (const n of nodesById.values()) {
-        nodesGroup.remove(n.group);
-      }
-      nodesById.clear();
-      pickableMeshes.length = 0;
-
-      for (const c of session.state.contenders) {
-        const node = createContenderNode(c);
-        nodesById.set(c.id, node);
-      }
-      syncPositionsAndHeights(true);
-    }
-
-    syncSceneFromSession = () => {
-      if (nodesById.size !== session.state.contenders.length) {
-        rebuildNodes();
-      } else {
-        syncPositionsAndHeights(false);
-      }
-    };
-
-    // =========================================================================
-    // 3D COMBAT VFX (Absorbed Data Motes + Ascension Pillar + Shockwaves)
-    // =========================================================================
-    const vfxGroup = new THREE.Group();
-    scene.add(vfxGroup);
-    const activeEffects = [];
-
-    function spawnAscensionPillar(pos, duration = 1.4) {
-      const geo = new THREE.CylinderGeometry(0.85, 1.0, 6.4, 24, 1, true);
-      const mat = new THREE.MeshBasicMaterial({
-        color: 0xfde047,
-        transparent: true,
-        opacity: 0.45,
-        side: THREE.DoubleSide,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-      });
-      const mesh = new THREE.Mesh(geo, mat);
-      mesh.position.set(pos.x, 3.2, pos.z);
-      vfxGroup.add(mesh);
-      activeEffects.push({ kind: "ascend", mesh, mat, age: 0, duration });
-    }
-
-    function spawnDataMotes(fromPos, toPos, count = 24, duration = 1.0) {
-      const motes = [];
-      const geo = new THREE.BoxGeometry(0.16, 0.16, 0.16);
-      const palette = [SEG_COLORS.cluster.hex, SEG_COLORS.market.hex, SEG_COLORS.surge.hex, SEG_COLORS.conquest.hex];
-      for (let i = 0; i < count; i += 1) {
-        const mat = new THREE.MeshBasicMaterial({
-          color: palette[i % palette.length],
-          transparent: true,
-          opacity: 0.96,
-        });
-        const mesh = new THREE.Mesh(geo, mat);
-        const start = fromPos.clone().add(new THREE.Vector3((Math.random() - 0.5) * 0.7, 0.8 + Math.random() * 2.2, (Math.random() - 0.5) * 0.7));
-        const end = toPos.clone().add(new THREE.Vector3(0, 3.0 + Math.random() * 0.8, 0));
-        const ctrl = start.clone().lerp(end, 0.5).add(new THREE.Vector3(0, 1.9 + Math.random() * 1.2, 0.6));
-        mesh.position.copy(start);
-        vfxGroup.add(mesh);
-        motes.push({ mesh, mat, start, ctrl, end, delay: Math.random() * 0.22 });
-      }
-      activeEffects.push({ kind: "motes", motes, geo, age: 0, duration });
-    }
-
-    playClashAnimation = (entry) => {
-      lastShownDuel = entry;
-      const wNode = nodesById.get(entry.winner.id);
-      const lNode = nodesById.get(entry.loser.id);
-      if (!wNode || !lNode) return;
-
-      activeClash = {
-        entry,
-        attackerId: entry.attackerId,
-        defenderId: entry.defenderId,
-        winnerId: entry.winner.id,
-        loserId: entry.loser.id,
-        elapsed: 0,
-        phase2Fired: false,
-        phase3Fired: false,
-      };
-
-      lNode.group.visible = true;
-      lNode.collapsing = false;
-      lNode.collapseProgress = 0;
-
-      syncPositionsAndHeights(false);
-      renderDuelHud(entry, 1);
-    };
-
-    // Update crisp SVG connector lines from Left/Right Duel Cards to the 2 spotlighted 3D columns
-    let lastConnectorTs = 0;
-    function updateConnectors(nowTs) {
-      if (nowTs - lastConnectorTs < 80) return;
-      lastConnectorTs = nowTs;
-
-      const w = stageHost.clientWidth || 920;
-      const h = stageHost.clientHeight || 480;
-      if (w < 640) {
-        connectorSvg.innerHTML = "";
-        return;
-      }
-      connectorSvg.setAttribute("viewBox", "0 0 " + w + " " + h);
-
-      const { leftId, rightId } = getSpotlightIds();
-      const lNode = leftId ? nodesById.get(leftId) : null;
-      const rNode = rightId ? nodesById.get(rightId) : null;
-      const lines = [];
-
-      const lCardRect = leftCardSlot.firstElementChild?.getBoundingClientRect();
-      const stageRect = stageHost.getBoundingClientRect();
-      if (lNode && lCardRect && stageRect.width) {
-        const anchor = lNode.group.position.clone().add(new THREE.Vector3(-0.45, Math.min(2.6, lNode.totalH * 0.68), 0));
-        anchor.project(camera);
-        const tx = (anchor.x * 0.5 + 0.5) * w;
-        const ty = (-anchor.y * 0.5 + 0.5) * h;
-        const sx = lCardRect.right - stageRect.left;
-        const sy = (lCardRect.top + lCardRect.height * 0.45) - stageRect.top;
-        lines.push(
-          '<path d="M ' + sx.toFixed(1) + ' ' + sy.toFixed(1) + ' L ' + tx.toFixed(1) + ' ' + ty.toFixed(1) + '" stroke="#38bdf8" stroke-width="1.6" stroke-dasharray="4 3" fill="none" opacity="0.72"/>' +
-          '<circle cx="' + tx.toFixed(1) + '" cy="' + ty.toFixed(1) + '" r="4" fill="#38bdf8"/>',
-        );
-      }
-
-      const rCardRect = rightCardSlot.firstElementChild?.getBoundingClientRect();
-      if (rNode && rCardRect && stageRect.width) {
-        const anchor = rNode.group.position.clone().add(new THREE.Vector3(0.45, Math.min(2.6, rNode.totalH * 0.68), 0));
-        anchor.project(camera);
-        const tx = (anchor.x * 0.5 + 0.5) * w;
-        const ty = (-anchor.y * 0.5 + 0.5) * h;
-        const sx = rCardRect.left - stageRect.left;
-        const sy = (rCardRect.top + rCardRect.height * 0.45) - stageRect.top;
-        lines.push(
-          '<path d="M ' + sx.toFixed(1) + ' ' + sy.toFixed(1) + ' L ' + tx.toFixed(1) + ' ' + ty.toFixed(1) + '" stroke="#fde047" stroke-width="1.6" stroke-dasharray="4 3" fill="none" opacity="0.78"/>' +
-          '<circle cx="' + tx.toFixed(1) + '" cy="' + ty.toFixed(1) + '" r="4" fill="#fde047"/>',
-        );
-      }
-
-      connectorSvg.innerHTML = lines.join("");
-    }
-
-    // =========================================================================
-    // POINTER HOVER (BYSTANDER TOOLTIP) & CLICK INSPECT
-    // =========================================================================
-    const raycaster = new THREE.Raycaster();
-    const pointerNdc = new THREE.Vector2();
-
-    const pickContenderAt = (e) => {
-      const rect = renderer.domElement.getBoundingClientRect();
-      if (!rect.width || !rect.height) return null;
-      pointerNdc.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
-      pointerNdc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
-      raycaster.setFromCamera(pointerNdc, camera);
-      const hits = raycaster.intersectObjects(pickableMeshes, false);
-      for (const hit of hits) {
-        const cid = hit.object?.userData?.contenderId;
-        if (cid) return cid;
-      }
-      return null;
-    };
-
-    const onPointerMove = (e) => {
-      const cid = pickContenderAt(e);
-      hoveredId = cid;
-      renderer.domElement.style.cursor = cid ? "pointer" : "default";
-      const { leftId, rightId } = getSpotlightIds();
-      if (cid && cid !== leftId && cid !== rightId) {
-        const c = session.state.contenders.find((x) => x.id === cid);
-        if (c) {
-          const rect = stageHost.getBoundingClientRect();
-          const lx = Math.max(12, Math.min(rect.width - 240, e.clientX - rect.left + 14));
-          const ly = Math.max(80, Math.min(rect.height - 90, e.clientY - rect.top - 12));
-          hoverTip.hidden = false;
-          hoverTip.style.left = Math.round(lx) + "px";
-          hoverTip.style.top = Math.round(ly) + "px";
-          hoverTip.textContent = "LV" + c.level + " · " + c.effectivePower + " PWR — " + truncate(c.title, 56);
-          return;
-        }
-      }
-      hoverTip.hidden = true;
-    };
-    const onPointerClick = (e) => {
-      const cid = pickContenderAt(e);
-      if (cid) {
-        const c = session.state.contenders.find((x) => x.id === cid);
-        if (c) onInspectSignal?.(c.signal);
-      }
-    };
-    const onPointerLeave = () => {
-      hoveredId = null;
-      hoverTip.hidden = true;
-    };
-
-    renderer.domElement.addEventListener("pointermove", onPointerMove, { passive: true });
-    renderer.domElement.addEventListener("click", onPointerClick);
-    renderer.domElement.addEventListener("pointerleave", onPointerLeave, { passive: true });
-
-    const ro = new ResizeObserver(() => {
-      if (!stageHost.isConnected) return;
-      const nw = stageHost.clientWidth || 920;
-      const nh = stageHost.clientHeight || 480;
-      camera.aspect = Math.max(1, nw) / Math.max(1, nh);
-      camera.updateProjectionMatrix();
-      renderer.setSize(Math.max(1, nw), Math.max(1, nh), false);
-      renderer.render(scene, camera);
-      updateConnectors(performance.now());
-    });
-    ro.observe(stageHost);
-
-    // =========================================================================
-    // MAIN ANIMATION LOOP (3-Phase Spotlight Duel + Clash Beam + Bar Growth)
-    // =========================================================================
-    const reduced = prefersReducedMotion();
-    let rafId = 0;
-    let prevTs = performance.now();
-    let seenConnected = false;
-
-    const updateClashBeam = (t, entry, phaseProgress) => {
-      const { leftId, rightId } = getSpotlightIds();
-      const lNode = leftId ? nodesById.get(leftId) : null;
-      const rNode = rightId ? nodesById.get(rightId) : null;
-      if (!lNode || !rNode || !lNode.group.visible || !rNode.group.visible) {
-        beamRig.visible = false;
-        return;
-      }
-      beamRig.visible = true;
-
-      const leftWon = entry ? entry.attackerId === entry.winner.id : (lNode.contender.effectivePower >= rNode.contender.effectivePower);
-      const lPwr = entry ? (leftWon ? entry.winnerPower : entry.loserPower) : lNode.contender.effectivePower;
-      const rPwr = entry ? (leftWon ? entry.loserPower : entry.winnerPower) : rNode.contender.effectivePower;
-      const ratio = lPwr / Math.max(1, lPwr + rPwr); // >0.5 means left pushes impact orb right!
-
-      const lx = lNode.group.position.x + 0.48;
-      const rx = rNode.group.position.x - 0.48;
-      const beamY = 2.05;
-      const beamZ = 1.4;
-
-      // Impact orb shifts visibly toward the weaker contender!
-      const push = entry ? (0.3 + 0.7 * phaseProgress) : 0.6;
-      const targetBias = (ratio - 0.5) * 2.6 * push;
-      const wobble = Math.sin(t * 14) * 0.08;
-      const orbX = Math.max(lx + 0.55, Math.min(rx - 0.55, targetBias + wobble));
-
-      const leftLen = Math.max(0.2, orbX - lx);
-      const rightLen = Math.max(0.2, rx - orbX);
-      const pulse = 1 + Math.sin(t * 16) * 0.14;
-
-      leftBeamCore.scale.set(leftLen, pulse, pulse);
-      leftBeamCore.position.set(lx + leftLen / 2, beamY, beamZ);
-      leftBeamGlow.scale.set(leftLen, pulse * 1.25, pulse * 1.25);
-      leftBeamGlow.position.set(lx + leftLen / 2, beamY, beamZ);
-
-      rightBeamCore.scale.set(rightLen, pulse, pulse);
-      rightBeamCore.position.set(orbX + rightLen / 2, beamY, beamZ);
-      rightBeamGlow.scale.set(rightLen, pulse * 1.25, pulse * 1.25);
-      rightBeamGlow.position.set(orbX + rightLen / 2, beamY, beamZ);
-
-      // Color stronger beam bright gold, weaker beam cyan/coral
-      const winHex = 0xfde047;
-      const loseHex = 0x38bdf8;
-      leftBeamMat.color.setHex(leftWon ? winHex : loseHex);
-      leftBeamGlowMat.color.setHex(leftWon ? 0xf59e0b : 0x38bdf8);
-      rightBeamMat.color.setHex(leftWon ? loseHex : winHex);
-      rightBeamGlowMat.color.setHex(leftWon ? 0x38bdf8 : 0xf59e0b);
-
-      impactOrb.position.set(orbX, beamY, beamZ);
-      impactOrb.scale.setScalar(0.95 + Math.sin(t * 18) * 0.15);
-      impactHalo.position.set(orbX, beamY, beamZ);
-      impactHalo.scale.setScalar(1.0 + Math.sin(t * 12) * 0.22);
-
-      // Stream glowing energy sparks along the clash beam
-      const attr = sparkGeo.getAttribute("position");
-      for (let i = 0; i < SPARK_COUNT; i += 1) {
-        const u = ((t * 1.3 + i / SPARK_COUNT) % 1);
-        const sx = leftWon ? lx + u * (rx - lx) : rx - u * (rx - lx);
-        const sy = beamY + Math.sin(t * 9 + i * 1.7) * 0.28;
-        const sz = beamZ + Math.cos(t * 8 + i * 1.3) * 0.24;
-        attr.setXYZ(i, sx, sy, sz);
-      }
-      attr.needsUpdate = true;
-    };
-
-    const animate = (now) => {
-      if (stageHost.isConnected) {
-        seenConnected = true;
-      } else if (seenConnected) {
-        disposeScene();
-        return;
-      }
-      rafId = requestAnimationFrame(animate);
-      const dt = Math.min(0.05, (now - prevTs) / 1000);
-      prevTs = now;
-      const t = now * 0.001;
-
-      // Subtle cinematic breathing camera sway (keeps Left on Left, Right on Right!)
-      if (!reduced) {
-        camYaw = Math.sin(t * 0.35) * 0.14;
-      }
-      updateCamera();
-
-      // Advance active 3-phase spotlight clash
-      if (activeClash) {
-        activeClash.elapsed += dt;
-        const wNode = nodesById.get(activeClash.winnerId);
-        const lNode = nodesById.get(activeClash.loserId);
-
-        // Phase 2 (0.55s): Overpowering beam surge + Ascension pillar + Evidence popups
-        if (activeClash.elapsed >= 0.55 && !activeClash.phase2Fired) {
-          activeClash.phase2Fired = true;
-          renderDuelHud(activeClash.entry, 2);
-          if (wNode) {
-            spawnAscensionPillar(wNode.group.position, 1.6);
-            const evTag = activeClash.entry.winner?.evidenceChips?.[0]
-              ? activeClash.entry.winner.evidenceChips[0].toUpperCase()
-              : "+" + (activeClash.entry.winnerPower - activeClash.entry.loserPower) + " PWR EDGE";
-            spawnProjectedPopup(
-              wNode.group.position.clone().add(new THREE.Vector3(0, wNode.totalH + 0.65, 0)),
-              "🔥 " + evTag,
-              "gold",
-            );
+        if ((Math.abs(dx) < 86 && Math.abs(dy) < 72) || activeClash.elapsed > 0.68) {
+          if (Math.abs(dx) > 96) {
+            wF.x = lF.x - Math.sign(dx || 1) * 62;
+            wF.y = lF.y;
           }
-        }
-
-        // Phase 3 (2.35s): Losing column sinks & drains while glowing data blocks stream into victor
-        if (activeClash.elapsed >= 2.35 && !activeClash.phase3Fired) {
-          activeClash.phase3Fired = true;
-          renderDuelHud(activeClash.entry, 3);
-          if (wNode && lNode) {
-            lNode.collapsing = true;
-            lNode.collapseProgress = 0;
-            spawnDataMotes(lNode.group.position, wNode.group.position, 24, 1.0);
-            spawnProjectedPopup(
-              wNode.group.position.clone().add(new THREE.Vector3(0, wNode.totalH + 0.75, 0)),
-              "👑 CONQUERED · " + activeClash.entry.winnerPower + " PWR",
-              "good",
-            );
-            spawnProjectedPopup(
-              lNode.group.position.clone().add(new THREE.Vector3(0, 1.6, 0)),
-              "ABSORBED",
-              "danger",
-            );
+          activeClash.koTriggered = true;
+          wF.attackAnim = 0.36;
+          applyHit(wF, lF, Math.max(30, wF.stats.atk), true, true);
+          if (activeClash.entry.leveledUp) {
+            spawnPopup(wF.x, wF.y - 92, "LEVEL UP! LV " + activeClash.entry.newLevel, "#fde047", true);
           }
-          syncPositionsAndHeights(false);
-        }
-
-        // Settle (3.45s)
-        if (activeClash.elapsed >= 3.45) {
-          activeClash = null;
-          syncPositionsAndHeights(false);
+          renderVsBar();
           renderDeck();
+          renderSmashHud();
         }
+      } else if (activeClash.elapsed > 1.7) {
+        activeClash = null;
+        syncFightersFromSession();
+        renderVsBar();
+        renderSmashHud();
       }
-
-      // Pulse spotlight floor rings
-      leftPadFx.outer.scale.setScalar(1 + Math.sin(t * 4) * 0.04);
-      rightPadFx.outer.scale.setScalar(1 + Math.cos(t * 4) * 0.04);
-
-      // Update 3D Clash Beam (visible throughout Phases 1 & 2, and idle preview!)
-      if (!activeClash || !activeClash.phase3Fired) {
-        const pProg = activeClash ? Math.min(1, activeClash.elapsed / 2.2) : 0.7;
-        updateClashBeam(t, activeClash?.entry || lastShownDuel, pProg);
-      } else {
-        beamRig.visible = false;
-      }
-
-      // Animate all 3D Stacked Evidence-Bar Columns
-      const segOrder = ["base", "cluster", "market", "surge", "conquest"];
-      for (const node of nodesById.values()) {
-        if (!node.group.visible) continue;
-
-        if (node.collapsing) {
-          node.collapseProgress = Math.min(1, node.collapseProgress + dt * 1.1);
-          const shrink = Math.max(0.01, 1 - node.collapseProgress);
-          node.group.scale.set(1, shrink, 1);
-          if (node.collapseProgress >= 1) {
-            node.group.visible = false;
-            node.group.scale.set(1, 1, 1);
-            node.collapsing = false;
-            continue;
-          }
-        } else {
-          node.group.scale.set(1, 1, 1);
-        }
-
-        node.group.position.lerp(node.targetPos, Math.min(1, dt * 4.5));
-        const hoverBoost = hoveredId === node.id ? 0.85 : node.targetOpacity;
-        node.curOpacity += (hoverBoost - node.curOpacity) * Math.min(1, dt * 6);
-        node.padMat.opacity = node.curOpacity;
-
-        let yCursor = 0.09;
-        const barScale = node.isSpotlight ? 1.16 : 0.82;
-
-        for (const key of segOrder) {
-          const seg = node.segMeshes[key];
-          seg.curH += (seg.targetH - seg.curH) * Math.min(1, dt * 6.5);
-          seg.mat.opacity = node.curOpacity;
-          seg.edgeMat.opacity = node.isSpotlight ? 0.34 : 0.10;
-          seg.mat.emissiveIntensity = node.isSpotlight ? (key === "base" ? 0.18 : 0.42) : 0.08;
-          if (seg.curH > 0.02) {
-            seg.mesh.visible = true;
-            seg.mesh.scale.set(barScale, seg.curH, barScale);
-            seg.mesh.position.y = yCursor + seg.curH / 2;
-            yCursor += seg.curH + 0.02;
-          } else {
-            seg.mesh.visible = false;
-          }
-        }
-        node.totalH = yCursor;
-      }
-
-      // Animate 3D Combat VFX
-      for (let i = activeEffects.length - 1; i >= 0; i -= 1) {
-        const fx = activeEffects[i];
-        fx.age += dt;
-        const u = Math.min(1, fx.age / fx.duration);
-        if (fx.kind === "ascend") {
-          fx.mesh.scale.set(1 + u * 0.45, 1, 1 + u * 0.45);
-          fx.mat.opacity = Math.sin(u * Math.PI) * 0.48;
-        } else if (fx.kind === "motes") {
-          for (const m of fx.motes) {
-            const mu = Math.max(0, Math.min(1, (fx.age - m.delay) / (fx.duration - m.delay)));
-            const inv = 1 - mu;
-            m.mesh.position.set(
-              inv * inv * m.start.x + 2 * inv * mu * m.ctrl.x + mu * mu * m.end.x,
-              inv * inv * m.start.y + 2 * inv * mu * m.ctrl.y + mu * mu * m.end.y,
-              inv * inv * m.start.z + 2 * inv * mu * m.ctrl.z + mu * mu * m.end.z,
-            );
-            m.mesh.rotation.x += dt * 5;
-            m.mesh.rotation.y += dt * 6;
-            m.mat.opacity = mu < 0.85 ? 0.96 : (1 - mu) * 6;
-          }
-        }
-        if (fx.age >= fx.duration) {
-          if (fx.kind === "motes") {
-            for (const m of fx.motes) {
-              vfxGroup.remove(m.mesh);
-              m.mat.dispose();
-            }
-            fx.geo.dispose();
-          } else {
-            vfxGroup.remove(fx.mesh);
-            fx.mesh.geometry.dispose();
-            fx.mat.dispose();
-          }
-          activeEffects.splice(i, 1);
-        }
-      }
-
-      renderer.render(scene, camera);
-      updateConnectors(now);
-    };
-
-    rebuildNodes();
-    // Synchronous frame-0 layout & paint so re-renders NEVER flash a blank canvas
-    for (const node of nodesById.values()) {
-      if (!node.group.visible) continue;
-      let yCursor = 0.09;
-      const barScale = node.isSpotlight ? 1.16 : 0.82;
-      for (const key of ["base", "cluster", "market", "surge", "conquest"]) {
-        const seg = node.segMeshes[key];
-        seg.curH = seg.targetH;
-        seg.mat.opacity = node.curOpacity;
-        if (seg.curH > 0.02) {
-          seg.mesh.visible = true;
-          seg.mesh.scale.set(barScale, seg.curH, barScale);
-          seg.mesh.position.y = yCursor + seg.curH / 2;
-          yCursor += seg.curH + 0.02;
-        }
-      }
-      node.totalH = yCursor;
     }
-    updateClashBeam(0, lastShownDuel, 0.7);
-    renderer.render(scene, camera);
-    rafId = requestAnimationFrame(animate);
 
-    disposeScene = () => {
-      cancelAnimationFrame(rafId);
-      ro.disconnect();
-      renderer.domElement.removeEventListener("pointermove", onPointerMove);
-      renderer.domElement.removeEventListener("click", onPointerClick);
-      renderer.domElement.removeEventListener("pointerleave", onPointerLeave);
-      unitBoxGeo.dispose();
-      unitEdgesGeo.dispose();
-      padGeo.dispose();
-      beamUnitGeo.dispose();
-      beamGlowUnitGeo.dispose();
-      orbGeo.dispose();
-      orbHaloGeo.dispose();
-      sparkGeo.dispose();
-      renderer.dispose();
-    };
-  } else {
-    stageHost.append(
-      el("div", { class: "vi-arena-fallback" }, "3D WebGL unavailable — live data duels running in tactical deck below."),
-    );
+    for (const f of list) {
+      if (f.respawnHalo > 0) f.respawnHalo = Math.max(0, f.respawnHalo - dt);
+      if (f.attackCd > 0) f.attackCd = Math.max(0, f.attackCd - dt);
+      if (f.attackAnim > 0) f.attackAnim = Math.max(0, f.attackAnim - dt);
+      if (f.hitFlash > 0) f.hitFlash = Math.max(0, f.hitFlash - dt);
+      if (f.hitstun > 0) f.hitstun = Math.max(0, f.hitstun - dt);
+      if (f.dropThroughTimer > 0) f.dropThroughTimer = Math.max(0, f.dropThroughTimer - dt);
+
+      // Ring-Out Launch KO trajectory into blast zone!
+      if (f.koState === "launched") {
+        f.koTimer += dt;
+        f.x += f.vx * dt;
+        f.y += f.vy * dt;
+        f.vy += GRAVITY * 0.45 * dt;
+        if (Math.random() < 0.78) {
+          particles.push({
+            x: f.x, y: f.y - 28,
+            vx: (Math.random() - 0.5) * 40,
+            vy: (Math.random() - 0.5) * 40,
+            r: 4.2,
+            color: "#fde047",
+            life: 0.3,
+            maxLife: 0.3,
+          });
+        }
+        if (f.x < 24 || f.x > STAGE_W - 24 || f.y < 14 || f.y > STAGE_H - 10 || f.koTimer > 0.8) {
+          spawnBlastPillar(f.x, f.y, f.tint);
+          f.koState = "gone";
+          fighters.delete(f.id);
+          const card = cardEls.get(f.id);
+          if (card) { card.root.remove(); cardEls.delete(f.id); }
+          syncFightersFromSession();
+          renderSmashHud();
+        }
+        continue;
+      }
+
+      // Slain-on-stage spore dissolve!
+      if (f.koState === "slain") {
+        f.koTimer += dt;
+        f.x += f.vx * dt;
+        f.y += f.vy * dt;
+        f.vy += GRAVITY * 0.55 * dt;
+        if (f.koTimer > 0.65) {
+          spawnParticles(f.x, f.y - 24, "#f87171", 16, 200);
+          f.koState = "gone";
+          fighters.delete(f.id);
+          const card = cardEls.get(f.id);
+          if (card) { card.root.remove(); cardEls.delete(f.id); }
+          syncFightersFromSession();
+          renderSmashHud();
+        }
+        continue;
+      }
+
+      const isLocked = activeClash && !activeClash.koTriggered && (f.id === activeClash.winnerId || f.id === activeClash.loserId);
+      if (f.hitstun <= 0 && !isLocked) {
+        f.aiTimer -= dt;
+        const rivals = list.filter((o) => o.id !== f.id && !o.koState);
+        if (rivals.length) {
+          if (f.aiTimer <= 0 || !f.targetId || !fighters.has(f.targetId)) {
+            f.aiTimer = 0.5 + Math.random() * 0.65;
+            rivals.sort((a, b) => Math.hypot(a.x - f.x, a.y - f.y) - Math.hypot(b.x - f.x, b.y - f.y));
+            f.targetId = rivals[0].id;
+          }
+          const target = fighters.get(f.targetId) || rivals[0];
+          const dx = target.x - f.x;
+          const dy = target.y - f.y;
+          const dist = Math.hypot(dx, dy);
+
+          // Higher-relevancy stories defend upper tiers (#1 Summit, #2-#3 Mids); #4-#10 fight across main & jump up to challenge!
+          let goalX = target.x;
+          let goalY = target.y;
+          if (f.rank === 1 && dist > 180) {
+            goalX = 480 + Math.sin(clock * 0.9) * 55;
+            goalY = 204;
+          } else if ((f.rank === 2 || f.rank === 3) && dist > 200) {
+            goalX = f.rank === 2 ? 215 : 745;
+            goalY = 310;
+          }
+
+          // Gentle personal-space repulsion so 10 warriors spread across the stage rather than piling into one spot
+          let sepVx = 0;
+          for (const other of rivals) {
+            const odx = f.x - other.x;
+            const ody = Math.abs(f.y - other.y);
+            if (ody < 42 && Math.abs(odx) < 58 && Math.abs(odx) > 0.1) {
+              sepVx += Math.sign(odx) * (58 - Math.abs(odx)) * 2.6;
+            }
+          }
+
+          const gdx = goalX - f.x;
+          const gdy = goalY - f.y;
+          f.facing = dx >= 0 ? 1 : -1;
+
+          if (f.x < 116 && f.vx < 0) {
+            f.vx += 950 * dt;
+          } else if (f.x > STAGE_W - 116 && f.vx > 0) {
+            f.vx -= 950 * dt;
+          } else {
+            const desiredVx = (Math.abs(gdx) > 58 ? Math.sign(gdx) * f.stats.spd * 0.85 : 0) + sepVx;
+            f.vx += (clamp(desiredVx, -260, 260) - f.vx) * Math.min(1, dt * 6.5);
+          }
+
+          if (gdy < -55 && f.onGround && Math.random() < 0.065) {
+            f.vy = -560 - Math.random() * 45;
+            f.onGround = false;
+            f.jumpsLeft = 1;
+            spawnParticles(f.x, f.y - 4, "#e2e8f0", 4, 80);
+          } else if (gdy > 75 && f.onGround && f.y < 410 && Math.random() < 0.025) {
+            f.dropThroughTimer = 0.28;
+            f.onGround = false;
+            f.y += 4;
+          }
+
+          if (f.attackCd <= 0 && !target.koState) {
+            if (dist < 76) {
+              f.attackCd = 1.05 + Math.random() * 0.7;
+              f.attackAnim = 0.24;
+              const isCrit = Math.random() * 100 < f.stats.critPct;
+              const dmg = Math.max(7, Math.round((f.stats.atk * 0.4) * (isCrit ? 1.45 : 1)));
+              applyHit(f, target, dmg, isCrit, false);
+            } else if (dist > 150 && dist < 370 && Math.abs(dy) < 60 && (f.contender.marketBacked || f.stats.critPct >= 24) && Math.random() < 0.025) {
+              f.attackCd = 1.7 + Math.random() * 0.7;
+              f.attackAnim = 0.22;
+              projectiles.push({
+                ownerId: f.id,
+                x: f.x + f.facing * 26,
+                y: f.y - 36,
+                vx: f.facing * 420,
+                vy: (target.y - f.y) * 0.4,
+                color: f.contender.marketBacked ? "#34d399" : f.tint,
+                dmg: Math.max(9, Math.round(f.stats.atk * 0.38)),
+                life: 1.05,
+              });
+            }
+          }
+        }
+      }
+
+      const prevY = f.y;
+      f.vy += GRAVITY * dt;
+      f.x += f.vx * dt;
+      f.y += f.vy * dt;
+
+      if (f.onGround) {
+        f.vx *= Math.pow(0.08, dt);
+        if (Math.abs(f.vx) > 16) f.walkPhase += dt * (Math.abs(f.vx) * 0.065);
+      }
+
+      f.onGround = false;
+      if (f.vy >= 0) {
+        for (const p of PLATFORMS) {
+          if (!p.solid && f.dropThroughTimer > 0) continue;
+          if (f.x >= p.x + 10 && f.x <= p.x + p.w - 10 && prevY <= p.y + 8 && f.y >= p.y) {
+            f.y = p.y;
+            f.vy = 0;
+            f.onGround = true;
+            f.jumpsLeft = 2;
+            break;
+          }
+        }
+      }
+
+      // Active Top-10 fighters double-jump recover back onto the ledge if knocked off!
+      if (!f.onGround && f.y > 448 && !f.koState) {
+        if (f.jumpsLeft > 0) {
+          f.vy = -595;
+          f.vx = (f.x < STAGE_W / 2 ? 1 : -1) * 265;
+          f.jumpsLeft -= 1;
+          spawnParticles(f.x, f.y, "#38bdf8", 6, 120);
+        } else if (f.y > STAGE_H + 28) {
+          f.x = 480 + (Math.random() - 0.5) * 280;
+          f.y = 104;
+          f.vx = 0;
+          f.vy = 0;
+          f.respawnHalo = 1.25;
+        }
+      }
+
+      f.x = clamp(f.x, 54, STAGE_W - 54);
+    }
+
+    // Step Projectiles, Slashes, Particles, Popups, Blast Pillars, Loot Orbs
+    for (let i = projectiles.length - 1; i >= 0; i -= 1) {
+      const pr = projectiles[i];
+      pr.x += pr.vx * dt;
+      pr.y += pr.vy * dt;
+      pr.life -= dt;
+      let hit = false;
+      for (const f of fighters.values()) {
+        if (f.id === pr.ownerId || f.koState) continue;
+        if (Math.abs(f.x - pr.x) < 30 && Math.abs((f.y - 34) - pr.y) < 34) {
+          const owner = fighters.get(pr.ownerId);
+          if (owner) applyHit(owner, f, pr.dmg, true, false);
+          hit = true;
+          break;
+        }
+      }
+      if (hit || pr.life <= 0 || pr.x < 0 || pr.x > STAGE_W) projectiles.splice(i, 1);
+    }
+
+    for (let i = slashes.length - 1; i >= 0; i -= 1) {
+      slashes[i].life -= dt;
+      if (slashes[i].life <= 0) slashes.splice(i, 1);
+    }
+    for (let i = particles.length - 1; i >= 0; i -= 1) {
+      const p = particles[i];
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.vy += 420 * dt;
+      p.life -= dt;
+      if (p.life <= 0) particles.splice(i, 1);
+    }
+    for (let i = popups.length - 1; i >= 0; i -= 1) {
+      const p = popups[i];
+      p.y += p.vy * dt;
+      p.life -= dt;
+      if (p.life <= 0) popups.splice(i, 1);
+    }
+    for (let i = blastEffects.length - 1; i >= 0; i -= 1) {
+      blastEffects[i].life -= dt;
+      if (blastEffects[i].life <= 0) blastEffects.splice(i, 1);
+    }
+    for (let i = lootOrbs.length - 1; i >= 0; i -= 1) {
+      const o = lootOrbs[i];
+      const target = fighters.get(o.toId);
+      if (target) {
+        o.vx += ((target.x - o.x) * 8 - o.vx) * Math.min(1, dt * 6);
+        o.vy += (((target.y - 36) - o.y) * 8 - o.vy) * Math.min(1, dt * 6);
+      }
+      o.x += o.vx * dt;
+      o.y += o.vy * dt;
+      o.life -= dt;
+      if (o.life <= 0 || (target && Math.hypot(target.x - o.x, (target.y - 36) - o.y) < 18)) {
+        if (target) spawnParticles(target.x, target.y - 36, "#fde047", 4, 85);
+        lootOrbs.splice(i, 1);
+      }
+    }
+    for (const s of spores) {
+      s.x = (s.x + s.vx * dt + STAGE_W) % STAGE_W;
+      s.y = (s.y + s.vy * dt + STAGE_H) % STAGE_H;
+    }
+
+    if (shakeTime > 0) shakeTime = Math.max(0, shakeTime - dt);
   }
 
   // =========================================================================
-  // SELF-PLAYING AUTO-BATTLE SCHEDULER + 1-MINUTE REINFORCEMENT WAVES
+  // 2.5D STACKED PAPER-THEATER / SMASH BATTLEFIELD CANVAS RENDERER
   // =========================================================================
-  let autoTimer = 0;
+  function drawPlatform(p, light) {
+    const { x, y, w, h, tier } = p;
+    ctx.save();
 
+    ctx.fillStyle = light ? "rgba(62, 54, 42, 0.14)" : "rgba(2, 6, 14, 0.45)";
+    ctx.beginPath();
+    ctx.ellipse(x + w / 2, y + h + 15, w * 0.45, tier === "main" ? 15 : 8, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    if (tier === "main" || tier === "apex") {
+      const rootCount = tier === "main" ? 11 : 4;
+      for (let i = 0; i < rootCount; i += 1) {
+        const rx = x + (w / (rootCount + 1)) * (i + 1);
+        const rLen = (tier === "main" ? 28 : 18) + ((i * 19) % 22);
+        const sway = Math.sin(clock * 1.4 + i) * 4;
+        ctx.strokeStyle = tier === "apex"
+          ? (light ? "rgba(217, 119, 6, 0.45)" : "rgba(250, 204, 21, 0.42)")
+          : (light ? "rgba(13, 148, 136, 0.35)" : "rgba(56, 189, 248, 0.35)");
+        ctx.lineWidth = tier === "main" ? 2.1 : 1.5;
+        ctx.beginPath();
+        ctx.moveTo(rx, y + h - 2);
+        ctx.quadraticCurveTo(rx + sway, y + h + rLen * 0.5, rx - sway * 0.6, y + h + rLen);
+        ctx.stroke();
+      }
+    }
+
+    const bevelGrad = ctx.createLinearGradient(x, y, x, y + h + 8);
+    if (tier === "apex") {
+      bevelGrad.addColorStop(0, light ? "#927245" : "#44341e");
+      bevelGrad.addColorStop(1, light ? "#614928" : "#22180c");
+    } else {
+      bevelGrad.addColorStop(0, light ? "#7c7467" : "#253143");
+      bevelGrad.addColorStop(1, light ? "#514b41" : "#111827");
+    }
+    ctx.fillStyle = bevelGrad;
+    ctx.beginPath();
+    ctx.moveTo(x + 6, y + 6);
+    ctx.lineTo(x + w - 6, y + 6);
+    ctx.lineTo(x + w - 20, y + h + 6);
+    ctx.lineTo(x + 20, y + h + 6);
+    ctx.closePath();
+    ctx.fill();
+
+    const topGrad = ctx.createLinearGradient(x, y - 4, x, y + 10);
+    if (tier === "apex") {
+      topGrad.addColorStop(0, light ? "#f59e0b" : "#fbbf24");
+      topGrad.addColorStop(1, light ? "#b45309" : "#92400e");
+    } else {
+      topGrad.addColorStop(0, light ? "#5a8f69" : "#2dd4bf");
+      topGrad.addColorStop(1, light ? "#3d664a" : "#0f766e");
+    }
+    ctx.fillStyle = topGrad;
+    ctx.beginPath();
+    ctx.roundRect(x, y - 2, w, 10, 5);
+    ctx.fill();
+
+    ctx.strokeStyle = tier === "apex"
+      ? "rgba(254, 240, 138, 0.85)"
+      : (light ? "rgba(236, 253, 245, 0.7)" : "rgba(153, 246, 228, 0.65)");
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(x + 8, y);
+    ctx.lineTo(x + w - 8, y);
+    ctx.stroke();
+
+    if (tier === "main") {
+      const pulse = 0.45 + Math.sin(clock * 2.4) * 0.25;
+      ctx.strokeStyle = light
+        ? "rgba(14, 116, 144, " + (pulse * 0.65).toFixed(2) + ")"
+        : "rgba(56, 189, 248, " + pulse.toFixed(2) + ")";
+      ctx.lineWidth = 2;
+      ctx.setLineDash([14, 18]);
+      ctx.beginPath();
+      ctx.moveTo(x + 48, y + 20);
+      ctx.lineTo(x + w - 48, y + 20);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    if (tier === "apex") {
+      ctx.font = "700 9px ui-monospace, SFMono-Regular, Menlo, monospace";
+      ctx.textAlign = "center";
+      ctx.fillStyle = light ? "rgba(254, 243, 199, 0.92)" : "rgba(253, 224, 71, 0.9)";
+      ctx.fillText("SUMMIT THRONE · #1 RELEVANCY", x + w / 2, y + 18);
+    }
+
+    ctx.restore();
+  }
+
+  function drawScene() {
+    if (!ctx) return;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const cssW = stageWrap.clientWidth || STAGE_W;
+    const cssH = stageWrap.clientHeight || STAGE_H;
+    const targetW = Math.max(1, Math.round(cssW * dpr));
+    const targetH = Math.max(1, Math.round(cssH * dpr));
+    if (canvas.width !== targetW || canvas.height !== targetH) {
+      canvas.width = targetW;
+      canvas.height = targetH;
+    }
+
+    const light = isLightTheme();
+    ctx.save();
+    ctx.scale(targetW / STAGE_W, targetH / STAGE_H);
+
+    if (shakeTime > 0) {
+      const mag = shakeAmp * (shakeTime / 0.3);
+      ctx.translate((Math.random() - 0.5) * mag, (Math.random() - 0.5) * mag);
+    }
+
+    // LAYER 0: Sky Backdrop
+    const sky = ctx.createLinearGradient(0, 0, 0, STAGE_H);
+    if (light) {
+      sky.addColorStop(0, "#ede6d6");
+      sky.addColorStop(0.55, "#e2dac7");
+      sky.addColorStop(1, "#cfc6b0");
+    } else {
+      sky.addColorStop(0, "#090f1d");
+      sky.addColorStop(0.55, "#101b30");
+      sky.addColorStop(1, "#0b1322");
+    }
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, STAGE_W, STAGE_H);
+
+    const px = pointerParallaxX * 14;
+    const py = pointerParallaxY * 7;
+    const orbGrad = ctx.createRadialGradient(480 - px * 0.4, 155 - py * 0.4, 12, 480 - px * 0.4, 155 - py * 0.4, 220);
+    if (light) {
+      orbGrad.addColorStop(0, "rgba(255, 250, 230, 0.85)");
+      orbGrad.addColorStop(0.45, "rgba(245, 198, 120, 0.25)");
+      orbGrad.addColorStop(1, "rgba(245, 198, 120, 0)");
+    } else {
+      orbGrad.addColorStop(0, "rgba(56, 189, 248, 0.22)");
+      orbGrad.addColorStop(0.45, "rgba(99, 102, 241, 0.09)");
+      orbGrad.addColorStop(1, "rgba(15, 23, 42, 0)");
+    }
+    ctx.fillStyle = orbGrad;
+    ctx.fillRect(0, 0, STAGE_W, STAGE_H);
+
+    // LAYER 1: Distant Parallax Hills & Giant Mushroom Silhouettes
+    ctx.fillStyle = light ? "rgba(148, 144, 124, 0.30)" : "rgba(20, 34, 58, 0.65)";
+    ctx.beginPath();
+    ctx.moveTo(0, STAGE_H);
+    ctx.lineTo(0, 375 - py * 0.3);
+    ctx.quadraticCurveTo(220 - px * 0.3, 285, 460 - px * 0.3, 355);
+    ctx.quadraticCurveTo(710 - px * 0.3, 270, STAGE_W, 345);
+    ctx.lineTo(STAGE_W, STAGE_H);
+    ctx.closePath();
+    ctx.fill();
+
+    const drawBgMushroom = (mx, my, capW, stemH, alpha) => {
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = light ? "#9b927d" : "#17253f";
+      ctx.fillRect(mx - capW * 0.14, my, capW * 0.28, stemH);
+      ctx.beginPath();
+      ctx.ellipse(mx, my, capW * 0.52, capW * 0.28, 0, Math.PI, Math.PI * 2);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    };
+    drawBgMushroom(64 - px * 0.5, 325, 114, 195, 0.5);
+    drawBgMushroom(900 - px * 0.5, 312, 126, 210, 0.5);
+    drawBgMushroom(225 - px * 0.3, 370, 72, 150, 0.35);
+    drawBgMushroom(748 - px * 0.3, 362, 78, 155, 0.35);
+
+    for (const s of spores) {
+      const tw = 0.32 + 0.55 * (0.5 + 0.5 * Math.sin(clock * 2.2 + s.phase));
+      ctx.fillStyle = s.hue === "gold"
+        ? (light ? "rgba(180, 83, 9, " + (tw * 0.42).toFixed(2) + ")" : "rgba(253, 224, 71, " + tw.toFixed(2) + ")")
+        : s.hue === "cyan"
+          ? (light ? "rgba(14, 116, 144, " + (tw * 0.38).toFixed(2) + ")" : "rgba(56, 189, 248, " + tw.toFixed(2) + ")")
+          : (light ? "rgba(5, 150, 105, " + (tw * 0.38).toFixed(2) + ")" : "rgba(52, 211, 153, " + tw.toFixed(2) + ")");
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // LAYER 2: Multi-Tier Smash Platforms
+    for (const p of PLATFORMS) drawPlatform(p, light);
+
+    // LAYER 3: All 10 Depth-Sorted Individual Mushroom Warriors!
+    const sortedFighters = [...fighters.values()].sort((a, b) => a.y - b.y);
+    for (const f of sortedFighters) {
+      const isChamp = f.rank === 1;
+      const isDueling = activeClash && (f.id === activeClash.winnerId || f.id === activeClash.loserId);
+      const isSel = f.id === selectedId;
+      // Scale subtly by rank so #1 stands tall on the Summit while all 10 fit crisply
+      const rankScale = isChamp ? 1.12 : (f.rank <= 3 ? 0.96 : 0.84);
+      const size = Math.round(78 * rankScale);
+      const ringColor = isChamp ? "#fbbf24" : f.tint;
+
+      if (f.onGround && !f.koState) {
+        ctx.fillStyle = light ? "rgba(40, 35, 25, 0.24)" : "rgba(2, 6, 14, 0.58)";
+        ctx.beginPath();
+        ctx.ellipse(f.x, f.y + 1, size * 0.30, 6, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.strokeStyle = ringColor;
+        ctx.globalAlpha = isChamp || isDueling || isSel ? 0.92 : 0.55;
+        ctx.lineWidth = isChamp || isSel ? 2.4 : 1.5;
+        ctx.beginPath();
+        ctx.ellipse(f.x, f.y + 1, size * 0.37, 8, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+      }
+
+      if (f.respawnHalo > 0) {
+        ctx.strokeStyle = "#34d399";
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.ellipse(f.x, f.y + 3, 28, 6.5, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      ctx.save();
+      if (f.koState === "slain") {
+        ctx.globalAlpha = clamp(1 - f.koTimer / 0.65, 0.1, 1);
+      }
+      const bob = f.onGround ? Math.abs(Math.sin(f.walkPhase)) * 4.2 : 0;
+      const lunge = f.attackAnim > 0 ? f.facing * Math.sin((f.attackAnim / 0.24) * Math.PI) * 12 : 0;
+      const tilt = f.koState === "launched"
+        ? f.koTimer * 15
+        : f.koState === "slain"
+          ? f.koTimer * 4
+          : (f.onGround ? Math.sin(f.walkPhase) * 0.05 : clamp(f.vx * 0.00045, -0.16, 0.16));
+
+      ctx.translate(f.x + lunge, f.y - bob);
+      ctx.rotate(tilt);
+
+      if (isChamp || isDueling || isSel) {
+        const halo = ctx.createRadialGradient(0, -size * 0.45, 5, 0, -size * 0.45, size * 0.60);
+        halo.addColorStop(0, isChamp ? "rgba(251, 191, 36, 0.34)" : f.desk.glow);
+        halo.addColorStop(1, "rgba(0, 0, 0, 0)");
+        ctx.fillStyle = halo;
+        ctx.beginPath();
+        ctx.arc(0, -size * 0.45, size * 0.60, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      ctx.scale(f.facing, 1);
+
+      const img = sprites[f.spriteKey];
+      if (img && img.complete && img.naturalWidth > 0) {
+        if (f.hitFlash > 0) ctx.filter = "brightness(2.1) contrast(1.1)";
+        ctx.drawImage(img, -size / 2, -size + 3, size, size);
+        ctx.filter = "none";
+      } else {
+        ctx.fillStyle = ringColor;
+        ctx.beginPath();
+        ctx.arc(0, -size * 0.56, size * 0.32, Math.PI, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#e7d7c1";
+        ctx.fillRect(-size * 0.14, -size * 0.56, size * 0.28, size * 0.48);
+      }
+      ctx.restore();
+
+      // Individual #1-#10 Rank Crest pill right at the warrior's feet
+      if (!f.koState) {
+        ctx.save();
+        const badgeText = "#" + f.rank;
+        ctx.font = "800 9px ui-monospace, SFMono-Regular, Menlo, monospace";
+        const tw = ctx.measureText(badgeText).width + 8;
+        ctx.fillStyle = light ? "rgba(28, 25, 23, 0.88)" : "rgba(6, 10, 18, 0.88)";
+        ctx.strokeStyle = ringColor;
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.roundRect(f.x - tw / 2, f.y - 4, tw, 13, 4);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = ringColor;
+        ctx.textAlign = "center";
+        ctx.fillText(badgeText, f.x, f.y + 5.5);
+        ctx.restore();
+      }
+
+      // Floating Golden Crown above #1 Summit Leader
+      if (isChamp && !f.koState) {
+        const cy = f.y - size - 5 + Math.sin(clock * 4) * 2.8;
+        ctx.save();
+        ctx.translate(f.x, cy);
+        ctx.fillStyle = "#fde047";
+        ctx.strokeStyle = "#92400e";
+        ctx.lineWidth = 1.3;
+        ctx.beginPath();
+        ctx.moveTo(-10, 5);
+        ctx.lineTo(-12, -4);
+        ctx.lineTo(-4.5, 0);
+        ctx.lineTo(0, -7);
+        ctx.lineTo(4.5, 0);
+        ctx.lineTo(12, -4);
+        ctx.lineTo(10, 5);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
+    // LAYER 4: Projectiles, Slashes, Loot Orbs, Particles, Blast Pillars, Popups
+    for (const pr of projectiles) {
+      const g = ctx.createRadialGradient(pr.x, pr.y, 2, pr.x, pr.y, 15);
+      g.addColorStop(0, "#ffffff");
+      g.addColorStop(0.35, pr.color);
+      g.addColorStop(1, "rgba(0,0,0,0)");
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(pr.x, pr.y, 15, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    for (const sl of slashes) {
+      const t = sl.life / sl.maxLife;
+      ctx.save();
+      ctx.translate(sl.x, sl.y);
+      ctx.scale(sl.facing, 1);
+      ctx.globalAlpha = t;
+      ctx.strokeStyle = sl.color;
+      ctx.lineWidth = sl.crit ? 5.5 : 3.2;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.arc(0, 0, sl.crit ? 34 : 23, -1.1, 1.05);
+      ctx.stroke();
+      if (sl.crit) {
+        ctx.strokeStyle = "#ffffff";
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.arc(2, 0, 28, -0.9, 0.85);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    for (const o of lootOrbs) {
+      ctx.fillStyle = o.color;
+      ctx.beginPath();
+      ctx.arc(o.x, o.y, 4.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#ffffff";
+      ctx.beginPath();
+      ctx.arc(o.x, o.y, 2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    for (const p of particles) {
+      ctx.globalAlpha = clamp(p.life / p.maxLife, 0, 1);
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+
+    for (const b of blastEffects) {
+      const t = b.life / b.maxLife;
+      ctx.save();
+      ctx.globalAlpha = t;
+      const g = ctx.createRadialGradient(b.x, b.y, 8, b.x, b.y, 165 * (1.2 - t * 0.4));
+      g.addColorStop(0, "#ffffff");
+      g.addColorStop(0.3, "#fde047");
+      g.addColorStop(0.65, b.color);
+      g.addColorStop(1, "rgba(0,0,0,0)");
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(b.x, b.y, 165 * (1.2 - t * 0.4), 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    for (const p of popups) {
+      const t = clamp(p.life / p.maxLife, 0, 1);
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, t * 1.4);
+      ctx.font = (p.big ? "800 14px" : "700 10.5px") + " ui-monospace, SFMono-Regular, Menlo, monospace";
+      ctx.textAlign = "center";
+      ctx.lineWidth = 3.2;
+      ctx.strokeStyle = light ? "rgba(255,255,255,0.92)" : "rgba(6, 10, 18, 0.92)";
+      ctx.strokeText(p.text, p.x, p.y);
+      ctx.fillStyle = p.color;
+      ctx.fillText(p.text, p.x, p.y);
+      ctx.restore();
+    }
+
+    ctx.restore();
+  }
+
+  // =========================================================================
+  // TRIGGER RELEVANCY CLASH / CHALLENGER KO ROUND
+  // =========================================================================
   function triggerClash() {
-    if (session.getAlive().length < 2) {
+    if (session.state.finished || session.getAlive().length < 2) {
       session = getOrCreateSession(deskFilter, true);
-      lastShownDuel = null;
-      syncSceneFromSession();
-      renderDeck();
-      renderDuelHud(null, 1);
-      return null;
+      fighters.clear();
+      for (const entry of cardEls.values()) entry.root.remove();
+      cardEls.clear();
+      syncFightersFromSession();
     }
     const entry = session.stepClash();
-    if (!entry) return null;
-    playClashAnimation(entry);
+    if (!entry) return;
+    lastShownDuel = entry;
+
+    if (!fighters.has(entry.winnerId)) fighters.set(entry.winnerId, createFighter(entry.winner, 0, false));
+    if (!fighters.has(entry.loserId)) fighters.set(entry.loserId, createFighter(entry.loser, 9, false));
+
+    const wF = fighters.get(entry.winnerId);
+    const lF = fighters.get(entry.loserId);
+    wF.contender = entry.winner;
+    wF.stats = computeFighterStats(entry.winner);
+    lF.contender = entry.loser;
+    lF.koState = null;
+
+    activeClash = {
+      entry,
+      elapsed: 0,
+      koTriggered: false,
+      winnerId: entry.winnerId,
+      loserId: entry.loserId,
+    };
+
+    renderVsBar();
     renderDeck();
-    triggerRecalc();
-    emitEvent("Arena R" + entry.round + ": " + truncate(entry.winner.shortTitle || entry.winner.title, 34) + " (" + entry.winnerPower + " PWR)");
-    return entry;
+    renderSmashHud();
+    emitEvent?.("Relevancy KO R" + entry.round + " · " + truncate(entry.winnerShortTitle || entry.winnerTitle, 36));
   }
 
-  const startAutoLoop = () => {
-    clearInterval(autoTimer);
-    if (!autoBattle) return;
-    autoTimer = window.setInterval(() => {
-      if (!section.isConnected) {
-        clearInterval(autoTimer);
-        return;
-      }
-      if (document.hidden) return;
-      triggerClash();
-    }, 3900);
-  };
-
-  btnClash.addEventListener("click", () => {
-    triggerClash();
-  });
+  // =========================================================================
+  // CONTROLS, POINTER INTERACTION & LIVE 1-MIN SWEEP SYNC
+  // =========================================================================
+  btnClash.addEventListener("click", () => triggerClash());
 
   btnAuto.addEventListener("click", () => {
     autoBattle = !autoBattle;
     persistedAutoBattle = autoBattle;
-    btnAuto.textContent = autoBattle ? "Auto-Battle: ON" : "Auto-Battle: OFF";
     btnAuto.classList.toggle("is-on", autoBattle);
-    startAutoLoop();
+    btnAuto.setAttribute("aria-pressed", autoBattle ? "true" : "false");
+    btnAuto.textContent = autoBattle ? "Auto-Brawl: ON" : "Auto-Brawl: OFF";
   });
 
   btnReset.addEventListener("click", () => {
+    const t0 = performance.now();
     activeClash = null;
     lastShownDuel = null;
     session = getOrCreateSession(deskFilter, true);
-    syncSceneFromSession();
+    fighters.clear();
+    for (const entry of cardEls.values()) entry.root.remove();
+    cardEls.clear();
+    syncFightersFromSession();
+    renderVsBar();
     renderDeck();
-    renderDuelHud(null, 1);
+    renderSmashHud();
+    triggerRecalc?.({ label: "Arena Reset", durationMs: performance.now() - t0 });
   });
 
-  for (const [id, btn] of filterBtns.entries()) {
-    btn.addEventListener("click", () => {
+  for (const [id, b] of filterBtns.entries()) {
+    b.addEventListener("click", () => {
+      if (deskFilter === id) return;
       deskFilter = id;
       persistedDeskFilter = id;
-      for (const [fid, fb] of filterBtns.entries()) {
-        fb.classList.toggle("is-active", fid === id);
-      }
+      for (const [fid, fb] of filterBtns.entries()) fb.classList.toggle("is-active", fid === id);
       activeClash = null;
       session = getOrCreateSession(deskFilter, false);
       lastShownDuel = session.state.combatLog[0] || null;
-      syncSceneFromSession();
+      fighters.clear();
+      for (const entry of cardEls.values()) entry.root.remove();
+      cardEls.clear();
+      syncFightersFromSession();
+      renderVsBar();
       renderDeck();
-      renderDuelHud(lastShownDuel, 2);
+      renderSmashHud();
     });
   }
 
+  canvas.addEventListener("pointermove", (e) => {
+    const r = canvas.getBoundingClientRect();
+    if (!r.width || !r.height) return;
+    pointerParallaxX = ((e.clientX - r.left) / r.width) * 2 - 1;
+    pointerParallaxY = ((e.clientY - r.top) / r.height) * 2 - 1;
+  }, { passive: true });
+
+  canvas.addEventListener("click", (e) => {
+    const r = canvas.getBoundingClientRect();
+    if (!r.width || !r.height) return;
+    const sx = ((e.clientX - r.left) / r.width) * STAGE_W;
+    const sy = ((e.clientY - r.top) / r.height) * STAGE_H;
+    let best = null;
+    let bestDist = 56;
+    for (const f of fighters.values()) {
+      const d = Math.hypot(f.x - sx, (f.y - 36) - sy);
+      if (d < bestDist) { bestDist = d; best = f; }
+    }
+    if (best) {
+      selectedId = best.id;
+      persistedSelectedId = best.id;
+      renderDeck();
+      renderSmashHud();
+    }
+  });
+
+  // Live 1-minute sweep: newly rising updates enter Top 10 while falling stories get launched off or slain!
   const onSignalsUpdated = (ev) => {
-    if (!section.isConnected) return;
-    const freshSignals = ev?.detail?.signals;
-    if (Array.isArray(freshSignals) && freshSignals.length >= 4) {
-      signals = freshSignals;
-      try {
-        const res = injectWave(session.state, freshSignals, {
-          clusters,
-          marketIndex,
-          getSignalMarketMatch,
-          nowMs: Date.now(),
-        });
-        if (res && (res.added?.length || res.reinforced?.length)) {
-          syncSceneFromSession();
-          renderDeck();
-          emitEvent("Arena Wave: +" + (res.added?.length || 0) + " contenders, " + (res.reinforced?.length || 0) + " reinforced");
-        }
-      } catch {
-        if (session.getAlive().length <= 2) {
-          session = getOrCreateSession(deskFilter, true);
-          syncSceneFromSession();
-          renderDeck();
-        }
-      }
+    const fresh = ev?.detail?.signals;
+    if (Array.isArray(fresh) && fresh.length) {
+      injectWave(session.state, fresh, { clusters, marketIndex, getSignalMarketMatch, nowMs: Date.now(), desk: deskFilter });
+      syncFightersFromSession();
+      renderDeck();
+      renderSmashHud();
     }
   };
   window.addEventListener("mushroom:signals-updated", onSignalsUpdated);
 
-  const fullDispose = () => {
-    clearInterval(autoTimer);
-    window.removeEventListener("mushroom:signals-updated", onSignalsUpdated);
-    disposeScene();
-    unregisterThreeDisposer(fullDispose);
-  };
-  registerThreeDisposer(fullDispose);
-
-  lastShownDuel = session.state.combatLog[0] || null;
+  // =========================================================================
+  // MAIN 60FPS ANIMATION LOOP
+  // =========================================================================
+  syncFightersFromSession();
+  renderVsBar();
   renderDeck();
-  renderDuelHud(lastShownDuel, 2);
-  startAutoLoop();
+  renderSmashHud();
 
-  if (autoBattle && session.state.round === 0 && session.getAlive().length >= 2) {
-    window.setTimeout(() => {
-      if (section.isConnected && autoBattle && session.state.round === 0) {
-        triggerClash();
-      }
-    }, 300);
+  let disposed = false;
+  const reduced = prefersReducedMotion();
+
+  function tick(ts) {
+    if (disposed) return;
+    rafId = requestAnimationFrame(tick);
+    if (!lastTs) lastTs = ts;
+    const dt = Math.min(0.05, Math.max(0.004, (ts - lastTs) / 1000));
+    lastTs = ts;
+    clock += dt;
+
+    if (!reduced) stepPhysicsAndAI(dt);
+    drawScene();
+    updateFollowingCards(dt);
+
+    if (ts - hudDirtyAt > 420) {
+      hudDirtyAt = ts;
+      renderSmashHud();
+    }
   }
+  drawScene();
+  updateFollowingCards(0.016);
+  const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(() => {
+    if (!disposed) { drawScene(); updateFollowingCards(0.016); }
+  }) : null;
+  ro?.observe(stageWrap);
+  rafId = requestAnimationFrame(tick);
+
+  const openingTimer = setTimeout(() => {
+    if (!disposed && session.state.round === 0 && autoBattle) triggerClash();
+  }, 700);
+
+  const autoTimer = setInterval(() => {
+    if (!disposed && autoBattle && !activeClash && !document.hidden) triggerClash();
+  }, 6500);
+
+  const disposer = () => {
+    disposed = true;
+    cancelAnimationFrame(rafId);
+    clearTimeout(openingTimer);
+    clearInterval(autoTimer);
+    ro?.disconnect();
+    window.removeEventListener("mushroom:signals-updated", onSignalsUpdated);
+  };
+  registerThreeDisposer(disposer);
+
+  let wasConnected = section.isConnected;
+  const obs = new MutationObserver(() => {
+    if (section.isConnected) {
+      wasConnected = true;
+    } else if (wasConnected) {
+      obs.disconnect();
+      unregisterThreeDisposer(disposer);
+      disposer();
+    }
+  });
+  obs.observe(document.body, { childList: true, subtree: true });
 
   return section;
 }
