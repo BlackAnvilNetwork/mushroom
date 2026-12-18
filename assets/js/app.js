@@ -18,6 +18,8 @@ import { classifyContentDesk, CONTENT_DESKS, matchesTierFilter, primeSignalRanks
 import { buildCohortContext, buildIntelligenceProfile, renderBadgeStrip } from "./intelligence-badges.js";
 import { sanitizeSignal, sanitizeSignalUrl } from "./signal-hygiene.js";
 import { applyHashParams, renderRadioView, setRadioHostView } from "./radio-map.js";
+import { buildMarketIndex, matchMarketsForSignal, refreshPolymarketLive } from "./prediction-markets.js";
+import { closeMarketCorrelationModal, isMarketCorrelationModalOpen, mountSignalMarketStrip } from "./prediction-markets-ui.js";
 import {
   applyClusterBoost,
   dedupeSignals,
@@ -60,6 +62,9 @@ const state = {
   boardRankSort: "rank",
   measuredTab: "charts",
   cryptoTop100: null,
+  marketIndex: null,
+  marketMatches: new Map(),
+  marketMeta: null,
   top100Ui: { query: "", sector: "all", tier: "all", sort: "mcap" },
   feedRankTier: "all",
   feedRankSort: "rank",
@@ -171,6 +176,16 @@ async function loadJson(path) {
   return response.json();
 }
 
+function getSignalMarketMatch(signal) {
+  if (!signal || !state.marketIndex) return null;
+  const key = signal.id || signal.url || signal.title;
+  if (!key) return null;
+  if (state.marketMatches.has(key)) return state.marketMatches.get(key);
+  const match = matchMarketsForSignal(signal, state.marketIndex);
+  state.marketMatches.set(key, match);
+  return match;
+}
+
 async function boot() {
   bindShell();
   const wasmPromise = initMushroomWasm();
@@ -184,6 +199,23 @@ async function boot() {
   const rollupPromise = loadJson("./data/windows/day-rollup.json").catch(() => null);
   const digestSeedPromise = loadJson("./data/digest.json").catch(() => null);
   const top100Promise = loadJson("./data/crypto-top100.json").catch(() => null);
+  loadJson("./data/prediction-markets.json")
+    .then((snap) => {
+      if (!snap || !Array.isArray(snap.markets) || !snap.markets.length) return;
+      state.marketIndex = buildMarketIndex(snap.markets);
+      state.marketMeta = snap.venues || null;
+      state.marketMatches.clear();
+      scheduleRender();
+      refreshPolymarketLive(state.marketIndex)
+        .then((res) => {
+          if (res && res.updatedCount > 0) {
+            state.marketMatches.clear();
+            scheduleRender();
+          }
+        })
+        .catch(() => {});
+    })
+    .catch(() => {});
   const seedPromise = loadJson("./data/seed-snapshot.json").catch((error) => ({ signals: [], health: [], error: error.message }));
   const [windowIndex, dayRollup, seedDigest, cryptoTop100] = await Promise.all([windowPromise, rollupPromise, digestSeedPromise, top100Promise]);
   state.windowIndex = windowIndex;
@@ -2022,6 +2054,10 @@ function renderExplore() {
         h("h3", {}, signal.title),
         metricTxt ? h("p", { class: "metric-line" }, metricTxt) : null,
         cardCopy(signal) ? h("p", { class: "v3-exp-copy" }, cardCopy(signal)) : null,
+        (() => {
+          const pm = getSignalMarketMatch(signal);
+          return pm ? mountSignalMarketStrip(signal, pm) : null;
+        })(),
         h("footer", {}, [
           h("span", { class: "v3-exp-cat" }, signal.category),
           signal.url
@@ -2148,6 +2184,10 @@ function signalCard(signal) {
       h("h3", {}, signal.title),
       h("p", { class: "metric-line" }, primaryMetric(signal) || signal.kind),
       cardCopy(signal) ? h("p", {}, cardCopy(signal)) : null,
+      (() => {
+        const pm = getSignalMarketMatch(signal);
+        return pm ? mountSignalMarketStrip(signal, pm) : null;
+      })(),
       h("footer", {}, [
         h("span", {}, signal.source),
         signal.url
@@ -2900,6 +2940,10 @@ function bindShell() {
       openCommandPalette("");
     }
     if (event.key === "Escape") {
+      if (isMarketCorrelationModalOpen()) {
+        closeMarketCorrelationModal();
+        return;
+      }
       if (isCommandPaletteOpen()) {
         closeCommandPalette();
         return;
