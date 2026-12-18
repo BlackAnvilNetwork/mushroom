@@ -159,12 +159,21 @@ function scheduleRender() {
     // The header search lives outside #main. Skipping every search input
     // froze Explore results until blur or Enter.
     if (active && main().contains(active) && active.matches("input, textarea, select")) return;
+    if (isBattleArenaVisibleOnScreen()) {
+      paintChrome();
+      return;
+    }
     render();
   });
 }
 
 function adapterById(id) {
   return ADAPTERS.find((adapter) => adapter.id === id);
+}
+
+function isBattleArenaVisibleOnScreen() {
+  const stage = main()?.querySelector(".vi-smash-stage-wrap");
+  return Boolean(stage && stage.isConnected);
 }
 
 function rebuild() {
@@ -175,6 +184,11 @@ function rebuild() {
   primeSignalRanks(state.signals, state.lastDecayRerankMs);
   state.cohortCtx = buildCohortContext(state.signals);
   state.digest = buildDigest(state.signals, [...state.health.values()], new Date().toISOString(), ADAPTERS.length);
+  if (isBattleArenaVisibleOnScreen()) {
+    paintChrome();
+    dispatchSignalsUpdated(["live-rebuild"], "live");
+    return;
+  }
   scheduleRender();
 }
 
@@ -257,6 +271,7 @@ function dispatchSignalsUpdated(updatedSources, sweepTier) {
     new CustomEvent("mushroom:signals-updated", {
       detail: {
         updatedSources,
+        signals: state.signals,
         totalSignals: state.signals.length,
         sweepTier,
         timestamp: new Date().toISOString(),
@@ -403,7 +418,7 @@ async function ensureWindowPack(stamp) {
   if (state.windowPacks.get(stamp)?.loading) return state.windowPacks.get(stamp);
   state.windowPacks.set(stamp, { loading: true, events: [], mentions: null, ready: false });
   state.windowLoading = true;
-  scheduleRender();
+  if (!isBattleArenaVisibleOnScreen()) scheduleRender();
   let events = [];
   try {
     const local = await loadJson(`./data/windows/${stamp}.json`).catch(() => null);
@@ -417,14 +432,14 @@ async function ensureWindowPack(stamp) {
   }
   state.windowPacks.set(stamp, { loading: true, events, mentions: null, ready: false });
   state.windowLoading = false;
-  scheduleRender();
+  if (!isBattleArenaVisibleOnScreen()) scheduleRender();
   try {
     const mentions = await loadGdeltMentions(stamp);
     state.windowPacks.set(stamp, { loading: false, events, mentions, ready: true });
   } catch {
     state.windowPacks.set(stamp, { loading: false, events, mentions: null, ready: true });
   }
-  scheduleRender();
+  if (!isBattleArenaVisibleOnScreen()) scheduleRender();
   return state.windowPacks.get(stamp);
 }
 
@@ -435,7 +450,12 @@ function rerankLiveSignals() {
   state.lastDecayRerankMs = nowMs;
   primeSignalRanks(state.signals, nowMs);
   state.digest = buildDigest(state.signals, [...state.health.values()], new Date(nowMs).toISOString(), ADAPTERS.length);
-  scheduleRender();
+  if (isBattleArenaVisibleOnScreen()) {
+    paintChrome();
+    dispatchSignalsUpdated(["rerank"], "live");
+  } else {
+    scheduleRender();
+  }
   requestAnimationFrame(() => {
     reconcileLiveNumbers(main(), { forceFlash: true });
     triggerRecalc({ label: "Recalculated desks", count: state.signals.length, unit: "signals", durationMs: performance.now() - t0 });
@@ -516,7 +536,12 @@ async function refreshPolymarketIfDue({ force = false } = {}) {
     state.polymarketBackoff = clearBackoffState();
     state.marketMatches.clear();
     state.marketTelemetryCache = null;
-    scheduleRender();
+    if (isBattleArenaVisibleOnScreen()) {
+      paintChrome();
+      dispatchSignalsUpdated(["polymarket_live"], "live");
+    } else {
+      scheduleRender();
+    }
     return { updated: true, updatedCount: res.updatedCount };
   }
   return { updated: false };
@@ -618,7 +643,7 @@ async function runAdapter(adapter, { force = false, jitter = false } = {}) {
         lastStatus: Number(error?.status) || 0,
       });
     }
-    scheduleRender();
+    if (!isBattleArenaVisibleOnScreen()) scheduleRender();
     return { updated: false, rateLimited, error: error.message || "Fetch failed" };
   }
 }
@@ -940,7 +965,7 @@ async function refreshObservatoryLive() {
     state.observatoryLive = state.observatoryLive || { liveTopics: [], starlink: [], github: [] };
   } finally {
     state.observatoryLoading = false;
-    scheduleRender();
+    if (!isBattleArenaVisibleOnScreen()) scheduleRender();
   }
 }
 
