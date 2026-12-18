@@ -64,7 +64,10 @@ function btcSignal(signals) {
   );
 }
 
-export function buildDigest(signals, health = [], generatedAt = new Date().toISOString()) {
+const CATEGORY_TOP = 12;
+const OPPORTUNITY_TOP = 10;
+
+export function buildDigest(signals, health = [], generatedAt = new Date().toISOString(), adapterCount = null) {
   const groups = Object.fromEntries(PILLARS.map((pillar) => [pillar.id, []]));
   for (const signal of signals) {
     if (groups[signal.categoryId]) groups[signal.categoryId].push(signal);
@@ -100,8 +103,15 @@ export function buildDigest(signals, health = [], generatedAt = new Date().toISO
   };
   const categories = {};
   for (const pillar of PILLARS) {
-    categories[pillar.id] = pickTop(groups[pillar.id], 6, { pin: pins[pillar.id] || [] }).map(byte);
+    categories[pillar.id] = pickTop(groups[pillar.id], CATEGORY_TOP, { pin: pins[pillar.id] || [] }).map(byte);
   }
+  const byPillar = Object.fromEntries(PILLARS.map((pillar) => [pillar.id, groups[pillar.id].length]));
+  const sourcesWithSignals = new Set(signals.map((signal) => signal.sourceId)).size;
+  const adapterCountResolved =
+    adapterCount ??
+    new Set(
+      [...signals.map((signal) => signal.sourceId), ...health.map((row) => row.id || row.sourceId)].filter(Boolean),
+    ).size;
   const tech = categories.tech[0];
   const business = categories.business[0];
   const job = categories.jobs[0];
@@ -194,10 +204,23 @@ export function buildDigest(signals, health = [], generatedAt = new Date().toISO
     }));
 
   const alerts = [];
-  for (const quake of quakes.filter((signal) => signal.metrics.magnitude >= 4.5).slice(0, 4)) {
+  for (const quake of quakes.filter((signal) => signal.metrics.magnitude >= 4.5).slice(0, 6)) {
     alerts.push({ kind: "earthquake", title: quake.title, url: quake.url, severity: quake.metrics.magnitude });
   }
-  for (const alert of severeWx.slice(0, 4)) {
+  for (const quake of quakes.filter((signal) => signal.metrics.tsunami && signal.metrics.magnitude >= 4).slice(0, 3)) {
+    alerts.push({
+      kind: "tsunami_watch",
+      title: quake.title,
+      url: quake.url,
+      severity: `M${Number(quake.metrics.magnitude).toFixed(1)}`,
+    });
+  }
+  for (const alert of severeWx.slice(0, 6)) {
+    alerts.push({ kind: "weather", title: alert.title, url: alert.url, severity: alert.metrics.severity });
+  }
+  for (const alert of signals
+    .filter((signal) => signal.sourceId === "nws_alerts" && signal.metrics.severity === "Moderate")
+    .slice(0, 3)) {
     alerts.push({ kind: "weather", title: alert.title, url: alert.url, severity: alert.metrics.severity });
   }
   for (const volcano of signals.filter((signal) => signal.sourceId === "volcano_usgs" && signal.metrics.alert)) {
@@ -206,7 +229,7 @@ export function buildDigest(signals, health = [], generatedAt = new Date().toISO
   for (const event of signals.filter((signal) => signal.sourceId === "gdacs_api" && signal.metrics.alert)) {
     alerts.push({ kind: "disaster", title: event.title, url: event.url, severity: event.metrics.level || "" });
   }
-  for (const sw of findSource(signals, "swpc_alerts").slice(0, 2)) {
+  for (const sw of findSource(signals, "swpc_alerts").slice(0, 4)) {
     if (sw.metrics.alert) alerts.push({ kind: "space_weather", title: sw.title, url: sw.url, severity: "watch" });
   }
   if (fear?.metrics?.value != null && Number(fear.metrics.value) <= 25) {
@@ -217,8 +240,24 @@ export function buildDigest(signals, health = [], generatedAt = new Date().toISO
       severity: fear.metrics.label,
     });
   }
+  if (fear?.metrics?.value != null && Number(fear.metrics.value) >= 75) {
+    alerts.push({
+      kind: "market",
+      title: `Crypto Fear & Greed is ${fear.metrics.label} (${fear.metrics.value})`,
+      url: fear.url,
+      severity: fear.metrics.label,
+    });
+  }
+  for (const signal of cryptoMovers.filter((row) => Math.abs(row.metrics.change_pct) >= 8).slice(0, 4)) {
+    alerts.push({
+      kind: "crypto_mover",
+      title: `${signal.metrics.symbol || signal.title}: ${fmtPct(signal.metrics.change_pct)} 24h`,
+      url: signal.url,
+      severity: fmtPct(signal.metrics.change_pct),
+    });
+  }
 
-  const opportunities = pickTop(groups.jobs, 6).map((signal) => ({
+  const opportunities = pickTop(groups.jobs, OPPORTUNITY_TOP).map((signal) => ({
     kind: signal.kind || "job",
     title: signal.title,
     why_it_matters: signal.soundByte,
@@ -238,8 +277,8 @@ export function buildDigest(signals, health = [], generatedAt = new Date().toISO
       severity: event.metrics?.goldstein ?? "",
     });
   }
-  if (kev) {
-    alerts.push({ kind: "cyber", title: kev.title, url: kev.url, severity: "kev" });
+  for (const row of findSource(signals, "cisa_kev").slice(0, 4)) {
+    alerts.push({ kind: "cyber", title: row.title, url: row.url, severity: "kev" });
   }
 
   const briefing = {
@@ -270,8 +309,13 @@ export function buildDigest(signals, health = [], generatedAt = new Date().toISO
     analysis,
     categories,
     movers: { crypto, fx, markets: chains },
-    alerts: alerts.slice(0, 16),
+    alerts: alerts.slice(0, 24),
     opportunities,
+    coverage: {
+      byPillar,
+      sourcesWithSignals,
+      adapterCount: adapterCountResolved,
+    },
     stats: {
       signals: signals.length,
       sources_reporting: ok,
