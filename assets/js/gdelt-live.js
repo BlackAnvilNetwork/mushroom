@@ -230,9 +230,12 @@ export function readableEvent(event) {
   const action = event.action || "";
   const place = event.place || "";
   const country = countryName(event.country);
-  const who = actor2 ? `${actor1} and ${actor2}` : actor1;
-  const where = place || country;
-  const sentence = [who, action, where ? `in ${where}` : ""].filter(Boolean).join(" ");
+  const who = [actor1, actor2].filter(Boolean).join(" and ");
+  const city = String(place || "")
+    .split(",")[0]
+    .trim();
+  const where = [city, country].filter(Boolean).join(", ") || place;
+  const sentence = [who || "Reported event", action, where ? `in ${where}` : ""].filter(Boolean).join(" ");
   const articleTitle =
     (event.articles || []).map((article) => article.title).find((title) => usableHeadline(title)) ||
     headlineFromUrl(event.url);

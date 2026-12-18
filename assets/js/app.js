@@ -432,16 +432,21 @@ function filteredWorldEvents(world) {
 function articleCards(event) {
   const articles = event.articles || [];
   if (articles.length <= 1) return null;
+  const fallback = event.readable?.headline || event.headline || "";
   return h(
     "div",
     { class: "article-grid" },
-    articles.slice(0, 8).map((article) =>
-      h("a", { class: "article-card", href: article.url, target: "_blank", rel: "noreferrer" }, [
+    articles.slice(0, 8).map((article) => {
+      const title =
+        article.title && article.title !== article.source && !/^https?:/i.test(article.title) && article.title.length > 18
+          ? article.title
+          : fallback || article.source || "Open article";
+      return h("a", { class: "article-card", href: article.url, target: "_blank", rel: "noreferrer" }, [
         h("p", { class: "kicker" }, article.source || "Article"),
-        h("strong", {}, article.title && article.title !== article.source ? article.title : article.url),
-        h("small", { class: "muted" }, article.url.replace(/^https?:\/\//, "").slice(0, 72)),
-      ]),
-    ),
+        h("strong", {}, title),
+        h("small", { class: "muted" }, "Open this article"),
+      ]);
+    }),
   );
 }
 
@@ -636,13 +641,10 @@ async function mountWorldMap() {
       state.leafletMap = null;
     }
     const map = L.map(host, { worldCopyJump: true, zoomControl: true, attributionControl: true });
-    const dark = document.documentElement.dataset.theme !== "light";
-    L.tileLayer(
-      dark
-        ? "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png"
-        : "https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png",
-      { attribution: "&copy; OpenStreetMap &copy; CARTO", maxZoom: 8 },
-    ).addTo(map);
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      attribution: "&copy; OpenStreetMap",
+      maxZoom: 8,
+    }).addTo(map);
     const pack = currentWindowPack();
     const obs = buildObservatory(state.signals, state.windowIndex, state.selectedWindow, state.observatoryLive, pack);
     const events = filteredWorldEvents(obs.world).filter((event) => event.lat != null && event.lon != null);
@@ -697,13 +699,11 @@ function renderDigest() {
   if (tape.childNodes.length) wrap.append(tape);
 
   const feed = h("div", { class: "intel-feed" });
-  if (!obs.detections.length) feed.append(h("p", { class: "muted" }, "No linked items in this window yet."));
+  const featured = groupStories(obs.world.events).slice(0, 3);
+  for (const story of featured) feed.append(storyCard(story));
+  if (!obs.detections.length && !featured.length) feed.append(h("p", { class: "muted" }, "No linked items in this window yet."));
   for (const det of obs.detections) {
-    const event = obs.world.events.find((row) => row.url === det.url || row.articles?.some((article) => article.url === det.url));
-    if (event && (det.kind === "Conflict" || det.kind === "World event")) {
-      feed.append(storyCard(event));
-      continue;
-    }
+    if (det.kind === "Conflict" || det.kind === "World event") continue;
     feed.append(
       h("a", { class: "intel-card", href: det.url, target: "_blank", rel: "noreferrer" }, [
         h("p", { class: "kicker" }, det.kind),

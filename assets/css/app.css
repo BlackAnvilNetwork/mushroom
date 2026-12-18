@@ -381,15 +381,18 @@ main { padding: 0 22px 28px; max-width: 1440px; margin: 0 auto; }
   text-decoration: none;
 }
 .article-card:hover { border-color: var(--accent); }
-.article-card strong { font-size: 0.92rem; line-height: 1.3; }
+.article-card strong { font-size: 0.92rem; line-height: 1.3; overflow-wrap: anywhere; }
+.article-card, .story-card, .article-grid, .story-grid { min-width: 0; }
+.article-card small { overflow-wrap: anywhere; }
 .world-leaflet {
   height: min(62vh, 620px);
   margin-top: 12px;
   border-radius: 16px;
   overflow: hidden;
   border: 1px solid var(--line);
-  background: #0c120d;
+  background: #d7e3ea;
 }
+.world-leaflet .leaflet-container { background: #d7e3ea; font: inherit; }
 .map-legend {
   display: flex;
   flex-wrap: wrap;
