@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mushroom — live internet data</title>
+  <meta name="description" content="Mushroom is a static 15-minute aggregator of public business, tech, market, news, earth, and jobs signals. Search, chart, and export a giga-digest for people and agents.">
+  <meta name="theme-color" content="#10140f">
+  <link rel="icon" href="./assets/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,560;9..144,650&family=IBM+Plex+Mono:wght@400;500&family=Outfit:wght@380;520;640&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./assets/css/app.css">
+  <script>
+    try {
+      var theme = localStorage.getItem("mushroom.theme");
+      if (theme === "light" || theme === "dark") document.documentElement.dataset.theme = theme;
+    } catch (error) {}
+  </script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="top">
+    <a class="brand" href="#digest" data-view="digest">
+      <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 4c2 4 2 6 0 8 4-1 8 1 9 6 1 6-4 11-9 12-5-1-10-6-9-12 1-5 5-7 9-6-2-2-2-4 0-8z"/></svg>
+      <span>
+        <strong>Mushroom</strong>
+        <em>Live internet data</em>
+      </span>
+    </a>
+    <form id="search-form" role="search">
+      <label class="sr" for="search">Search signals</label>
+      <input id="search" type="search" placeholder="Search signals  ·  press /" autocomplete="off">
+    </form>
+    <div class="top-meta">
+      <p id="live-stats" aria-live="polite">Loading seed…</p>
+      <p id="countdown" aria-live="polite">Next sweep 15:00</p>
+      <button id="refresh" type="button">Refresh all</button>
+      <button id="theme" type="button" aria-pressed="false">Light</button>
+    </div>
+  </header>
+  <nav class="tabs" aria-label="Sections">
+    <button type="button" data-view="digest" aria-current="page">Digest</button>
+    <button type="button" data-view="explore">Explore</button>
+    <button type="button" data-view="charts">Charts</button>
+    <button type="button" data-view="sources">Sources</button>
+    <button type="button" data-view="bulk">100M+</button>
+    <button type="button" data-view="agent">Agents</button>
+  </nav>
+  <main id="main">
+    <p class="empty">Loading the seed snapshot…</p>
+  </main>
+  <footer class="colophon">
+    <p>Headlines, summaries, and outbound links only. Cached in this browser for 15 minutes, or longer when a source asks for it. No GitHub Actions, no server, no API keys.</p>
+  </footer>
+  <dialog id="detail" aria-label="Signal detail"></dialog>
+  <script type="module" src="./assets/js/app.js"></script>
+</body>
+</html>
