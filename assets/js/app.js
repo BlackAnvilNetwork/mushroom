@@ -12,6 +12,9 @@ import { renderObservatoryHero } from "./observatory-hero.js";
 import { closeInspector, isInspectorOpen, openInspector, openSignalInInspector } from "./inspector-drawer.js";
 import { closeCommandPalette, initCommandPalette, isCommandPaletteOpen, openCommandPalette } from "./command-palette.js";
 import { renderGdeltPulseSvg } from "./sparklines.js";
+import { renderTop100CryptoPanel } from "./measured-top100.js";
+import { classifyContentDesk, CONTENT_DESKS, matchesTierFilter, rankFeed, rankSignal, renderRankBadge, renderRankingBar } from "./ranking.js";
+import { buildCohortContext, buildIntelligenceProfile, renderBadgeStrip } from "./intelligence-badges.js";
 import {
   applyClusterBoost,
   dedupeSignals,
@@ -44,7 +47,26 @@ const state = {
   seedDigest: null,
   windowPacks: new Map(),
   exploreDensity: "cards",
+  exploreDesk: "all",
+  exploreViewMode: "grouped",
+  exploreRankTier: "all",
+  exploreRankSort: "rank",
+  heroDesk: "all",
+  heroAlertFilter: "all",
+  boardRankTier: "all",
+  boardRankSort: "rank",
+  measuredTab: "charts",
+  cryptoTop100: null,
+  top100Ui: { query: "", sector: "all", tier: "all", sort: "mcap" },
+  feedRankTier: "all",
+  feedRankSort: "rank",
+  bulkRankTier: "all",
+  bulkRankSort: "rank",
+  bulkQuery: "",
   mapSideTab: "events",
+  mapSelection: null,
+  cohortCtx: null,
+  badgeFilter: null,
   windowLoading: false,
   observatoryLive: null,
   observatoryLoading: false,
@@ -114,6 +136,7 @@ function rebuild() {
   const merged = [];
   for (const list of state.bySource.values()) merged.push(...list);
   state.signals = applyClusterBoost(dedupeSignals(merged));
+  state.cohortCtx = buildCohortContext(state.signals);
   state.digest = buildDigest(state.signals, [...state.health.values()], new Date().toISOString(), ADAPTERS.length);
   scheduleRender();
 }
@@ -154,11 +177,13 @@ async function boot() {
   const windowPromise = loadJson("./data/windows/index.json").catch(() => null);
   const rollupPromise = loadJson("./data/windows/day-rollup.json").catch(() => null);
   const digestSeedPromise = loadJson("./data/digest.json").catch(() => null);
+  const top100Promise = loadJson("./data/crypto-top100.json").catch(() => null);
   const seedPromise = loadJson("./data/seed-snapshot.json").catch((error) => ({ signals: [], health: [], error: error.message }));
-  const [windowIndex, dayRollup, seedDigest] = await Promise.all([windowPromise, rollupPromise, digestSeedPromise]);
+  const [windowIndex, dayRollup, seedDigest, cryptoTop100] = await Promise.all([windowPromise, rollupPromise, digestSeedPromise, top100Promise]);
   state.windowIndex = windowIndex;
   state.dayRollup = dayRollup;
   state.seedDigest = seedDigest;
+  state.cryptoTop100 = cryptoTop100;
   state.selectedWindow = windowIndex?.newest
     ? (windowIndex.windows || []).find((row) => row.window_iso === windowIndex.newest)?.window || windowIndex.windows?.[0]?.window
     : windowIndex?.windows?.[0]?.window || null;
@@ -1230,8 +1255,19 @@ async function mountAtlasMap() {
   }
 }
 
+function applyBadgeFilter(badge) {
+  if (!badge) return;
+  state.badgeFilter = { family: badge.family, label: badge.label, value: badge.interaction?.filterValue || badge.label };
+  state.view = "explore";
+  state.exploreDesk = "all";
+  state.exploreViewMode = "stream";
+  location.hash = "explore";
+  window.scrollTo({ top: 0, behavior: "instant" });
+  render();
+}
+
 function inspectorCtx() {
-  return { signals: state.signals, boardSeries: state.boardSeries };
+  return { signals: state.signals, boardSeries: state.boardSeries, cohortCtx: state.cohortCtx, onBadgeFilter: applyBadgeFilter };
 }
 
 function renderDigest() {
@@ -1253,9 +1289,22 @@ function renderDigest() {
       boardSeries: state.boardSeries,
       windowIndex: state.windowIndex,
       dayRollup: state.dayRollup,
+      activeDesk: state.heroDesk,
+      onDeskChange: (desk) => { state.heroDesk = desk; render(); },
+      alertFilter: state.heroAlertFilter,
+      onAlertFilter: (f) => { state.heroAlertFilter = f; render(); },
       onInspect: (item) => openInspector(item, inspectorCtx()),
+      cohortCtx: state.cohortCtx,
+      onBadgeFilter: applyBadgeFilter,
       onInspectSignal: (sig) => openSignalInInspector(sig, inspectorCtx()),
       onJumpView: (mode) => setWorldMode(mode),
+      onOpenTop100: () => {
+        state.view = "charts";
+        state.measuredTab = "top100";
+        location.hash = "charts";
+        window.scrollTo({ top: 0, behavior: "instant" });
+        render();
+      },
     }),
   );
 
@@ -1317,6 +1366,15 @@ function renderDigest() {
           state.boardDomain = domain;
           render();
         },
+        setRankTier: (tier) => {
+          state.boardRankTier = tier;
+          render();
+        },
+        setRankSort: (sort) => {
+          state.boardRankSort = sort;
+          render();
+        },
+        onBadgeFilter: applyBadgeFilter,
         pick: (id) => {
           state.boardPick = id;
           render();
@@ -1410,114 +1468,157 @@ function renderDigest() {
       .slice(0, 12);
     const maxCountryVal = Math.max(1, countryEntries[0]?.[1] || 1);
 
-    const sidePanel = h("aside", { class: "v2-map-side", "aria-label": "Map intelligence panel" }, [
-      h("div", { class: "v2-map-side-tabs" }, [
+    const pinById = new Map(pins.map((p) => [p.id, p]));
+    const sidePanel = h("aside", { class: "v2-map-side", "aria-label": "Map intelligence panel" });
+
+    const renderPinRow = (pin) => {
+      const r = rankSignal({
+        title: pin.title,
+        source: pin.layer,
+        kind: pin.layer === "quakes" ? "earthquake" : "event",
+        url: pin.url,
+        score: pin.event?.score ? Math.min(1, pin.event.score / 500) : 0.55,
+      });
+      return h("li", {}, [
         h(
           "button",
           {
             type: "button",
-            class: state.mapSideTab === "events" ? "chip on" : "chip",
+            class: `v2-map-event-btn${selected && pin.id === selected.id ? " is-selected" : ""}`,
             onClick: () => {
-              state.mapSideTab = "events";
-              render();
-            },
-          },
-          `Events (${pins.length})`,
-        ),
-        h(
-          "button",
-          {
-            type: "button",
-            class: state.mapSideTab === "countries" ? "chip on" : "chip",
-            onClick: () => {
-              state.mapSideTab = "countries";
-              render();
-            },
-          },
-          `Countries (${Object.keys(state.dayRollup?.country_heatmap || {}).length})`,
-        ),
-      ]),
-      state.mapSideTab === "countries"
-        ? h(
-            "div",
-            { class: "v2-country-list" },
-            countryEntries.length
-              ? countryEntries.map(([code, count]) =>
-                  h("div", { class: "v2-country-row" }, [
-                    h("div", { class: "v2-country-meta" }, [
-                      h("strong", {}, code),
-                      h("span", {}, Number(count).toLocaleString("en-US")),
-                    ]),
-                    h("div", { class: "v2-bar-track" }, [
-                      h("span", { style: `width:${Math.max(4, Math.round((count / maxCountryVal) * 100))}%` }),
-                    ]),
-                  ]),
-                )
-              : [h("p", { class: "muted" }, "Country heatmap loading…")],
-          )
-        : h(
-            "ul",
-            { class: "v2-map-event-list" },
-            pins.slice(0, 18).map((pin) =>
-              h("li", {}, [
-                h(
-                  "button",
-                  {
-                    type: "button",
-                    class: `v2-map-event-btn${selected && pin.id === selected.id ? " is-selected" : ""}`,
-                    onClick: () => {
-                      state.selectedPinId = pin.id;
-                      openInspector(
-                        {
-                          id: pin.id,
-                          title: pin.title,
-                          category: `World Map · ${pin.layer}`,
-                          kind: pin.layer,
-                          url: pin.url,
-                          tone: pin.layer === "quakes" ? "danger" : "info",
-                          summary: pin.detail || pin.event?.readable?.sentence || "",
-                          metrics: {
-                            layer: pin.layer,
-                            lat: Number(pin.lat).toFixed(2),
-                            lon: Number(pin.lon).toFixed(2),
-                            ...(pin.event?.mentions ? { mentions: pin.event.mentions } : {}),
-                            ...(pin.event?.tone != null ? { tone: Number(pin.event.tone).toFixed(2) } : {}),
-                          },
-                          raw: pin,
-                        },
-                        inspectorCtx(),
-                      );
-                    },
+              state.selectedPinId = pin.id;
+              openInspector(
+                {
+                  id: pin.id,
+                  title: pin.title,
+                  category: `World Map · ${pin.layer}`,
+                  kind: pin.layer,
+                  url: pin.url,
+                  tone: pin.layer === "quakes" ? "danger" : "info",
+                  rank: r,
+                  summary: pin.detail || pin.event?.readable?.sentence || "",
+                  metrics: {
+                    layer: pin.layer,
+                    lat: Number(pin.lat).toFixed(2),
+                    lon: Number(pin.lon).toFixed(2),
+                    ...(pin.event?.mentions ? { mentions: pin.event.mentions } : {}),
+                    ...(pin.event?.tone != null ? { tone: Number(pin.event.tone).toFixed(2) } : {}),
                   },
-                  [
-                    h("span", { class: `v2-pin-dot layer-${pin.layer}` }),
-                    h("span", { class: "v2-map-event-title" }, pin.title),
-                  ],
-                ),
+                  raw: pin,
+                },
+                inspectorCtx(),
+              );
+            },
+          },
+          [
+            h("span", { class: `v2-pin-dot layer-${pin.layer}` }),
+            h("div", { class: "v3-map-row-body" }, [
+              h("div", { class: "v3-map-row-top" }, [
+                renderRankBadge(r),
+                renderBadgeStrip(buildIntelligenceProfile(pin, state.cohortCtx), { maxPrimary: 1, maxSecondary: 1 }),
+                h("span", { class: "v3-map-row-layer" }, pin.layer),
               ]),
-            ),
+              h("span", { class: "v2-map-event-title" }, pin.title),
+            ]),
+          ],
+        ),
+      ]);
+    };
+
+    const paintSidePanel = () => {
+      const sel = state.mapSelection;
+      const selPins = sel?.pinIds?.length
+        ? sel.pinIds.map((id) => pinById.get(id)).filter(Boolean)
+        : null;
+
+      sidePanel.replaceChildren(
+        h("div", { class: "v2-map-side-tabs" }, [
+          h(
+            "button",
+            {
+              type: "button",
+              class: state.mapSideTab === "events" ? "chip on" : "chip",
+              onClick: () => {
+                state.mapSideTab = "events";
+                paintSidePanel();
+              },
+            },
+            `Events (${pins.length})`,
           ),
+          h(
+            "button",
+            {
+              type: "button",
+              class: state.mapSideTab === "countries" ? "chip on" : "chip",
+              onClick: () => {
+                state.mapSideTab = "countries";
+                paintSidePanel();
+              },
+            },
+            `Countries (${Object.keys(state.dayRollup?.country_heatmap || {}).length})`,
+          ),
+        ]),
+        selPins && state.mapSideTab === "events"
+          ? h("div", { class: "v3-map-sel-bar", role: "status" }, [
+              h("strong", {}, sel.label || `Selected · ${selPins.length} items`),
+              h(
+                "button",
+                {
+                  type: "button",
+                  class: "v3-map-clear-btn",
+                  onClick: () => {
+                    state.mapSelection = null;
+                    paintSidePanel();
+                  },
+                },
+                `Show all (${pins.length})`,
+              ),
+            ])
+          : null,
+        state.mapSideTab === "countries"
+          ? h(
+              "div",
+              { class: "v2-country-list" },
+              countryEntries.length
+                ? countryEntries.map(([code, count]) =>
+                    h("div", { class: "v2-country-row" }, [
+                      h("div", { class: "v2-country-meta" }, [
+                        h("strong", {}, code),
+                        h("span", {}, Number(count).toLocaleString("en-US")),
+                      ]),
+                      h("div", { class: "v2-bar-track" }, [
+                        h("span", { style: `width:${Math.max(4, Math.round((count / maxCountryVal) * 100))}%` }),
+                      ]),
+                    ]),
+                  )
+                : [h("p", { class: "muted" }, "Country heatmap loading…")],
+            )
+          : h(
+              "ul",
+              { class: "v2-map-event-list" },
+              (selPins || pins.slice(0, 20)).map(renderPinRow),
+            ),
+      );
+    };
+    paintSidePanel();
+
+    const mapWorkspace = h("div", { class: "map-workspace v2-map-cockpit" }, [
+      h("div", { class: "map-main" }, [
+        h("div", { id: "world-atlas", class: "world-atlas" }),
+        pulseBar ? h("div", { class: "v2-pulse-wrap" }, [h("span", { class: "v2-pulse-label" }, "24h GDELT 15-min pulse (click any bar)"), pulseBar]) : null,
+        slider,
+      ]),
+      sidePanel,
     ]);
 
-    wrap.append(
-      h("div", { class: "map-workspace v2-map-cockpit" }, [
-        h("div", { class: "map-main" }, [
-          h("div", { id: "world-atlas", class: "world-atlas" }),
-          pulseBar ? h("div", { class: "v2-pulse-wrap" }, [h("span", { class: "v2-pulse-label" }, "24h GDELT 15-min pulse (click any bar)"), pulseBar]) : null,
-          slider,
-          selected
-            ? selected.event
-              ? storyCard(selected.event, { selected: true })
-              : h("article", { class: "story-card selected" }, [
-                  h("p", { class: "kicker" }, selected.layer),
-                  h("h3", {}, [h("a", { href: selected.url, target: "_blank", rel: "noreferrer" }, selected.title)]),
-                  selected.detail ? h("p", { class: "story-sentence" }, selected.detail) : null,
-                ])
-            : null,
-        ]),
-        sidePanel,
-      ]),
-    );
+    // Listen for non-zooming cluster/pin clicks from atlas-map.js and update right panel IN-PLACE!
+    mapWorkspace.addEventListener("mushroom:map-select", (event) => {
+      state.mapSelection = event.detail || null;
+      state.mapSideTab = "events";
+      paintSidePanel();
+    });
+
+    wrap.append(mapWorkspace);
     wrap.append(board);
   } else {
     wrap.append(board);
@@ -1726,152 +1827,281 @@ function renderDeskRundown() {
 }
 
 function renderExplore() {
-  const rows = visibleSignals();
-  const pool = visibleSignals({ pillar: "all" });
-  const deskCounts = Object.fromEntries(PILLARS.map((pillar) => [pillar.id, 0]));
-  for (const signal of pool) {
-    if (deskCounts[signal.categoryId] != null) deskCounts[signal.categoryId] += 1;
+  const baseRows = visibleSignals({ pillar: "all" });
+  const enriched = baseRows.map((sig) => ({
+    ...sig,
+    _desk: classifyContentDesk(sig),
+    _rank: rankSignal(sig),
+    _intel: buildIntelligenceProfile(sig, state.cohortCtx),
+  }));
+
+  // Count per Content-Aware Desk
+  const deskCounts = Object.fromEntries(CONTENT_DESKS.map((d) => [d.id, 0]));
+  for (const s of enriched) {
+    if (deskCounts[s._desk] != null) deskCounts[s._desk] += 1;
   }
-  const shown = rows.slice(0, state.pageSize);
-  const baseline = state.signals.filter((signal) => !noisyGdelt(signal)).length;
-  const hiddenByFilters = baseline - rows.length;
-  const wrap = h("div", { class: `view v2-explore${state.exploreDensity === "compact" ? " is-compact" : ""}` });
+
+  // Filter by selected desk + rank tier + active Intelligence Badge filter
+  const filtered = enriched.filter((s) => {
+    if (state.exploreDesk !== "all" && s._desk !== state.exploreDesk) return false;
+    if (!matchesTierFilter(s._rank.score, state.exploreRankTier)) return false;
+    if (state.badgeFilter) {
+      const bf = state.badgeFilter;
+      const hit = (s._intel?.badges || []).some((b) =>
+        b.label.toUpperCase() === String(bf.label).toUpperCase() ||
+        (b.family === bf.family && String(b.interaction?.filterValue || "").toUpperCase() === String(bf.value).toUpperCase()),
+      );
+      if (!hit) return false;
+    }
+    return true;
+  });
+
+  // Sort
+  filtered.sort((a, b) => {
+    if (state.exploreRankSort === "newest") return Date.parse(b.timestamp || 0) - Date.parse(a.timestamp || 0);
+    if (state.exploreRankSort === "move") {
+      const ma = Math.abs(Number(a.metrics?.change_pct ?? a.metrics?.magnitude ?? 0));
+      const mb = Math.abs(Number(b.metrics?.change_pct ?? b.metrics?.magnitude ?? 0));
+      return mb - ma || b._rank.score - a._rank.score;
+    }
+    if (state.exploreRankSort === "source") return String(a.source || "").localeCompare(String(b.source || ""));
+    return b._rank.score - a._rank.score || Date.parse(b.timestamp || 0) - Date.parse(a.timestamp || 0);
+  });
+
+  const wrap = h("div", { class: `view v2-explore v3-explore mode-${state.exploreViewMode}` });
   const sources = [...new Set(state.signals.map((signal) => signal.sourceId))].sort();
-  const controls = h("div", { class: "filters" }, [
-    h("label", {}, [
-      "Desk",
-      select(
-        "pillar",
-        [["all", "All desks"], ...PILLARS.map((pillar) => [pillar.id, `${pillar.label} (${deskCounts[pillar.id].toLocaleString("en-US")})`])],
-        state.pillar,
-        (value) => {
-          state.pillar = value;
-          state.pageSize = 100;
-        },
-      ),
-    ]),
-    h("label", {}, [
-      "Source",
-      select(
-        "source",
-        [["all", "All sources"], ...sources.map((id) => [id, adapterById(id)?.name || id])],
-        state.source,
-        (value) => {
-          state.source = value;
-          state.pageSize = 100;
-        },
-      ),
-    ]),
-    h("label", {}, [
-      "Sort",
-      select(
-        "sort",
-        [
-          ["score", "Signal score"],
-          ["time", "Recency"],
-          ["relevance", "Relevance"],
-        ],
-        state.sort,
-        (value) => {
-          state.sort = value;
-        },
-      ),
-    ]),
-    h("div", { class: "v2-density-toggle", role: "group", "aria-label": "Result density" }, [
-      h("button", { type: "button", class: state.exploreDensity === "cards" ? "chip on" : "chip", onClick: () => { state.exploreDensity = "cards"; render(); } }, "Cards"),
-      h("button", { type: "button", class: state.exploreDensity === "compact" ? "chip on" : "chip", onClick: () => { state.exploreDensity = "compact"; render(); } }, "Compact"),
-    ]),
-    h("label", {}, [
-      "Window",
-      select(
-        "window",
-        [
-          ["all", "Any time"],
-          ["24h", "Past 24 hours"],
-          ["7d", "Past 7 days"],
-          ["30d", "Past 30 days"],
-        ],
-        state.window,
-        (value) => {
-          state.window = value;
-          state.pageSize = 100;
-        },
-      ),
-    ]),
-  ]);
-  const countLine = h("p", { class: "desk-counts" });
-  for (const pillar of PILLARS) {
-    countLine.append(
-      h(
-        "button",
-        {
-          type: "button",
-          class: state.pillar === pillar.id ? "chip on" : "chip",
-          onClick: () => {
-            state.pillar = state.pillar === pillar.id ? "all" : pillar.id;
-            state.pageSize = 100;
-            render();
-          },
-        },
-        `${pillar.label} ${deskCounts[pillar.id].toLocaleString("en-US")}`,
-      ),
-    );
-  }
+
+  // Header
   wrap.append(
-    h("div", { class: "view-head" }, [
-      h("h1", {}, "Signal explorer"),
-      h(
-        "p",
-        {},
-        hiddenByFilters > 0
-          ? `${rows.length.toLocaleString("en-US")} showing · ${hiddenByFilters.toLocaleString("en-US")} hidden by filters`
-          : `${rows.length.toLocaleString("en-US")} signals`,
-      ),
+    h("div", { class: "view-head v3-explore-head" }, [
+      h("div", {}, [
+        h("h1", {}, "Intelligence Explorer"),
+        h("p", {}, `${filtered.length.toLocaleString("en-US")} ranked signals across 6 content-aware desks · click any item to inspect.`),
+      ]),
+      h("div", { class: "mode-toggle v2-segmented", role: "tablist", "aria-label": "Explore layout" }, [
+        h("button", { type: "button", class: state.exploreViewMode === "grouped" ? "chip on" : "chip", onClick: () => { state.exploreViewMode = "grouped"; render(); } }, "Grouped by Desk"),
+        h("button", { type: "button", class: state.exploreViewMode === "stream" ? "chip on" : "chip", onClick: () => { state.exploreViewMode = "stream"; render(); } }, "Ranked Stream"),
+        h("button", { type: "button", class: state.exploreViewMode === "table" ? "chip on" : "chip", onClick: () => { state.exploreViewMode = "table"; render(); } }, "Compact Table"),
+      ]),
     ]),
   );
-  wrap.append(controls);
-  wrap.append(countLine);
-  if (filtersAreActive()) {
-    wrap.append(
-      h(
-        "button",
-        { type: "button", class: "chip", onClick: clearExploreFilters },
-        "Clear filters",
-      ),
-    );
-  }
-  if (state.pillar === "all" && !state.query.trim()) {
-    wrap.append(renderDeskRundown());
-  }
-  const list = h("div", { class: "feed" });
-  if (!shown.length) {
-    const empty =
-      hiddenByFilters > 0
-        ? `Nothing in this slice. ${hiddenByFilters.toLocaleString("en-US")} signal${hiddenByFilters === 1 ? "" : "s"} hidden by current filters — clear Desk, Source, Window, or search.`
-        : "Nothing in this slice. Clear a filter or wait for the next sweep.";
-    list.append(h("p", { class: "empty" }, empty));
-  }
-  for (const signal of shown) list.append(signalCard(signal));
-  wrap.append(list);
-  if (rows.length > shown.length) {
-    wrap.append(
+
+  // Sticky Faceted Control Bar (Content-Aware Desks + Universal Ranking Bar + Source/Window filters)
+  const deskTabs = h("div", { class: "v3-explore-desks", role: "tablist", "aria-label": "Filter by content desk" }, [
+    h(
+      "button",
+      {
+        type: "button",
+        class: state.exploreDesk === "all" ? "chip on" : "chip",
+        onClick: () => { state.exploreDesk = "all"; state.pageSize = 100; render(); },
+      },
+      `All Desks (${enriched.length.toLocaleString("en-US")})`,
+    ),
+    ...CONTENT_DESKS.map((d) =>
       h(
         "button",
         {
           type: "button",
-          class: "load-more",
-          onClick: () => {
-            state.pageSize += 100;
-            render();
-          },
+          class: state.exploreDesk === d.id ? "chip on" : "chip",
+          onClick: () => { state.exploreDesk = state.exploreDesk === d.id ? "all" : d.id; state.pageSize = 100; render(); },
         },
-        `Show more · ${rows.length - shown.length} left`,
+        `${d.short} (${(deskCounts[d.id] || 0).toLocaleString("en-US")})`,
       ),
-    );
+    ),
+  ]);
+
+  const srcSelect = select(
+    "source",
+    [["all", "All sources"], ...sources.map((id) => [id, adapterById(id)?.name || id])],
+    state.source,
+    (value) => { state.source = value; state.pageSize = 100; },
+  );
+  srcSelect.className = "v3-rank-select";
+
+  const winSelect = select(
+    "window",
+    [["all", "Any time"], ["24h", "Past 24h"], ["7d", "Past 7d"], ["30d", "Past 30d"]],
+    state.window,
+    (value) => { state.window = value; state.pageSize = 100; },
+  );
+  winSelect.className = "v3-rank-select";
+
+  const activeBadgeChip = state.badgeFilter
+    ? h("button", {
+        type: "button",
+        class: "v3-badge-filter-chip",
+        onClick: () => { state.badgeFilter = null; render(); },
+      }, `Badge: ${state.badgeFilter.label} ✕`)
+    : null;
+  const clearBtn = state.badgeFilter || state.exploreDesk !== "all" || state.exploreRankTier !== "all" || state.source !== "all" || state.window !== "all" || state.query
+    ? h("button", {
+        type: "button",
+        class: "v3-clear-btn",
+        onClick: () => {
+          state.badgeFilter = null;
+          state.exploreDesk = "all";
+          state.exploreRankTier = "all";
+          clearExploreFilters();
+        },
+      }, "Reset filters")
+    : null;
+
+  wrap.append(
+    h("div", { class: "v3-explore-sticky" }, [
+      deskTabs,
+      renderRankingBar({
+        count: filtered.length,
+        total: enriched.length,
+        tier: state.exploreRankTier,
+        onTier: (t) => { state.exploreRankTier = t; render(); },
+        sort: state.exploreRankSort,
+        sortOptions: [
+          ["rank", "Sort: Signal Rank (0–100)"],
+          ["newest", "Sort: Newest"],
+          ["move", "Sort: Largest Move / Mag"],
+          ["source", "Sort: Source A–Z"],
+        ],
+        onSort: (s) => { state.exploreRankSort = s; render(); },
+        extra: [activeBadgeChip, srcSelect, winSelect, clearBtn],
+      }),
+    ]),
+  );
+
+  if (!filtered.length) {
+    wrap.append(h("p", { class: "empty" }, "No signals match these desk and rank filters."));
+    return wrap;
   }
+
+  const renderRankedCard = (signal) => {
+    const metricTxt = primaryMetric(signal) || signal.kind;
+    return h(
+      "article",
+      {
+        class: `card v3-exp-card desk-${signal._desk}`,
+        tabIndex: "0",
+        onClick: () => openSignalInInspector(signal, inspectorCtx()),
+        onKeydown: (event) => {
+          if (event.key === "Enter" || event.key === " ") {
+            event.preventDefault();
+            openSignalInInspector(signal, inspectorCtx());
+          }
+        },
+      },
+      [
+        h("header", { class: "v3-exp-card-head" }, [
+          h("div", { class: "v3-exp-badges" }, [
+            renderRankBadge(signal._rank),
+            renderBadgeStrip(signal._intel, { maxPrimary: 1, maxSecondary: 2, onBadgeClick: applyBadgeFilter }),
+          ]),
+          h("span", { class: "meta" }, `${signal.source} · ${fmtAge(signal.timestamp)}`),
+        ]),
+        h("h3", {}, signal.title),
+        metricTxt ? h("p", { class: "metric-line" }, metricTxt) : null,
+        cardCopy(signal) ? h("p", { class: "v3-exp-copy" }, cardCopy(signal)) : null,
+        h("footer", {}, [
+          h("span", { class: "v3-exp-cat" }, signal.category),
+          signal.url
+            ? h("a", { href: signal.url, target: "_blank", rel: "noreferrer", onClick: (e) => e.stopPropagation() }, "Source ↗")
+            : null,
+        ]),
+      ],
+    );
+  };
+
+  if (state.exploreViewMode === "table") {
+    const tableWrap = h("div", { class: "v2-table-scroll v3-exp-table-wrap" });
+    const tbody = h("tbody");
+    for (const sig of filtered.slice(0, state.pageSize)) {
+      tbody.append(
+        h(
+          "tr",
+          {
+            class: "v3-coin-row",
+            tabindex: "0",
+            onClick: () => openSignalInInspector(sig, inspectorCtx()),
+          },
+          [
+            h("td", {}, renderRankBadge(sig._rank)),
+            h("td", { class: "v3-tbl-desk" }, CONTENT_DESKS.find((d) => d.id === sig._desk)?.short || sig._desk),
+            h("td", { class: "v3-tbl-title" }, sig.title),
+            h("td", { class: "v3-tbl-metric" }, primaryMetric(sig) || sig.kind || "—"),
+            h("td", {}, sig.source),
+            h("td", { class: "num" }, fmtAge(sig.timestamp)),
+          ],
+        ),
+      );
+    }
+    tableWrap.append(
+      h("table", { class: "ledger v3-exp-table" }, [
+        h("thead", {}, [
+          h("tr", {}, [
+            h("th", {}, "Rank"),
+            h("th", {}, "Desk"),
+            h("th", {}, "Signal"),
+            h("th", {}, "Reading"),
+            h("th", {}, "Source"),
+            h("th", { class: "num" }, "Age"),
+          ]),
+        ]),
+        tbody,
+      ]),
+    );
+    wrap.append(tableWrap);
+  } else if (state.exploreViewMode === "grouped" && state.exploreDesk === "all") {
+    // Group cleanly into content-aware domain bands (Markets NEVER mixed with Earth/Seismic!)
+    for (const desk of CONTENT_DESKS) {
+      const items = filtered.filter((s) => s._desk === desk.id);
+      if (!items.length) continue;
+      const grid = h("div", { class: "grid v3-exp-grid" }, items.slice(0, 6).map(renderRankedCard));
+      wrap.append(
+        h("section", { class: `v3-exp-band desk-${desk.id}` }, [
+          h("header", { class: "v3-exp-band-head" }, [
+            h("div", { class: "v3-desk-title-row" }, [
+              h("h2", {}, desk.label),
+              h("span", { class: "v2-pill is-neutral" }, `${items.length.toLocaleString("en-US")} signals`),
+            ]),
+            h(
+              "button",
+              {
+                type: "button",
+                class: "v2-link-btn",
+                onClick: () => {
+                  state.exploreDesk = desk.id;
+                  state.exploreViewMode = "stream";
+                  window.scrollTo({ top: 0, behavior: "instant" });
+                  render();
+                },
+              },
+              `View all ${items.length} in ${desk.short} →`,
+            ),
+          ]),
+          grid,
+        ]),
+      );
+    }
+  } else {
+    const shown = filtered.slice(0, state.pageSize);
+    wrap.append(h("div", { class: "grid v3-exp-grid" }, shown.map(renderRankedCard)));
+    if (filtered.length > shown.length) {
+      wrap.append(
+        h(
+          "button",
+          {
+            type: "button",
+            class: "load-more",
+            onClick: () => {
+              state.pageSize += 100;
+              render();
+            },
+          },
+          `Show more · ${filtered.length - shown.length} left`,
+        ),
+      );
+    }
+  }
+
   return wrap;
 }
-
 function signalCard(signal) {
   return h(
     "article",
@@ -1920,32 +2150,85 @@ function select(name, options, current, onChange) {
 }
 
 function renderChartView() {
-  const wrap = h("div", { class: "view v2-measured" });
+  const wrap = h("div", { class: "view v2-measured v3-measured" });
   const book = analyze(state.signals);
   const quakeCount = book.quakes?.n ?? state.signals.filter((s) => /quake/i.test(s.sourceId || "")).length;
   const maxMag = book.quakes?.max;
   const seriesCount = state.boardSeries?.series?.length || 11;
+  const top100Count = state.cryptoTop100?.coins?.length || 100;
+
   wrap.append(
-    h("div", { class: "view-head" }, [
-      h("h1", {}, "Measured"),
-      h("p", {}, "Publication-grade telemetry across earthquakes, treasury rates, crypto, and cultural attention."),
+    h("div", { class: "view-head dense-head" }, [
+      h("div", {}, [
+        h("h1", {}, "Measured"),
+        h("p", {}, "Live quantitative charts, seismic & treasury telemetry, and the ranked Top 100 Cryptocurrencies."),
+      ]),
+      h("div", { class: "mode-toggle v2-segmented", role: "tablist", "aria-label": "Measured section" }, [
+        h(
+          "button",
+          {
+            type: "button",
+            class: state.measuredTab === "charts" ? "chip on" : "chip",
+            onClick: () => { state.measuredTab = "charts"; render(); },
+          },
+          "Overview & Charts",
+        ),
+        h(
+          "button",
+          {
+            type: "button",
+            class: state.measuredTab === "top100" ? "chip on" : "chip",
+            onClick: () => { state.measuredTab = "top100"; render(); },
+          },
+          `Top 100 Cryptos (${top100Count})`,
+        ),
+      ]),
     ]),
   );
+
+  if (state.measuredTab === "top100") {
+    wrap.append(
+      renderTop100CryptoPanel({
+        data: state.cryptoTop100,
+        boardSeries: state.boardSeries,
+        cohortCtx: state.cohortCtx,
+        uiState: state.top100Ui,
+        onChange: (patch) => {
+          state.top100Ui = { ...state.top100Ui, ...patch };
+          render();
+          if (patch.keepFocus) {
+            const inp = document.querySelector(".v3-top100-search");
+            if (inp) {
+              inp.focus();
+              inp.setSelectionRange(inp.value.length, inp.value.length);
+            }
+          }
+        },
+        onInspect: (item) => openInspector(item, inspectorCtx()),
+      }),
+    );
+    return wrap;
+  }
+
   wrap.append(
     h("div", { class: "v2-kpi-strip" }, [
       h("div", { class: "v2-kpi-card" }, [h("span", {}, "Numeric signals"), h("strong", {}, state.signals.length.toLocaleString("en-US"))]),
       h("div", { class: "v2-kpi-card" }, [h("span", {}, "Seismic events"), h("strong", {}, quakeCount ? `${quakeCount} (max M${Number(maxMag || 0).toFixed(1)})` : "Live")]),
-      h("div", { class: "v2-kpi-card" }, [h("span", {}, "Tracked series"), h("strong", {}, `${seriesCount} daily`)]),
+      h("button", { type: "button", class: "v2-kpi-card is-good", onClick: () => { state.measuredTab = "top100"; render(); } }, [
+        h("span", {}, "Top 100 Cryptos"),
+        h("strong", {}, `${top100Count} ranked`),
+        h("small", {}, "Click to open full Top 100 →"),
+      ]),
       h("div", { class: "v2-kpi-card" }, [h("span", {}, "Market regime"), h("strong", {}, `${book.regime?.score ?? "—"}/100 · ${book.regime?.label || "—"}`)]),
     ]),
   );
+
   const grid = h("div", { class: "measured-grid" });
   grid.innerHTML = renderCharts(state.signals, state.health);
   wrap.append(grid);
   mountMeasured(grid);
   return wrap;
 }
-
 function looksLikeUrl(value) {
   return /^https?:\/\//i.test(String(value || "").trim());
 }
@@ -1996,6 +2279,7 @@ function feedCard(adapter) {
   const snapshotNote = adapterIsSnapshotOnly(adapter);
   return h("article", { class: `health health-${status}${silent ? " health-silent" : ""}` }, [
     h("header", {}, [
+      renderRankBadge(rankFeed(adapter, row, (state.bySource.get(adapter.id) || []).length)),
       h("strong", {}, adapter.name),
       h("span", { class: `status status-${status}` }, status),
       silent ? h("span", { class: "status status-silent" }, "silent") : null,
@@ -2145,23 +2429,50 @@ function renderSources() {
     ]),
   );
 
-  const matches = (adapter) => {
+  const rankedAdapters = ADAPTERS.map((adapter) => {
+    const row = state.health.get(adapter.id);
+    const sigCount = (state.bySource.get(adapter.id) || []).length;
+    return { adapter, row, sigCount, _rank: rankFeed(adapter, row, sigCount) };
+  });
+  const matches = ({ adapter, _rank }) => {
     const status = adapterHealthStatus(adapter);
     if (state.feedStatus !== "all" && status !== state.feedStatus) return false;
     if (state.feedDesk !== "all" && adapter.categoryId !== state.feedDesk) return false;
+    if (!matchesTierFilter(_rank.score, state.feedRankTier)) return false;
     if (!query) return true;
     return `${adapter.name} ${adapter.id} ${adapter.categoryLabel}`.toLowerCase().includes(query);
   };
+  const filteredAdapters = rankedAdapters.filter(matches);
+  filteredAdapters.sort((a, b) => {
+    if (state.feedRankSort === "signals") return b.sigCount - a.sigCount || b._rank.score - a._rank.score;
+    if (state.feedRankSort === "latency") return (Number(a.row?.latencyMs) || 99999) - (Number(b.row?.latencyMs) || 99999);
+    if (state.feedRankSort === "name") return a.adapter.name.localeCompare(b.adapter.name);
+    return b._rank.score - a._rank.score || b.sigCount - a.sigCount;
+  });
+  wrap.append(
+    renderRankingBar({
+      count: filteredAdapters.length,
+      total: rankedAdapters.length,
+      tier: state.feedRankTier,
+      onTier: (t) => { state.feedRankTier = t; render(); },
+      sort: state.feedRankSort,
+      sortOptions: [
+        ["rank", "Sort: Feed Quality Rank"],
+        ["signals", "Sort: Signal Yield"],
+        ["latency", "Sort: Fastest Latency"],
+        ["name", "Sort: Name A–Z"],
+      ],
+      onSort: (s) => { state.feedRankSort = s; render(); },
+    }),
+  );
   const groups = [
     ...PILLARS.map((pillar) => ({ ...pillar, items: [] })),
     { id: "other", label: "Other", items: [] },
   ];
-  let matched = 0;
-  for (const adapter of [...ADAPTERS].sort((a, b) => a.name.localeCompare(b.name))) {
-    if (!matches(adapter)) continue;
-    matched += 1;
-    const group = groups.find((item) => item.id === adapter.categoryId) || groups[groups.length - 1];
-    group.items.push(adapter);
+  let matched = filteredAdapters.length;
+  for (const entry of filteredAdapters) {
+    const group = groups.find((item) => item.id === entry.adapter.categoryId) || groups[groups.length - 1];
+    group.items.push(entry.adapter);
   }
   const filtering = state.feedStatus !== "all" || state.feedDesk !== "all" || Boolean(query);
   wrap.append(h("h2", { class: "feed-count" }, `Readings · ${matched}`));
@@ -2280,15 +2591,54 @@ function renderBulk() {
     wrap.append(h("p", { class: "muted" }, "Pulling OpenAlex, Crossref, Wikipedia attention, SEC filings, GDELT, and the rest against this window…"));
   }
 
+  const bulkSearchInput = h("input", {
+    type: "search",
+    class: "v3-top100-search",
+    placeholder: "Filter live archive hits across all research desks…",
+    value: state.bulkQuery || "",
+    "aria-label": "Filter Deep now archive hits",
+    onInput: (e) => {
+      state.bulkQuery = e.target.value;
+      render();
+      const inp = document.querySelector(".v3-bulk-search-live");
+      if (inp) { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); }
+    },
+  });
+  bulkSearchInput.classList.add("v3-bulk-search-live");
+  const totalBulkHits = desks.reduce((s, d) => s + (d.hits?.length || 0), 0);
+  wrap.append(
+    h("div", { class: "v3-bulk-controls" }, [
+      bulkSearchInput,
+      renderRankingBar({
+        count: totalBulkHits,
+        total: totalBulkHits,
+        tier: state.bulkRankTier,
+        onTier: (t) => { state.bulkRankTier = t; render(); },
+        sort: state.bulkRankSort,
+        sortOptions: [
+          ["rank", "Sort: Archive Signal Rank"],
+          ["title", "Sort: Title A–Z"],
+        ],
+        onSort: (s) => { state.bulkRankSort = s; render(); },
+      }),
+    ]),
+  );
+  const bq = (state.bulkQuery || "").trim().toLowerCase();
   const grid = h("div", { class: "bulk-now-grid" });
   for (const desk of desks) {
     const list = h("ul", { class: "bulk-hits" });
     if (!desk.hits?.length) {
       list.append(h("li", { class: "muted" }, desk.error ? `No live hits (${desk.error})` : "No live hits yet — refresh or wait for seed signals."));
     } else {
-      for (const row of desk.hits.slice(0, 7)) {
+      const rankedHits = desk.hits
+        .map((row) => ({ ...row, _rank: rankSignal({ title: row.title, source: desk.name, url: row.url, summary: row.why }) }))
+        .filter((row) => (!bq || `${row.title} ${row.why || ""} ${row.meta || ""}`.toLowerCase().includes(bq)) && matchesTierFilter(row._rank.score, state.bulkRankTier));
+      if (state.bulkRankSort === "title") rankedHits.sort((a, b) => String(a.title || "").localeCompare(String(b.title || "")));
+      else rankedHits.sort((a, b) => b._rank.score - a._rank.score);
+      for (const row of rankedHits.slice(0, 7)) {
         list.append(
           h("li", {}, [
+            renderRankBadge(row._rank),
             h("a", { href: row.url || "#", target: "_blank", rel: "noreferrer" }, row.title),
             row.why ? h("span", {}, row.why) : null,
             row.meta ? h("small", { class: "muted" }, row.meta) : null,

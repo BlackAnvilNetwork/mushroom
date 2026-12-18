@@ -1,8 +1,12 @@
-// Mushroom v2 Bento Executive Briefing Hero + Sparkline Market Ticker Strip.
-// Surfaces analyze() regime, analyst notes, digest alerts, yield curve, venue basis,
-// DeFi concentration, narrative clusters, and 24h GDELT telemetry right at the top.
+// Mushroom v3 Content-Aware Domain Desks (Observatory Landing).
+// Keeps related data types together:
+//   Desk 1: Markets & Crypto (Regime + Macro/DeFi/Basis + Sparkline Ticker)
+//   Desk 2: Geopolitics & Narratives (Cross-Source Clusters + 24h GDELT Global Pulse)
+//   Desk 3: Earth & Physical Hazards (Active Quakes/Tsunami/Weather/Volcano with kind filters)
 
-import { renderDeltaBar, renderRegimeGaugeSvg, renderSparklineSvg } from "./sparklines.js";
+import { rankAlert, rankSignal, renderRankBadge } from "./ranking.js";
+import { buildIntelligenceProfile, renderBadgeStrip } from "./intelligence-badges.js";
+import { renderDeltaBar, renderGdeltPulseSvg, renderRegimeGaugeSvg, renderSparklineSvg } from "./sparklines.js";
 import { fmtPct, fmtUsd } from "./util.js";
 
 function el(tag, attrs = {}, children = []) {
@@ -49,242 +53,114 @@ export function renderObservatoryHero({
   boardSeries,
   windowIndex,
   dayRollup,
+  activeDesk = "all",
+  onDeskChange,
+  alertFilter = "all",
+  onAlertFilter,
   onInspect,
   onInspectSignal,
   onJumpView,
+  onOpenTop100,
+  cohortCtx = null,
+  onBadgeFilter = null,
 }) {
-  const wrap = el("section", { class: "v2-hero", "aria-label": "Executive intelligence briefing" });
+  const wrap = el("section", { class: "v2-hero v3-desks-wrap", "aria-label": "Content-aware intelligence desks" });
 
-  // --- CARD A: Market Regime & Executive Lead ---
-  const regimeScore = book?.regime?.score ?? digest?.analysis?.regime?.score ?? 50;
-  const regimeLabel = book?.regime?.label ?? digest?.analysis?.regime?.label ?? "Neutral";
-  const regimeParts = book?.regime?.parts?.length ? book.regime.parts : (digest?.analysis?.regime?.parts || []);
-  const leadText =
-    digest?.briefing?.what_changed ||
-    book?.lead ||
-    digest?.headline ||
-    "Live public-data intelligence across markets, geopolitics, earth hazards, and technology.";
-  const actions = (book?.actions?.length ? book.actions : digest?.analysis?.actions) || [];
-  const humanBullets = digest?.briefing?.tell_a_human || [];
-
-  const cardRegime = el("article", { class: "v2-bento-card v2-card-regime" }, [
-    el("header", { class: "v2-card-head" }, [
-      el("span", { class: "v2-kicker" }, "Market Regime"),
-      el(
-        "span",
-        {
-          class: `v2-pill ${regimeScore <= 38 ? "is-danger" : regimeScore >= 62 ? "is-good" : "is-accent"}`,
-        },
-        regimeLabel,
-      ),
-    ]),
-    el("div", { class: "v2-regime-main" }, [
-      renderRegimeGaugeSvg(regimeScore, regimeLabel),
-      el("div", { class: "v2-regime-copy" }, [
-        el("p", { class: "v2-editorial-lead" }, leadText),
-        regimeParts.length
-          ? el(
-              "div",
-              { class: "v2-factor-row" },
-              regimeParts.slice(0, 3).map((p) =>
-                el("span", { class: "v2-factor-pill" }, [
-                  el("em", {}, p.name),
-                  el("strong", {}, p.detail || ""),
-                ]),
-              ),
-            )
-          : null,
-      ]),
-    ]),
-    actions.length || humanBullets.length
-      ? el("details", { class: "v2-desk-notes" }, [
-          el("summary", {}, `Analyst desk notes (${actions.length + humanBullets.length})`),
-          el(
-            "ul",
-            {},
-            [...humanBullets.slice(0, 4), ...actions.slice(0, 3)].map((line) => el("li", {}, line)),
-          ),
-        ])
-      : null,
-  ]);
-
-  // --- CARD B: Live Alerts & Hazard Triage ---
-  const alerts = (digest?.alerts || []).slice(0, 8);
-  const cardAlerts = el("article", { class: "v2-bento-card v2-card-alerts" }, [
-    el("header", { class: "v2-card-head" }, [
-      el("span", { class: "v2-kicker" }, "Active Hazards & Alerts"),
-      el("span", { class: "v2-pill is-danger" }, `${digest?.alerts?.length || 0} live`),
-    ]),
-    alerts.length
-      ? el(
-          "ul",
-          { class: "v2-alert-list" },
-          alerts.slice(0, 5).map((alert) => {
-            const b = alertSeverityBadge(alert);
-            return el("li", {}, [
-              el(
-                "button",
-                {
-                  type: "button",
-                  class: "v2-alert-row",
-                  onClick: () =>
-                    onInspect?.({
-                      title: alert.title,
-                      category: "Active Hazard",
-                      kind: alert.kind,
-                      badge: b.text,
-                      tone: b.tone === "is-danger" ? "danger" : "accent",
-                      url: alert.url,
-                      summary: `Active ${String(alert.kind || "alert").replace(/_/g, " ")} reported in the current 15-minute Mushroom slice.`,
-                      metrics: {
-                        kind: alert.kind,
-                        severity: alert.severity ?? "Active",
-                      },
-                      raw: alert,
-                    }),
-                },
-                [
-                  el("span", { class: `v2-alert-tag ${b.tone}` }, b.text),
-                  el("span", { class: "v2-alert-title" }, alert.title),
-                  el("span", { class: "v2-row-arrow", "aria-hidden": "true" }, "›"),
-                ],
-              ),
-            ]);
-          }),
-        )
-      : el("p", { class: "v2-muted" }, "No severe physical alerts in this 15-minute slice."),
-    el("footer", { class: "v2-card-foot" }, [
+  // Desk Jump / Filter Bar
+  const deskNav = el(
+    "div",
+    { class: "v3-desk-nav", role: "tablist", "aria-label": "Content-aware intelligence desks" },
+    [
+      ["all", "All Desks"],
+      ["markets", "Markets & Crypto"],
+      ["geopolitics", "Geopolitics & Narratives"],
+      ["earth", "Earth & Physical Hazards"],
+    ].map(([id, label]) =>
       el(
         "button",
         {
           type: "button",
-          class: "v2-link-btn",
-          onClick: () => onJumpView?.("map"),
+          class: activeDesk === id ? "chip on" : "chip",
+          role: "tab",
+          "aria-selected": activeDesk === id ? "true" : "false",
+          onClick: () => onDeskChange?.(id),
         },
-        "Inspect on World Map →",
+        label,
       ),
-    ]),
-  ]);
+    ),
+  );
+  wrap.append(deskNav);
 
-  // --- CARD C: Macro Telemetry & Narrative Clusters ---
-  const curve = (book?.curve?.bill != null ? book.curve : digest?.analysis?.curve) || null;
-  const venues = (book?.venues?.length ? book.venues : digest?.analysis?.venues) || [];
-  const defi = book?.defi || digest?.analysis?.defi || null;
-  const clusters = (book?.clusters?.length ? book.clusters : digest?.analysis?.clusters) || [];
-  const totalGdelt = dayRollup?.total_events || windowIndex?.total_events || null;
-  const avgTone = dayRollup?.tone_avg;
+  // =========================================================================
+  // DESK 1: MARKETS & CRYPTO (Regime + Macro/DeFi/Basis + Sparkline Ticker)
+  // =========================================================================
+  if (activeDesk === "all" || activeDesk === "markets") {
+    const regimeScore = book?.regime?.score ?? digest?.analysis?.regime?.score ?? 50;
+    const regimeLabel = book?.regime?.label ?? digest?.analysis?.regime?.label ?? "Neutral";
+    const regimeParts = book?.regime?.parts?.length ? book.regime.parts : (digest?.analysis?.regime?.parts || []);
+    const leadText =
+      digest?.briefing?.what_changed ||
+      book?.lead ||
+      digest?.headline ||
+      "Live quantitative market regime, breadth, venue basis, and DeFi liquidity.";
+    const actions = (book?.actions?.length ? book.actions : digest?.analysis?.actions) || [];
 
-  const macroTiles = [];
-  if (curve && curve.bill != null && curve.note != null) {
-    const spread = Number(curve.billNoteBp ?? Math.round((curve.bill - curve.note) * 100));
-    macroTiles.push({
-      label: "US Curve 3M / 10Y",
-      value: `${curve.bill.toFixed(2)}% / ${curve.note.toFixed(2)}%`,
-      sub: spread > 0 ? `Inverted −${Math.abs(spread)}bp` : `+${Math.abs(spread)}bp`,
-      tone: spread > 0 ? "down" : "up",
-    });
-  }
-  if (venues.length >= 2) {
-    const sortedV = [...venues].sort((a, b) => (a.bps || 0) - (b.bps || 0));
-    const low = sortedV[0];
-    const high = sortedV[sortedV.length - 1];
-    macroTiles.push({
-      label: "BTC Venue Basis",
-      value: `${((high.bps || 0) - (low.bps || 0)).toFixed(1)} bp`,
-      sub: `${low.name} vs ${high.name}`,
-      tone: "neutral",
-    });
-  }
-  if (defi?.top) {
-    macroTiles.push({
-      label: "DeFi Concentration",
-      value: `${defi.top.name} ${Math.round((defi.topShare || 0) * 100)}%`,
-      sub: defi.stableNow ? `Stables ${fmtUsd(defi.stableNow)}` : `HHI ${(defi.hhi || 0).toFixed(2)}`,
-      tone: "neutral",
-    });
-  }
-  if (macroTiles.length < 3 && (book?.dominance || digest?.analysis?.dominance)) {
+    const curve = (book?.curve?.bill != null ? book.curve : digest?.analysis?.curve) || null;
+    const venues = (book?.venues?.length ? book.venues : digest?.analysis?.venues) || [];
+    const defi = book?.defi || digest?.analysis?.defi || null;
     const dom = Number(book?.dominance ?? digest?.analysis?.dominance);
     const gCap = Number(book?.globalCap ?? digest?.analysis?.globalCap);
-    macroTiles.push({
-      label: "Crypto Cap & Dom",
-      value: `BTC ${dom.toFixed(1)}%`,
-      sub: Number.isFinite(gCap) && gCap > 0 ? `Cap ${fmtUsd(gCap)}` : "Global market",
-      tone: "neutral",
-    });
-  }
-  if (totalGdelt) {
-    macroTiles.push({
-      label: "24h GDELT Pulse",
-      value: `${(totalGdelt / 1000).toFixed(1)}k events`,
-      sub: Number.isFinite(avgTone) ? `Avg tone ${avgTone.toFixed(2)}` : `${windowIndex?.window_count || 93} windows`,
-      tone: Number.isFinite(avgTone) && avgTone < -1.5 ? "down" : "neutral",
-    });
-  }
+    const gChg = Number(book?.globalChange ?? digest?.analysis?.globalChange);
 
-  const cardMacro = el("article", { class: "v2-bento-card v2-card-macro" }, [
-    el("header", { class: "v2-card-head" }, [
-      el("span", { class: "v2-kicker" }, "Macro & Narrative Pulse"),
-      el("span", { class: "v2-pill is-info" }, `${clusters.length} clusters`),
-    ]),
-    macroTiles.length
-      ? el(
-          "div",
-          { class: "v2-macro-grid" },
-          macroTiles.slice(0, 4).map((t) =>
-            el("div", { class: "v2-macro-tile" }, [
-              el("span", { class: "v2-macro-label" }, t.label),
-              el("strong", { class: "v2-macro-val" }, t.value),
-              el("small", { class: t.tone === "down" ? "down" : t.tone === "up" ? "up" : "" }, t.sub),
-            ]),
-          ),
-        )
-      : null,
-    clusters.length
-      ? el("div", { class: "v2-clusters" }, [
-          el("div", { class: "v2-sub-kicker" }, "Cross-source narratives"),
-          ...clusters.slice(0, 2).map((c) =>
-            el(
-              "button",
-              {
-                type: "button",
-                class: "v2-cluster-row",
-                onClick: () =>
-                  onInspect?.({
-                    title: c.label,
-                    category: "Narrative Cluster",
-                    badge: `${c.count} sources`,
-                    kind: c.channel || "Cross-source",
-                    tone: "info",
-                    summary: `Repeated across ${c.count} independent outlets (${(c.sources || []).join(", ")}). Transmission channel: ${c.channel || "General"}.`,
-                    metrics: {
-                      outlets: c.count,
-                      channel: c.channel || "—",
-                      books: c.books || "—",
-                      sources: (c.sources || []).slice(0, 4).join(", "),
-                    },
-                    raw: c,
-                  }),
-              },
-              [
-                el("span", { class: "v2-cluster-title" }, c.label),
-                el("span", { class: "v2-cluster-meta" }, [
-                  el("b", {}, `${c.count}×`),
-                  c.channel ? el("em", {}, c.channel) : null,
-                ]),
-              ],
-            ),
-          ),
-        ])
-      : null,
-  ]);
+    const macroTiles = [];
+    if (curve && curve.bill != null && curve.note != null) {
+      const spread = Number(curve.billNoteBp ?? Math.round((curve.bill - curve.note) * 100));
+      macroTiles.push({
+        label: "US Curve 3M / 10Y",
+        value: `${curve.bill.toFixed(2)}% / ${curve.note.toFixed(2)}%`,
+        sub: spread > 0 ? `Inverted −${Math.abs(spread)}bp` : `+${Math.abs(spread)}bp`,
+        tone: spread > 0 ? "down" : "up",
+      });
+    }
+    if (venues.length >= 2) {
+      const sortedV = [...venues].sort((a, b) => (a.bps || 0) - (b.bps || 0));
+      const low = sortedV[0];
+      const high = sortedV[sortedV.length - 1];
+      macroTiles.push({
+        label: "BTC Venue Basis",
+        value: `${((high.bps || 0) - (low.bps || 0)).toFixed(1)} bp`,
+        sub: `${low.name} vs ${high.name}`,
+        tone: "neutral",
+      });
+    }
+    if (defi?.top) {
+      macroTiles.push({
+        label: "DeFi Concentration",
+        value: `${defi.top.name} ${Math.round((defi.topShare || 0) * 100)}%`,
+        sub: defi.stableNow ? `Stables ${fmtUsd(defi.stableNow)}` : `HHI ${(defi.hhi || 0).toFixed(2)}`,
+        tone: "neutral",
+      });
+    }
+    if (Number.isFinite(dom) && dom > 0) {
+      macroTiles.push({
+        label: "Crypto Cap & Dominance",
+        value: `BTC ${dom.toFixed(1)}%`,
+        sub: Number.isFinite(gCap) && gCap > 0 ? `${fmtUsd(gCap)} (${Number.isFinite(gChg) ? fmtPct(gChg) : "—"})` : "Global cap",
+        tone: Number.isFinite(gChg) && gChg < 0 ? "down" : "up",
+      });
+    }
+    if (macroTiles.length < 4 && (book?.fear != null || digest?.analysis?.fear != null)) {
+      const fear = book?.fear ?? digest?.analysis?.fear;
+      macroTiles.push({
+        label: "Crypto Fear & Greed",
+        value: `${fear} / 100`,
+        sub: book?.fearLabel || digest?.analysis?.fearLabel || "Sentiment",
+        tone: fear <= 25 ? "down" : fear >= 70 ? "up" : "neutral",
+      });
+    }
 
-  wrap.append(el("div", { class: "v2-bento-grid" }, [cardRegime, cardAlerts, cardMacro]));
-
-  // --- TIER 2: Sparkline Market Ticker Strip ---
-  const tapeItems = (book?.tape || []).filter((row) => row && row.metrics?.price_usd != null).slice(0, 8);
-  if (tapeItems.length) {
-    const strip = el("div", { class: "v2-ticker-strip", role: "region", "aria-label": "Live market ticker" });
+    const tapeItems = (book?.tape || []).filter((row) => row && row.metrics?.price_usd != null).slice(0, 8);
+    const tickerStrip = el("div", { class: "v2-ticker-strip", role: "region", "aria-label": "Live crypto market ticker" });
     for (const coin of tapeItems) {
       const sym = coin.metrics.symbol || coin.title;
       const change = Number(coin.metrics.change_pct);
@@ -300,7 +176,7 @@ export function renderObservatoryHero({
           })
         : renderDeltaBar(change);
 
-      strip.append(
+      tickerStrip.append(
         el(
           "button",
           {
@@ -321,7 +197,253 @@ export function renderObservatoryHero({
         ),
       );
     }
-    wrap.append(strip);
+
+    const marketsDesk = el("section", { class: "v3-desk v3-desk-markets", "data-desk": "markets" }, [
+      el("header", { class: "v3-desk-head" }, [
+        el("div", { class: "v3-desk-title-row" }, [
+          el("span", { class: "v3-desk-dot is-accent" }),
+          el("h2", {}, "Markets & Crypto Desk"),
+          el("span", { class: `v2-pill ${regimeScore <= 38 ? "is-danger" : regimeScore >= 62 ? "is-good" : "is-accent"}` }, `Regime ${Math.round(regimeScore)}/100 · ${regimeLabel}`),
+        ]),
+        el("button", { type: "button", class: "v2-link-btn", onClick: () => onOpenTop100?.() }, "Open Top 100 Cryptos →"),
+      ]),
+      el("div", { class: "v3-markets-grid" }, [
+        el("article", { class: "v2-bento-card v2-card-regime" }, [
+          el("div", { class: "v2-regime-main" }, [
+            renderRegimeGaugeSvg(regimeScore, regimeLabel),
+            el("div", { class: "v2-regime-copy" }, [
+              el("p", { class: "v2-editorial-lead" }, leadText),
+              regimeParts.length
+                ? el(
+                    "div",
+                    { class: "v2-factor-row" },
+                    regimeParts.slice(0, 3).map((p) =>
+                      el("span", { class: "v2-factor-pill" }, [
+                        el("em", {}, p.name),
+                        el("strong", {}, p.detail || ""),
+                      ]),
+                    ),
+                  )
+                : null,
+            ]),
+          ]),
+          actions.length
+            ? el("details", { class: "v2-desk-notes" }, [
+                el("summary", {}, `Market desk notes (${actions.length})`),
+                el("ul", {}, actions.slice(0, 4).map((line) => el("li", {}, line))),
+              ])
+            : null,
+        ]),
+        el("article", { class: "v2-bento-card v3-card-fin-telemetry" }, [
+          el("header", { class: "v2-card-head" }, [
+            el("span", { class: "v2-kicker" }, "Liquidity, Basis & Macro"),
+            el("span", { class: "v2-pill is-accent" }, "Live telemetry"),
+          ]),
+          el(
+            "div",
+            { class: "v2-macro-grid" },
+            macroTiles.slice(0, 4).map((t) =>
+              el("div", { class: "v2-macro-tile" }, [
+                el("span", { class: "v2-macro-label" }, t.label),
+                el("strong", { class: "v2-macro-val" }, t.value),
+                el("small", { class: t.tone === "down" ? "down" : t.tone === "up" ? "up" : "" }, t.sub),
+              ]),
+            ),
+          ),
+        ]),
+      ]),
+      tapeItems.length ? tickerStrip : null,
+    ]);
+    wrap.append(marketsDesk);
+  }
+
+  // =========================================================================
+  // DESK 2: GEOPOLITICS, NEWS & NARRATIVES (GDELT + Cross-Source Clusters)
+  // =========================================================================
+  if (activeDesk === "all" || activeDesk === "geopolitics") {
+    const clusters = (book?.clusters?.length ? book.clusters : digest?.analysis?.clusters) || [];
+    const totalGdelt = dayRollup?.total_events || windowIndex?.total_events || null;
+    const avgTone = dayRollup?.tone_avg;
+    const windows = windowIndex?.windows || [];
+    const miniPulse = windows.length ? renderGdeltPulseSvg(windows.slice(-48), null, () => onJumpView?.("map")) : null;
+
+    const geoDesk = el("section", { class: "v3-desk v3-desk-geo", "data-desk": "geopolitics" }, [
+      el("header", { class: "v3-desk-head" }, [
+        el("div", { class: "v3-desk-title-row" }, [
+          el("span", { class: "v3-desk-dot is-info" }),
+          el("h2", {}, "Geopolitics, News & Narratives"),
+          el("span", { class: "v2-pill is-info" }, `${clusters.length} cross-source clusters`),
+        ]),
+        el("button", { type: "button", class: "v2-link-btn", onClick: () => onJumpView?.("map") }, "Open World Map Cockpit →"),
+      ]),
+      el("div", { class: "v3-geo-grid" }, [
+        el("article", { class: "v2-bento-card" }, [
+          el("header", { class: "v2-card-head" }, [
+            el("span", { class: "v2-kicker" }, "Cross-Source Narrative Clusters"),
+            el("span", { class: "v2-pill is-info" }, "Ranked by outlet count"),
+          ]),
+          clusters.length
+            ? el(
+                "div",
+                { class: "v2-clusters" },
+                clusters.slice(0, 4).map((c) => {
+                  const r = rankSignal({ title: c.label, score: Math.min(1, (c.count || 3) / 10), source: "Cross-source cluster" });
+                  return el(
+                    "button",
+                    {
+                      type: "button",
+                      class: "v2-cluster-row",
+                      onClick: () =>
+                        onInspect?.({
+                          title: c.label,
+                          category: "Geopolitics & Narratives",
+                          badge: `${c.count} sources`,
+                          kind: c.channel || "Cross-source",
+                          tone: "info",
+                          rank: r,
+                          summary: `Repeated across ${c.count} independent outlets (${(c.sources || []).join(", ")}). Transmission channel: ${c.channel || "General"}.`,
+                          metrics: {
+                            outlets: c.count,
+                            channel: c.channel || "—",
+                            books: c.books || "—",
+                            sources: (c.sources || []).slice(0, 5).join(", "),
+                          },
+                          raw: c,
+                        }),
+                    },
+                    [
+                      renderRankBadge(r),
+                      el("span", { class: "v2-cluster-title" }, c.label),
+                      el("span", { class: "v2-cluster-meta" }, [
+                        el("b", {}, `${c.count}×`),
+                        c.channel ? el("em", {}, c.channel) : null,
+                      ]),
+                    ],
+                  );
+                }),
+              )
+            : el("p", { class: "muted" }, "No multi-source narrative clusters detected in this window."),
+        ]),
+        el("article", { class: "v2-bento-card" }, [
+          el("header", { class: "v2-card-head" }, [
+            el("span", { class: "v2-kicker" }, "24h GDELT Global Event Pulse"),
+            el("span", { class: "v2-pill is-info" }, `${windowIndex?.window_count || 93} windows`),
+          ]),
+          el("div", { class: "v2-macro-grid" }, [
+            el("div", { class: "v2-macro-tile" }, [
+              el("span", { class: "v2-macro-label" }, "24h Global Events"),
+              el("strong", { class: "v2-macro-val" }, totalGdelt ? `${(totalGdelt / 1000).toFixed(1)}k` : "—"),
+              el("small", {}, `${Object.keys(dayRollup?.country_heatmap || {}).length} countries tracked`),
+            ]),
+            el("div", { class: "v2-macro-tile" }, [
+              el("span", { class: "v2-macro-label" }, "Global Media Tone"),
+              el("strong", { class: "v2-macro-val" }, Number.isFinite(avgTone) ? avgTone.toFixed(2) : "—"),
+              el("small", { class: Number.isFinite(avgTone) && avgTone < -1.5 ? "down" : "" }, Number.isFinite(avgTone) && avgTone < -1.5 ? "Elevated tension" : "Baseline"),
+            ]),
+          ]),
+          miniPulse ? el("div", { class: "v3-mini-pulse" }, [el("span", { class: "v2-sub-kicker" }, "Last 12h activity (click to open map)"), miniPulse]) : null,
+        ]),
+      ]),
+    ]);
+    wrap.append(geoDesk);
+  }
+
+  // =========================================================================
+  // DESK 3: EARTH, SEISMIC & PHYSICAL HAZARDS (Completely separate from Markets!)
+  // =========================================================================
+  if (activeDesk === "all" || activeDesk === "earth") {
+    const allAlerts = (digest?.alerts || []).map((a) => ({ ...a, _rank: rankAlert(a) }));
+    allAlerts.sort((a, b) => b._rank.score - a._rank.score);
+
+    const kindCounts = { all: allAlerts.length };
+    for (const a of allAlerts) {
+      const k = String(a.kind || "other").toLowerCase();
+      kindCounts[k] = (kindCounts[k] || 0) + 1;
+    }
+
+    const visibleAlerts = alertFilter === "all"
+      ? allAlerts
+      : allAlerts.filter((a) => String(a.kind || "").toLowerCase() === alertFilter);
+
+    const filterPills = el(
+      "div",
+      { class: "v3-hazard-filters", role: "group", "aria-label": "Physical hazard filter" },
+      [
+        ["all", `All (${kindCounts.all || 0})`],
+        ["earthquake", `Quakes (${kindCounts.earthquake || 0})`],
+        ["tsunami_watch", `Tsunami (${kindCounts.tsunami_watch || 0})`],
+        ["weather", `Weather (${kindCounts.weather || 0})`],
+        ["volcano", `Volcano (${kindCounts.volcano || 0})`],
+        ["disaster", `Disasters (${kindCounts.disaster || 0})`],
+      ]
+        .filter(([id]) => id === "all" || (kindCounts[id] || 0) > 0)
+        .map(([id, label]) =>
+          el(
+            "button",
+            {
+              type: "button",
+              class: alertFilter === id ? "chip on" : "chip",
+              onClick: () => onAlertFilter?.(id),
+            },
+            label,
+          ),
+        ),
+    );
+
+    const earthDesk = el("section", { class: "v3-desk v3-desk-earth", "data-desk": "earth" }, [
+      el("header", { class: "v3-desk-head" }, [
+        el("div", { class: "v3-desk-title-row" }, [
+          el("span", { class: "v3-desk-dot is-danger" }),
+          el("h2", {}, "Earth, Seismic & Physical Hazards"),
+          el("span", { class: "v2-pill is-danger" }, `${allAlerts.length} active alerts`),
+        ]),
+        el("button", { type: "button", class: "v2-link-btn", onClick: () => onJumpView?.("map") }, "Inspect Hazards on World Map →"),
+      ]),
+      el("article", { class: "v2-bento-card" }, [
+        filterPills,
+        visibleAlerts.length
+          ? el(
+              "ul",
+              { class: "v2-alert-list v3-alert-grid" },
+              visibleAlerts.slice(0, 8).map((alert) => {
+                const b = alertSeverityBadge(alert);
+                return el("li", {}, [
+                  el(
+                    "button",
+                    {
+                      type: "button",
+                      class: "v2-alert-row",
+                      onClick: () =>
+                        onInspect?.({
+                          title: alert.title,
+                          category: "Earth & Physical Hazards",
+                          kind: alert.kind,
+                          badge: b.text,
+                          tone: b.tone === "is-danger" ? "danger" : "accent",
+                          url: alert.url,
+                          rank: alert._rank,
+                          summary: `Active ${String(alert.kind || "alert").replace(/_/g, " ")} reported in the current 15-minute Mushroom slice.`,
+                          metrics: {
+                            kind: alert.kind,
+                            severity: alert.severity ?? "Active",
+                          },
+                          raw: alert,
+                        }),
+                    },
+                    [
+                      renderRankBadge(alert._rank),
+                      renderBadgeStrip(buildIntelligenceProfile(alert, cohortCtx), { maxPrimary: 1, maxSecondary: 1, onBadgeClick: onBadgeFilter }),
+                      el("span", { class: "v2-alert-title" }, alert.title),
+                      el("span", { class: "v2-row-arrow", "aria-hidden": "true" }, "›"),
+                    ],
+                  ),
+                ]);
+              }),
+            )
+          : el("p", { class: "muted" }, "No active alerts match this hazard filter."),
+      ]),
+    ]);
+    wrap.append(earthDesk);
   }
 
   return wrap;

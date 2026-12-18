@@ -11,6 +11,8 @@ import {
 } from "./board-stats.js";
 import { cleanGdeltTitle, isNoisyGdeltUrl } from "./gdelt-live.js";
 import { renderSparklineSvg } from "./sparklines.js";
+import { matchesTierFilter, rankSignal, renderRankBadge, renderRankingBar } from "./ranking.js";
+import { buildIntelligenceProfile, renderBadgeStrip } from "./intelligence-badges.js";
 
 export const DOMAINS = [
   {
@@ -834,7 +836,22 @@ export function renderWorldBoard(board, state, actions) {
   const wrap = el("div", { class: "world-board v2-world-board" });
   const roleOrder = ROLE_ORDER[state.boardRole] || ROLE_ORDER.general;
   const categories = [...board.categories].sort((a, b) => roleOrder.indexOf(a.id) - roleOrder.indexOf(b.id));
-  const stream = visibleReadings(board, state);
+  const rawStream = visibleReadings(board, state).map((r) => ({
+    ...r,
+    _rank: rankSignal({
+      title: r.title,
+      source: r.source,
+      kind: r.hazard ? "alert" : "reading",
+      score: Math.min(1, Math.abs(r.signed || 0) / 10 + (r.overdue ? 0.8 : r.hazard ? 0.55 : 0.25)),
+      url: r.url,
+      metrics: { signed: r.signed },
+    }),
+  }));
+  const rankTier = state.boardRankTier || "all";
+  const rankSort = state.boardRankSort || "rank";
+  const stream = rawStream.filter((r) => matchesTierFilter(r._rank.score, rankTier));
+  if (rankSort === "rank") stream.sort((a, b) => b._rank.score - a._rank.score);
+  else if (rankSort === "magnitude") stream.sort((a, b) => Math.abs(b.signed || 0) - Math.abs(a.signed || 0));
   const passed = board.pairs.filter((pair) => pair.fit.ok);
   const overdueTotal = board.readings.filter((r) => r.domain === "cyber" && r.overdue).length;
   const seriesList = state.boardSeries?.series || [];
@@ -879,7 +896,22 @@ export function renderWorldBoard(board, state, actions) {
           onClick: () => actions.setDomain("all"),
         }, "All domains"),
   ]);
-  wrap.append(controls);
+  wrap.append(
+    controls,
+    renderRankingBar({
+      count: stream.length,
+      total: rawStream.length,
+      tier: rankTier,
+      onTier: (t) => actions.setRankTier?.(t),
+      sort: rankSort,
+      sortOptions: [
+        ["rank", "Sort: Signal Rank (0–100)"],
+        ["magnitude", "Sort: Largest Move"],
+        ["domain", "Sort: Default Order"],
+      ],
+      onSort: (s) => actions.setRankSort?.(s),
+    }),
+  );
 
   // 2-column Domain Pulse matrix
   const pulseGrid = el("div", { class: "wb-pulse-grid" });
@@ -943,7 +975,7 @@ export function renderWorldBoard(board, state, actions) {
             class: "wb-pick",
             onClick: () => (actions.inspect ? actions.inspect(reading, domain?.label || domainId) : actions.pick(reading.id)),
           },
-          [...badges, reading.title],
+          [renderRankBadge(reading._rank), renderBadgeStrip(buildIntelligenceProfile(reading, state.cohortCtx), { maxPrimary: 1, maxSecondary: 1, onBadgeClick: actions.onBadgeFilter }), ...badges, reading.title],
         ),
         el("a", { href: reading.url, target: "_blank", rel: "noreferrer", "aria-label": `Open ${reading.title} source` }, "↗"),
         el("span", { class: "wb-row-val" }, `${word} · ${value}`),

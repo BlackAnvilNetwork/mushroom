@@ -1,3 +1,4 @@
+import { matchesTierFilter, rankDataset, renderRankBadge, renderRankingBar } from "./ranking.js";
 /** Track 4: Agents tab enhancer — headline separators, static data links, collapsible live JSON preview, copy feedback & schema reference. */
 
 export const UPGRADE_CSS_ID = "deep-agents-upgrades-css";
@@ -481,15 +482,41 @@ function buildDeveloperWorkbench() {
     "aria-label": "Filter bulk open data catalog",
   });
   let bulkDatasets = [];
+  let bulkTier = "all";
+  let bulkSort = "rank";
+  const rankBarHolder = el("div", { class: "v3-agent-rank-holder" });
   const renderBulkItems = () => {
     const q = bulkSearch.value.trim().toLowerCase();
-    const filtered = q
-      ? bulkDatasets.filter((d) => `${d.name || ""} ${d.cadence || ""} ${d.agent_query_hint || ""}`.toLowerCase().includes(q))
-      : bulkDatasets;
+    const ranked = bulkDatasets.map((d) => ({ ...d, _rank: rankDataset(d) }));
+    const filtered = ranked.filter((d) => {
+      if (q && !`${d.name || ""} ${d.cadence || ""} ${d.agent_query_hint || ""}`.toLowerCase().includes(q)) return false;
+      return matchesTierFilter(d._rank.score, bulkTier);
+    });
+    filtered.sort((a, b) => {
+      if (bulkSort === "records") return (Number(b.estimated_records) || 0) - (Number(a.estimated_records) || 0);
+      if (bulkSort === "name") return String(a.name || "").localeCompare(String(b.name || ""));
+      return b._rank.score - a._rank.score;
+    });
+    rankBarHolder.replaceChildren(
+      renderRankingBar({
+        count: filtered.length,
+        total: ranked.length,
+        tier: bulkTier,
+        onTier: (t) => { bulkTier = t; renderBulkItems(); },
+        sort: bulkSort,
+        sortOptions: [
+          ["rank", "Sort: Dataset Rank"],
+          ["records", "Sort: Est. Records"],
+          ["name", "Sort: Name A–Z"],
+        ],
+        onSort: (s) => { bulkSort = s; renderBulkItems(); },
+      }),
+    );
     bulkList.replaceChildren(
-      ...filtered.slice(0, 18).map((d) =>
+      ...filtered.slice(0, 24).map((d) =>
         el("div", { class: "v2-bulk-row" }, [
           el("div", { class: "v2-bulk-row-head" }, [
+            renderRankBadge(d._rank),
             el("a", { href: d.url || "#", target: "_blank", rel: "noreferrer" }, d.name || "Dataset"),
             d.cadence ? el("span", { class: "v2-api-cadence" }, d.cadence) : null,
           ]),
@@ -500,6 +527,7 @@ function buildDeveloperWorkbench() {
     if (!filtered.length) bulkList.append(el("p", { class: "muted" }, "No datasets match that query."));
   };
   bulkSearch.addEventListener("input", renderBulkItems);
+  renderBulkItems();
   fetchJsonCached("./data/bulk-index.json")
     .then((data) => {
       bulkDatasets = Array.isArray(data?.datasets) ? data.datasets : [];
@@ -515,9 +543,10 @@ function buildDeveloperWorkbench() {
       el("span", { class: "v2-api-cadence" }, "Zero auth · Static JSON"),
     ]),
     grid,
-    el("details", { class: "v2-bulk-details" }, [
-      el("summary", {}, "Bulk Open Data Catalog (150 public datasets with agent query hints)"),
+    el("details", { class: "v2-bulk-details", open: "true" }, [
+      el("summary", {}, "Bulk Open Data Catalog (150 ranked public datasets with agent query hints)"),
       bulkSearch,
+      rankBarHolder,
       bulkList,
     ]),
   ]);
