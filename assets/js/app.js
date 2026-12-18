@@ -1,7 +1,5 @@
 import { ADAPTERS } from "./adapters.js";
-import { renderAgentsPanel } from "./agents-panel.js";
-import { loadAllBulkDesks, setBulkQuery } from "./bulk-live.js";
-import { renderDeepNow } from "./deep-now-panel.js";
+import { extractBulkContext, loadAllBulkDesks } from "./bulk-live.js";
 import { isFresh, SignalCache } from "./cache.js";
 import { mountMeasured, renderCharts } from "./charts.js";
 import { buildDigest, digestMarkdown, digestPrompt } from "./digest.js";
@@ -2007,63 +2005,165 @@ function renderSources() {
 }
 
 function ensureBulkLive(force = false) {
-  if (!state.seedReady) return;
   if (state.bulkLiveLoading) return;
   if (!force && state.bulkLive?.desks?.length) return;
   refreshBulkLive();
 }
 
-let bulkRefreshEpoch = 0;
-
 async function refreshBulkLive() {
-  const epoch = ++bulkRefreshEpoch;
+  if (state.bulkLiveLoading) return;
   state.bulkLiveLoading = true;
   state.bulkLiveError = null;
   scheduleRender();
   try {
     const digest = digestNow();
-    const next = await loadAllBulkDesks(digest, state.signals);
-    if (epoch !== bulkRefreshEpoch) return;
-    state.bulkLive = next;
+    state.bulkLive = await loadAllBulkDesks(digest, state.signals);
   } catch (error) {
-    if (epoch !== bulkRefreshEpoch) return;
     state.bulkLiveError = error.message || String(error);
   } finally {
-    if (epoch === bulkRefreshEpoch) {
-      state.bulkLiveLoading = false;
-      scheduleRender();
-    }
+    state.bulkLiveLoading = false;
+    scheduleRender();
   }
 }
 
 function renderBulk() {
-  return renderDeepNow({
-    h,
-    digest: digestNow(),
-    signals: state.signals,
-    bulkLive: state.bulkLive,
-    bulkIndex: state.bulkIndex,
-    loading: state.bulkLiveLoading,
-    error: state.bulkLiveError,
-    onRefresh: () => refreshBulkLive(),
-    onQuery: (query) => {
-      setBulkQuery(query);
-      refreshBulkLive();
-    },
-  });
+  const wrap = h("div", { class: "view" });
+  const digest = digestNow();
+  const ctx = state.bulkLive?.ctx || extractBulkContext(digest, state.signals);
+  const desks = state.bulkLive?.desks || [];
+
+  wrap.append(
+    h("div", { class: "view-head" }, [
+      h("h1", {}, "Deep archives · now"),
+      h("p", {}, "Not a warehouse inventory. Each desk queries the live edge of a bulk corpus against this 15-minute window — what to read, file, or check next."),
+    ]),
+  );
+
+  wrap.append(
+    h("section", { class: "bulk-hero bulk-now-hero" }, [
+      h("p", { class: "kicker" }, "Query context from Digest"),
+      h("p", { class: "bulk-query" }, ctx.query || "—"),
+      h("p", { class: "muted" }, [
+        ctx.places.length ? `Places: ${ctx.places.join(", ")} · ` : "",
+        ctx.topics.length ? `Topics: ${ctx.topics.slice(0, 6).join(", ")} · ` : "",
+        ctx.window ? `GDELT ${ctx.window}` : "Waiting on GDELT window",
+      ]),
+      h("div", { class: "bulk-toolbar" }, [
+        h(
+          "button",
+          {
+            type: "button",
+            disabled: state.bulkLiveLoading ? "disabled" : null,
+            onClick: () => refreshBulkLive(),
+          },
+          state.bulkLiveLoading ? "Querying corpora…" : "Refresh live slices",
+        ),
+        state.bulkLive?.fetchedAt
+          ? h("span", { class: "muted" }, `Fetched ${state.bulkLive.fetchedAt.slice(0, 19).replace("T", " ")}Z`)
+          : h("span", { class: "muted" }, "Open this tab to pull live hits"),
+      ]),
+      state.bulkLiveError ? h("p", { class: "danger" }, state.bulkLiveError) : null,
+    ]),
+  );
+
+  if (!desks.length && state.bulkLiveLoading) {
+    wrap.append(h("p", { class: "muted" }, "Pulling OpenAlex, Crossref, Wikipedia attention, SEC filings, GDELT, and the rest against this window…"));
+  }
+
+  const grid = h("div", { class: "bulk-now-grid" });
+  for (const desk of desks) {
+    const list = h("ul", { class: "bulk-hits" });
+    if (!desk.hits?.length) {
+      list.append(h("li", { class: "muted" }, desk.error ? `No live hits (${desk.error})` : "No live hits yet — refresh or wait for seed signals."));
+    } else {
+      for (const row of desk.hits.slice(0, 7)) {
+        list.append(
+          h("li", {}, [
+            h("a", { href: row.url || "#", target: "_blank", rel: "noreferrer" }, row.title),
+            row.why ? h("span", {}, row.why) : null,
+            row.meta ? h("small", { class: "muted" }, row.meta) : null,
+          ]),
+        );
+      }
+    }
+    grid.append(
+      h("article", { class: "bulk-now" }, [
+        h("header", {}, [
+          h("p", { class: "kicker" }, desk.cadence),
+          h("h2", {}, desk.name),
+          h("p", { class: "bulk-action" }, desk.action),
+        ]),
+        list,
+        h("footer", { class: "bulk-now-foot" }, [
+          h("a", { href: desk.endpoint, target: "_blank", rel: "noreferrer" }, "Open live endpoint"),
+          desk.error ? h("span", { class: "danger" }, desk.error) : null,
+        ]),
+      ]),
+    );
+  }
+  wrap.append(grid);
+  return wrap;
 }
 
 function renderAgent() {
   const digest = digestNow();
-  return renderAgentsPanel({
-    h,
-    digest,
-    copyText,
-    digestExport: () => agentDigestExport(digest),
-    signalIndexExport: () => buildSignalIndexExport(),
-    markdownExport: () => digestMarkdown(digest),
-    promptExport: () => digestPrompt(digest),
-  });
+  const wrap = h("div", { class: "view" });
+  wrap.append(
+    h("div", { class: "view-head" }, [
+      h("h1", {}, "Agent toolkit"),
+      h("p", {}, "Copy the in-browser digest export, the full signal index sample, or fetch static JSON — including windows/current.json for the committed slice and Deep now live bulk queries."),
+    ]),
+  );
+  const briefing = digest.briefing || {};
+  if (briefing.instruction) {
+    wrap.append(
+      h("section", { class: "panel briefing-panel" }, [
+        h("h2", {}, "Briefing for your agent"),
+        briefing.instruction ? h("p", {}, briefing.instruction) : null,
+        h("p", { class: "muted" }, `${briefing.tell_a_human?.length || 0} tell-a-human lines and ${briefing.watch_now?.length || 0} watch-now items are on the Digest desk and included in every copy button below. Refreshes every ${briefing.next_refresh_minutes || 15} minutes.`),
+      ]),
+    );
+  }
+  const actions = h("div", { class: "agent-actions" }, [
+    h(
+      "button",
+      { type: "button", onClick: () => copyText(JSON.stringify(agentDigestExport(digest), null, 2), "Digest export copied") },
+      "Copy digest export",
+    ),
+    h(
+      "button",
+      { type: "button", onClick: () => copyText(JSON.stringify(buildSignalIndexExport(), null, 2), "Signal index copied") },
+      "Copy full signal index",
+    ),
+    h("button", { type: "button", onClick: () => copyText(digestMarkdown(digest), "Markdown copied") }, "Copy Markdown"),
+    h("button", { type: "button", onClick: () => copyText(digestPrompt(digest), "Prompt copied") }, "Copy briefing prompt"),
+  ]);
+  wrap.append(actions);
+  wrap.append(h("p", { id: "copy-status", class: "muted", "aria-live": "polite" }, ""));
+  const links = h("ul", { class: "agent-links" });
+  for (const [href, label] of [
+    ["./data/windows/current.json", "Current 15-minute world slice"],
+    ["./data/windows/index.json", "Index of recent 15-minute windows"],
+    ["./data/digest.json", "Seed digest JSON"],
+    ["./data/seed-snapshot.json", "Full seed signals"],
+    ["./data/search-index.json", "Compact search index"],
+  ]) {
+    links.append(h("li", {}, [h("a", { href, target: "_blank", rel: "noreferrer" }, label), h("code", {}, href.replace("./", ""))]));
+  }
+  wrap.append(
+    h("section", { class: "panel" }, [
+      h("h2", {}, "Static JSON"),
+      h(
+        "p",
+        { class: "muted" },
+        "Use windows/current.json for the frozen 15-minute payload; open Deep now for live archive slices against this window.",
+      ),
+      links,
+    ]),
+  );
+  const pre = h("pre", { class: "digest-preview" }, digest.headline);
+  wrap.append(h("section", { class: "panel" }, [h("h2", {}, "Headline in this browser"), pre]));
+  return wrap;
 }
 
 async function copyText(text, message) {
