@@ -326,21 +326,10 @@ const CORE_ADAPTERS = [
     pillar: "markets",
     priority: 1,
     kind: "metric",
-    url: "https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&order=market_cap_desc&per_page=40&page=1&price_change_percentage=24h",
+    url: "https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&order=market_cap_desc&per_page=100&page=1&price_change_percentage=24h",
     async collect() {
       const rows = await fetchJson(this.url);
-      const ranked = rows.slice(0, 12);
-      const movers = [...rows].sort(
-        (a, b) => Math.abs(b.price_change_percentage_24h || 0) - Math.abs(a.price_change_percentage_24h || 0),
-      );
-      const picked = [];
-      const seen = new Set();
-      for (const coin of [...ranked, ...movers]) {
-        if (seen.has(coin.id) || picked.length >= 18) continue;
-        seen.add(coin.id);
-        picked.push(coin);
-      }
-      return picked.map((coin) => ({
+      return rows.slice(0, 100).map((coin) => ({
         title: coin.name,
         summary: `${coin.symbol?.toUpperCase()} ${fmtUsd(coin.current_price)} · ${fmtPct(coin.price_change_percentage_24h)} 24h · mcap ${fmtUsd(coin.market_cap)}`,
         soundByte: `${coin.name} ${fmtUsd(coin.current_price)} (${fmtPct(coin.price_change_percentage_24h)} 24h), rank ${coin.market_cap_rank}.`,
@@ -601,7 +590,7 @@ const CORE_ADAPTERS = [
     url: "https://api.frankfurter.dev/v1/latest?from=USD",
     async collect() {
       const json = await fetchJson(this.url);
-      const majors = ["EUR", "GBP", "JPY", "CHF", "CAD", "AUD", "CNY", "INR", "MXN", "BRL"];
+      const majors = ["EUR", "GBP", "JPY", "CHF", "CAD", "SEK", "AUD", "CNY", "INR", "MXN", "BRL"];
       return majors
         .filter((code) => json.rates?.[code] != null)
         .map((code) => ({

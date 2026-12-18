@@ -1,5 +1,6 @@
 /** 15-minute giga-digest synthesized from normalized signals. */
 
+import { analyze } from "./stats.js";
 import { fmtPct, fmtUsd, PILLARS } from "./util.js";
 
 function byScore(a, b) {
@@ -144,7 +145,8 @@ export function buildDigest(signals, health = [], generatedAt = new Date().toISO
   if (kev) sentences.push(`Cyber: ${kev.title}.`);
   if (job) sentences.push(`Opening: ${job.title}.`);
 
-  const headline = sentences.slice(0, 8).join(" ");
+  const analysis = analyze(signals);
+  const headline = analysis.lead || sentences.slice(0, 8).join(" ");
 
   const cryptoMovers = signals
     .filter((signal) => signal.sourceId === "coingecko_markets" && typeof signal.metrics.change_pct === "number")
@@ -265,6 +267,7 @@ export function buildDigest(signals, health = [], generatedAt = new Date().toISO
     window_minutes: 15,
     headline: headline || "Signals are still loading from the seed snapshot and live sources.",
     briefing,
+    analysis,
     categories,
     movers: { crypto, fx, markets: chains },
     alerts: alerts.slice(0, 16),
@@ -287,7 +290,14 @@ export function digestMarkdown(digest) {
     ``,
     digest.headline,
     ``,
+    digest.analysis ? `Regime ${digest.analysis.regime.score ?? "—"}/100 ${digest.analysis.regime.label}.` : "",
+    ``,
   ];
+  if (digest.analysis?.actions?.length) {
+    lines.push("## Readings");
+    for (const action of digest.analysis.actions) lines.push(`- ${action}`);
+    lines.push("");
+  }
   if (digest.briefing?.tell_a_human?.length) {
     lines.push(`## Tell a human`);
     for (const line of digest.briefing.tell_a_human) lines.push(`- ${line}`);
