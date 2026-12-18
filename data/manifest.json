@@ -1,11 +1,11 @@
 {
-  "generated_at": "2026-12-18T08:06:12.081Z",
+  "generated_at": "2026-12-18T09:39:37.456Z",
   "window_minutes": 15,
   "totals": {
-    "signals": 4602,
-    "sources_ok": 412,
-    "sources_failed": 49,
-    "adapters": 462
+    "signals": 4997,
+    "sources_ok": 438,
+    "sources_failed": 48,
+    "adapters": 487
   },
   "gdelt": {
     "window": "20261218070000",
@@ -261,9 +261,9 @@
       "sourceId": "wiki_top_pageviews",
       "name": "Wikipedia top",
       "status": "ok",
-      "fetchedAt": "2026-12-18T07:45:52.469Z",
+      "fetchedAt": "2026-12-18T09:39:32.574Z",
       "ttlMinutes": 15,
-      "latencyMs": 28,
+      "latencyMs": 89,
       "error": null,
       "count": 12,
       "delivery": "browser_direct"
@@ -272,11 +272,11 @@
       "sourceId": "bsky_trends",
       "name": "Bluesky trends",
       "status": "ok",
-      "fetchedAt": "2026-12-18T07:45:52.496Z",
+      "fetchedAt": "2026-12-18T09:39:32.578Z",
       "ttlMinutes": 15,
-      "latencyMs": 27,
+      "latencyMs": 55,
       "error": null,
-      "count": 8,
+      "count": 20,
       "delivery": "browser_direct"
     },
     {
@@ -344,17 +344,6 @@
       "error": null,
       "count": 1,
       "delivery": "browser_direct"
-    },
-    {
-      "sourceId": "cisa_kev",
-      "name": "CISA KEV",
-      "status": "snapshot",
-      "fetchedAt": "2026-12-18T07:45:52.776Z",
-      "ttlMinutes": 120,
-      "latencyMs": 96,
-      "error": null,
-      "count": 15,
-      "delivery": "snapshot_json"
     },
     {
       "sourceId": "hn_top",
@@ -789,11 +778,11 @@
       "sourceId": "mastodon_trending_tags",
       "name": "Mastodon tags",
       "status": "ok",
-      "fetchedAt": "2026-12-18T07:45:55.521Z",
+      "fetchedAt": "2026-12-18T09:39:34.878Z",
       "ttlMinutes": 15,
-      "latencyMs": 497,
+      "latencyMs": 2350,
       "error": null,
-      "count": 8,
+      "count": 10,
       "delivery": "browser_direct"
     },
     {
@@ -1003,17 +992,6 @@
       "latencyMs": 149,
       "error": null,
       "count": 6,
-      "delivery": "browser_direct"
-    },
-    {
-      "sourceId": "nvd_cves_recent",
-      "name": "NVD recent CVEs",
-      "status": "ok",
-      "fetchedAt": "2026-12-18T07:45:57.864Z",
-      "ttlMinutes": 15,
-      "latencyMs": 153,
-      "error": null,
-      "count": 15,
       "delivery": "browser_direct"
     },
     {
@@ -2087,11 +2065,11 @@
       "sourceId": "google_trends_daily",
       "name": "Google Trends daily trending searches RSS (US)",
       "status": "snapshot",
-      "fetchedAt": "2026-12-18T07:46:18.600Z",
-      "ttlMinutes": 15,
-      "latencyMs": 154,
+      "fetchedAt": "2026-12-18T09:39:32.658Z",
+      "ttlMinutes": 30,
+      "latencyMs": 130,
       "error": null,
-      "count": 1,
+      "count": 10,
       "delivery": "snapshot_json"
     },
     {
@@ -3649,22 +3627,22 @@
       "sourceId": "wikipedia_pageviews_top_de",
       "name": "Wikimedia top pageviews (de.wikipedia)",
       "status": "ok",
-      "fetchedAt": "2026-12-18T07:46:35.406Z",
+      "fetchedAt": "2026-12-18T09:39:32.587Z",
       "ttlMinutes": 60,
-      "latencyMs": 19,
+      "latencyMs": 8,
       "error": null,
-      "count": 1,
+      "count": 8,
       "delivery": "browser_direct"
     },
     {
       "sourceId": "wikipedia_pageviews_top_es",
       "name": "Wikimedia top pageviews (es.wikipedia)",
       "status": "ok",
-      "fetchedAt": "2026-12-18T07:46:35.412Z",
+      "fetchedAt": "2026-12-18T09:39:32.601Z",
       "ttlMinutes": 60,
-      "latencyMs": 6,
+      "latencyMs": 20,
       "error": null,
-      "count": 1,
+      "count": 8,
       "delivery": "browser_direct"
     },
     {
@@ -4224,39 +4202,6 @@
       "fetchedAt": "2026-12-18T07:46:43.226Z",
       "ttlMinutes": 60,
       "latencyMs": 25,
-      "error": null,
-      "count": 12,
-      "delivery": "browser_direct"
-    },
-    {
-      "sourceId": "osv_vulns",
-      "name": "OSV vulnerability query (PyPI requests)",
-      "status": "error",
-      "fetchedAt": "2026-12-18T08:06:02.963Z",
-      "ttlMinutes": 60,
-      "latencyMs": 144,
-      "error": "No items parsed",
-      "count": 0,
-      "delivery": "browser_direct"
-    },
-    {
-      "sourceId": "github_advisories",
-      "name": "GitHub security advisories",
-      "status": "ok",
-      "fetchedAt": "2026-12-18T07:46:43.870Z",
-      "ttlMinutes": 15,
-      "latencyMs": 618,
-      "error": null,
-      "count": 12,
-      "delivery": "browser_direct"
-    },
-    {
-      "sourceId": "cve_circl",
-      "name": "CIRCL CVE last 30",
-      "status": "ok",
-      "fetchedAt": "2026-12-18T07:46:44.190Z",
-      "ttlMinutes": 15,
-      "latencyMs": 847,
       "error": null,
       "count": 12,
       "delivery": "browser_direct"
@@ -5084,6 +5029,336 @@
       "latencyMs": 626,
       "error": null,
       "count": 10,
+      "delivery": "browser_direct"
+    },
+    {
+      "sourceId": "cisa_kev",
+      "name": "CISA KEV",
+      "status": "ok",
+      "fetchedAt": "2026-12-18T09:18:44.826Z",
+      "ttlMinutes": 60,
+      "count": 40,
+      "latencyMs": null,
+      "error": null,
+      "delivery": "browser_direct"
+    },
+    {
+      "sourceId": "nvd_cves_recent",
+      "name": "NVD recent CVEs",
+      "status": "ok",
+      "fetchedAt": "2026-12-18T09:18:44.826Z",
+      "ttlMinutes": 15,
+      "count": 20,
+      "latencyMs": null,
+      "error": null,
+      "delivery": "browser_direct"
+    },
+    {
+      "sourceId": "github_advisories",
+      "name": "GitHub security advisories",
+      "status": "ok",
+      "fetchedAt": "2026-12-18T09:18:44.826Z",
+      "ttlMinutes": 15,
+      "count": 20,
+      "latencyMs": null,
+      "error": null,
+      "delivery": "browser_direct"
+    },
+    {
+      "sourceId": "cve_circl",
+      "name": "CIRCL recent vulnerabilities",
+      "status": "ok",
+      "fetchedAt": "2026-12-18T09:18:44.826Z",
+      "ttlMinutes": 15,
+      "count": 11,
+      "latencyMs": null,
+      "error": null,
+      "delivery": "browser_direct"
+    },
+    {
+      "sourceId": "osv_vulns",
+      "name": "OSV package vulnerabilities",
+      "status": "ok",
+      "fetchedAt": "2026-12-18T09:18:44.826Z",
+      "ttlMinutes": 60,
+      "count": 20,
+      "latencyMs": null,
+      "error": null,
+      "delivery": "browser_direct"
+    },
+    {
+      "sourceId": "euvd_exploited",
+      "name": "EUVD exploited vulnerabilities",
+      "status": "snapshot",
+      "fetchedAt": "2026-12-18T09:18:44.826Z",
+      "ttlMinutes": 30,
+      "count": 20,
+      "latencyMs": null,
+      "error": null,
+      "delivery": "snapshot_json"
+    },
+    {
+      "sourceId": "euvd_critical",
+      "name": "EUVD critical vulnerabilities",
+      "status": "snapshot",
+      "fetchedAt": "2026-12-18T09:18:44.826Z",
+      "ttlMinutes": 30,
+      "count": 20,
+      "latencyMs": null,
+      "error": null,
+      "delivery": "snapshot_json"
+    },
+    {
+      "sourceId": "feodo_c2",
+      "name": "Feodo Tracker C2 hosts",
+      "status": "snapshot",
+      "fetchedAt": "2026-12-18T09:18:44.826Z",
+      "ttlMinutes": 60,
+      "count": 5,
+      "latencyMs": null,
+      "error": null,
+      "delivery": "snapshot_json"
+    },
+    {
+      "sourceId": "cccs_alerts",
+      "name": "Canadian Centre for Cyber Security",
+      "status": "ok",
+      "fetchedAt": "2026-12-18T09:18:44.826Z",
+      "ttlMinutes": 30,
+      "count": 12,
+      "latencyMs": null,
+      "error": null,
+      "delivery": "browser_direct"
+    },
+    {
+      "sourceId": "news_therecord",
+      "name": "The Record",
+      "status": "ok",
+      "fetchedAt": "2026-12-18T09:18:44.826Z",
+      "ttlMinutes": 30,
+      "count": 5,
+      "latencyMs": null,
+      "error": null,
+      "delivery": "browser_direct"
+    },
+    {
+      "sourceId": "news_securityweek",
+      "name": "SecurityWeek",
+      "status": "snapshot",
+      "fetchedAt": "2026-12-18T09:18:44.826Z",
+      "ttlMinutes": 30,
+      "count": 10,
+      "latencyMs": null,
+      "error": null,
+      "delivery": "snapshot_json"
+    },
+    {
+      "sourceId": "sans_isc_diary",
+      "name": "SANS ISC diary",
+      "status": "snapshot",
+      "fetchedAt": "2026-12-18T09:18:44.826Z",
+      "ttlMinutes": 30,
+      "count": 10,
+      "latencyMs": null,
+      "error": null,
+      "delivery": "snapshot_json"
+    },
+    {
+      "sourceId": "msrc_update_guide",
+      "name": "Microsoft Security Update Guide",
+      "status": "snapshot",
+      "fetchedAt": "2026-12-18T09:18:44.826Z",
+      "ttlMinutes": 120,
+      "count": 16,
+      "latencyMs": null,
+      "error": null,
+      "delivery": "snapshot_json"
+    },
+    {
+      "sourceId": "google_trends_gb",
+      "name": "Google Trends UK",
+      "status": "snapshot",
+      "fetchedAt": "2026-12-18T09:39:32.712Z",
+      "ttlMinutes": 20,
+      "latencyMs": 126,
+      "error": null,
+      "count": 10,
+      "delivery": "snapshot_json"
+    },
+    {
+      "sourceId": "wiki_trend_en",
+      "name": "Wikipedia trend · English",
+      "status": "ok",
+      "fetchedAt": "2026-12-18T09:39:32.909Z",
+      "ttlMinutes": 60,
+      "latencyMs": 308,
+      "error": null,
+      "count": 12,
+      "delivery": "browser_direct"
+    },
+    {
+      "sourceId": "wiki_trend_de",
+      "name": "Wikipedia trend · German",
+      "status": "ok",
+      "fetchedAt": "2026-12-18T09:39:32.666Z",
+      "ttlMinutes": 60,
+      "latencyMs": 8,
+      "error": null,
+      "count": 8,
+      "delivery": "browser_direct"
+    },
+    {
+      "sourceId": "wiki_trend_es",
+      "name": "Wikipedia trend · Spanish",
+      "status": "ok",
+      "fetchedAt": "2026-12-18T09:39:32.672Z",
+      "ttlMinutes": 60,
+      "latencyMs": 6,
+      "error": null,
+      "count": 8,
+      "delivery": "browser_direct"
+    },
+    {
+      "sourceId": "wiki_trend_ja",
+      "name": "Wikipedia trend · Japanese",
+      "status": "ok",
+      "fetchedAt": "2026-12-18T09:39:32.700Z",
+      "ttlMinutes": 60,
+      "latencyMs": 28,
+      "error": null,
+      "count": 8,
+      "delivery": "browser_direct"
+    },
+    {
+      "sourceId": "mastodon_tag_velocity",
+      "name": "Mastodon tag movement",
+      "status": "ok",
+      "fetchedAt": "2026-12-18T09:39:32.720Z",
+      "ttlMinutes": 20,
+      "latencyMs": 20,
+      "error": null,
+      "count": 12,
+      "delivery": "browser_direct"
+    },
+    {
+      "sourceId": "bsky_creators",
+      "name": "Bluesky creators on trends",
+      "status": "ok",
+      "fetchedAt": "2026-12-18T09:39:33.802Z",
+      "ttlMinutes": 30,
+      "latencyMs": 1089,
+      "error": null,
+      "count": 14,
+      "delivery": "browser_direct"
+    },
+    {
+      "sourceId": "mastodon_creators",
+      "name": "Mastodon creators on trends",
+      "status": "ok",
+      "fetchedAt": "2026-12-18T09:39:32.729Z",
+      "ttlMinutes": 20,
+      "latencyMs": 9,
+      "error": null,
+      "count": 12,
+      "delivery": "browser_direct"
+    },
+    {
+      "sourceId": "apple_songs_us",
+      "name": "Apple top songs US",
+      "status": "ok",
+      "fetchedAt": "2026-12-18T09:39:32.784Z",
+      "ttlMinutes": 20,
+      "latencyMs": 55,
+      "error": null,
+      "count": 15,
+      "delivery": "browser_direct"
+    },
+    {
+      "sourceId": "apple_songs_gb",
+      "name": "Apple top songs UK",
+      "status": "ok",
+      "fetchedAt": "2026-12-18T09:39:32.994Z",
+      "ttlMinutes": 20,
+      "latencyMs": 210,
+      "error": null,
+      "count": 15,
+      "delivery": "browser_direct"
+    },
+    {
+      "sourceId": "apple_songs_jp",
+      "name": "Apple top songs Japan",
+      "status": "ok",
+      "fetchedAt": "2026-12-18T09:39:33.067Z",
+      "ttlMinutes": 20,
+      "latencyMs": 158,
+      "error": null,
+      "count": 15,
+      "delivery": "browser_direct"
+    },
+    {
+      "sourceId": "apple_albums_us",
+      "name": "Apple top albums US",
+      "status": "ok",
+      "fetchedAt": "2026-12-18T09:39:33.264Z",
+      "ttlMinutes": 20,
+      "latencyMs": 269,
+      "error": null,
+      "count": 15,
+      "delivery": "browser_direct"
+    },
+    {
+      "sourceId": "apple_podcasts_us",
+      "name": "Apple top podcasts US",
+      "status": "ok",
+      "fetchedAt": "2026-12-18T09:39:33.078Z",
+      "ttlMinutes": 20,
+      "latencyMs": 10,
+      "error": null,
+      "count": 15,
+      "delivery": "browser_direct"
+    },
+    {
+      "sourceId": "apple_apps_us",
+      "name": "Apple top free apps US",
+      "status": "ok",
+      "fetchedAt": "2026-12-18T09:39:33.550Z",
+      "ttlMinutes": 20,
+      "latencyMs": 472,
+      "error": null,
+      "count": 15,
+      "delivery": "browser_direct"
+    },
+    {
+      "sourceId": "apple_movies_us",
+      "name": "Apple top movies US",
+      "status": "ok",
+      "fetchedAt": "2026-12-18T09:39:33.396Z",
+      "ttlMinutes": 20,
+      "latencyMs": 133,
+      "error": null,
+      "count": 10,
+      "delivery": "browser_direct"
+    },
+    {
+      "sourceId": "listenbrainz_artists",
+      "name": "ListenBrainz top artists",
+      "status": "ok",
+      "fetchedAt": "2026-12-18T09:39:33.757Z",
+      "ttlMinutes": 60,
+      "latencyMs": 366,
+      "error": null,
+      "count": 15,
+      "delivery": "browser_direct"
+    },
+    {
+      "sourceId": "listenbrainz_recordings",
+      "name": "ListenBrainz top recordings",
+      "status": "ok",
+      "fetchedAt": "2026-12-18T09:39:33.944Z",
+      "ttlMinutes": 60,
+      "latencyMs": 394,
+      "error": null,
+      "count": 13,
       "delivery": "browser_direct"
     }
   ]

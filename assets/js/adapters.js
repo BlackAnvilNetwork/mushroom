@@ -16,6 +16,7 @@ import { NEWS_ADAPTERS } from "./adapters-news.js";
 import { WAVE3_ADAPTERS } from "./adapters-wave3.js";
 import { SCIENCE_ADAPTERS } from "./adapters-science.js";
 import { VULN_ADAPTERS } from "./adapters-vuln.js";
+import { TREND_ADAPTERS } from "./adapters-trends.js";
 
 const P = {
   business: ["business", "Business"],
@@ -1216,7 +1217,7 @@ const CORE_ADAPTERS = [
           `https://wikimedia.org/api/rest_v1/metrics/pageviews/top/en.wikipedia/all-access/${part.y}/${part.m}/${part.d}`,
       );
       const articles = json.items?.[0]?.articles || [];
-      const skip = /^(Main_Page|Special:|Wikipedia:|Portal:|-)$/;
+      const skip = /^(Main_Page|Special:|Spezial:|Wikipedia:|Portal:|File:|Category:|Help:|-)$/;
       return articles
         .filter((article) => article.article && !skip.test(article.article))
         .slice(0, 12)
@@ -1278,21 +1279,25 @@ const CORE_ADAPTERS = [
     pillar: "trending",
     priority: 1,
     kind: "trend",
-    url: "https://public.api.bsky.app/xrpc/app.bsky.unspecced.getTrends",
+    url: "https://public.api.bsky.app/xrpc/app.bsky.unspecced.getTrends?limit=20",
     async collect() {
       const json = await fetchJson(this.url);
-      return (json.trends || []).slice(0, 8).map((trend) => {
+      return (json.trends || []).slice(0, 20).map((trend) => {
         const link = trend.link || "";
         const url = link.startsWith("http") ? link : `https://bsky.app${link.startsWith("/") ? link : `/search?q=${encodeURIComponent(trend.displayName)}`}`;
+        const actors = (trend.actors || []).slice(0, 3).map((actor) => actor.displayName || actor.handle).filter(Boolean);
         return {
           title: trend.displayName,
-          summary: clip(trend.description || `${trend.postCount?.toLocaleString?.("en-US") || trend.postCount || 0} posts`, 280),
+          summary: clip(
+            `${trend.description || ""} ${(trend.postCount || 0).toLocaleString("en-US")} posts · ${trend.status || "active"}${trend.category ? ` · ${trend.category}` : ""}${actors.length ? ` · ${actors.join(", ")}` : ""}`,
+            280,
+          ),
           soundByte: `Bluesky trend “${trend.displayName}” · ${(trend.postCount || 0).toLocaleString("en-US")} posts.`,
           url,
           timestamp: trend.startedAt,
-          tags: [trend.category, "bluesky"].filter(Boolean),
+          tags: [trend.category, trend.status, "bluesky"].filter(Boolean),
           kind: "trend",
-          metrics: { posts: trend.postCount || 0 },
+          metrics: { posts: trend.postCount || 0, status: trend.status || "" },
           key: trend.topic || trend.displayName,
         };
       });
@@ -1357,17 +1362,20 @@ const CORE_ADAPTERS = [
     url: "https://mastodon.social/api/v1/trends/tags",
     async collect() {
       const rows = await fetchJson(this.url);
-      return rows.slice(0, 8).map((tag) => {
-        const uses = num(tag.history?.[0]?.uses) || 0;
+      return rows.slice(0, 12).map((tag) => {
+        const history = tag.history || [];
+        const uses = num(history[0]?.uses) || 0;
+        const previous = num(history[1]?.uses);
+        const change = previous ? ((uses - previous) / previous) * 100 : null;
         return {
           title: `#${tag.name}`,
-          summary: `${uses.toLocaleString("en-US")} uses in the latest Mastodon trend bucket.`,
+          summary: `${uses.toLocaleString("en-US")} uses in the latest Mastodon day${change == null ? "" : `, ${change >= 0 ? "+" : ""}${Math.round(change)}% versus the day before`}.`,
           soundByte: `#${tag.name} is trending on Mastodon (${uses.toLocaleString("en-US")} uses).`,
           url: tag.url,
           timestamp: new Date().toISOString(),
           tags: [tag.name, "mastodon"],
           kind: "trend",
-          metrics: { uses },
+          metrics: { uses, change_pct: change },
           key: tag.name,
         };
       });
@@ -2169,4 +2177,5 @@ export const ADAPTERS = uniqueAdapters([
   ...SCIENCE_ADAPTERS,
   ...NEWS_ADAPTERS,
   ...VULN_ADAPTERS,
+  ...TREND_ADAPTERS,
 ]);

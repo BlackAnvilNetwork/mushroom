@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-18T08:06:12.081Z",
+  "generated_at": "2026-12-18T09:39:37.456Z",
   "window_minutes": 15,
   "headline": "Regime 31/100, risk-off. BTC $44,765 (-1.0%). Of 15 liquid coins, 8 are up (breadth 53%, σ 2.59 pp). Total crypto cap -3.0%, 2.0 pp weaker than BTC. Largest repeated story maps to trade / semis.",
   "briefing": {
@@ -10,10 +10,10 @@
       "earthquake: M 6.8 - 3 km S of Nueva Palestina, Mexico",
       "earthquake: M 6.8 - 102 km NE of Lospalos, Timor Leste",
       "earthquake: M 6.7 - 62 km NNW of Yelizovo, Russia",
-      "weather: Winter Storm Warning · Lower Clark Fork Region",
-      "weather: Winter Storm Watch · Kootenai/Cabinet Region",
-      "weather: Winter Storm Warning · Southern Clearwater Mountains",
-      "weather: Winter Storm Watch · Flathead/Mission Valleys"
+      "earthquake: M 6.7 - 13 km NE of Carhuamayo, Peru",
+      "earthquake: M 5.9 - 76 km SSW of Ende, Indonesia",
+      "tsunami_watch: M 7.4 - 295 km ESE of Attu Station, Alaska",
+      "tsunami_watch: M 6.8 - 3 km S of Nueva Palestina, Mexico"
     ],
     "tell_a_human": [
       "Largest recent quake: M7.4 — M 7.4 - 295 km ESE of Attu Station, Alaska",
@@ -590,9 +590,9 @@
         "count": 6,
         "sources": [
           "NYT front",
-          "Bluesky trends",
           "NYT Business",
-          "Deutsche Welle"
+          "Deutsche Welle",
+          "Fast Company"
         ],
         "channel": "Attention",
         "books": "No direct price series in this window",
@@ -1568,6 +1568,13 @@
         "stat": "The European Commission has fined TikTok a record €1.91 billion (approximately $2 billion) for breaching the EU's Digital Services Act (DSA) by failing to address how its addictiv…"
       },
       {
+        "sourceId": "cccs_alerts",
+        "source": "Canadian Centre for Cyber Security",
+        "category": "Tech / AI",
+        "n": 12,
+        "stat": "Serial number: AV26-1283 Date: December 17, 2026 As of December 17, 2026, Tenable is affected by vulnerabilities in the following product: Security Center Prior to 6.8.0 Prior to…"
+      },
+      {
         "sourceId": "news_cell",
         "source": "Cell current issue",
         "category": "Tech / AI",
@@ -1590,16 +1597,16 @@
       },
       {
         "sourceId": "cve_circl",
-        "source": "CIRCL CVE last 30",
+        "source": "CIRCL recent vulnerabilities",
         "category": "Tech / AI",
-        "n": 12,
-        "stat": "CIRCL CVE last 30: DHI-wh5y-dl2s-eokr-uh2a"
+        "n": 2,
+        "stat": "A vulnerability in the GraphCypherQAChain class of langchain-ai/langchain-community version 0.2.5 allows for SQL injection through prompt injection. This vulnerability can lead to…"
       },
       {
         "sourceId": "cisa_kev",
         "source": "CISA KEV",
         "category": "Tech / AI",
-        "n": 15,
+        "n": 40,
         "stat": "CISA added CVE-2026-151754 (Barracuda Networks Email Security Gateway (ESG)) to its exploited-vulnerabilities list."
       },
       {
@@ -1708,6 +1715,27 @@
         "stat": "Ensembl release 116 covers 356 species."
       },
       {
+        "sourceId": "euvd_critical",
+        "source": "EUVD critical vulnerabilities",
+        "category": "Tech / AI",
+        "n": 20,
+        "stat": "Unrestricted Upload of File with Dangerous Type vulnerability in HustleWP Ultra Addons for Contact Form 7 Pro ultimate-addons-for-contact-form-7-pro allows Upload a Web Shell to a…"
+      },
+      {
+        "sourceId": "euvd_exploited",
+        "source": "EUVD exploited vulnerabilities",
+        "category": "Tech / AI",
+        "n": 20,
+        "stat": "An improper validation vulnerability exists in default, unhardened self-hosted deployments of PingAM (including standalone PingAM with PingIDM and ForgeOps deployments) when self-…"
+      },
+      {
+        "sourceId": "feodo_c2",
+        "source": "Feodo Tracker C2 hosts",
+        "category": "Tech / AI",
+        "n": 5,
+        "stat": "QakBot command-and-control host 50.16.16.211"
+      },
+      {
         "sourceId": "figshare_recent",
         "source": "Figshare recent",
         "category": "Tech / AI",
@@ -1746,8 +1774,8 @@
         "sourceId": "github_advisories",
         "source": "GitHub security advisories",
         "category": "Tech / AI",
-        "n": 12,
-        "stat": "GitHub security advisories: GitHub security advisories 1"
+        "n": 20,
+        "stat": "fulgur denial of service via quadratic style processing"
       },
       {
         "sourceId": "gitlab_projects",
@@ -1918,6 +1946,13 @@
         "stat": "Background and aims: Inflammatory fibroblast-associated transcription has been associated with non-response to several therapies in inflammatory bowel disease. However, an associa…"
       },
       {
+        "sourceId": "msrc_update_guide",
+        "source": "Microsoft Security Update Guide",
+        "category": "Tech / AI",
+        "n": 16,
+        "stat": "<p>Reliance on untrusted inputs in a security decision in Microsoft Entra ID allows an authorized attacker to elevate privileges over a network.</p>"
+      },
+      {
         "sourceId": "mit_tech_rss",
         "source": "MIT Technology Review",
         "category": "Tech / AI",
@@ -1977,8 +2012,8 @@
         "sourceId": "nvd_cves_recent",
         "source": "NVD recent CVEs",
         "category": "Tech / AI",
-        "n": 15,
-        "stat": "CVE-2026-152713 published with CVSS 6.3: Malformed UTF-8 in the text of an event can make the pages that render its .ics link end with a fatal error.…"
+        "n": 20,
+        "stat": "CVE-2026-49764 CVSS 9.8: Authentication Bypass Using an Alternate Path or Channel vulnerability in Metagauss RegistrationMagic custom-…"
       },
       {
         "sourceId": "news_nyt_technology",
@@ -2042,6 +2077,13 @@
         "category": "Tech / AI",
         "n": 15,
         "stat": "OpenML dataset labor has unknown rows."
+      },
+      {
+        "sourceId": "osv_vulns",
+        "source": "OSV package vulnerabilities",
+        "category": "Tech / AI",
+        "n": 20,
+        "stat": "django: Django is vulnerable to denial of service via quadratic-time parsing in parse_header_parameters()"
       },
       {
         "sourceId": "peeringdb_google",
@@ -2156,6 +2198,13 @@
         "stat": "ROR lists Hue University of Education in Huế."
       },
       {
+        "sourceId": "sans_isc_diary",
+        "source": "SANS ISC diary",
+        "category": "Tech / AI",
+        "n": 10,
+        "stat": "ISC Stormcast For Friday, December 18th, 2026 https://isc.sans.edu/podcastdetail/10224, (Fri, Dec 18th)"
+      },
+      {
         "sourceId": "news_schneier",
         "source": "Schneier on Security",
         "category": "Tech / AI",
@@ -2182,6 +2231,13 @@
         "category": "Tech / AI",
         "n": 10,
         "stat": "Dozens of Nepalis protested outside the ⁠embassy of Israel ⁠in Kathmandu on Friday, two ⁠days after an Israeli artillery strike killed four nationals of the Himalayan nation who w…"
+      },
+      {
+        "sourceId": "news_securityweek",
+        "source": "SecurityWeek",
+        "category": "Tech / AI",
+        "n": 10,
+        "stat": "An authentication bypass could allow unauthenticated attackers to read the SMA 1000 appliance’s configuration and take over the operating system. The post SonicWall Fixes SMA 1000…"
       },
       {
         "sourceId": "hn_algolia_show",
@@ -2259,6 +2315,13 @@
         "category": "Tech / AI",
         "n": 10,
         "stat": "Broadcom on Thursday released updates to address 13 security vulnerabilities impacting VMware ESX, vCenter, Workstation, Fusion, and Remote Console, including four critical issues…"
+      },
+      {
+        "sourceId": "news_therecord",
+        "source": "The Record",
+        "category": "Tech / AI",
+        "n": 5,
+        "stat": "Hackers stole more than $10 billion in cryptocurrency in 2026, setting a record, with North Korean groups responsible for most of the losses, according to new research from blockc…"
       },
       {
         "sourceId": "theregister_rss",
@@ -2359,6 +2422,55 @@
         "stat": "Carbon monoxide levels in parts of the mine have exceeded 40 times the permissible limit."
       },
       {
+        "sourceId": "apple_albums_us",
+        "source": "Apple top albums US",
+        "category": "Trending",
+        "n": 15,
+        "stat": "SKZ-REPLAY 2026 Pt.2 by Stray Kids is #1 on Apple top albums US."
+      },
+      {
+        "sourceId": "apple_apps_us",
+        "source": "Apple top free apps US",
+        "category": "Trending",
+        "n": 15,
+        "stat": "Muse from Meta by Meta Platforms, Inc. is #2 on Apple top free apps US."
+      },
+      {
+        "sourceId": "apple_movies_us",
+        "source": "Apple top movies US",
+        "category": "Trending",
+        "n": 10,
+        "stat": "Paper Tiger by James Gray is #5 on Apple top movies US."
+      },
+      {
+        "sourceId": "apple_podcasts_us",
+        "source": "Apple top podcasts US",
+        "category": "Trending",
+        "n": 15,
+        "stat": "The Rest Is History by Goalhanger is #12 on Apple top podcasts US."
+      },
+      {
+        "sourceId": "apple_songs_jp",
+        "source": "Apple top songs Japan",
+        "category": "Trending",
+        "n": 15,
+        "stat": "STRANGER THAN HEAVEN by スヌープ・ドッグ, トリー・ケリー, 藤原聡 & Ado is #2 on Apple top songs Japan."
+      },
+      {
+        "sourceId": "apple_songs_gb",
+        "source": "Apple top songs UK",
+        "category": "Trending",
+        "n": 15,
+        "stat": "Christmassy by Staying Relevant & Florrie Bark is #5 on Apple top songs UK."
+      },
+      {
+        "sourceId": "apple_songs_us",
+        "source": "Apple top songs US",
+        "category": "Trending",
+        "n": 15,
+        "stat": "STRANGER THAN HEAVEN by Snoop Dogg, Tori Kelly, Satoshi Fujihara & ADO is #15 on Apple top songs US."
+      },
+      {
         "sourceId": "artic_artworks",
         "source": "Art Institute of Chicago artworks",
         "category": "Trending",
@@ -2394,11 +2506,18 @@
         "stat": "Duterte's conviction also disqualifies her from running for president in 2028, where she is the frontrunner."
       },
       {
+        "sourceId": "bsky_creators",
+        "source": "Bluesky creators on trends",
+        "category": "Trending",
+        "n": 14,
+        "stat": "Prem Sikka is active on Burnham's council housing plan."
+      },
+      {
         "sourceId": "bsky_trends",
         "source": "Bluesky trends",
         "category": "Trending",
-        "n": 8,
-        "stat": "Epstein files release (4.9k) · Senators question Howard Lutnick (516) · Burnham's House of Lords plan (1.5k)"
+        "n": 20,
+        "stat": "Epstein files release (5.1k) · Tom Holland's \"Umbrella\" lip sync (107) · Senators question Howard Lutnick (536)"
       },
       {
         "sourceId": "bsky_whats_hot",
@@ -2412,7 +2531,7 @@
         "source": "CDC newsroom RSS",
         "category": "Trending",
         "n": 12,
-        "stat": "CDC Director Dr. Erica Schwartz Adopts National Definition for Measles-Associated Deaths"
+        "stat": "Paper examines 9/11-related health outcomes and lessons learned since the disaster."
       },
       {
         "sourceId": "commons_recentchanges",
@@ -2523,8 +2642,15 @@
         "sourceId": "google_trends_daily",
         "source": "Google Trends daily trending searches RSS (US)",
         "category": "Trending",
-        "n": 1,
-        "stat": "florence pugh"
+        "n": 10,
+        "stat": "madeleine frank reeves is trending on Google."
+      },
+      {
+        "sourceId": "google_trends_gb",
+        "source": "Google Trends UK",
+        "category": "Trending",
+        "n": 10,
+        "stat": "christian kofane is trending in Google searches for GB."
       },
       {
         "sourceId": "guardian_science_rss",
@@ -2569,11 +2695,39 @@
         "stat": "Epstein records bill becomes law as a united Congress swiftly overrides Trump’s veto"
       },
       {
+        "sourceId": "listenbrainz_artists",
+        "source": "ListenBrainz top artists",
+        "category": "Trending",
+        "n": 15,
+        "stat": "CODE KUNST, Jung Kook is a top ListenBrainz artist this week."
+      },
+      {
+        "sourceId": "listenbrainz_recordings",
+        "source": "ListenBrainz top recordings",
+        "category": "Trending",
+        "n": 13,
+        "stat": "Love is Blind (Feat. Jung Kook of BTS) by CODE KUNST, Jung Kook is a top ListenBrainz recording this week."
+      },
+      {
+        "sourceId": "mastodon_creators",
+        "source": "Mastodon creators on trends",
+        "category": "Trending",
+        "n": 12,
+        "stat": "Randahl Fink has a trending Mastodon post."
+      },
+      {
+        "sourceId": "mastodon_tag_velocity",
+        "source": "Mastodon tag movement",
+        "category": "Trending",
+        "n": 12,
+        "stat": "#2026毛象年度总结 is moving on Mastodon."
+      },
+      {
         "sourceId": "mastodon_trending_tags",
         "source": "Mastodon tags",
         "category": "Trending",
-        "n": 8,
-        "stat": "#SlowAndSteadyASong 321 · #2026毛象年度总结 8 · #musiquinta 14"
+        "n": 10,
+        "stat": "#2026毛象年度总结 8 · #musiquinta 14 · #veto 22"
       },
       {
         "sourceId": "mastodon_trending_links",
@@ -2733,15 +2887,15 @@
         "sourceId": "wikipedia_pageviews_top_de",
         "source": "Wikimedia top pageviews (de.wikipedia)",
         "category": "Trending",
-        "n": 1,
-        "stat": "Wikimedia top pageviews (de.wikipedia): Wikimedia top pageviews (de.wikipedia) 1"
+        "n": 8,
+        "stat": "Liste der größten Auslegerbrücken drew 33,454 German Wikipedia views."
       },
       {
         "sourceId": "wikipedia_pageviews_top_es",
         "source": "Wikimedia top pageviews (es.wikipedia)",
         "category": "Trending",
-        "n": 1,
-        "stat": "Wikimedia top pageviews (es.wikipedia): Wikimedia top pageviews (es.wikipedia) 1"
+        "n": 8,
+        "stat": "Real Ávila Club de Fútbol drew 28,519 Spanish Wikipedia views."
       },
       {
         "sourceId": "wiki_featured",
@@ -2763,6 +2917,34 @@
         "category": "Trending",
         "n": 12,
         "stat": "Peak 1.37M views. Attention, not flow."
+      },
+      {
+        "sourceId": "wiki_trend_en",
+        "source": "Wikipedia trend · English",
+        "category": "Trending",
+        "n": 12,
+        "stat": "Avengers: Secret Wars drew 231,356 Wikipedia views."
+      },
+      {
+        "sourceId": "wiki_trend_de",
+        "source": "Wikipedia trend · German",
+        "category": "Trending",
+        "n": 8,
+        "stat": "Liste der größten Auslegerbrücken drew 33,454 Wikipedia views."
+      },
+      {
+        "sourceId": "wiki_trend_ja",
+        "source": "Wikipedia trend · Japanese",
+        "category": "Trending",
+        "n": 8,
+        "stat": "焼身自殺 drew 311,512 Wikipedia views."
+      },
+      {
+        "sourceId": "wiki_trend_es",
+        "source": "Wikipedia trend · Spanish",
+        "category": "Trending",
+        "n": 8,
+        "stat": "Real Ávila Club de Fútbol drew 28,519 Wikipedia views."
       },
       {
         "sourceId": "wired_rss",
@@ -3563,6 +3745,60 @@
         "source": "SEC EDGAR latest Form 4 insider trades (Atom)",
         "source_id": "sec_current_form4_atom",
         "timestamp": "2026-12-18T02:55:44.000Z"
+      },
+      {
+        "title": "Office of Personnel Management (OPM)",
+        "why_it_matters": "Office of Personnel Management has obligated $270.80B this fiscal year.",
+        "url": "https://www.usaspending.gov/agency/office-of-personnel-management",
+        "score": 0.755,
+        "source": "USAspending agencies",
+        "source_id": "usaspending_agencies",
+        "timestamp": "2026-12-18T07:46:24.294Z"
+      },
+      {
+        "title": "Aussie surfer faces off against son's babysitter at Pipe Masters",
+        "why_it_matters": "Jack Robinson trusts Kanoa Igarashi enough to babysit his toddler son, but that didn't stop him from downing the Japanese surfer at Pipe Masters.",
+        "url": "https://www.abc.net.au/news/2026-12-18/jack-robinson-beats-kanoa-igarashi-after-babysitting-son/107518618",
+        "score": 0.75,
+        "source": "ABC Australia Business",
+        "source_id": "news_abc_au_business",
+        "timestamp": "2026-12-18T07:25:20.000Z"
+      },
+      {
+        "title": "'Chaos phase of cyber-security is here' - how one AI tool is supercharging hacking",
+        "why_it_matters": "There has been an explosion in hacking in the last two months, hitting services and big brands alike.",
+        "url": "https://www.bbc.co.uk/news/articles/cm879zv1v791o?at_medium=RSS&at_campaign=rss",
+        "score": 0.748,
+        "source": "BBC Business RSS",
+        "source_id": "bbc_business_rss",
+        "timestamp": "2026-12-18T00:32:48.000Z"
+      },
+      {
+        "title": "Shanghai party chief urges breakthroughs in Hua Hong visit signalling tech push continuity",
+        "why_it_matters": "Shanghai’s new party chief has visited semiconductor foundry Hua Hong less than two weeks after taking office, signalling continuity in the city’s commitment to its technology sec…",
+        "url": "https://www.scmp.com/economy/policy/article/3378585/shanghai-party-chief-urges-breakthroughs-hua-hong-visit-signalling-tech-push-continuity",
+        "score": 0.745,
+        "source": "SCMP Business",
+        "source_id": "news_scmp_business",
+        "timestamp": "2026-12-18T07:00:15.000Z"
+      },
+      {
+        "title": "Hong Kong fund assets fall 2.3% despite US$4.7 billion in net inflows",
+        "why_it_matters": "Hong Kong saw more locally domiciled funds and capital inflows in the third quarter, but combined assets under management (AUM) fell as rising bond yields and mixed equity market…",
+        "url": "https://www.scmp.com/business/banking-finance/article/3378590/hong-kong-fund-assets-fall-23-despite-us47-billion-net-inflows",
+        "score": 0.743,
+        "source": "SCMP Business",
+        "source_id": "news_scmp_business",
+        "timestamp": "2026-12-18T06:53:37.000Z"
+      },
+      {
+        "title": "Lutnick faces calls to quit as he rejects blame for Nvidia chip smuggling in fiery hearing",
+        "why_it_matters": "The US commerce secretary said senators were citing \"fake news\" while one Republican told him: \"You're hurting your country.\"",
+        "url": "https://www.bbc.co.uk/news/articles/c5dj11rl8jz9o?at_medium=RSS&at_campaign=rss",
+        "score": 0.735,
+        "source": "BBC Business RSS",
+        "source_id": "bbc_business_rss",
+        "timestamp": "2026-12-17T23:22:33.000Z"
       }
     ],
     "tech": [
@@ -3603,6 +3839,15 @@
         "timestamp": "2026-12-18T04:55:30.000Z"
       },
       {
+        "title": "CVE-2026-49764: Authentication Bypass Using an Alternate Path or Channel vulnerability in Metagauss RegistrationMagic custom-registration-form-builder-with…",
+        "why_it_matters": "CVE-2026-49764 CVSS 9.8: Authentication Bypass Using an Alternate Path or Channel vulnerability in Metagauss RegistrationMagic custom-…",
+        "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-49764",
+        "score": 0.877,
+        "source": "NVD recent CVEs",
+        "source_id": "nvd_cves_recent",
+        "timestamp": "2026-12-18T08:17:50.163Z"
+      },
+      {
         "title": "Incorrect geo location for some Cloudflare WARP users",
         "why_it_matters": "Cloudflare status summary: Incorrect geo location for some Cloudflare WARP users (investigating).",
         "url": "https://www.cloudflarestatus.com/incidents/qknwl1v68721",
@@ -3619,6 +3864,51 @@
         "source": "HN best",
         "source_id": "hn_best",
         "timestamp": "2026-12-17T14:24:52.000Z"
+      },
+      {
+        "title": "CVE-2024-8309: A vulnerability in the GraphCypherQAChain class of langchain-ai/langchain-community version 0.2.5 allows for SQL injection through prompt i…",
+        "why_it_matters": "A vulnerability in the GraphCypherQAChain class of langchain-ai/langchain-community version 0.2.5 allows for SQL injection through prompt injection. This vulnerability can lead to…",
+        "url": "https://nvd.nist.gov/vuln/detail/CVE-2024-8309",
+        "score": 0.835,
+        "source": "CIRCL recent vulnerabilities",
+        "source_id": "cve_circl",
+        "timestamp": "2027-07-09T15:45:00.000Z"
+      },
+      {
+        "title": "Epidermal growth factor receptor (CHEMBL203)",
+        "why_it_matters": "ChEMBL target Epidermal growth factor receptor in Homo sapiens.",
+        "url": "https://www.ebi.ac.uk/chembl/target_report_card/CHEMBL203/",
+        "score": 0.835,
+        "source": "ChEMBL target sample",
+        "source_id": "chembl_targets",
+        "timestamp": "2026-12-18T07:46:46.811Z"
+      },
+      {
+        "title": "Microsoft: Users may need to reinstall Windows to fix update failures",
+        "why_it_matters": "Article URL: https://www.bleepingcomputer.com/news/microsoft/microsoft-warns-update-failures-may-require-a-windows-reinstall/ Comments URL: https://news.ycombinator.com/item?id=50…",
+        "url": "https://www.bleepingcomputer.com/news/microsoft/microsoft-warns-update-failures-may-require-a-windows-reinstall/",
+        "score": 0.83,
+        "source": "Hacker News newest (hnrss)",
+        "source_id": "news_hn_newest",
+        "timestamp": "2026-12-18T07:26:12.000Z"
+      },
+      {
+        "title": "Show HN: Luna, a local open-source alternative to OpusClip with FFmpeg",
+        "why_it_matters": "Article URL: https://github.com/miqdadbadjuber/luna Comments URL: https://news.ycombinator.com/item?id=50948060 Points: 1 # Comments: 0",
+        "url": "https://github.com/miqdadbadjuber/luna",
+        "score": 0.83,
+        "source": "Hacker News newest (hnrss)",
+        "source_id": "news_hn_newest",
+        "timestamp": "2026-12-18T07:25:14.000Z"
+      },
+      {
+        "title": "Nepalis demand Israel ‘answer for the attack’ after UN peacekeepers killed in Syria",
+        "why_it_matters": "Dozens of Nepalis protested outside the ⁠embassy of Israel ⁠in Kathmandu on Friday, two ⁠days after an Israeli artillery strike killed four nationals of the Himalayan nation who w…",
+        "url": "https://www.scmp.com/news/asia/south-asia/article/3378591/nepalis-demand-israel-answer-attack-after-un-peacekeepers-killed-syria",
+        "score": 0.826,
+        "source": "SCMP Tech",
+        "source_id": "news_scmp_tech",
+        "timestamp": "2026-12-18T07:07:05.000Z"
       }
     ],
     "markets": [
@@ -3675,6 +3965,60 @@
         "source": "Binance 24h movers",
         "source_id": "binance_ticker24",
         "timestamp": "2026-12-18T07:45:58.100Z"
+      },
+      {
+        "title": "EGLD +37.5%",
+        "why_it_matters": "EGLD moved +37.5% in 24 hours to $2.51 on Binance.",
+        "url": "https://www.binance.com/en/trade/EGLDUSDT",
+        "score": 0.93,
+        "source": "Binance 24h movers",
+        "source_id": "binance_ticker24",
+        "timestamp": "2026-12-18T07:45:57.960Z"
+      },
+      {
+        "title": "EGLD",
+        "why_it_matters": "EGLDUSDT $2.52 (+37.9% 24h) on Binance.",
+        "url": "https://www.binance.com/en/trade/EGLDUSDT",
+        "score": 0.93,
+        "source": "Binance 24h",
+        "source_id": "binance_vision_ticker24",
+        "timestamp": "2026-12-18T07:45:54.001Z"
+      },
+      {
+        "title": "MON",
+        "why_it_matters": "MONUSDT $0.01 (+17.4% 24h) on Binance.",
+        "url": "https://www.binance.com/en/trade/MONUSDT",
+        "score": 0.93,
+        "source": "Binance 24h",
+        "source_id": "binance_vision_ticker24",
+        "timestamp": "2026-12-18T07:45:53.789Z"
+      },
+      {
+        "title": "WLD-USDT $0.22",
+        "why_it_matters": "WLD is $0.22, +12.6% on OKX.",
+        "url": "https://www.okx.com/trade-spot/wld-usdt",
+        "score": 0.901,
+        "source": "OKX spot top",
+        "source_id": "okx_spot_top",
+        "timestamp": "2026-12-18T07:45:58.768Z"
+      },
+      {
+        "title": "Monad trending",
+        "why_it_matters": "Monad (MON) is trending on CoinGecko, +16.5% 24h.",
+        "url": "https://www.coingecko.com/en/coins/monad",
+        "score": 0.901,
+        "source": "CoinGecko trending",
+        "source_id": "coingecko_trending",
+        "timestamp": "2026-12-18T07:45:51.890Z"
+      },
+      {
+        "title": "MultiversX trending",
+        "why_it_matters": "MultiversX (EGLD) is trending on CoinGecko, +44.1% 24h.",
+        "url": "https://www.coingecko.com/en/coins/elrond-erd-2",
+        "score": 0.901,
+        "source": "CoinGecko trending",
+        "source_id": "coingecko_trending",
+        "timestamp": "2026-12-18T07:45:51.890Z"
       }
     ],
     "trending": [
@@ -3686,6 +4030,24 @@
         "source": "GDELT 15-minute events",
         "source_id": "gdelt_events_15m",
         "timestamp": "2026-12-18T07:00:00.000Z"
+      },
+      {
+        "title": "#2026毛象年度总结",
+        "why_it_matters": "#2026毛象年度总结 is trending on Mastodon (8 uses).",
+        "url": "https://mastodon.social/tags/2026%E6%AF%9B%E8%B1%A1%E5%B9%B4%E5%BA%A6%E6%80%BB%E7%BB%93",
+        "score": 0.901,
+        "source": "Mastodon tags",
+        "source_id": "mastodon_trending_tags",
+        "timestamp": "2026-12-18T09:39:34.878Z"
+      },
+      {
+        "title": "#musiquinta",
+        "why_it_matters": "#musiquinta is trending on Mastodon (14 uses).",
+        "url": "https://mastodon.social/tags/musiquinta",
+        "score": 0.901,
+        "source": "Mastodon tags",
+        "source_id": "mastodon_trending_tags",
+        "timestamp": "2026-12-18T09:39:34.878Z"
       },
       {
         "title": "Sara Duterte says she accepts verdict ousting her as Philippines Vice President",
@@ -3731,6 +4093,42 @@
         "source": "Guardian World",
         "source_id": "guardian_world_rss",
         "timestamp": "2026-12-18T03:33:59.000Z"
+      },
+      {
+        "title": "Britain hit by more than 100 cyber-attacks a week, watchdog says",
+        "why_it_matters": "<p>Exclusive: Wave of hacks supercharged by AI almost certainly makes 2026 worst hacking year on record</p><p>Britain is being hit by more than 100 cyber-attacks a week that affec…",
+        "url": "https://www.theguardian.com/technology/2026/dec/18/britain-100-cyber-attacks-a-week",
+        "score": 0.825,
+        "source": "Guardian technology RSS",
+        "source_id": "guardian_tech_rss",
+        "timestamp": "2026-12-18T07:00:02.000Z"
+      },
+      {
+        "title": "Live: Ukraine attacks Russia’s bridge to Crimea, Moscow-installed official says",
+        "why_it_matters": "Ukraine attacked Russia’s bridge to the annexed peninsula of Crimea early on Friday, a Moscow-installed official said. Traffic was temporarily suspended. The bridge is a key milit…",
+        "url": "https://www.france24.com/en/europe/20261218-live-ukraine-attacks-russia-bridge-crimea-moscow-installed-official-says",
+        "score": 0.824,
+        "source": "France 24 RSS",
+        "source_id": "france24_rss",
+        "timestamp": "2026-12-18T06:57:24.000Z"
+      },
+      {
+        "title": "Death toll from India coal mine explosion rises to 42",
+        "why_it_matters": "Carbon monoxide levels in parts of the mine have exceeded 40 times the permissible limit.",
+        "url": "https://www.aljazeera.com/news/2026/12/18/death-toll-from-india-coal-mine-explosion-rises-to-42?traffic_source=rss",
+        "score": 0.821,
+        "source": "Al Jazeera",
+        "source_id": "aljazeera_rss",
+        "timestamp": "2026-12-18T06:40:21.000Z"
+      },
+      {
+        "title": "India coal mine blast kills 42, few hopes left for trapped workers - Reuters",
+        "why_it_matters": "<ol><li><a href=\"https://news.google.com/rss/articles/CBMivgFBVV95cUxQdW5wcWVuT1BMOEFhSnhOYjFSN29ZOG9fTEVMUURRV3lXVEFHOWdnMnh2alM3VC01a1pqLThTdEVxbnRTUjhFZG1XNVVibkFpOVJMV2ZvbDdOV…",
+        "url": "https://news.google.com/rss/articles/CBMivgFBVV95cUxQdW5wcWVuT1BMOEFhSnhOYjFSN29ZOG9fTEVMUURRV3lXVEFHOWdnMnh2alM3VC01a1pqLThTdEVxbnRTUjhFZG1XNVVibkFpOVJMV2ZvbDdOVTRsczVLYWlvTUM0Vlp6SU54RER0ekxzMU90SU5hUlpGUnJKY3pCaHdLelozSG9BWDZ2aWluS0k4MllZX1dHa29HbEVlQzVzaWNBdVgzQTVxTlRWaGRLUndlWElIdzV3UW5IUHBB?oc=5",
+        "score": 0.816,
+        "source": "Google News World RSS",
+        "source_id": "gnews_world",
+        "timestamp": "2026-12-18T06:18:59.000Z"
       }
     ],
     "world": [
@@ -3787,6 +4185,60 @@
         "source": "NWS alerts",
         "source_id": "nws_alerts",
         "timestamp": "2026-12-18T07:40:00.000Z"
+      },
+      {
+        "title": "RUSSIAN ↔ UKRAINE fought in Kremlin, Moskva, Russia",
+        "why_it_matters": "In this 15-minute world window, RUSSIAN ↔ UKRAINE fought in Kremlin, Moskva, Russia. Goldstein -10.0; 21 articles.",
+        "url": "http://www.goskagit.com/news/ap_business/european-union-leaders-rally-behind-zelenskyy-as-the-us-moves-closer-to-putin/article_034cdbc1-fd7d-5c39-913a-9ac3ad5d8411.html",
+        "score": 0.927,
+        "source": "GDELT 15-minute events",
+        "source_id": "gdelt_events_15m",
+        "timestamp": "2026-12-18T07:00:00.000Z"
+      },
+      {
+        "title": "M 5.9 - 76 km SSW of Ende, Indonesia",
+        "why_it_matters": "M 5.9 - 76 km SSW of Ende, Indonesia",
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/us7000u6yx",
+        "score": 0.91,
+        "source": "USGS earthquakes",
+        "source_id": "usgs_all_day",
+        "timestamp": "2026-12-18T07:06:48.168Z"
+      },
+      {
+        "title": "M5.9 SAVU SEA",
+        "why_it_matters": "Magnitude 5.9 earthquake in SAVU SEA.",
+        "url": "https://www.emsc-csem.org/Earthquake_information/earthquake.php?id=20261218_0000076",
+        "score": 0.897,
+        "source": "EMSC quakes",
+        "source_id": "quake_emsc",
+        "timestamp": "2026-12-18T07:06:47.170Z"
+      },
+      {
+        "title": "Asteroid 2019 YZ3",
+        "why_it_matters": "(2019 YZ3) passes within 8,786,966 km on 2026-12-25.",
+        "url": "https://ssd.jpl.nasa.gov/tools/sbdb_lookup.html",
+        "score": 0.859,
+        "source": "NASA NEO",
+        "source_id": "nasa_neo",
+        "timestamp": "2026-12-25T00:00:00.000Z"
+      },
+      {
+        "title": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.aef7ff3d330e983085d34134875137028e70607a.001.1",
+        "why_it_matters": "NWS active alerts: Arizona: https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.aef7ff3d330e983085d34134875137028e70607a.001.1",
+        "url": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.aef7ff3d330e983085d34134875137028e70607a.001.1",
+        "score": 0.835,
+        "source": "NWS active alerts: Arizona",
+        "source_id": "nws_alerts_az",
+        "timestamp": "2026-12-18T07:46:40.430Z"
+      },
+      {
+        "title": "Nepalis demand Israel ‘answer for the attack’ after UN peacekeepers killed in Syria",
+        "why_it_matters": "Dozens of Nepalis protested outside the ⁠embassy of Israel ⁠in Kathmandu on Friday, two ⁠days after an Israeli artillery strike killed four nationals of the Himalayan nation who w…",
+        "url": "https://www.scmp.com/news/asia/south-asia/article/3378591/nepalis-demand-israel-answer-attack-after-un-peacekeepers-killed-syria",
+        "score": 0.826,
+        "source": "SCMP Asia",
+        "source_id": "news_scmp_asia",
+        "timestamp": "2026-12-18T07:07:05.000Z"
       }
     ],
     "jobs": [
@@ -3843,6 +4295,60 @@
         "source": "Arbeitnow",
         "source_id": "arbeitnow",
         "timestamp": "2026-12-18T03:55:25.000Z"
+      },
+      {
+        "title": "Forward Deployed Engineer (US) · ArmorCode Inc.",
+        "why_it_matters": "ArmorCode Inc. listed Forward Deployed Engineer (US) on Jobicy.",
+        "url": "https://jobicy.com/jobs/169696-forward-deployed-engineer-us",
+        "score": 0.774,
+        "source": "Jobicy",
+        "source_id": "jobicy",
+        "timestamp": "2026-12-18T02:52:48.000Z"
+      },
+      {
+        "title": "Forward Deployed Engineer (US)",
+        "why_it_matters": "About ArmorCode ArmorCode delivers the Agentic Control Plane for Unified Exposure Management. The ArmorCode platform ingests findings from 400+ security tools, correlates them wit…",
+        "url": "https://jobicy.com/jobs/169696-forward-deployed-engineer-us",
+        "score": 0.774,
+        "source": "Jobicy RSS",
+        "source_id": "jobicy_rss",
+        "timestamp": "2026-12-18T02:52:48.000Z"
+      },
+      {
+        "title": "Customer Success Engineer - CSE / Sr. CSE (US) · ArmorCode Inc.",
+        "why_it_matters": "ArmorCode Inc. listed Customer Success Engineer - CSE / Sr. CSE (US) on Jobicy.",
+        "url": "https://jobicy.com/jobs/169694-customer-success-engineer-cse-sr-cse-us",
+        "score": 0.774,
+        "source": "Jobicy",
+        "source_id": "jobicy",
+        "timestamp": "2026-12-18T02:52:08.000Z"
+      },
+      {
+        "title": "Customer Success Engineer – CSE / Sr. CSE (US)",
+        "why_it_matters": "About ArmorCode ArmorCode is the agentic control plane for Unified Exposure Management: one platform that unifies, prioritizes, and remediates risk across applications, code, soft…",
+        "url": "https://jobicy.com/jobs/169694-customer-success-engineer-cse-sr-cse-us",
+        "score": 0.774,
+        "source": "Jobicy RSS",
+        "source_id": "jobicy_rss",
+        "timestamp": "2026-12-18T02:52:08.000Z"
+      },
+      {
+        "title": "Principal Full Stack Software Engineer, ChatSRE · OpenAI",
+        "why_it_matters": "OpenAI is hiring Principal Full Stack Software Engineer, ChatSRE in Mountain View.",
+        "url": "https://jobs.ashbyhq.com/openai/ee38846e-d933-4711-a406-892c3872833e",
+        "score": 0.747,
+        "source": "Ashby · OpenAI",
+        "source_id": "ashby_openai",
+        "timestamp": "2026-12-18T00:27:09.590Z"
+      },
+      {
+        "title": "Full Stack Engineer, Developer & End User Experience Platform · Stripe",
+        "why_it_matters": "Stripe is hiring Full Stack Engineer, Developer & End User Experience Platform.",
+        "url": "https://stripe.com/jobs/search?gh_jid=6567104",
+        "score": 0.728,
+        "source": "Greenhouse · Stripe",
+        "source_id": "greenhouse_stripe",
+        "timestamp": "2026-12-17T22:38:22.000Z"
       }
     ]
   },
@@ -4006,6 +4512,36 @@
       "severity": 6.7
     },
     {
+      "kind": "earthquake",
+      "title": "M 6.7 - 13 km NE of Carhuamayo, Peru",
+      "url": "https://earthquake.usgs.gov/earthquakes/eventpage/us6000ucfm",
+      "severity": 6.7
+    },
+    {
+      "kind": "earthquake",
+      "title": "M 5.9 - 76 km SSW of Ende, Indonesia",
+      "url": "https://earthquake.usgs.gov/earthquakes/eventpage/us7000u6yx",
+      "severity": 5.9
+    },
+    {
+      "kind": "tsunami_watch",
+      "title": "M 7.4 - 295 km ESE of Attu Station, Alaska",
+      "url": "https://earthquake.usgs.gov/earthquakes/eventpage/us6000uee5",
+      "severity": "M7.4"
+    },
+    {
+      "kind": "tsunami_watch",
+      "title": "M 6.8 - 3 km S of Nueva Palestina, Mexico",
+      "url": "https://earthquake.usgs.gov/earthquakes/eventpage/us6000uei4",
+      "severity": "M6.8"
+    },
+    {
+      "kind": "tsunami_watch",
+      "title": "M 6.7 - 62 km NNW of Yelizovo, Russia",
+      "url": "https://earthquake.usgs.gov/earthquakes/eventpage/us6000ue3p",
+      "severity": "M6.7"
+    },
+    {
       "kind": "weather",
       "title": "Winter Storm Warning · Lower Clark Fork Region",
       "url": "http://www.weather.gov/",
@@ -4026,6 +4562,18 @@
     {
       "kind": "weather",
       "title": "Winter Storm Watch · Flathead/Mission Valleys",
+      "url": "http://www.weather.gov/",
+      "severity": "Severe"
+    },
+    {
+      "kind": "weather",
+      "title": "Winter Storm Warning · West Glacier Region",
+      "url": "http://www.weather.gov/",
+      "severity": "Severe"
+    },
+    {
+      "kind": "weather",
+      "title": "Winter Storm Warning · Bitterroot/Sapphire Mountains",
       "url": "http://www.weather.gov/",
       "severity": "Severe"
     },
@@ -4075,6 +4623,12 @@
       "kind": "disaster",
       "title": "Drought in Albania, Austria, Bosnia and Herzegovina, Belgium, Bulgaria, Belarus, Switzerland, Czech Republic, Germany, Denmark, Spain, France, Greece, Croatia, Hungary, Ireland, Italy, Liechtenstein, Luxembourg, Montene…",
       "url": "https://www.gdacs.org/report.aspx?eventtype=DR&eventid=1018332",
+      "severity": "Orange"
+    },
+    {
+      "kind": "disaster",
+      "title": "Drought in Aruba, Bolivia, Brazil, Colombia, , French Guiana, Guyana, Panama, Peru, Suriname, Venezuela",
+      "url": "https://www.gdacs.org/report.aspx?eventtype=DR&eventid=1023877",
       "severity": "Orange"
     }
   ],
@@ -4126,12 +4680,56 @@
       "url": "https://www.arbeitnow.com/jobs/companies/nebius/senior-systems-software-engineer-gpu-compute-415297",
       "source": "Arbeitnow",
       "timestamp": "2026-12-18T03:55:25.000Z"
+    },
+    {
+      "kind": "job",
+      "title": "Forward Deployed Engineer (US) · ArmorCode Inc.",
+      "why_it_matters": "ArmorCode Inc. listed Forward Deployed Engineer (US) on Jobicy.",
+      "url": "https://jobicy.com/jobs/169696-forward-deployed-engineer-us",
+      "source": "Jobicy",
+      "timestamp": "2026-12-18T02:52:48.000Z"
+    },
+    {
+      "kind": "job",
+      "title": "Forward Deployed Engineer (US)",
+      "why_it_matters": "About ArmorCode ArmorCode delivers the Agentic Control Plane for Unified Exposure Management. The ArmorCode platform ingests findings from 400+ security tools, correlates them wit…",
+      "url": "https://jobicy.com/jobs/169696-forward-deployed-engineer-us",
+      "source": "Jobicy RSS",
+      "timestamp": "2026-12-18T02:52:48.000Z"
+    },
+    {
+      "kind": "job",
+      "title": "Customer Success Engineer - CSE / Sr. CSE (US) · ArmorCode Inc.",
+      "why_it_matters": "ArmorCode Inc. listed Customer Success Engineer - CSE / Sr. CSE (US) on Jobicy.",
+      "url": "https://jobicy.com/jobs/169694-customer-success-engineer-cse-sr-cse-us",
+      "source": "Jobicy",
+      "timestamp": "2026-12-18T02:52:08.000Z"
+    },
+    {
+      "kind": "job",
+      "title": "Customer Success Engineer – CSE / Sr. CSE (US)",
+      "why_it_matters": "About ArmorCode ArmorCode is the agentic control plane for Unified Exposure Management: one platform that unifies, prioritizes, and remediates risk across applications, code, soft…",
+      "url": "https://jobicy.com/jobs/169694-customer-success-engineer-cse-sr-cse-us",
+      "source": "Jobicy RSS",
+      "timestamp": "2026-12-18T02:52:08.000Z"
     }
   ],
+  "coverage": {
+    "byPillar": {
+      "business": 638,
+      "tech": 1629,
+      "markets": 345,
+      "trending": 952,
+      "world": 1120,
+      "jobs": 313
+    },
+    "sourcesWithSignals": 438,
+    "adapterCount": 486
+  },
   "stats": {
-    "signals": 4602,
-    "sources_reporting": 412,
-    "sources_degraded": 49,
+    "signals": 4997,
+    "sources_reporting": 438,
+    "sources_degraded": 48,
     "gdelt_events": 80
   }
 }
