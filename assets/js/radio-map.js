@@ -7,6 +7,7 @@
  */
 
 import { loadAtlas, landPaths, projectPoint } from "./atlas-map.js";
+import { emitEvent, triggerRecalc } from "./live-motion.js";
 
 const SEED_URL = "./data/radio-stations.json";
 const RB_MIRRORS = [
@@ -351,6 +352,7 @@ export function tuneStation(st, autoplay = true) {
   syncPlayerUI();
   renderMapSvg();
   renderStationList();
+  emitEvent(`Radio · ${st.name}`, { tone: "radio", meta: st.city || st.country || st.genre || "tuned", durationMs: 5000 });
 }
 
 export function togglePlayPause(forcePlay) {
@@ -441,6 +443,8 @@ export function setGenreFilter(genreId, autoTuneIfPlaying = false) {
   }
   renderRadioHost();
   syncMiniPlayer();
+  const count = getFilteredStations().length;
+  triggerRecalc({ label: `Radio · ${genreId}`, count, unit: "stations", durationMs: 2, settleSelector: ".rm-station-row" });
 }
 
 function inferRegionFromCoords(cc, lat, lon) {

@@ -4,6 +4,7 @@
 // when initialized, with automatic seamless fallback to pure JS with identical math.
 
 import { isWasmReady, processCryptoWasm, processSignalsWasm } from "./mushroom-wasm.js";
+import { triggerRecalc } from "./live-motion.js";
 import { isAllowedFutureCountdown, parseTimestampMs, sanitizeSignalUrl } from "./signal-hygiene.js";
 
 export const CONTENT_DESKS = [
@@ -464,16 +465,26 @@ export function renderRankingBar({
     btn.type = "button";
     btn.className = tier === id ? "chip on" : "chip";
     btn.textContent = text;
-    btn.addEventListener("click", () => onTier?.(id));
+    btn.addEventListener("click", () => {
+      const t0 = performance.now();
+      onTier?.(id);
+      requestAnimationFrame(() => triggerRecalc({ label: `Tier · ${text}`, durationMs: performance.now() - t0, settleSelector: "article.card, article.health, .v3-coin-row, .v2-bulk-row" }));
+    });
     left.append(btn);
   }
 
   const right = document.createElement("div");
   right.className = "v3-rank-right";
 
+  const recalcSlot = document.createElement("span");
+  recalcSlot.className = "lm-recalc-readout";
+  recalcSlot.setAttribute("aria-live", "polite");
+  right.append(recalcSlot);
+
   if (total > 0) {
     const stat = document.createElement("span");
     stat.className = "v3-rank-count";
+    stat.setAttribute("data-lm-key", "rank-bar-count");
     stat.textContent = count === total
       ? `${total.toLocaleString("en-US")} ranked`
       : `${count.toLocaleString("en-US")} / ${total.toLocaleString("en-US")}`;
@@ -491,7 +502,12 @@ export function renderRankingBar({
       if (val === sort) opt.selected = true;
       sel.append(opt);
     }
-    sel.addEventListener("change", () => onSort(sel.value));
+    sel.addEventListener("change", () => {
+      const t0 = performance.now();
+      const chosen = sel.options[sel.selectedIndex]?.textContent || sel.value;
+      onSort(sel.value);
+      requestAnimationFrame(() => triggerRecalc({ label: `Sorted · ${chosen.replace(/^Sort:\s*/i, "")}`, durationMs: performance.now() - t0, settleSelector: "article.card, article.health, .v3-coin-row, .v2-bulk-row" }));
+    });
     right.append(sel);
   }
 

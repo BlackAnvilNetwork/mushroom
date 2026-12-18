@@ -5,9 +5,11 @@
 //   Desk 3: Earth & Physical Hazards (Active Quakes/Tsunami/Weather/Volcano with kind filters)
 
 import { rankAlert, renderRankBadge } from "./ranking.js";
+import { triggerRecalc } from "./live-motion.js";
 import { buildIntelligenceProfile, renderBadgeStrip } from "./intelligence-badges.js";
 import { countMarketBackedSignals, selectLiveGeopoliticsItems, selectMarketBackedArticles } from "./observatory-live-select.js";
 import { renderDeltaBar, renderGdeltPulseSvg, renderRegimeGaugeSvg, renderSparklineSvg } from "./sparklines.js";
+import { mountSignalMarketStrip } from "./prediction-markets-ui.js";
 import { fmtAge, fmtPct, fmtUsd } from "./util.js";
 
 function el(tag, attrs = {}, children = []) {
@@ -133,7 +135,11 @@ export function renderObservatoryHero({
           class: activeDesk === id ? "chip on" : "chip",
           role: "tab",
           "aria-selected": activeDesk === id ? "true" : "false",
-          onClick: () => onDeskChange?.(id),
+          onClick: () => {
+            const t0 = performance.now();
+            onDeskChange?.(id);
+            requestAnimationFrame(() => triggerRecalc({ label: `Desk · ${label}`, durationMs: performance.now() - t0, settleSelector: "section.v3-desk, article.v3-mb-card" }));
+          },
         },
         label,
       ),
@@ -237,10 +243,10 @@ export function renderObservatoryHero({
           [
             el("div", { class: "v2-ticker-top" }, [
               el("span", { class: "v2-ticker-sym" }, sym),
-              el("span", { class: `v2-ticker-chg ${isUp ? "up" : "down"}` }, Number.isFinite(change) ? fmtPct(change) : "—"),
+              el("span", { class: `v2-ticker-chg ${isUp ? "up" : "down"}`, "data-lm-key": `ticker-chg-${sym}` }, Number.isFinite(change) ? fmtPct(change) : "—"),
             ]),
             el("div", { class: "v2-ticker-bot" }, [
-              el("strong", { class: "v2-ticker-price" }, fmtUsd(coin.metrics.price_usd)),
+              el("strong", { class: "v2-ticker-price", "data-lm-key": `ticker-price-${sym}` }, fmtUsd(coin.metrics.price_usd)),
               spark,
             ]),
           ],
@@ -253,7 +259,7 @@ export function renderObservatoryHero({
         el("div", { class: "v3-desk-title-row" }, [
           el("span", { class: "v3-desk-dot is-accent" }),
           el("h2", {}, "Markets & Crypto Desk"),
-          el("span", { class: `v2-pill ${regimeScore <= 38 ? "is-danger" : regimeScore >= 62 ? "is-good" : "is-accent"}` }, `Regime ${Math.round(regimeScore)}/100 · ${regimeLabel}`),
+          el("span", { class: `v2-pill ${regimeScore <= 38 ? "is-danger" : regimeScore >= 62 ? "is-good" : "is-accent"}`, "data-lm-key": "obs-regime-score" }, `Regime ${Math.round(regimeScore)}/100 · ${regimeLabel}`),
         ]),
         el("button", { type: "button", class: "v2-link-btn", onClick: () => onOpenTop100?.() }, "Open Top 100 Cryptos →"),
       ]),
@@ -295,7 +301,7 @@ export function renderObservatoryHero({
             macroTiles.slice(0, 4).map((t) =>
               el("div", { class: "v2-macro-tile" }, [
                 el("span", { class: "v2-macro-label" }, t.label),
-                el("strong", { class: "v2-macro-val" }, t.value),
+                el("strong", { class: "v2-macro-val", "data-lm-key": `macro-${t.label}` }, t.value),
                 el("small", { class: t.tone === "down" ? "down" : t.tone === "up" ? "up" : "" }, t.sub),
               ]),
             ),
@@ -350,19 +356,7 @@ export function renderObservatoryHero({
                     `${cv.spreadPts.toFixed(cv.spreadPts % 1 === 0 ? 0 : 1)}¢ spread`,
                   )
                 : null;
-            const marketPills = match.matches.slice(0, 2).map((item) => {
-              const m = item.market;
-              const isPoly = item.venue === "polymarket";
-              const delta = fmtMarketDelta(m.change24h);
-              return el("div", { class: "v3-mb-pill", title: m.question }, [
-                el("span", { class: `pm-venue ${isPoly ? "pm-venue--poly" : "pm-venue--kalshi"}` }, isPoly ? "POLY" : "KALSHI"),
-                el("span", { class: "v3-mb-pill-q" }, m.question),
-                el("span", { class: "v3-mb-pill-odds" }, [
-                  el("strong", {}, `${fmtProbPct(m.yesProb)} YES`),
-                  delta ? el("span", { class: `pm-delta ${delta.cls}` }, delta.text) : null,
-                ]),
-              ]);
-            });
+            const marketStrip = mountSignalMarketStrip(signal, match);
 
             return el(
               "article",
@@ -370,9 +364,13 @@ export function renderObservatoryHero({
                 class: "v2-bento-card v3-mb-card",
                 role: "button",
                 tabIndex: "0",
-                onClick: () => onInspectSignal?.(signal),
+                onClick: (event) => {
+                  if (event.target?.closest?.(".pm-strip a, .pm-strip button")) return;
+                  onInspectSignal?.(signal);
+                },
                 onKeydown: (event) => {
                   if (event.key === "Enter" || event.key === " ") {
+                    if (event.target?.closest?.(".pm-strip a, .pm-strip button")) return;
                     event.preventDefault();
                     onInspectSignal?.(signal);
                   }
@@ -387,7 +385,7 @@ export function renderObservatoryHero({
                   el("span", { class: "v3-mb-card-meta" }, `${signal.source || signal.sourceId || "Live"} · ${fmtAge(signal.timestamp, nowMs)}`),
                 ]),
                 el("h3", { class: "v3-mb-title" }, signal.title),
-                el("div", { class: "v3-mb-pills" }, marketPills),
+                marketStrip,
               ],
             );
           }),

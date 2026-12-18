@@ -3,6 +3,7 @@
 // KPI breadth bar, sector/tier filters, instant search, sorting, sparklines & Drawer inspection.
 
 import { matchesTierFilter, rankCrypto, rankCryptoBatch, renderRankBadge, renderRankingBar } from "./ranking.js";
+import { triggerRecalc } from "./live-motion.js";
 import { buildIntelligenceProfile, renderBadgeStrip } from "./intelligence-badges.js";
 import { renderDeltaBar, renderSparklineSvg } from "./sparklines.js";
 import { fmtPct, fmtUsd } from "./util.js";
@@ -138,7 +139,11 @@ export function renderTop100CryptoPanel({ data, boardSeries, cohortCtx, uiState,
         {
           type: "button",
           class: sector === id ? "chip on" : "chip",
-          onClick: () => onChange({ sector: id }),
+          onClick: () => {
+            const t0 = performance.now();
+            onChange({ sector: id });
+            requestAnimationFrame(() => triggerRecalc({ label: `Sector · ${label}`, durationMs: performance.now() - t0, settleSelector: "tr.v3-coin-row" }));
+          },
         },
         label,
       ),

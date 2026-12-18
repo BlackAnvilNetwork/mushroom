@@ -1,0 +1,719 @@
+/* ============================================================================
+   Mushroom — Open Editorial Layout & Live Data Reactivity
+   Loaded LAST in index.html. Zero build step.
+   Structurally removes excessive card/box chrome in favor of typography,
+   hairline dividers, tonal bands, and tasteful live recalculation feedback.
+   ============================================================================ */
+
+:root {
+  --ed-rule: rgba(231, 240, 228, 0.11);
+  --ed-rule-strong: rgba(231, 240, 228, 0.20);
+  --ed-band: rgba(231, 240, 228, 0.024);
+  --ed-band-alt: rgba(228, 177, 90, 0.032);
+  --ed-hover: rgba(231, 240, 228, 0.045);
+  --ed-tag-bg: rgba(231, 240, 228, 0.075);
+  --ed-flash-up: rgba(125, 206, 160, 0.26);
+  --ed-flash-down: rgba(255, 130, 102, 0.26);
+  --ed-flash-recalc: rgba(228, 177, 90, 0.24);
+  --ed-beam: linear-gradient(90deg, transparent 0%, rgba(228, 177, 90, 0.18) 25%, rgba(228, 177, 90, 0.92) 50%, rgba(182, 227, 106, 0.45) 75%, transparent 100%);
+}
+
+:root[data-theme="light"] {
+  --ed-rule: rgba(24, 34, 26, 0.12);
+  --ed-rule-strong: rgba(24, 34, 26, 0.24);
+  --ed-band: rgba(24, 34, 26, 0.028);
+  --ed-band-alt: rgba(148, 96, 12, 0.04);
+  --ed-hover: rgba(24, 34, 26, 0.045);
+  --ed-tag-bg: rgba(24, 34, 26, 0.068);
+  --ed-flash-up: rgba(23, 114, 69, 0.20);
+  --ed-flash-down: rgba(181, 46, 33, 0.20);
+  --ed-flash-recalc: rgba(148, 96, 12, 0.20);
+  --ed-beam: linear-gradient(90deg, transparent 0%, rgba(148, 96, 12, 0.18) 25%, rgba(148, 96, 12, 0.85) 50%, rgba(23, 114, 69, 0.45) 75%, transparent 100%);
+}
+
+/* ----------------------------------------------------------------------------
+   1. TOP CHROME, SWEEP HAIRLINE & EDITORIAL UNDERLINE TABS
+   ---------------------------------------------------------------------------- */
+header.top {
+  position: sticky;
+  top: 0;
+  border-bottom: 1px solid var(--ed-rule);
+  box-shadow: none;
+  background: color-mix(in srgb, var(--v2-bg) 92%, transparent);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+header.top .lm-sweep-track {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 2px;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 6;
+}
+
+header.top .lm-sweep-fill {
+  position: absolute;
+  inset: 0;
+  transform-origin: left center;
+  transform: scaleX(0);
+  background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 45%, transparent), var(--accent));
+  opacity: 0.72;
+  transition: transform 0.9s linear;
+}
+
+header.top .lm-sweep-beam {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 34%;
+  left: -36%;
+  background: var(--ed-beam);
+  opacity: 0;
+}
+
+header.top.lm-is-sweeping .lm-sweep-beam {
+  opacity: 1;
+  animation: lm-scan-glide 1.05s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+/* Editorial underline navigation tabs (no filled pill box) */
+nav.tabs {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  border-bottom: 1px solid var(--ed-rule);
+  background: transparent;
+  box-shadow: none;
+  padding-top: 0.15rem;
+  padding-bottom: 0;
+}
+
+nav.tabs button[data-view] {
+  border: none !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  color: var(--muted);
+  padding: 0.65rem 0.9rem 0.6rem;
+  position: relative;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  transition: color 0.15s ease;
+}
+
+nav.tabs button[data-view]:hover {
+  color: var(--text);
+  background: transparent !important;
+}
+
+nav.tabs button[data-view][aria-current="page"] {
+  color: var(--text) !important;
+  font-weight: 600;
+}
+
+nav.tabs button[data-view][aria-current="page"]::after {
+  content: "";
+  position: absolute;
+  left: 0.65rem;
+  right: 0.65rem;
+  bottom: -1px;
+  height: 2px;
+  background: var(--accent);
+}
+
+/* Live event pulse integrated cleanly on right of nav.tabs */
+.lm-pulse {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.25rem 0.25rem 0.25rem 0.75rem;
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 0.72rem;
+  letter-spacing: 0.02em;
+  color: var(--muted);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.lm-pulse-text {
+  color: var(--text);
+  font-weight: 500;
+}
+
+.lm-pulse-meta {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.lm-pulse-meta:not(:empty)::before {
+  content: "·";
+  margin-right: 0.4rem;
+  opacity: 0.55;
+}
+
+.lm-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--good);
+  flex-shrink: 0;
+  transition: background-color 0.2s ease, transform 0.2s ease;
+}
+
+.lm-dot.is-live {
+  background: var(--good);
+  animation: lm-breathe 3.2s ease-in-out infinite;
+}
+
+.lm-dot.is-busy {
+  background: var(--accent);
+  animation: lm-busy-pulse 0.75s ease-in-out infinite;
+}
+
+.lm-dot.is-recalc {
+  background: var(--accent);
+}
+
+.lm-dot.is-synced {
+  background: var(--good);
+}
+
+.lm-dot.is-radio {
+  background: var(--accent-2);
+  animation: lm-breathe 1.6s ease-in-out infinite;
+}
+
+.lm-pulse-tick {
+  animation: lm-tick-pop 0.34s ease-out;
+}
+
+/* ----------------------------------------------------------------------------
+   2. EDITORIAL TYPOGRAPHY & OPEN MAIN CANVAS
+   ---------------------------------------------------------------------------- */
+main#main {
+  padding-top: 1.25rem;
+}
+
+main#main h1,
+.v2-view-head h1,
+.rm-title-block h1 {
+  font-family: "Fraunces", Georgia, serif;
+  letter-spacing: -0.025em;
+  font-weight: 600;
+}
+
+main#main h2,
+.v3-desk-head h2 {
+  font-family: "Fraunces", Georgia, serif;
+  letter-spacing: -0.015em;
+}
+
+/* ----------------------------------------------------------------------------
+   3. OBSERVATORY — DE-BOXIFIED DESKS, REGIME, MACRO RAIL & MARKET-BACKED
+   ---------------------------------------------------------------------------- */
+.v3-desk-nav {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0 0 0.75rem;
+  margin-bottom: 0.25rem;
+  border-bottom: 1px solid var(--ed-rule);
+  flex-wrap: wrap;
+}
+
+.v3-desk-nav .chip,
+.v3-rank-tiers .chip,
+.v2-filter-row .chip,
+.v3-top100-sectors .chip,
+.chip-row .chip {
+  border: none !important;
+  border-radius: 3px !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  color: var(--muted);
+  padding: 0.36rem 0.68rem;
+  font-size: 0.81rem;
+  font-weight: 500;
+  position: relative;
+  transition: color 0.14s ease, background-color 0.14s ease;
+}
+
+.v3-desk-nav .chip:hover,
+.v3-rank-tiers .chip:hover,
+.v2-filter-row .chip:hover,
+.v3-top100-sectors .chip:hover,
+.chip-row .chip:hover {
+  color: var(--text);
+  background: var(--ed-hover) !important;
+}
+
+.v3-desk-nav .chip.on,
+.v3-rank-tiers .chip.on,
+.v2-filter-row .chip.on,
+.v3-top100-sectors .chip.on,
+.chip-row .chip.on {
+  color: var(--text) !important;
+  background: var(--ed-tag-bg) !important;
+  font-weight: 600;
+}
+
+.v3-desk-nav .chip.on::after {
+  content: "";
+  position: absolute;
+  left: 0.45rem;
+  right: 0.45rem;
+  bottom: -2px;
+  height: 2px;
+  background: var(--accent);
+}
+
+/* Remove 4-sided desk boxes: use editorial top hairline + subtle tonal band */
+section.v3-desk {
+  border: none !important;
+  border-top: 1px solid var(--ed-rule-strong) !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  padding: 1.5rem 0 1.85rem !important;
+  margin: 0 !important;
+  position: relative;
+}
+
+section.v3-desk:first-of-type {
+  border-top: none !important;
+  padding-top: 1.1rem !important;
+}
+
+section.v3-desk.v3-desk-markets {
+  background: linear-gradient(180deg, var(--ed-band-alt) 0%, transparent 90%) !important;
+  padding-inline: 0.25rem !important;
+}
+
+.v3-desk-head {
+  padding-bottom: 0.9rem;
+  margin-bottom: 1.1rem;
+  border-bottom: 1px solid var(--ed-rule);
+}
+
+/* Remove bento card boxes inside desks */
+article.v2-bento-card {
+  border: none !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  padding: 0.25rem 0 !important;
+}
+
+.v3-markets-grid {
+  gap: 2rem !important;
+  align-items: start;
+}
+
+@media (min-width: 960px) {
+  .v3-markets-grid > article.v3-card-fin-telemetry {
+    border-left: 1px solid var(--ed-rule) !important;
+    padding-left: 1.75rem !important;
+  }
+}
+
+.v2-editorial-lead {
+  font-size: 1.06rem;
+  line-height: 1.52;
+  color: var(--text);
+  font-weight: 450;
+}
+
+/* Macro 2x2 tabular stat grid — NO boxes, just crisp top hairlines */
+.v2-macro-grid {
+  gap: 0.85rem 1.5rem !important;
+  margin-top: 0.6rem;
+}
+
+.v2-macro-tile {
+  border: none !important;
+  border-top: 1px solid var(--ed-rule) !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  padding: 0.65rem 0 0.25rem !important;
+}
+
+.v2-macro-val {
+  font-variant-numeric: tabular-nums;
+  font-size: 1.18rem !important;
+  letter-spacing: -0.015em;
+}
+
+/* Ticker strip — open horizontal ticker rail, vertical hairlines only */
+.v2-ticker-strip {
+  margin-top: 1.35rem !important;
+  padding: 0.65rem 0 !important;
+  border-top: 1px solid var(--ed-rule) !important;
+  border-bottom: 1px solid var(--ed-rule) !important;
+  gap: 0 !important;
+  background: var(--ed-band);
+}
+
+.v2-ticker-strip > * {
+  border: none !important;
+  border-right: 1px solid var(--ed-rule) !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  padding: 0.35rem 0.95rem !important;
+  transition: background-color 0.14s ease;
+}
+
+.v2-ticker-strip > *:last-child {
+  border-right: none !important;
+}
+
+.v2-ticker-strip > *:hover {
+  background: var(--ed-hover) !important;
+}
+
+.v2-ticker-price {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Articles with Related Markets — open 3-column editorial dispatches */
+.v3-mb-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  gap: 1.35rem 2rem !important;
+}
+@media (max-width: 960px) {
+  .v3-mb-grid {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+}
+
+article.v2-bento-card.v3-mb-card {
+  border: none !important;
+  border-top: 1px solid var(--ed-rule) !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  padding: 0.95rem 0.25rem 0.6rem !important;
+  transition: background-color 0.14s ease;
+}
+
+article.v2-bento-card.v3-mb-card:hover {
+  background: var(--ed-hover) !important;
+}
+
+/* Preserved by explicit user exception: Related Markets (Polymarket + Kalshi) & Correlation boxes retain their crisp bordered framing from prediction-markets.css */
+
+/* World Board inside Geopolitics / Earth desks */
+section.wb-panel,
+div.wb-summary-banner,
+div.wb-ctrl-group {
+  border: none !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+section.wb-panel {
+  border-top: 1px solid var(--ed-rule) !important;
+  padding: 1rem 0 !important;
+}
+
+div.wb-summary-banner {
+  border-top: 1px solid var(--ed-rule) !important;
+  border-bottom: 1px solid var(--ed-rule) !important;
+  background: var(--ed-band) !important;
+  padding: 0.65rem 0.75rem !important;
+}
+
+/* ----------------------------------------------------------------------------
+   4. DE-BOXIFY ALL NON-INTERACTIVE BADGES & MICRO-TAGS SITE-WIDE
+   ---------------------------------------------------------------------------- */
+span.v3-rank-badge,
+span.v2-factor-pill,
+span.v2-pill,
+span.v3-alert-tsunami,
+span.wb-quiet-pill,
+span.wb-badge,
+span.bulk-badge,
+span.ib-pill,
+span.rm-kpi,
+span.rm-air-badge,
+span.rm-genre-tag,
+span.rm-count-pill {
+  border: none !important;
+  box-shadow: none !important;
+  border-radius: 3px !important;
+}
+
+span.v2-factor-pill {
+  background: var(--ed-band) !important;
+  padding: 0.2rem 0.5rem !important;
+}
+
+span.v3-rank-badge {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.03em;
+  padding: 0.14rem 0.42rem !important;
+}
+
+/* ----------------------------------------------------------------------------
+   5. OPEN HAIRLINE TOOLBARS (v3-rank-bar & segmented toggles)
+   ---------------------------------------------------------------------------- */
+div.v3-rank-bar {
+  border: none !important;
+  border-top: 1px solid var(--ed-rule) !important;
+  border-bottom: 1px solid var(--ed-rule) !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  padding: 0.55rem 0 !important;
+  position: relative;
+}
+
+div.mode-toggle.v2-segmented {
+  border: none !important;
+  border-bottom: 1px solid var(--ed-rule) !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  padding: 0 !important;
+  gap: 0.25rem !important;
+}
+
+div.mode-toggle.v2-segmented button {
+  border: none !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  padding: 0.45rem 0.7rem !important;
+  color: var(--muted);
+  position: relative;
+}
+
+div.mode-toggle.v2-segmented button.on,
+div.mode-toggle.v2-segmented button[aria-pressed="true"] {
+  color: var(--text) !important;
+  font-weight: 600;
+}
+
+div.mode-toggle.v2-segmented button.on::after,
+div.mode-toggle.v2-segmented button[aria-pressed="true"]::after {
+  content: "";
+  position: absolute;
+  left: 0.35rem;
+  right: 0.35rem;
+  bottom: -1px;
+  height: 2px;
+  background: var(--accent);
+}
+
+.lm-recalc-readout {
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 0.72rem;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  padding: 0.1rem 0.35rem;
+  border-radius: 3px;
+  transition: background-color 0.25s ease, color 0.25s ease;
+}
+
+/* ----------------------------------------------------------------------------
+   6. EXPLORE — OPEN EDITORIAL DISPATCH GRID
+   ---------------------------------------------------------------------------- */
+article.card,
+article.card.v3-exp-card {
+  border: none !important;
+  border-top: 1px solid var(--ed-rule) !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  padding: 1rem 0.35rem 1.1rem !important;
+  transition: background-color 0.15s ease;
+}
+
+article.card:hover,
+article.card.v3-exp-card:hover {
+  background: var(--ed-hover) !important;
+  transform: none !important;
+}
+
+/* ----------------------------------------------------------------------------
+   7. MEASURED & FEEDS — OPEN KPI STAT RAIL + HAIRLINE PANELS & LEDGER
+   ---------------------------------------------------------------------------- */
+.v2-kpi-grid {
+  border-top: 1px solid var(--ed-rule-strong);
+  border-bottom: 1px solid var(--ed-rule);
+  background: var(--ed-band);
+  gap: 0 !important;
+  margin-bottom: 1.5rem !important;
+}
+
+div.v2-kpi-card {
+  border: none !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  padding: 1.05rem 1.25rem !important;
+  position: relative;
+}
+
+@media (min-width: 720px) {
+  .v2-kpi-grid > div.v2-kpi-card + div.v2-kpi-card {
+    border-left: 1px solid var(--ed-rule) !important;
+  }
+}
+
+div.v2-kpi-card strong,
+div.v2-kpi-card .v2-kpi-val {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+
+section.panel,
+section.panel.tight,
+section.bulk-hero.bulk-now-hero {
+  border: none !important;
+  border-top: 1px solid var(--ed-rule-strong) !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  padding: 1.35rem 0 1.6rem !important;
+  margin: 0 !important;
+}
+
+canvas.m-canvas {
+  border: none !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+}
+
+/* Feeds accordion & ledger rows (replaces 108 boxed feed cards) */
+details.feed-group {
+  border: none !important;
+  border-bottom: 1px solid var(--ed-rule-strong) !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  margin: 0 !important;
+}
+
+details.feed-group > summary {
+  padding: 0.9rem 0.25rem !important;
+  font-family: "Fraunces", Georgia, serif;
+  font-size: 1.04rem;
+}
+
+article.health {
+  border: none !important;
+  border-top: 1px solid var(--ed-rule) !important;
+  border-left: 2px solid transparent !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  padding: 0.75rem 0.75rem !important;
+  transition: background-color 0.14s ease;
+}
+
+article.health:hover {
+  background: var(--ed-hover) !important;
+}
+
+article.health.health-ok {
+  border-left-color: color-mix(in srgb, var(--good) 65%, transparent) !important;
+}
+
+article.health.health-warn,
+article.health.health-snapshot {
+  border-left-color: color-mix(in srgb, var(--info) 65%, transparent) !important;
+}
+
+article.health.health-err,
+article.health.health-error {
+  border-left-color: color-mix(in srgb, var(--danger) 75%, transparent) !important;
+}
+
+/* ----------------------------------------------------------------------------
+   8. DEEP NOW & AGENTS — OPEN EDITORIAL ROWS & SCHEMA COLUMNS
+/* ----------------------------------------------------------------------------
+   11. COMPLETE UNIFORMITY: BUTTON KPI CARDS, WB DETAILS, FILTER CHIPS & IB TAGS
+   ---------------------------------------------------------------------------- */
+.v2-kpi-card {
+  border: none !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  padding: 1.05rem 1.25rem !important;
+  text-align: left;
+  transition: background-color 0.14s ease;
+}
+
+button.v2-kpi-card:hover {
+  background: var(--ed-hover) !important;
+}
+
+@media (min-width: 720px) {
+  .v2-kpi-grid > .v2-kpi-card + .v2-kpi-card {
+    border-left: 1px solid var(--ed-rule) !important;
+  }
+}
+
+.wb-panel {
+  border: none !important;
+  border-top: 1px solid var(--ed-rule) !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  padding: 1rem 0 !important;
+}
+
+/* Open editorial filter chips across Explore, Feeds, and Deep now */
+.chip-row button,
+.v2-filter-row button,
+.filter-bar button.chip,
+.v3-explore-desks button,
+.v3-desk-chips button,
+.chips button {
+  border: none !important;
+  border-radius: 3px !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  color: var(--muted);
+  transition: color 0.14s ease, background-color 0.14s ease;
+}
+
+.chip-row button:hover,
+.v2-filter-row button:hover,
+.filter-bar button.chip:hover,
+.v3-explore-desks button:hover,
+.v3-desk-chips button:hover,
+.chips button:hover {
+  color: var(--text);
+  background: var(--ed-hover) !important;
+}
+
+.chip-row button.on,
+.chip-row button[aria-pressed="true"],
+.v2-filter-row button.on,
+.filter-bar button.chip.on,
+.v3-explore-desks button.on,
+.v3-desk-chips button.on,
+.chips button.on {
+  color: var(--text) !important;
+  background: var(--ed-tag-bg) !important;
+  font-weight: 600;
+}
+
+/* Intelligence badges (Explore / Observatory): flat tonal micro-tags, no 4-sided borders */
+.ib-badge,
+.ib-chip,
+.ib-tag,
+.ib-strip > span {
+  border: none !important;
+  border-radius: 3px !important;
+  box-shadow: none !important;
+}
