@@ -684,7 +684,7 @@ const CORE_ADAPTERS = [
           tags: ["sentiment", "crypto"],
           kind: "metric",
           metrics: { value: num(row.value), label: row.value_classification, alert: num(row.value) <= 25 },
-          key: row.timestamp,
+          key: "alternative-fng-latest",
         },
       ];
     },
@@ -1532,7 +1532,7 @@ const CORE_ADAPTERS = [
           kind: "metric",
           geo: { lat: json.latitude, lon: json.longitude, country: "US" },
           metrics: { temperature_c: temp, wind_kmh: wind[best], precipitation_mm: rain[best] },
-          key: times[best],
+          key: "open-meteo-phoenix",
         },
       ];
     },
@@ -1561,7 +1561,7 @@ const CORE_ADAPTERS = [
           tags: ["air-quality", "Phoenix"],
           kind: "metric",
           metrics: { us_aqi: aqi[index], pm2_5: pm[index] },
-          key: times[index],
+          key: "open-meteo-aq-phoenix",
         },
       ];
     },
@@ -1742,7 +1742,7 @@ const CORE_ADAPTERS = [
           tags: ["space-weather"],
           kind: "metric",
           metrics: { radio: num(radio), solar: num(solar), geomagnetic: num(geo), alert: num(geo) >= 1 || num(radio) >= 1 },
-          key: `${now.DateStamp}-${now.TimeStamp}`,
+          key: "swpc-scales-current",
         },
       ];
     },

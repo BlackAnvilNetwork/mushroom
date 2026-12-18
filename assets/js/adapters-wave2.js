@@ -279,7 +279,7 @@ function meteoCity(spec) {
           kind: "metric",
           metrics: { temp_f: num(c.temperature_2m), humidity: num(c.relative_humidity_2m), wind_mph: num(c.wind_speed_10m), weather_code: num(c.weather_code) },
           geo: { lat: spec.lat, lon: spec.lon, country: "US" },
-          key: `${spec.id}-${c.time}`,
+          key: spec.id,
         },
       ];
     },
@@ -819,7 +819,7 @@ export const WAVE2_ADAPTERS = [
           tags: ["BTC", "gemini"],
           kind: "metric",
           metrics: { price_usd: num(t.last), bid: num(t.bid), ask: num(t.ask), volume_btc: num(t.volume?.BTC) },
-          key: `gemini-btcusd-${t.volume?.timestamp || Date.now()}`,
+          key: "gemini-btcusd",
         },
       ];
     },
@@ -896,7 +896,7 @@ export const WAVE2_ADAPTERS = [
           tags: ["BTC", "bitstamp"],
           kind: "metric",
           metrics: { price_usd: num(t.last), high: num(t.high), low: num(t.low), change_pct: num(t.percent_change_24) },
-          key: `bitstamp-btcusd-${t.timestamp}`,
+          key: "bitstamp-btcusd",
         },
       ];
     },
@@ -1485,7 +1485,7 @@ export const WAVE2_ADAPTERS = [
           kind: "metric",
           metrics: { discharge_cfs: num(point.value) },
           geo: geo ? { lat: geo.latitude, lon: geo.longitude, country: "US" } : null,
-          key: `water-${site.siteCode?.[0]?.value}-${point.dateTime}`,
+          key: `water-${site.siteCode?.[0]?.value || "site"}`,
         };
       });
     },
@@ -1627,7 +1627,7 @@ export const WAVE2_ADAPTERS = [
           kind: "metric",
           metrics: { wave_height_m: num(c.wave_height), wave_period_s: num(c.wave_period), swell_m: num(c.swell_wave_height) },
           geo: { lat: loc.latitude, lon: loc.longitude, country: null },
-          key: `marine-${names[i]}-${c.time}`,
+          key: `marine-${names[i]}`,
         };
       });
     },
@@ -1646,7 +1646,7 @@ export const WAVE2_ADAPTERS = [
       const records = objects.length
         ? objects.map((r) => ({ time: r.time_tag, kp: num(r.Kp ?? r.kp_index) }))
         : list.slice(1).map((r) => ({ time: r[0], kp: num(r[1]) }));
-      return records.slice(-8).reverse().map((r) => ({
+      return records.slice(-8).reverse().map((r, idx) => ({
         title: `Planetary Kp ${r.kp}`,
         summary: `NOAA planetary K-index ${r.kp} at ${r.time} UTC${r.kp >= 5 ? " (geomagnetic storm level)" : ""}.`,
         sound: `Planetary Kp index is ${r.kp}${r.kp >= 5 ? ", storm level" : ""}.`,
@@ -1655,7 +1655,7 @@ export const WAVE2_ADAPTERS = [
         tags: ["space-weather", "kp", "noaa"],
         kind: "metric",
         metrics: { kp: r.kp, alert: r.kp >= 5 },
-        key: `kp-${r.time}`,
+        key: `kp-slot-${idx}`,
       }));
     },
   }),
@@ -1681,7 +1681,7 @@ export const WAVE2_ADAPTERS = [
           tags: ["space-weather", "xray", "goes"],
           kind: "metric",
           metrics: { flux: num(latest.flux), peak_flux: num(peak.flux) },
-          key: `xray-${latest.time_tag}`,
+          key: "xray-primary-latest",
         },
       ];
     },

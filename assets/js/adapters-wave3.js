@@ -1301,7 +1301,7 @@ adapter({
         tags: ["weather"],
         kind: "metric",
         metrics: { temp_c: num(c.temperature_2m) },
-        key: c.time || "open_meteo_london",
+        key: "open_meteo_london",
       }];
     },
   }),
@@ -1325,7 +1325,7 @@ adapter({
         tags: ["weather"],
         kind: "metric",
         metrics: { temp_c: num(c.temperature_2m) },
-        key: c.time || "open_meteo_tokyo",
+        key: "open_meteo_tokyo",
       }];
     },
   }),

@@ -8,11 +8,12 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ADAPTERS } from "../assets/js/adapters.js";
 import { buildDigest } from "../assets/js/digest.js";
+import { sanitizeSignal } from "../assets/js/signal-hygiene.js";
 import { applyClusterBoost, dedupeSignals, mapPool, materialize } from "../assets/js/util.js";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const dataDir = join(root, "data");
-const REQUIRED = ["id", "title", "summary", "category", "source", "url", "timestamp", "metrics", "tags", "soundByte"];
+const REQUIRED = ["id", "title", "summary", "category", "source", "timestamp", "metrics", "tags", "soundByte"];
 
 const GDELT_ADAPTER = {
   id: "gdelt_events_15m",
@@ -172,7 +173,7 @@ if (gdeltPack.payload?.ok) {
 }
 
 const health = results.map((result) => result.health);
-let signals = applyClusterBoost(dedupeSignals(results.flatMap((result) => result.signals)));
+let signals = applyClusterBoost(dedupeSignals(results.flatMap((result) => result.signals))).map(sanitizeSignal);
 signals.sort((a, b) => b.score - a.score || Date.parse(b.timestamp) - Date.parse(a.timestamp));
 
 for (const signal of signals) {

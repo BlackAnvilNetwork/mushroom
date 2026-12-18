@@ -15,6 +15,7 @@ import { renderGdeltPulseSvg } from "./sparklines.js";
 import { renderTop100CryptoPanel } from "./measured-top100.js";
 import { classifyContentDesk, CONTENT_DESKS, matchesTierFilter, rankFeed, rankSignal, renderRankBadge, renderRankingBar } from "./ranking.js";
 import { buildCohortContext, buildIntelligenceProfile, renderBadgeStrip } from "./intelligence-badges.js";
+import { sanitizeSignal, sanitizeSignalUrl } from "./signal-hygiene.js";
 import {
   applyClusterBoost,
   dedupeSignals,
@@ -135,7 +136,7 @@ function adapterById(id) {
 function rebuild() {
   const merged = [];
   for (const list of state.bySource.values()) merged.push(...list);
-  state.signals = applyClusterBoost(dedupeSignals(merged));
+  state.signals = applyClusterBoost(dedupeSignals(merged)).map(sanitizeSignal);
   state.cohortCtx = buildCohortContext(state.signals);
   state.digest = buildDigest(state.signals, [...state.health.values()], new Date().toISOString(), ADAPTERS.length);
   scheduleRender();
@@ -769,7 +770,7 @@ function signalHref(signal) {
     const match = String(signal.metrics.pair).match(/([A-Z]{3})\s*\/\s*([A-Z]{3})/);
     if (match) return `https://www.google.com/finance/quote/${match[1]}-${match[2]}`;
   }
-  return httpUrl(signal.url);
+  return sanitizeSignalUrl(signal.url) || httpUrl(signal.url);
 }
 
 function signalTitle(signal) {
