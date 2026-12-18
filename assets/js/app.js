@@ -1,0 +1,864 @@
+import { ADAPTERS } from "./adapters.js";
+import { isFresh, SignalCache } from "./cache.js";
+import { moverStrip, renderCharts } from "./charts.js";
+import { buildDigest, digestMarkdown, digestPrompt } from "./digest.js";
+import {
+  applyClusterBoost,
+  dedupeSignals,
+  fmtAge,
+  fmtClock,
+  fmtUsd,
+  mapPool,
+  materialize,
+  PILLARS,
+} from "./util.js";
+
+const SWEEP_MS = 15 * 60 * 1000;
+const LS_SWEEP = "mushroom.lastSweep";
+const LS_THEME = "mushroom.theme";
+
+const state = {
+  signals: [],
+  bySource: new Map(),
+  health: new Map(),
+  catalog: null,
+  query: "",
+  pillar: "all",
+  source: "all",
+  sort: "score",
+  window: "all",
+  view: location.hash.replace("#", "") || "digest",
+  pageSize: 60,
+  cacheMode: "memory",
+  nextSweep: Date.now() + SWEEP_MS,
+  sweeping: false,
+  booted: false,
+};
+
+const cache = new SignalCache();
+const main = () => document.querySelector("#main");
+let renderQueued = false;
+
+const VIEWS = [
+  ["digest", "Digest"],
+  ["explore", "Explore"],
+  ["charts", "Charts"],
+  ["sources", "Sources"],
+  ["bulk", "100M+"],
+  ["agent", "Agents"],
+];
+
+function scheduleRender() {
+  if (renderQueued) return;
+  renderQueued = true;
+  requestAnimationFrame(() => {
+    renderQueued = false;
+    render();
+  });
+}
+
+function adapterById(id) {
+  return ADAPTERS.find((adapter) => adapter.id === id);
+}
+
+function rebuild() {
+  const merged = [];
+  for (const list of state.bySource.values()) merged.push(...list);
+  state.signals = applyClusterBoost(dedupeSignals(merged));
+  state.digest = buildDigest(state.signals, [...state.health.values()]);
+  scheduleRender();
+}
+
+function setHealth(entry) {
+  state.health.set(entry.sourceId, entry);
+}
+
+function applySignals(sourceId, signals) {
+  state.bySource.set(sourceId, signals);
+  rebuild();
+}
+
+async function loadJson(path) {
+  const response = await fetch(path);
+  if (!response.ok) throw new Error(`${path} HTTP ${response.status}`);
+  return response.json();
+}
+
+async function boot() {
+  bindShell();
+  const [seed, catalog] = await Promise.all([
+    loadJson("./data/seed-snapshot.json").catch((error) => ({ signals: [], health: [], error: error.message })),
+    loadJson("./data/sources-catalog.json").catch(() => null),
+  ]);
+  state.catalog = catalog;
+  for (const signal of seed.signals || []) {
+    if (!state.bySource.has(signal.sourceId)) state.bySource.set(signal.sourceId, []);
+    state.bySource.get(signal.sourceId).push(signal);
+  }
+  for (const row of seed.health || []) setHealth(row);
+  state.seedGeneratedAt = seed.generated_at || null;
+  rebuild();
+  state.cacheMode = await cache.open();
+  let cacheHits = 0;
+  for (const entry of cache.entries()) {
+    const seedRow = state.health.get(entry.sourceId);
+    const cacheTime = Date.parse(entry.fetchedAt || 0);
+    const seedTime = Date.parse(seedRow?.fetchedAt || 0);
+    if (entry.signals?.length && cacheTime >= seedTime) {
+      state.bySource.set(entry.sourceId, entry.signals);
+      setHealth(entry);
+      cacheHits += 1;
+    }
+  }
+  if (cacheHits) rebuild();
+  state.booted = true;
+  const stored = Number(localStorage.getItem(LS_SWEEP) || 0);
+  state.nextSweep = stored ? stored + SWEEP_MS : Date.now() + SWEEP_MS;
+  if (!stored || Date.now() >= state.nextSweep) {
+    refreshStale();
+  }
+  setInterval(tick, 1000);
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible" && Date.now() >= state.nextSweep) refreshStale();
+  });
+}
+
+function tick() {
+  const node = document.querySelector("#countdown");
+  if (!node) return;
+  const remain = state.nextSweep - Date.now();
+  node.textContent = state.sweeping ? "Sweeping…" : `Next sweep ${fmtClock(remain)}`;
+  if (!state.sweeping && remain <= 0 && document.visibilityState === "visible") refreshStale();
+}
+
+async function runAdapter(adapter, { force = false } = {}) {
+  if (adapter.delivery !== "browser_direct") {
+    const existing = state.health.get(adapter.id);
+    setHealth({
+      sourceId: adapter.id,
+      name: adapter.name,
+      status: "snapshot",
+      fetchedAt: existing?.fetchedAt || state.seedGeneratedAt,
+      ttlMinutes: adapter.ttlMinutes,
+      count: (state.bySource.get(adapter.id) || []).length,
+      latencyMs: null,
+      error: null,
+      delivery: "snapshot_json",
+    });
+    return;
+  }
+  const cached = cache.get(adapter.id);
+  if (!force && cached && isFresh({ ...cached, ttlMinutes: adapter.ttlMinutes })) {
+    applySignals(adapter.id, cached.signals);
+    setHealth(cached);
+    return;
+  }
+  const started = performance.now();
+  try {
+    const raw = await adapter.collect();
+    if (String(adapter.url).includes("coingecko")) await new Promise((resolve) => setTimeout(resolve, 400));
+    const fetchedAt = new Date().toISOString();
+    const signals = await materialize(adapter, raw, fetchedAt);
+    if (!signals.length) throw new Error("No items parsed");
+    const entry = {
+      sourceId: adapter.id,
+      name: adapter.name,
+      fetchedAt,
+      ttlMinutes: adapter.ttlMinutes,
+      signals,
+      status: "ok",
+      latencyMs: Math.round(performance.now() - started),
+      error: null,
+      count: signals.length,
+      delivery: "browser_direct",
+    };
+    await cache.put(entry);
+    setHealth(entry);
+    applySignals(adapter.id, signals);
+  } catch (error) {
+    const previous = state.bySource.get(adapter.id) || [];
+    setHealth({
+      sourceId: adapter.id,
+      name: adapter.name,
+      fetchedAt: cache.get(adapter.id)?.fetchedAt || state.health.get(adapter.id)?.fetchedAt || null,
+      ttlMinutes: adapter.ttlMinutes,
+      status: previous.length ? "degraded" : "error",
+      latencyMs: Math.round(performance.now() - started),
+      error: error.message || "Fetch failed",
+      count: previous.length,
+      delivery: "browser_direct",
+    });
+    scheduleRender();
+  }
+}
+
+async function refreshStale() {
+  if (state.sweeping) return;
+  state.sweeping = true;
+  scheduleRender();
+  const queue = [...ADAPTERS].sort((a, b) => a.priority - b.priority);
+  await mapPool(queue, (adapter) => runAdapter(adapter, { force: false }), { concurrency: 4 });
+  state.sweeping = false;
+  state.nextSweep = Date.now() + SWEEP_MS;
+  localStorage.setItem(LS_SWEEP, String(Date.now()));
+  scheduleRender();
+}
+
+async function refreshAll() {
+  if (state.sweeping) return;
+  state.sweeping = true;
+  scheduleRender();
+  const queue = [...ADAPTERS].sort((a, b) => a.priority - b.priority);
+  await mapPool(queue, (adapter) => runAdapter(adapter, { force: adapter.delivery === "browser_direct" }), { concurrency: 4 });
+  state.sweeping = false;
+  state.nextSweep = Date.now() + SWEEP_MS;
+  localStorage.setItem(LS_SWEEP, String(Date.now()));
+  scheduleRender();
+}
+
+function haystack(signal) {
+  if (!signal._hay) {
+    signal._hay = [signal.title, signal.summary, signal.soundByte, signal.source, signal.category, ...(signal.tags || [])]
+      .join(" ")
+      .toLowerCase();
+  }
+  return signal._hay;
+}
+
+function visibleSignals() {
+  const query = state.query.trim().toLowerCase();
+  const terms = query ? query.split(/\s+/).filter(Boolean) : [];
+  let rows = state.signals;
+  if (state.pillar !== "all") rows = rows.filter((signal) => signal.categoryId === state.pillar);
+  if (state.source !== "all") rows = rows.filter((signal) => signal.sourceId === state.source);
+  if (state.window !== "all") {
+    const span = state.window === "24h" ? 864e5 : state.window === "7d" ? 7 * 864e5 : 30 * 864e5;
+    const cut = Date.now() - span;
+    rows = rows.filter((signal) => Date.parse(signal.timestamp) >= cut);
+  }
+  if (terms.length) rows = rows.filter((signal) => terms.every((term) => haystack(signal).includes(term)));
+  rows = rows.slice();
+  if (state.sort === "time") rows.sort((a, b) => Date.parse(b.timestamp) - Date.parse(a.timestamp));
+  else if (state.sort === "relevance" && terms.length) {
+    rows.sort((a, b) => relevance(b, terms) - relevance(a, terms) || b.score - a.score);
+  } else rows.sort((a, b) => b.score - a.score || Date.parse(b.timestamp) - Date.parse(a.timestamp));
+  return rows;
+}
+
+function relevance(signal, terms) {
+  const hay = haystack(signal);
+  return terms.reduce((sum, term) => sum + (hay.includes(term) ? 1 : 0), 0) + signal.score;
+}
+
+function h(tag, attrs = {}, children = []) {
+  const node = document.createElement(tag);
+  for (const [key, value] of Object.entries(attrs)) {
+    if (value == null || value === false) continue;
+    if (key === "class") node.className = value;
+    else if (key === "dataset") Object.assign(node.dataset, value);
+    else if (key.startsWith("on") && typeof value === "function") node.addEventListener(key.slice(2).toLowerCase(), value);
+    else node.setAttribute(key, value);
+  }
+  const list = Array.isArray(children) ? children : [children];
+  for (const child of list) {
+    if (child == null || child === false) continue;
+    node.append(child.nodeType ? child : document.createTextNode(String(child)));
+  }
+  return node;
+}
+
+function render() {
+  paintChrome();
+  const root = main();
+  root.replaceChildren();
+  if (state.view === "explore") root.append(renderExplore());
+  else if (state.view === "charts") root.append(renderChartView());
+  else if (state.view === "sources") root.append(renderSources());
+  else if (state.view === "bulk") root.append(renderBulk());
+  else if (state.view === "agent") root.append(renderAgent());
+  else root.append(renderDigest());
+}
+
+function paintChrome() {
+  document.querySelectorAll("[data-view]").forEach((button) => {
+    button.setAttribute("aria-current", button.dataset.view === state.view ? "page" : "false");
+  });
+  const ok = [...state.health.values()].filter((row) => row.status === "ok").length;
+  const snap = [...state.health.values()].filter((row) => row.status === "snapshot").length;
+  const bad = [...state.health.values()].filter((row) => row.status === "error" || row.status === "degraded").length;
+  const live = document.querySelector("#live-stats");
+  if (live) {
+    live.textContent = `${state.signals.length.toLocaleString("en-US")} signals · ${ok} live · ${snap} snapshot · ${bad} degraded`;
+  }
+  const search = document.querySelector("#search");
+  if (search && search.value !== state.query && document.activeElement !== search) search.value = state.query;
+}
+
+function renderDigest() {
+  const digest = state.digest || buildDigest(state.signals, [...state.health.values()]);
+  const wrap = h("div", { class: "view" });
+  wrap.append(
+    h("section", { class: "hero" }, [
+      h("p", { class: "kicker" }, "15-minute giga-update"),
+      h("h1", {}, digest.headline),
+      h("p", { class: "hero-note" }, [
+        "Sound bytes from the latest fetch window. The cache refreshes on a 15-minute sweep and keeps slower sources on their own TTL.",
+      ]),
+    ]),
+  );
+  const movers = h("div", { class: "mover-row" });
+  movers.innerHTML = moverStrip(digest);
+  if (movers.childNodes.length) wrap.append(h("section", { class: "panel" }, [h("h2", {}, "Market tape"), movers]));
+
+  if (digest.alerts.length) {
+    const list = h("div", { class: "alert-row" });
+    for (const alert of digest.alerts.slice(0, 6)) {
+      const link = h("a", { href: alert.url || "#", target: "_blank", rel: "noreferrer" }, [
+        h("em", {}, alert.kind),
+        alert.title,
+      ]);
+      list.append(link);
+    }
+    wrap.append(h("section", { class: "panel" }, [h("h2", {}, "Alerts"), list]));
+  }
+
+  const grid = h("div", { class: "pillar-grid" });
+  for (const pillar of PILLARS) {
+    const card = h("article", { class: `pillar pillar-${pillar.id}` }, [
+      h("header", {}, [
+        h("h2", {}, pillar.label),
+        h(
+          "button",
+          {
+            type: "button",
+            class: "text-btn",
+            onClick: () => {
+              state.pillar = pillar.id;
+              state.view = "explore";
+              location.hash = "explore";
+              state.pageSize = 60;
+              render();
+            },
+          },
+          "Open desk",
+        ),
+      ]),
+    ]);
+    const items = digest.categories[pillar.id] || [];
+    if (!items.length) card.append(h("p", { class: "muted" }, "Waiting for this desk."));
+    for (const item of items) {
+      card.append(
+        h("a", { class: "byte", href: item.url || "#", target: "_blank", rel: "noreferrer" }, [
+          h("strong", {}, item.title),
+          h("span", {}, item.why_it_matters),
+          h("small", {}, `${item.source} · score ${item.score.toFixed(2)}`),
+        ]),
+      );
+    }
+    grid.append(card);
+  }
+  wrap.append(grid);
+  return wrap;
+}
+
+function renderExplore() {
+  const rows = visibleSignals();
+  const shown = rows.slice(0, state.pageSize);
+  const wrap = h("div", { class: "view" });
+  const sources = [...new Set(state.signals.map((signal) => signal.sourceId))].sort();
+  const controls = h("div", { class: "filters" }, [
+    h("label", {}, [
+      "Desk",
+      select(
+        "pillar",
+        [["all", "All desks"], ...PILLARS.map((pillar) => [pillar.id, pillar.label])],
+        state.pillar,
+        (value) => {
+          state.pillar = value;
+          state.pageSize = 60;
+        },
+      ),
+    ]),
+    h("label", {}, [
+      "Source",
+      select(
+        "source",
+        [["all", "All sources"], ...sources.map((id) => [id, adapterById(id)?.name || id])],
+        state.source,
+        (value) => {
+          state.source = value;
+          state.pageSize = 60;
+        },
+      ),
+    ]),
+    h("label", {}, [
+      "Sort",
+      select(
+        "sort",
+        [
+          ["score", "Signal score"],
+          ["time", "Recency"],
+          ["relevance", "Relevance"],
+        ],
+        state.sort,
+        (value) => {
+          state.sort = value;
+        },
+      ),
+    ]),
+    h("label", {}, [
+      "Window",
+      select(
+        "window",
+        [
+          ["all", "Any time"],
+          ["24h", "Past 24 hours"],
+          ["7d", "Past 7 days"],
+          ["30d", "Past 30 days"],
+        ],
+        state.window,
+        (value) => {
+          state.window = value;
+          state.pageSize = 60;
+        },
+      ),
+    ]),
+  ]);
+  wrap.append(h("div", { class: "view-head" }, [h("h1", {}, "Signal explorer"), h("p", {}, `${rows.length.toLocaleString("en-US")} match${rows.length === 1 ? "" : "es"}`)]));
+  wrap.append(controls);
+  const list = h("div", { class: "feed" });
+  if (!shown.length) list.append(h("p", { class: "empty" }, "Nothing in this slice. Clear a filter or wait for the next sweep."));
+  for (const signal of shown) list.append(signalCard(signal));
+  wrap.append(list);
+  if (rows.length > shown.length) {
+    wrap.append(
+      h(
+        "button",
+        {
+          type: "button",
+          class: "load-more",
+          onClick: () => {
+            state.pageSize += 60;
+            render();
+          },
+        },
+        `Show more · ${rows.length - shown.length} left`,
+      ),
+    );
+  }
+  return wrap;
+}
+
+function signalCard(signal) {
+  return h(
+    "article",
+    {
+      class: `card pillar-${signal.categoryId}`,
+      tabIndex: "0",
+      onClick: () => openDetail(signal.id),
+      onKeydown: (event) => {
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          openDetail(signal.id);
+        }
+      },
+    },
+    [
+      h("header", {}, [
+        h("span", { class: "pill" }, signal.category),
+        h("span", { class: "meta" }, `${signal.source} · ${fmtAge(signal.timestamp)}`),
+      ]),
+      h("h3", {}, signal.title),
+      h("p", {}, signal.soundByte),
+      h("footer", {}, [
+        h("span", {}, `score ${signal.score.toFixed(2)}`),
+        h("span", {}, signal.kind),
+        signal.url
+          ? h("a", { href: signal.url, target: "_blank", rel: "noreferrer", onClick: (event) => event.stopPropagation() }, "Open")
+          : null,
+      ]),
+    ],
+  );
+}
+
+function select(name, options, current, onChange) {
+  const node = h(
+    "select",
+    {
+      name,
+      onChange: (event) => {
+        onChange(event.target.value);
+        render();
+      },
+    },
+    options.map(([value, label]) => h("option", { value, selected: value === current ? "selected" : null }, label)),
+  );
+  return node;
+}
+
+function renderChartView() {
+  const wrap = h("div", { class: "view" });
+  wrap.append(h("div", { class: "view-head" }, [h("h1", {}, "Graphs"), h("p", {}, "Drawn from the signals currently in memory.")]));
+  const grid = h("div", { class: "chart-grid" });
+  grid.innerHTML = renderCharts(state.signals, state.health);
+  wrap.append(grid);
+  return wrap;
+}
+
+function renderSources() {
+  const wrap = h("div", { class: "view" });
+  const catalog = state.catalog?.sources || [];
+  const query = (state.sourceQuery || "").trim().toLowerCase();
+  const category = state.sourceCategory || "all";
+  const cors = state.sourceCors || "all";
+  const filtered = catalog.filter((source) => {
+    if (category !== "all" && source.category !== category) return false;
+    if (cors === "open" && !source.cors_open) return false;
+    if (cors === "snapshot" && source.cors_open) return false;
+    if (!query) return true;
+    return `${source.name} ${source.id} ${source.category_label} ${source.auth}`.toLowerCase().includes(query);
+  });
+  wrap.append(
+    h("div", { class: "view-head" }, [
+      h("h1", {}, "Source directory"),
+      h("p", {}, `${filtered.length} of ${catalog.length} verified sources. Live adapters are marked on the health strip.`),
+    ]),
+  );
+  const categories = [...new Set(catalog.map((source) => source.category_label))].sort();
+  wrap.append(
+    h("div", { class: "filters" }, [
+      h("label", {}, [
+        "Search",
+        h("input", {
+          type: "search",
+          value: state.sourceQuery || "",
+          placeholder: "Name, id, auth",
+          id: "source-search",
+          onInput: (event) => {
+            state.sourceQuery = event.target.value;
+            state.focusSourceSearch = true;
+            render();
+          },
+        }),
+      ]),
+      h("label", {}, [
+        "Category",
+        select(
+          "source-category",
+          [["all", "All categories"], ...categories.map((label) => [catalog.find((source) => source.category_label === label).category, label])],
+          category,
+          (value) => {
+            state.sourceCategory = value;
+          },
+        ),
+      ]),
+      h("label", {}, [
+        "Delivery",
+        select(
+          "cors",
+          [
+            ["all", "All"],
+            ["open", "CORS-open"],
+            ["snapshot", "Snapshot only"],
+          ],
+          cors,
+          (value) => {
+            state.sourceCors = value;
+          },
+        ),
+      ]),
+    ]),
+  );
+
+  const wired = h("div", { class: "health-list" });
+  const ordered = [...ADAPTERS].sort((a, b) => a.name.localeCompare(b.name));
+  for (const adapter of ordered) {
+    const row = state.health.get(adapter.id);
+    const status = row?.status || "pending";
+    const remain = row?.fetchedAt ? adapter.ttlMinutes * 60000 - (Date.now() - Date.parse(row.fetchedAt)) : null;
+    wired.append(
+      h("article", { class: `health health-${status}` }, [
+        h("header", {}, [
+          h("strong", {}, adapter.name),
+          h("span", { class: `status status-${status}` }, status),
+        ]),
+        h("p", {}, [
+          `${adapter.categoryLabel} · cache ${adapter.ttlMinutes}m · ${adapter.delivery === "browser_direct" ? "browser" : "snapshot"}`,
+        ]),
+        h("p", { class: "muted" }, [
+          row?.count != null ? `${row.count} signals` : "not loaded",
+          row?.latencyMs != null ? ` · ${row.latencyMs} ms` : "",
+          remain != null ? ` · ${remain > 0 ? `${fmtClock(remain)} left` : "due"}` : "",
+          row?.error ? ` · ${row.error}` : "",
+        ]),
+        adapter.delivery === "browser_direct"
+          ? h(
+              "button",
+              {
+                type: "button",
+                class: "text-btn",
+                onClick: () => runAdapter(adapter, { force: true }),
+              },
+              "Refresh source",
+            )
+          : h("span", { class: "muted" }, "Served from the committed snapshot."),
+      ]),
+    );
+  }
+  wrap.append(h("section", {}, [h("h2", {}, `Wired adapters · ${ADAPTERS.length}`), wired]));
+
+  const table = h("div", { class: "directory" });
+  for (const source of filtered) {
+    table.append(
+      h("article", { class: "dir-card" }, [
+        h("header", {}, [
+          h("strong", {}, source.name),
+          h("span", { class: source.cors_open ? "status status-ok" : "status status-snapshot" }, source.cors_open ? "CORS open" : "snapshot"),
+        ]),
+        h("p", {}, `${source.category_label} · ${source.format} · ${source.method} · auth ${source.auth}`),
+        h("p", { class: "muted" }, [
+          `Cache ${source.suggested_cache_minutes}m · probe ${source.latency_ms} ms · ${source.sample_item_count_per_pull} ${source.count_unit || "items"}`,
+        ]),
+        h("p", { class: "muted" }, source.rate_limit_notes || ""),
+        h("a", { href: source.url, target: "_blank", rel: "noreferrer" }, "Endpoint"),
+      ]),
+    );
+  }
+  wrap.append(h("section", {}, [h("h2", {}, "Full verified catalog"), table]));
+  if (state.focusSourceSearch) {
+    queueMicrotask(() => {
+      const field = document.querySelector("#source-search");
+      if (!field) return;
+      const pos = field.value.length;
+      field.focus();
+      field.setSelectionRange(pos, pos);
+      state.focusSourceSearch = false;
+    });
+  }
+  return wrap;
+}
+
+function heroNumber(text) {
+  const match = String(text || "").match(/(\d{1,3}(?:,\d{3})+|\d{6,})/);
+  return match ? match[1] : "";
+}
+
+const BULK_QUERIES = [
+  ["OpenAlex", (q) => `https://api.openalex.org/works?search=${encodeURIComponent(q)}`],
+  ["Crossref", (q) => `https://api.crossref.org/works?query=${encodeURIComponent(q)}`],
+  ["Wikidata", (q) => `https://www.wikidata.org/w/index.php?search=${encodeURIComponent(q)}`],
+  ["English Wikipedia", (q) => `https://en.wikipedia.org/w/index.php?search=${encodeURIComponent(q)}`],
+  ["GitHub", (q) => `https://github.com/search?q=${encodeURIComponent(q)}&type=repositories`],
+  ["GLEIF", (q) => `https://search.gleif.org/#/search/simple/${encodeURIComponent(q)}`],
+  ["SEC EDGAR", (q) => `https://efts.sec.gov/LATEST/search-index?q=${encodeURIComponent(q)}&dateRange=custom&startdt=2020-01-01&enddt=2026-12-31`],
+  ["ClinicalTrials", (q) => `https://clinicaltrials.gov/search?term=${encodeURIComponent(q)}`],
+  ["arXiv", (q) => `https://export.arxiv.org/api/query?search_query=all:${encodeURIComponent(q)}&max_results=10`],
+];
+
+function renderBulk() {
+  const wrap = h("div", { class: "view" });
+  const sets = state.catalog?.bulk_datasets || [];
+  wrap.append(
+    h("div", { class: "view-head" }, [
+      h("h1", {}, "Bulk corpora over 100 million"),
+      h("p", {}, "OpenAlex or Crossref alone clears 100M records. These stay outside the 15-minute browser sweep."),
+    ]),
+  );
+  const grid = h("div", { class: "bulk-grid" });
+  for (const dataset of sets) {
+    const stat = heroNumber(dataset.measured) || heroNumber(dataset.estimate);
+    const query = BULK_QUERIES.find(([name]) => dataset.name.startsWith(name));
+    const card = h("article", { class: "bulk-card" }, [
+      h("p", { class: "stat" }, stat || "—"),
+      h("h2", {}, dataset.name),
+      h("p", {}, dataset.estimate || ""),
+      h("p", { class: "muted" }, dataset.measured || ""),
+      h("p", { class: "muted" }, `Cadence ${dataset.cadence}`),
+      h("a", { href: dataset.url, target: "_blank", rel: "noreferrer" }, "Direct endpoint"),
+    ]);
+    if (query) {
+      const input = h("input", { type: "search", placeholder: `Search ${query[0]}`, "aria-label": `Search ${dataset.name}` });
+      card.append(
+        h("form", {
+          class: "inline-search",
+          onSubmit: (event) => {
+            event.preventDefault();
+            const term = input.value.trim();
+            if (!term) return;
+            window.open(query[1](term), "_blank", "noopener");
+          },
+        }, [input, h("button", { type: "submit" }, "Open")]),
+      );
+    }
+    grid.append(card);
+  }
+  wrap.append(grid);
+  return wrap;
+}
+
+function renderAgent() {
+  const digest = state.digest || buildDigest(state.signals);
+  const wrap = h("div", { class: "view" });
+  wrap.append(
+    h("div", { class: "view-head" }, [
+      h("h1", {}, "Agent toolkit"),
+      h("p", {}, "Copy the current 15-minute digest, or fetch the static JSON that ships with the site."),
+    ]),
+  );
+  const actions = h("div", { class: "agent-actions" }, [
+    h("button", { type: "button", onClick: () => copyText(JSON.stringify(digest, null, 2), "Digest JSON copied") }, "Copy digest JSON"),
+    h("button", { type: "button", onClick: () => copyText(digestMarkdown(digest), "Markdown copied") }, "Copy Markdown"),
+    h("button", { type: "button", onClick: () => copyText(digestPrompt(digest), "Prompt copied") }, "Copy LLM context"),
+  ]);
+  wrap.append(actions);
+  wrap.append(h("p", { id: "copy-status", class: "muted", "aria-live": "polite" }, ""));
+  const links = h("ul", { class: "agent-links" });
+  for (const [href, label] of [
+    ["./data/digest.json", "Seed digest JSON"],
+    ["./data/manifest.json", "Fetch manifest"],
+    ["./data/seed-snapshot.json", "Seed signals"],
+    ["./data/search-index.json", "Compact search index"],
+    ["./data/sources-catalog.json", "210-source catalog"],
+    ["./data/sources.json", "Catalog copy for agents"],
+  ]) {
+    links.append(h("li", {}, [h("a", { href, target: "_blank", rel: "noreferrer" }, label), h("code", {}, href.replace("./", ""))]));
+  }
+  wrap.append(h("section", { class: "panel" }, [h("h2", {}, "Static JSON"), links]));
+  const pre = h("pre", { class: "digest-preview" }, digest.headline);
+  wrap.append(h("section", { class: "panel" }, [h("h2", {}, "Headline in this browser"), pre]));
+  return wrap;
+}
+
+async function copyText(text, message) {
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch {
+    const area = h("textarea", { class: "offscreen" }, text);
+    document.body.append(area);
+    area.select();
+    document.execCommand("copy");
+    area.remove();
+  }
+  const status = document.querySelector("#copy-status");
+  if (status) status.textContent = message;
+}
+
+function openDetail(id) {
+  const signal = state.signals.find((item) => item.id === id);
+  if (!signal) return;
+  const dialog = document.querySelector("#detail");
+  const metrics = Object.entries(signal.metrics || {}).filter(([, value]) => value != null && value !== "");
+  dialog.replaceChildren(
+    h("article", { class: "detail" }, [
+      h("header", {}, [
+        h("span", { class: "pill" }, signal.category),
+        h("button", { type: "button", class: "text-btn", onClick: () => dialog.close() }, "Close"),
+      ]),
+      h("h2", {}, signal.title),
+      h("p", { class: "lead" }, signal.soundByte),
+      h("p", {}, signal.summary),
+      h("dl", {}, [
+        h("div", {}, [h("dt", {}, "Source"), h("dd", {}, signal.source)]),
+        h("div", {}, [h("dt", {}, "When"), h("dd", {}, `${signal.timestamp} · ${fmtAge(signal.timestamp)}`)]),
+        h("div", {}, [h("dt", {}, "Score"), h("dd", {}, signal.score.toFixed(3))]),
+        h("div", {}, [h("dt", {}, "Delivery"), h("dd", {}, signal.delivery || "")]),
+        h("div", {}, [h("dt", {}, "Kind"), h("dd", {}, signal.kind)]),
+      ]),
+      metrics.length
+        ? h(
+            "ul",
+            { class: "metric-list" },
+            metrics.map(([key, value]) => h("li", {}, [h("span", {}, key), h("b", {}, formatMetric(key, value))])),
+          )
+        : null,
+      signal.tags?.length ? h("p", { class: "tags" }, signal.tags.map((tag) => h("span", {}, tag))) : null,
+      h("div", { class: "detail-actions" }, [
+        signal.url ? h("a", { class: "button", href: signal.url, target: "_blank", rel: "noreferrer" }, "Open original") : null,
+        h(
+          "button",
+          {
+            type: "button",
+            onClick: () => copyText(JSON.stringify(signal, null, 2), "Signal JSON copied"),
+          },
+          "Copy signal JSON",
+        ),
+      ]),
+    ]),
+  );
+  if (!dialog.open) dialog.showModal();
+}
+
+function formatMetric(key, value) {
+  if (typeof value === "number" && /usd|price|tvl|debt|market_cap|amount/i.test(key)) return fmtUsd(value);
+  if (typeof value === "number" && /pct|change/i.test(key)) return `${value > 0 ? "+" : ""}${value.toFixed(2)}%`;
+  if (typeof value === "number") return value.toLocaleString("en-US", { maximumFractionDigits: 2 });
+  return String(value);
+}
+
+function bindShell() {
+  document.querySelectorAll("[data-view]").forEach((button) => {
+    button.addEventListener("click", () => {
+      state.view = button.dataset.view;
+      if (state.view !== "explore") {
+        state.query = "";
+        input.value = "";
+      }
+      location.hash = state.view;
+      render();
+    });
+  });
+  const form = document.querySelector("#search-form");
+  const input = document.querySelector("#search");
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    state.query = input.value;
+    state.view = "explore";
+    location.hash = "explore";
+    state.pageSize = 60;
+    render();
+  });
+  const onSearchInput = () => {
+    state.query = input.value;
+    if (state.view === "explore") {
+      state.pageSize = 60;
+      scheduleRender();
+    }
+  };
+  input.addEventListener("input", onSearchInput);
+  input.addEventListener("search", onSearchInput);
+  document.querySelector("#refresh").addEventListener("click", () => refreshAll());
+  const themeButton = document.querySelector("#theme");
+  themeButton.addEventListener("click", () => {
+    const next = document.documentElement.dataset.theme === "light" ? "dark" : "light";
+    document.documentElement.dataset.theme = next;
+    localStorage.setItem(LS_THEME, next);
+    themeButton.textContent = next === "light" ? "Dark" : "Light";
+    themeButton.setAttribute("aria-pressed", next === "light" ? "true" : "false");
+  });
+  themeButton.textContent = document.documentElement.dataset.theme === "light" ? "Dark" : "Light";
+  window.addEventListener("hashchange", () => {
+    const next = location.hash.replace("#", "");
+    if (VIEWS.some(([id]) => id === next) && next !== state.view) {
+      state.view = next;
+      render();
+    }
+  });
+  document.addEventListener("keydown", (event) => {
+    const tag = document.activeElement?.tagName;
+    if (event.key === "/" && tag !== "INPUT" && tag !== "TEXTAREA" && tag !== "SELECT") {
+      event.preventDefault();
+      input.focus();
+      input.select();
+    }
+    if (event.key === "Escape") {
+      document.querySelector("#detail")?.close();
+    }
+  });
+  document.querySelector("#detail").addEventListener("click", (event) => {
+    if (event.target.id === "detail") event.currentTarget.close();
+  });
+}
+
+boot().catch((error) => {
+  main().replaceChildren(h("p", { class: "empty" }, `Mushroom failed to start: ${error.message}`));
+});

@@ -1,0 +1,486 @@
+{
+  "generated_at": "2026-12-18T07:04:38.561Z",
+  "window_minutes": 15,
+  "headline": "Crypto sentiment is Extreme Fear at 10 on the Fear & Greed index. Bitcoin is $44,817 (-0.6% 24h). Fast Company: Who’s to blame for the Nvidia scandal? According to Howard Lutnick, it’s not Howard Lutnick. Hacker News: Mistral 5 Nano and Flash. Trending: Senators question Howard Lutnick. Largest quake in the USGS day feed is M5.2 — 52 km ENE of Ossora, Russia.",
+  "categories": {
+    "business": [
+      {
+        "title": "Who’s to blame for the Nvidia scandal? According to Howard Lutnick, it’s not Howard Lutnick",
+        "why_it_matters": "Secretary of Commerce Howard Lutnick was all smiles before the start of his congressional testimony Thursday, taking the unusual step of greeting members of the Senate Committee o…",
+        "url": "https://www.fastcompany.com/91659218/whos-to-blame-for-the-nvidia-scandal-according-to-howard-lutnick-its-not-howard-lutnick",
+        "score": 0.72,
+        "source": "Fast Company",
+        "source_id": "fastcompany_rss",
+        "timestamp": "2026-12-17T21:15:28.000Z"
+      },
+      {
+        "title": "Class III: Pfizer Inc.",
+        "why_it_matters": "Class III by Pfizer Inc. in New York, NY.",
+        "url": "https://api.fda.gov/drug/enforcement.json?search=recall_number:D-1443-2014&limit=1",
+        "score": 0.715,
+        "source": "openFDA enforcement",
+        "source_id": "openfda_enforcement",
+        "timestamp": "2026-12-18T07:04:14.667Z"
+      },
+      {
+        "title": "Class II: Little Moon Essentials LLC",
+        "why_it_matters": "Class II by Little Moon Essentials LLC in Dania Beach, FL.",
+        "url": "https://api.fda.gov/drug/enforcement.json?search=recall_number:D-0572-2024&limit=1",
+        "score": 0.715,
+        "source": "openFDA enforcement",
+        "source_id": "openfda_enforcement",
+        "timestamp": "2026-12-18T07:04:14.667Z"
+      },
+      {
+        "title": "Congress passes bill banning Chinese vehicles in U.S., sends to Trump",
+        "why_it_matters": "The bipartisan bill, known as the Connected Vehicle Security Act of 2026, marks a significant protectionist step for the country's automotive industry.",
+        "url": "https://www.cnbc.com/2026/12/17/connected-vehicle-security-act-china-us-car-restrictions.html",
+        "score": 0.708,
+        "source": "CNBC Business",
+        "source_id": "cnbc_business_rss",
+        "timestamp": "2026-12-17T19:58:18.000Z"
+      }
+    ],
+    "tech": [
+      {
+        "title": "Mistral 5 Nano and Flash",
+        "why_it_matters": "Mistral 5 Nano and Flash · 1224 points on Hacker News.",
+        "url": "https://mistral.ai/news/mistral-5/",
+        "score": 0.811,
+        "source": "Hacker News",
+        "source_id": "hn_algolia_front",
+        "timestamp": "2026-12-17T18:33:57.000Z"
+      },
+      {
+        "title": "1Password autofill leaked name, email and partial card numbers",
+        "why_it_matters": "1Password autofill leaked name, email and partial card numbers · 429 points on Hacker News.",
+        "url": "https://www.terra.security/blog/1leak-1password-autofill-leak",
+        "score": 0.803,
+        "source": "Hacker News",
+        "source_id": "hn_algolia_front",
+        "timestamp": "2026-12-17T17:43:42.000Z"
+      },
+      {
+        "title": "Illusio in Transition: Beliefs in Creative Work as expressed by Western Nationals' experiences of working in the People's Republic of China",
+        "why_it_matters": "Illusio in Transition: Beliefs in Creative Work as expressed by Western Nationals' experiences of working in the People's Republic of China",
+        "url": "https://doi.org/10.25907/01154",
+        "score": 0.755,
+        "source": "OpenAlex",
+        "source_id": "openalex_recent",
+        "timestamp": "2027-12-17T00:00:00.000Z"
+      },
+      {
+        "title": "Die juristische Persona: Eine Wissensgeschichte des Richters und der Rechtsprechung 1870–1930",
+        "why_it_matters": "Die juristische Persona: Eine Wissensgeschichte des Richters und der Rechtsprechung 1870–1930",
+        "url": "https://doi.org/10.12907/978-3-593-46236-3",
+        "score": 0.715,
+        "source": "OpenAlex",
+        "source_id": "openalex_recent",
+        "timestamp": "2027-12-16T00:00:00.000Z"
+      }
+    ],
+    "markets": [
+      {
+        "title": "Bitcoin",
+        "why_it_matters": "Bitcoin $44,817 (-0.6% 24h), rank 1.",
+        "url": "https://www.coingecko.com/en/coins/bitcoin",
+        "score": 0.661,
+        "source": "CoinGecko markets",
+        "source_id": "coingecko_markets",
+        "timestamp": "2026-12-18T07:02:57.000Z"
+      },
+      {
+        "title": "Crypto Extreme Fear",
+        "why_it_matters": "Crypto Fear & Greed is 10 — Extreme Fear.",
+        "url": "https://alternative.me/crypto/fear-and-greed-index/",
+        "score": 0.833,
+        "source": "Fear & Greed",
+        "source_id": "alternative_fng",
+        "timestamp": "2026-12-18T00:00:00.000Z"
+      },
+      {
+        "title": "Euro area inflation",
+        "why_it_matters": "EU HICP inflation is 2.3% (2025-12).",
+        "url": "https://ec.europa.eu/eurostat/databrowser/view/prc_hicp_manr/default/table",
+        "score": 0.223,
+        "source": "Eurostat HICP",
+        "source_id": "eurostat_hicp",
+        "timestamp": "2026-02-06T22:00:00.000Z"
+      },
+      {
+        "title": "Optimism Bridge",
+        "why_it_matters": "Optimism Bridge TVL $691.69M (+63.7% 1d).",
+        "url": "https://app.optimism.io/bridge/deposit",
+        "score": 0.934,
+        "source": "DefiLlama protocols",
+        "source_id": "defillama_protocols",
+        "timestamp": "2026-12-18T07:04:17.753Z"
+      }
+    ],
+    "trending": [
+      {
+        "title": "US Commerce chief Howard Lutnick denies criticism over Nvidia scandal",
+        "why_it_matters": "In a bad-tempered Senate hearing, Howard Lutnick denied he was \"soft\" on national security and rejected calls to resign for a failure of oversight of Nvidia chip sales to China.",
+        "url": "https://www.dw.com/en/us-commerce-chief-howard-lutnick-denies-criticism-over-nvidia-scandal/a-80260301?maca=en-rss-en-all-1573-rdf",
+        "score": 0.745,
+        "source": "Deutsche Welle",
+        "source_id": "dw_rss",
+        "timestamp": "2026-12-17T23:36:00.000Z"
+      },
+      {
+        "title": "Senators Skewer Howard Lutnick on Nvidia, Chips and China",
+        "why_it_matters": "Commerce Secretary Howard Lutnick faced a grilling from the Senate on Thursday over his treatment of Nvidia and technology sales his department oversees.",
+        "url": "https://www.nytimes.com/2026/12/17/business/economy/lutnick-nvidia-testimony-congress.html",
+        "score": 0.74,
+        "source": "NYT front",
+        "source_id": "nyt_home_rss",
+        "timestamp": "2026-12-17T23:09:06.000Z"
+      },
+      {
+        "title": "Trump’s Grip on G.O.P. Seems to Break as Republicans Override Epstein Bill Veto and Grill Lutnick",
+        "why_it_matters": "Lawmakers overrode a veto, grilled the president’s commerce secretary and derailed his loyalist nominee for a key post. Few Republicans expressed concern about incurring his wrath.",
+        "url": "https://www.nytimes.com/2026/12/17/us/politics/trump-republicans-epstein-veto-congress.html",
+        "score": 0.735,
+        "source": "NYT front",
+        "source_id": "nyt_home_rss",
+        "timestamp": "2026-12-17T22:37:50.000Z"
+      },
+      {
+        "title": "Atomic Habits",
+        "why_it_matters": "Atomic Habits is trending on Open Library.",
+        "url": "https://openlibrary.org/works/OL17930368W",
+        "score": 0.715,
+        "source": "Open Library",
+        "source_id": "openlibrary_trending",
+        "timestamp": "2026-12-18T07:04:18.322Z"
+      }
+    ],
+    "world": [
+      {
+        "title": "M 5.2 - 52 km ENE of Ossora, Russia",
+        "why_it_matters": "M 5.2 - 52 km ENE of Ossora, Russia",
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/us7000u6ya",
+        "score": 0.848,
+        "source": "USGS earthquakes",
+        "source_id": "usgs_all_day",
+        "timestamp": "2026-12-18T03:45:23.218Z"
+      },
+      {
+        "title": "High Wind Warning · Eastern Glacier, Western Toole, and Central Pondera",
+        "why_it_matters": "High Wind Warning issued December 17 at 11:45PM MST until December 18 at 5:00PM MST by NWS Great Falls MT",
+        "url": "http://www.weather.gov/",
+        "score": 0.931,
+        "source": "NWS alerts",
+        "source_id": "nws_alerts",
+        "timestamp": "2026-12-18T06:45:00.000Z"
+      },
+      {
+        "title": "High Wind Warning · East Glacier Park Region; Northern High Plains; Southern Rocky Mountain Front;…",
+        "why_it_matters": "High Wind Warning issued December 17 at 11:45PM MST until December 18 at 5:00PM MST by NWS Great Falls MT",
+        "url": "http://www.weather.gov/",
+        "score": 0.931,
+        "source": "NWS alerts",
+        "source_id": "nws_alerts",
+        "timestamp": "2026-12-18T06:45:00.000Z"
+      },
+      {
+        "title": "Asteroid 2019 YZ3",
+        "why_it_matters": "(2019 YZ3) passes within 8,786,966 km on 2026-12-25.",
+        "url": "https://ssd.jpl.nasa.gov/tools/sbdb_lookup.html",
+        "score": 0.859,
+        "source": "NASA NEO",
+        "source_id": "nasa_neo",
+        "timestamp": "2026-12-25T00:00:00.000Z"
+      }
+    ],
+    "jobs": [
+      {
+        "title": "Senior Systems Software Engineer, GPU Compute · Nebius",
+        "why_it_matters": "Nebius is hiring Senior Systems Software Engineer, GPU Compute.",
+        "url": "https://www.arbeitnow.com/jobs/companies/nebius/senior-systems-software-engineer-gpu-compute-415297",
+        "score": 0.795,
+        "source": "Arbeitnow",
+        "source_id": "arbeitnow",
+        "timestamp": "2026-12-18T03:55:25.000Z"
+      },
+      {
+        "title": "Full Stack Engineer, Developer & End User Experience Platform · Stripe",
+        "why_it_matters": "Stripe is hiring Full Stack Engineer, Developer & End User Experience Platform.",
+        "url": "https://stripe.com/jobs/search?gh_jid=6567104",
+        "score": 0.735,
+        "source": "Greenhouse · Stripe",
+        "source_id": "greenhouse_stripe",
+        "timestamp": "2026-12-17T22:38:22.000Z"
+      },
+      {
+        "title": "Principal Full Stack Software Engineer, ChatSRE · OpenAI",
+        "why_it_matters": "OpenAI is hiring Principal Full Stack Software Engineer, ChatSRE in Mountain View.",
+        "url": "https://jobs.ashbyhq.com/openai/ee38846e-d933-4711-a406-892c3872833e",
+        "score": 0.714,
+        "source": "Ashby · OpenAI",
+        "source_id": "ashby_openai",
+        "timestamp": "2026-12-18T00:27:09.590Z"
+      },
+      {
+        "title": "Customer Success Engineer - CSE / Sr. CSE (US) · ArmorCode Inc.",
+        "why_it_matters": "ArmorCode Inc. listed Customer Success Engineer - CSE / Sr. CSE (US) on Jobicy.",
+        "url": "https://jobicy.com/jobs/169694-customer-success-engineer-cse-sr-cse-us",
+        "score": 0.702,
+        "source": "Jobicy",
+        "source_id": "jobicy",
+        "timestamp": "2026-12-18T02:52:08.000Z"
+      }
+    ]
+  },
+  "movers": {
+    "crypto": [
+      {
+        "name": "Bitcoin",
+        "symbol": "BTC",
+        "change_pct": -0.55798,
+        "price_usd": 44817,
+        "url": "https://www.coingecko.com/en/coins/bitcoin"
+      },
+      {
+        "name": "Hedera",
+        "symbol": "HBAR",
+        "change_pct": 4.3313,
+        "price_usd": 0.04693203,
+        "url": "https://www.coingecko.com/en/coins/hedera-hashgraph"
+      },
+      {
+        "name": "Sui",
+        "symbol": "SUI",
+        "change_pct": 3.38769,
+        "price_usd": 0.564334,
+        "url": "https://www.coingecko.com/en/coins/sui"
+      },
+      {
+        "name": "Figure Heloc",
+        "symbol": "FIGR_HELOC",
+        "change_pct": -3.12823,
+        "price_usd": 1.014,
+        "url": "https://www.coingecko.com/en/coins/figure-heloc"
+      },
+      {
+        "name": "Chainlink",
+        "symbol": "LINK",
+        "change_pct": 3.02887,
+        "price_usd": 7.6,
+        "url": "https://www.coingecko.com/en/coins/chainlink"
+      },
+      {
+        "name": "Bitcoin Cash",
+        "symbol": "BCH",
+        "change_pct": -2.51193,
+        "price_usd": 177.95,
+        "url": "https://www.coingecko.com/en/coins/bitcoin-cash"
+      },
+      {
+        "name": "Hyperliquid",
+        "symbol": "HYPE",
+        "change_pct": -2.28606,
+        "price_usd": 63.82,
+        "url": "https://www.coingecko.com/en/coins/hyperliquid"
+      },
+      {
+        "name": "LEO Token",
+        "symbol": "LEO",
+        "change_pct": -2.22592,
+        "price_usd": 8.97,
+        "url": "https://www.coingecko.com/en/coins/leo-token"
+      }
+    ],
+    "fx": [
+      {
+        "pair": "USD/EUR",
+        "rate": 0.93362,
+        "url": "https://www.frankfurter.app/"
+      },
+      {
+        "pair": "USD/GBP",
+        "rate": 0.78282,
+        "url": "https://www.frankfurter.app/"
+      },
+      {
+        "pair": "USD/JPY",
+        "rate": 161.19,
+        "url": "https://www.frankfurter.app/"
+      },
+      {
+        "pair": "USD/CHF",
+        "rate": 0.86845,
+        "url": "https://www.frankfurter.app/"
+      },
+      {
+        "pair": "USD/CAD",
+        "rate": 1.4438,
+        "url": "https://www.frankfurter.app/"
+      },
+      {
+        "pair": "USD/AUD",
+        "rate": 1.5527,
+        "url": "https://www.frankfurter.app/"
+      },
+      {
+        "pair": "USD/CNY",
+        "rate": 6.7051,
+        "url": "https://www.frankfurter.app/"
+      },
+      {
+        "pair": "USD/INR",
+        "rate": 92.3,
+        "url": "https://www.frankfurter.app/"
+      }
+    ],
+    "markets": [
+      {
+        "name": "Ethereum",
+        "tvl_usd": 31539076141.905277,
+        "url": "https://defillama.com/chain/Ethereum"
+      },
+      {
+        "name": "Solana",
+        "tvl_usd": 3913999931.666783,
+        "url": "https://defillama.com/chain/Solana"
+      },
+      {
+        "name": "Tron",
+        "tvl_usd": 3893009192.251882,
+        "url": "https://defillama.com/chain/Tron"
+      },
+      {
+        "name": "Base",
+        "tvl_usd": 3771221012.2591634,
+        "url": "https://defillama.com/chain/Base"
+      },
+      {
+        "name": "BSC",
+        "tvl_usd": 3543569484.754892,
+        "url": "https://defillama.com/chain/BSC"
+      },
+      {
+        "name": "Hyperliquid L1",
+        "tvl_usd": 2224056501.8603153,
+        "url": "https://defillama.com/chain/Hyperliquid%20L1"
+      }
+    ]
+  },
+  "alerts": [
+    {
+      "kind": "earthquake",
+      "title": "M 5.2 - 52 km ENE of Ossora, Russia",
+      "url": "https://earthquake.usgs.gov/earthquakes/eventpage/us7000u6ya",
+      "severity": 5.2
+    },
+    {
+      "kind": "earthquake",
+      "title": "M 5.2 - 59 km ENE of Ossora, Russia",
+      "url": "https://earthquake.usgs.gov/earthquakes/eventpage/us7000u6y7",
+      "severity": 5.2
+    },
+    {
+      "kind": "earthquake",
+      "title": "M 5.1 - 80 km N of Ruteng, Indonesia",
+      "url": "https://earthquake.usgs.gov/earthquakes/eventpage/us7000u6t1",
+      "severity": 5.1
+    },
+    {
+      "kind": "earthquake",
+      "title": "M 5.0 - south of Africa",
+      "url": "https://earthquake.usgs.gov/earthquakes/eventpage/us7000u6rk",
+      "severity": 5
+    },
+    {
+      "kind": "weather",
+      "title": "High Wind Warning · Eastern Glacier, Western Toole, and Central Pondera",
+      "url": "http://www.weather.gov/",
+      "severity": "Severe"
+    },
+    {
+      "kind": "weather",
+      "title": "High Wind Warning · East Glacier Park Region; Northern High Plains; Southern Rocky Mountain Front;…",
+      "url": "http://www.weather.gov/",
+      "severity": "Severe"
+    },
+    {
+      "kind": "weather",
+      "title": "Winter Storm Watch · Absaroka Mountains",
+      "url": "http://www.weather.gov/",
+      "severity": "Severe"
+    },
+    {
+      "kind": "weather",
+      "title": "Flood Warning · Calhoun, SC; Richland, SC",
+      "url": "http://www.weather.gov/",
+      "severity": "Severe"
+    },
+    {
+      "kind": "volcano",
+      "title": "Great Sitkin · WATCH",
+      "url": "https://volcanoes.usgs.gov/hans-public/notice/DOI-USGS-AVO-2026-12-11T19:31:12+00:00",
+      "severity": "WATCH"
+    },
+    {
+      "kind": "disaster",
+      "title": "Tropical Cyclone MURASU-26",
+      "url": "https://www.gdacs.org/report.aspx?eventtype=TC&eventid=1001346",
+      "severity": "Red"
+    }
+  ],
+  "opportunities": [
+    {
+      "kind": "job",
+      "title": "Senior Systems Software Engineer, GPU Compute · Nebius",
+      "why_it_matters": "Nebius is hiring Senior Systems Software Engineer, GPU Compute.",
+      "url": "https://www.arbeitnow.com/jobs/companies/nebius/senior-systems-software-engineer-gpu-compute-415297",
+      "source": "Arbeitnow",
+      "timestamp": "2026-12-18T03:55:25.000Z"
+    },
+    {
+      "kind": "job",
+      "title": "Full Stack Engineer, Developer & End User Experience Platform · Stripe",
+      "why_it_matters": "Stripe is hiring Full Stack Engineer, Developer & End User Experience Platform.",
+      "url": "https://stripe.com/jobs/search?gh_jid=6567104",
+      "source": "Greenhouse · Stripe",
+      "timestamp": "2026-12-17T22:38:22.000Z"
+    },
+    {
+      "kind": "job",
+      "title": "Principal Full Stack Software Engineer, ChatSRE · OpenAI",
+      "why_it_matters": "OpenAI is hiring Principal Full Stack Software Engineer, ChatSRE in Mountain View.",
+      "url": "https://jobs.ashbyhq.com/openai/ee38846e-d933-4711-a406-892c3872833e",
+      "source": "Ashby · OpenAI",
+      "timestamp": "2026-12-18T00:27:09.590Z"
+    },
+    {
+      "kind": "job",
+      "title": "Customer Success Engineer - CSE / Sr. CSE (US) · ArmorCode Inc.",
+      "why_it_matters": "ArmorCode Inc. listed Customer Success Engineer - CSE / Sr. CSE (US) on Jobicy.",
+      "url": "https://jobicy.com/jobs/169694-customer-success-engineer-cse-sr-cse-us",
+      "source": "Jobicy",
+      "timestamp": "2026-12-18T02:52:08.000Z"
+    },
+    {
+      "kind": "job",
+      "title": "Account Executive – Healthcare / Gematik (f/m/d) · idnow",
+      "why_it_matters": "idnow is hiring Account Executive – Healthcare / Gematik (f/m/d) in Berlin, Berlin; München, Bavaria.",
+      "url": "https://www.arbeitnow.com/jobs/companies/idnow/account-executive-healthcare-gematik-berlin-berlin-munchen-bavaria-240192",
+      "source": "Arbeitnow",
+      "timestamp": "2026-12-18T03:55:42.000Z"
+    },
+    {
+      "kind": "job",
+      "title": "Mid Market Platform Partner · Life360",
+      "why_it_matters": "Life360 listed Mid Market Platform Partner on Jobicy.",
+      "url": "https://jobicy.com/jobs/169698-mid-market-platform-partner",
+      "source": "Jobicy",
+      "timestamp": "2026-12-18T02:52:54.000Z"
+    }
+  ],
+  "stats": {
+    "signals": 758,
+    "sources_reporting": 83,
+    "sources_degraded": 0
+  }
+}

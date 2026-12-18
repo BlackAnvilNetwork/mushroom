@@ -1,0 +1,84 @@
+# Mushroom
+
+Mushroom is a pure static explorer for live public data. It opens on GitHub Pages with no build step and no GitHub Actions. The browser fetches CORS-open sources, normalizes them into one signal shape, and caches each source in IndexedDB for 15 minutes (longer when a source asks for it). A committed seed snapshot paints the first view immediately.
+
+Live site, once Pages is enabled: [https://blackanvilnetwork.github.io/mushroom/](https://blackanvilnetwork.github.io/mushroom/)
+
+## Turn on GitHub Pages
+
+1. Push this repository to `main`.
+2. Open **Settings → Pages**.
+3. Under **Build and deployment**, set **Source** to **Deploy from a branch**.
+4. Set the branch to **main** and the folder to **/ (root)**.
+5. Save. Pages serves `index.html` from the repository root. Asset paths are relative (`./assets/...`, `./data/...`), so the project site works without a bundler.
+
+Do not add a GitHub Actions workflow. Nothing here needs to be compiled, and snapshot refreshes stay on a machine you control.
+
+## What the page does
+
+- **Digest.** A 15-minute giga-update across Business, Tech / AI, Markets / Crypto, Trending, World / Earth, and Jobs. Each item is a short sound byte with a source and a link.
+- **Explore.** Client-side search (`/` focuses the box), desk and source filters, and sort by signal score, recency, or relevance. Open a card to inspect metrics.
+- **Charts.** Signals by desk, CoinGecko movers, repeated tags, fetch latency, and the USGS magnitude timeline.
+- **Sources.** Every wired adapter, with countdown, latency, and a manual refresh, plus the full verified catalog (CORS-open vs snapshot-only, auth, rate-limit notes).
+- **100M+.** The 16 bulk open datasets (OpenAlex, Crossref, Wikidata, GDELT, and the rest) with measured sizes and query links.
+- **Agents.** Copy the current digest as JSON, Markdown, or an LLM prompt. Static files are linked below.
+
+The sweep countdown is 15 minutes. CelesTrak Starlink stays cached for 2 hours, Remotive for 6 hours, and the YC directory for 24 hours, matching `suggested_cache_minutes` in the catalog. A failed live fetch keeps the previous copy and marks that source degraded.
+
+Lobsters does not send an open CORS header, so it is loaded from the committed snapshot and labeled as such. The page does not use a CORS proxy.
+
+## Signal shape
+
+```json
+{
+  "id": "sha1 of source id plus canonical url or native id",
+  "title": "M 4.6 - 12 km NE of …",
+  "summary": "plain text, 280 characters or less",
+  "soundByte": "one line a person or an agent can scan",
+  "category": "World / Earth",
+  "source": "USGS earthquakes",
+  "url": "https://…",
+  "timestamp": "2026-12-18T06:30:00.000Z",
+  "metrics": { "magnitude": 4.6 },
+  "tags": ["earthquake"]
+}
+```
+
+Publisher feeds keep the headline, a short summary, and the link. Full article text is not stored.
+
+## Static files for agents
+
+| Path | What it is |
+|---|---|
+| `data/digest.json` | Giga-digest from the last local snapshot |
+| `data/manifest.json` | Per-source status, latency, and counts |
+| `data/seed-snapshot.json` | Normalized signals used for first paint |
+| `data/search-index.json` | Compact title / score index |
+| `data/sources-catalog.json` | 210 verified sources plus 16 bulk datasets |
+| `data/sources.json` | Same catalog, at the path agents were promised |
+| `data/category/<desk>.json` | Signals for one desk |
+| `data/snapshots/<source-id>.json` | Signals for one source |
+
+The in-browser copy buttons use whatever is loaded now (seed plus live refreshes). The files above change only when you regenerate and commit them.
+
+## Refresh the snapshot locally
+
+```bash
+node tools/build-seed.mjs
+```
+
+That script fetches the wired sources, writes the JSON under `data/`, and prints one line per source. Commit the result and push. Run it on any machine or cron you like. It is intentionally not a workflow file.
+
+Architecture notes live in [docs/blueprint.md](docs/blueprint.md). The verification catalog is [data/sources-catalog.json](data/sources-catalog.json).
+
+## Local preview
+
+```bash
+python3 -m http.server 4173
+```
+
+Open `http://127.0.0.1:4173/`. Fetching the page as a `file://` document will block the seed JSON and the live APIs.
+
+## Cache
+
+IndexedDB database `mushroom`, store `sources`, keyed by source id. If IndexedDB is unavailable, the same entries fall back to `localStorage` (`mushroom.cache.v1`). The freshness label in the header shows the mode indirectly through live vs snapshot counts; the Sources desk shows the per-source countdown.

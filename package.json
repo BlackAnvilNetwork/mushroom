@@ -1,0 +1,10 @@
+{
+  "name": "mushroom",
+  "private": true,
+  "type": "module",
+  "description": "Static GitHub Pages explorer for live public data. No build step.",
+  "scripts": {
+    "seed": "node tools/build-seed.mjs",
+    "serve": "python3 -m http.server 4173"
+  }
+}
