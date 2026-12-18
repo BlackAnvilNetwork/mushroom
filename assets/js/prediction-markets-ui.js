@@ -75,7 +75,7 @@ export function renderSignalMarketStrip(matchResult, opts = {}) {
     const d = fmtDelta(m.change24h);
     const corrText = item.correlationScore + "% · " + item.alignment;
     return (
-      '<a class="pm-row" href="' + escHtml(safeHref(m.url)) + '" target="_blank" rel="noopener noreferrer" title="' + escHtml(m.question) + '">' +
+      '<a class="pm-row" style="--pm-prob:' + Math.max(0, Math.min(100, Math.round((Number(m.yesProb) || 0) * 100))) + '%" href="' + escHtml(safeHref(m.url)) + '" target="_blank" rel="noopener noreferrer" title="' + escHtml(m.question) + '">' +
         venueTag +
         '<span class="pm-q">' + escHtml(m.question) + "</span>" +
         '<span class="pm-odds"><span class="pm-yes"><span class="pm-yes-lbl">YES</span>' + escHtml(fmtPct(m.yesProb)) + '</span><span class="pm-delta ' + d.cls + '">' + escHtml(d.text) + "</span></span>" +

@@ -249,7 +249,16 @@ export function renderTop100CryptoPanel({ data, boardSeries, cohortCtx, uiState,
           renderBadgeStrip(buildIntelligenceProfile(c, cohortCtx), { maxPrimary: 0, maxSecondary: 2 }),
         ]),
         el("td", { class: "num" }, fmtPrice(c.price_usd)),
-        el("td", { class: `num ${Number.isFinite(chg24) ? (chg24 >= 0 ? "up" : "down") : ""}` }, Number.isFinite(chg24) ? fmtPct(chg24) : "—"),
+        el("td", { class: `num ${Number.isFinite(chg24) ? (chg24 >= 0 ? "up" : "down") : ""}` }, [
+          el("div", { class: "vi-tbl-mag-wrap" }, [
+            el("span", {}, Number.isFinite(chg24) ? fmtPct(chg24) : "—"),
+            Number.isFinite(chg24)
+              ? el("span", { class: "vi-tbl-mag-bar" }, [
+                  el("i", { class: chg24 >= 0 ? "up" : "down", style: "width:" + Math.max(8, Math.min(100, Math.round(Math.abs(chg24) * 9))) + "%" }),
+                ])
+              : null,
+          ]),
+        ]),
         el("td", { class: `num ${Number.isFinite(chg7d) ? (chg7d >= 0 ? "up" : "down") : ""}` }, Number.isFinite(chg7d) ? fmtPct(chg7d) : "—"),
         el("td", { class: "v3-col-trend" }, trendVisual),
         el("td", { class: "num" }, fmtUsd(c.market_cap)),

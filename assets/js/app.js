@@ -14,6 +14,7 @@ import { closeInspector, isInspectorOpen, openInspector, openSignalInInspector }
 import { closeCommandPalette, initCommandPalette, isCommandPaletteOpen, openCommandPalette } from "./command-palette.js";
 import { renderGdeltPulseSvg } from "./sparklines.js";
 import { renderTop100CryptoPanel } from "./measured-top100.js";
+import { disposeAllThreeScenes } from "./three-visuals.js";
 import { getWasmStatus, initMushroomWasm } from "./mushroom-wasm.js";
 import { classifyContentDesk, CONTENT_DESKS, matchesTierFilter, primeSignalRanks, rankFeed, rankSignal, renderRankBadge, renderRankingBar } from "./ranking.js";
 import { buildCohortContext, buildIntelligenceProfile, renderBadgeStrip } from "./intelligence-badges.js";
@@ -878,6 +879,7 @@ function h(tag, attrs = {}, children = []) {
 function render() {
   initLiveMotion();
   paintChrome();
+  disposeAllThreeScenes();
   const root = main();
   root.replaceChildren();
   if (state.view === "explore") root.append(renderExplore());
@@ -2376,7 +2378,7 @@ function renderExplore() {
     return h(
       "article",
       {
-        class: `card v3-exp-card desk-${signal._desk}`,
+        class: `card v3-exp-card desk-${signal._desk}${signal._rank?.tier === "S" ? " is-tier-s" : ""}`,
         tabIndex: "0",
         onClick: () => openSignalInInspector(signal, inspectorCtx()),
         onKeydown: (event) => {
@@ -2389,7 +2391,12 @@ function renderExplore() {
       [
         h("header", { class: "v3-exp-card-head" }, [
           h("div", { class: "v3-exp-badges" }, [
-            renderRankBadge(signal._rank),
+            h("span", { class: "vi-rank-meter" }, [
+              renderRankBadge(signal._rank),
+              h("span", { class: "vi-rank-track", title: `Signal rank ${signal._rank?.score ?? 0}/100` }, [
+                h("span", { class: `vi-rank-fill is-${String(signal._rank?.tier || "b").toLowerCase()}`, style: `width:${Math.max(10, Math.min(100, Number(signal._rank?.score) || 50))}%` }),
+              ]),
+            ]),
             renderBadgeStrip(signal._intel, { maxPrimary: 1, maxSecondary: 2, onBadgeClick: applyBadgeFilter }),
           ]),
           h("span", { class: "meta" }, `${signal.source} · ${fmtAge(signal.timestamp)}`),
@@ -2630,6 +2637,52 @@ function renderChartView() {
     ]),
   );
 
+  // "Who's Winning" Sector / Movers Visual Ribbon
+  const moverCoins = (state.cryptoTop100?.coins?.length ? state.cryptoTop100.coins : (book.tape || []).map((t) => ({
+    symbol: t.metrics?.symbol || t.title,
+    change_24h: Number(t.metrics?.change_pct),
+  }))).filter((c) => c && Number.isFinite(Number(c.change_24h)));
+  if (moverCoins.length >= 2) {
+    const upList = moverCoins.filter((c) => Number(c.change_24h) > 0).sort((a, b) => Number(b.change_24h) - Number(a.change_24h));
+    const dnList = moverCoins.filter((c) => Number(c.change_24h) < 0).sort((a, b) => Number(a.change_24h) - Number(b.change_24h));
+    const avgUp = upList.length ? upList.reduce((s, c) => s + Number(c.change_24h), 0) / upList.length : 0;
+    const avgDn = dnList.length ? dnList.reduce((s, c) => s + Number(c.change_24h), 0) / dnList.length : 0;
+    const maxMag = Math.max(1, ...upList.slice(0, 3).map((c) => Math.abs(Number(c.change_24h))), ...dnList.slice(0, 3).map((c) => Math.abs(Number(c.change_24h))));
+    wrap.append(
+      h("section", { class: "vi-winners-ribbon", "aria-label": "Top winners vs losers" }, [
+        h("div", { class: "vi-ribbon-col" }, [
+          h("div", { class: "vi-ribbon-head is-win" }, [
+            h("span", {}, `▲ WINNERS (${upList.length})`),
+            h("span", {}, `Avg +${avgUp.toFixed(2)}%`),
+          ]),
+          ...upList.slice(0, 3).map((c) =>
+            h("div", { class: "vi-ribbon-row" }, [
+              h("span", { class: "vi-ribbon-sym" }, c.symbol),
+              h("div", { class: "vi-ribbon-track" }, [
+                h("div", { class: "vi-ribbon-bar-up", style: `width:${Math.max(8, Math.round((Math.abs(Number(c.change_24h)) / maxMag) * 100))}%` }),
+              ]),
+              h("span", { class: "vi-ribbon-val up" }, `+${Number(c.change_24h).toFixed(2)}%`),
+            ])
+          ),
+        ]),
+        h("div", { class: "vi-ribbon-col" }, [
+          h("div", { class: "vi-ribbon-head is-lose" }, [
+            h("span", {}, `▼ LOSERS (${dnList.length})`),
+            h("span", {}, `Avg ${avgDn.toFixed(2)}%`),
+          ]),
+          ...dnList.slice(0, 3).map((c) =>
+            h("div", { class: "vi-ribbon-row" }, [
+              h("span", { class: "vi-ribbon-sym" }, c.symbol),
+              h("div", { class: "vi-ribbon-track" }, [
+                h("div", { class: "vi-ribbon-bar-down", style: `width:${Math.max(8, Math.round((Math.abs(Number(c.change_24h)) / maxMag) * 100))}%` }),
+              ]),
+              h("span", { class: "vi-ribbon-val down" }, `${Number(c.change_24h).toFixed(2)}%`),
+            ])
+          ),
+        ]),
+      ]),
+    );
+  }
   const grid = h("div", { class: "measured-grid" });
   grid.innerHTML = renderCharts(state.signals, state.health);
   wrap.append(grid);
@@ -2756,6 +2809,26 @@ function renderSources() {
         h("span", {}, "Median latency"),
         h("strong", {}, medLatency != null ? `${medLatency} ms` : "—"),
         h("small", {}, `${state.signals.length.toLocaleString("en-US")} active signals`),
+      ]),
+    ]),
+  );
+  const okPct = counts.all ? (counts.ok / counts.all) * 100 : 0;
+  const snapPct = counts.all ? (counts.snapshot / counts.all) * 100 : 0;
+  const errPct = counts.all ? (counts.error / counts.all) * 100 : 0;
+  wrap.append(
+    h("div", { class: "vi-fleet-health", "aria-label": "Live fleet health proportion" }, [
+      h("div", { class: "vi-fleet-head" }, [
+        h("span", {}, `FLEET HEALTH · ${counts.all} ADAPTERS`),
+        h("div", { class: "vi-fleet-legend" }, [
+          h("span", { class: "ok" }, `${Math.round(okPct)}% Live`),
+          h("span", { class: "snap" }, `${Math.round(snapPct)}% Snapshot`),
+          h("span", { class: "err" }, `${Math.round(errPct)}% Degraded`),
+        ]),
+      ]),
+      h("div", { class: "vi-fleet-bar" }, [
+        okPct > 0 ? h("span", { class: "vi-fleet-seg-ok", style: `width:${okPct.toFixed(1)}%` }) : null,
+        snapPct > 0 ? h("span", { class: "vi-fleet-seg-snap", style: `width:${snapPct.toFixed(1)}%` }) : null,
+        errPct > 0 ? h("span", { class: "vi-fleet-seg-err", style: `width:${errPct.toFixed(1)}%` }) : null,
       ]),
     ]),
   );
@@ -2898,7 +2971,27 @@ function renderSources() {
         state.feedOpen[group.id] = event.currentTarget.open;
       },
     }, [
-      h("summary", {}, `${group.label} · ${group.items.length}`),
+      h("summary", {}, [
+        h("span", { class: "vi-group-summary" }, (() => {
+          let gOk = 0, gSnap = 0, gErr = 0;
+          for (const a of group.items) {
+            const st = adapterHealthStatus(a);
+            if (st === "ok") gOk += 1;
+            else if (st === "snapshot") gSnap += 1;
+            else gErr += 1;
+          }
+          const gTot = Math.max(1, group.items.length);
+          return [
+            h("span", {}, `${group.label} · ${group.items.length}`),
+            h("span", { class: "vi-group-mini-bar", title: `${gOk} live, ${gSnap} snapshot, ${gErr} degraded` }, [
+              gOk ? h("span", { class: "vi-fleet-seg-ok", style: `width:${(gOk / gTot) * 100}%` }) : null,
+              gSnap ? h("span", { class: "vi-fleet-seg-snap", style: `width:${(gSnap / gTot) * 100}%` }) : null,
+              gErr ? h("span", { class: "vi-fleet-seg-err", style: `width:${(gErr / gTot) * 100}%` }) : null,
+            ]),
+            h("span", { class: "vi-group-mini-meta" }, `${gOk} ok`),
+          ];
+        })()),
+      ]),
       list,
       group.items.length > visible.length
         ? h(

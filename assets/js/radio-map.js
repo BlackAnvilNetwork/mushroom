@@ -8,6 +8,7 @@
 
 import { loadAtlas, landPaths, projectPoint } from "./atlas-map.js";
 import { emitEvent, triggerRecalc } from "./live-motion.js";
+import { mountRadioGlobeScene } from "./three-visuals.js";
 
 const SEED_URL = "./data/radio-stations.json";
 const RB_MIRRORS = [
@@ -70,8 +71,11 @@ const radioState = {
   panX: 0,
   panY: 0,
   currentView: "digest",
+  mapMode: "globe",
   atlasPaths: null,
+  atlasCountries: null,
   atlasLoading: false,
+  globeCtrl: null,
   hostEl: null,
   vizRaf: 0,
   vizPhase: 0,
@@ -281,6 +285,7 @@ async function ensureAtlas() {
   radioState.atlasLoading = true;
   try {
     const countries = await loadAtlas();
+    radioState.atlasCountries = countries;
     radioState.atlasPaths = landPaths(countries, MAP_W, MAP_H);
   } catch {
     radioState.atlasPaths = [];
@@ -657,10 +662,65 @@ function setMapZoom(nextZoom) {
   } else {
     clampPan();
   }
+  if (radioState.mapMode === "globe" && radioState.globeCtrl) radioState.globeCtrl.setZoom(radioState.zoom);
   renderMapSvg();
 }
 
+function syncRadioGlobe() {
+  const host = radioState.hostEl;
+  if (!host) return;
+  const globeHost = host.querySelector("#rm-globe-host");
+  const svgElNode = host.querySelector("#rm-map-svg");
+  if (!globeHost || !svgElNode) return;
+
+  const isGlobe = radioState.mapMode === "globe";
+  globeHost.hidden = !isGlobe;
+  svgElNode.style.display = isGlobe ? "none" : "block";
+
+  if (!isGlobe) {
+    if (radioState.globeCtrl) {
+      radioState.globeCtrl.dispose();
+      radioState.globeCtrl = null;
+    }
+    return;
+  }
+
+  const filtered = getFilteredStations();
+  if (!radioState.globeCtrl || !globeHost.firstElementChild) {
+    const tip = host.querySelector("#rm-map-tooltip");
+    radioState.globeCtrl = mountRadioGlobeScene(globeHost, {
+      stations: filtered,
+      activeStation: radioState.activeStation,
+      countries: radioState.atlasCountries || [],
+      playState: radioState.playState,
+      onSelectStation: (st) => {
+        if (st) tuneStation(st, true);
+      },
+      onHoverStation: (st, cx, cy) => {
+        if (!tip) return;
+        if (!st) {
+          tip.hidden = true;
+          return;
+        }
+        const rect = globeHost.getBoundingClientRect();
+        tip.hidden = false;
+        tip.style.left = Math.min(rect.width - 210, Math.max(10, cx - rect.left + 12)) + "px";
+        tip.style.top = Math.max(10, cy - rect.top - 12) + "px";
+        tip.textContent = st.name + " · " + (st.city ? st.city + ", " : "") + st.country + " (" + st.genre + ")";
+      },
+    });
+  } else {
+    radioState.globeCtrl.update({
+      stations: filtered,
+      activeStation: radioState.activeStation,
+      countries: radioState.atlasCountries || [],
+      playState: radioState.playState,
+    });
+  }
+}
+
 function renderMapSvg() {
+  syncRadioGlobe();
   const svg = radioState.hostEl?.querySelector("#rm-map-svg");
   if (!svg) return;
   const zoomLabel = radioState.hostEl?.querySelector("#rm-zoom-readout");
@@ -1317,6 +1377,10 @@ function bindGlobalKeyboard() {
 function renderRadioHost() {
   const host = radioState.hostEl;
   if (!host) return;
+  if (radioState.globeCtrl) {
+    radioState.globeCtrl.dispose();
+    radioState.globeCtrl = null;
+  }
 
   const filtered = getFilteredStations();
   const counts = getGenreCounts();
@@ -1447,6 +1511,33 @@ function renderRadioHost() {
     el("section", { class: "rm-workspace" }, [
       el("div", { class: "rm-map-card" }, [
         el("div", { class: "rm-map-stage" }, [
+          el("div", { class: "rm-mode-toggle", role: "tablist", "aria-label": "Map projection mode" }, [
+            el("button", {
+              type: "button",
+              class: "rm-mode-btn" + (radioState.mapMode === "globe" ? " is-active" : ""),
+              "data-rm-mode": "globe",
+              onClick: () => {
+                if (radioState.mapMode === "globe") return;
+                radioState.mapMode = "globe";
+                renderRadioHost();
+              },
+            }, "3D Globe"),
+            el("button", {
+              type: "button",
+              class: "rm-mode-btn" + (radioState.mapMode === "atlas" ? " is-active" : ""),
+              "data-rm-mode": "atlas",
+              onClick: () => {
+                if (radioState.mapMode === "atlas") return;
+                radioState.mapMode = "atlas";
+                if (radioState.globeCtrl) {
+                  radioState.globeCtrl.dispose();
+                  radioState.globeCtrl = null;
+                }
+                renderRadioHost();
+              },
+            }, "2D Atlas"),
+          ]),
+          el("div", { id: "rm-globe-host", class: "rm-globe-host", hidden: radioState.mapMode !== "globe" }),
           svgEl("svg", {
             id: "rm-map-svg",
             class: "rm-map-svg",
@@ -1466,6 +1557,7 @@ function renderRadioHost() {
                 radioState.zoom = 1;
                 radioState.panX = 0;
                 radioState.panY = 0;
+                if (radioState.mapMode === "globe" && radioState.globeCtrl) radioState.globeCtrl.resetView();
                 renderMapSvg();
               },
             }, "Reset"),
