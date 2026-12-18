@@ -615,6 +615,8 @@ export function renderBadgeStrip(profile, opts = {}) {
     node.className = `v3-ib v3-ib-${b.color} tier-${b.tier}`;
     node.dataset.family = b.family;
     node.dataset.badge = b.label;
+    node.dataset.ibColor = b.color;
+    node.dataset.ibTier = b.tier;
     node.textContent = b.label;
     node.title = `${b.label} (${b.family}) — ${b.basis.methodology} [${b.basis.period}]`;
     if (onBadgeClick) {
@@ -657,6 +659,10 @@ export function renderInspectorBadgesSection(profile, onBadgeClick = null) {
       pill.addEventListener("click", () => onBadgeClick(b));
     }
     pill.className = `v3-ib v3-ib-${b.color} tier-${b.tier}`;
+    pill.dataset.family = b.family;
+    pill.dataset.badge = b.label;
+    pill.dataset.ibColor = b.color;
+    pill.dataset.ibTier = b.tier;
     pill.textContent = b.label;
 
     const meta = document.createElement("span");

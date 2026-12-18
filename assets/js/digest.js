@@ -204,16 +204,40 @@ export function buildDigest(signals, health = [], generatedAt = new Date().toISO
     }));
 
   const alerts = [];
+  // The same quake can arrive from several USGS/EMSC feeds, and a tsunami-flagged
+  // quake is that same event, so quake alerts are keyed by event URL (fallback: title).
+  const quakeAlertKey = (quake) => String(quake.url || quake.title || "").trim().toLowerCase();
+  const quakeAlerts = new Map();
   for (const quake of quakes.filter((signal) => signal.metrics.magnitude >= 4.5).slice(0, 6)) {
-    alerts.push({ kind: "earthquake", title: quake.title, url: quake.url, severity: quake.metrics.magnitude });
+    const key = quakeAlertKey(quake);
+    if (quakeAlerts.has(key)) {
+      if (quake.metrics.tsunami) quakeAlerts.get(key).tsunami = true;
+      continue;
+    }
+    const alert = { kind: "earthquake", title: quake.title, url: quake.url, severity: quake.metrics.magnitude };
+    if (quake.metrics.tsunami) alert.tsunami = true;
+    quakeAlerts.set(key, alert);
+    alerts.push(alert);
   }
+  // Tsunami-flagged quakes are merged onto their earthquake alert (tsunami: true)
+  // instead of being pushed as a second row with the same title and URL.
   for (const quake of quakes.filter((signal) => signal.metrics.tsunami && signal.metrics.magnitude >= 4).slice(0, 3)) {
-    alerts.push({
+    const key = quakeAlertKey(quake);
+    const existing = quakeAlerts.get(key);
+    if (existing) {
+      existing.tsunami = true;
+      continue;
+    }
+    // Flagged quake below the M4.5 earthquake cut: keep it once, as a tsunami watch.
+    const alert = {
       kind: "tsunami_watch",
       title: quake.title,
       url: quake.url,
       severity: `M${Number(quake.metrics.magnitude).toFixed(1)}`,
-    });
+      tsunami: true,
+    };
+    quakeAlerts.set(key, alert);
+    alerts.push(alert);
   }
   for (const alert of severeWx.slice(0, 6)) {
     alerts.push({ kind: "weather", title: alert.title, url: alert.url, severity: alert.metrics.severity });

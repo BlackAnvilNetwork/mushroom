@@ -1875,3 +1875,936 @@ button.v3-ib:hover {
   line-height: 1.38;
   color: var(--muted);
 }
+
+
+/* ============================================================================
+   PR #18 — v3 Intelligence Badge UI polish (from v3-ui-polish/badge-system.draft.css)
+   Appended so it loads after the v3 badge rules and design-system.css.
+   ============================================================================ */
+/* ============================================================================
+   Mushroom v3 — Universal Intelligence Badge System · UI polish draft (Slice #1)
+   ----------------------------------------------------------------------------
+   Drop-in: load AFTER assets/css/v2-cockpit.css (or append to its end).
+   Zero build step, vanilla CSS, full Obsidian Dark + Archival Broadsheet Light.
+   Written against repo/ @ 948a007 + uncommitted v3 working tree (read-only).
+
+   DOM / CLASS HOOK CONTRACT (what repo/ actually emits today)
+   --------------------------------------------------------------------------
+   intelligence-badges.js  renderBadgeStrip():
+     <span class="v3-ib-strip">
+       <button|span class="v3-ib v3-ib-{green|red|amber|blue|purple|grey} tier-{primary|secondary|tertiary}"
+               data-family="{family}" data-badge="{LABEL}">{LABEL}</button|span>
+     </span>
+     (a <button> is emitted when onBadgeClick is passed, otherwise a <span>)
+   intelligence-badges.js  renderInspectorBadgesSection():
+     <section class="v2-drawer-section v3-ib-inspector">
+       <h3 class="v2-drawer-kicker">
+       <ul class="v3-ib-detail-list"><li class="v3-ib-detail-row">
+         <div class="v3-ib-detail-top">
+           <button|span class="v3-ib v3-ib-{color} tier-{tier}"> + <span class="v3-ib-detail-meta">
+         <p class="v3-ib-detail-method">
+   app.js renderExplore():
+     .view.v2-explore.v3-explore.mode-grouped | .mode-stream | .mode-table
+     .v3-explore-sticky > .v3-explore-desks + .v3-rank-bar
+     .v3-rank-bar .v3-rank-right contains  button.v3-badge-filter-chip  ("Badge: LABEL ✕")
+     .v3-exp-card > header.v3-exp-card-head > .v3-exp-badges > .v3-rank-badge + .v3-ib-strip
+     .v3-exp-table (Compact Table — currently renders NO badges)
+   measured-top100.js: .v3-top100-table td.v3-col-asset > strong + span + .v3-ib-strip (maxSecondary 2)
+   Also strips in: .wb-pick (world-board), observatory alert rows, .v3-map-row-top (map panel)
+
+   Canonical aliases supported alongside the real classes (optional future hooks):
+     .ib / .ib-strip / .ib-{color}            == .v3-ib / .v3-ib-strip / .v3-ib-{color}
+     [data-ib-color="{color}"]                == .v3-ib-{color}
+     [data-ib-tier="{tier}"]                  == .tier-{tier}
+     [data-ib-state="predicted"] / [data-state="predicted"] / [data-family="prediction"]
+                                              == prediction marker (dashed + diamond)
+     .v3-ib-more / .ib-more / [data-ib-more]  == "+N" overflow pill
+     .v3-ib-filterbar / .ib-filter-bar        == active badge filter chip bar
+     .v3-ib-filter-chip / .ib-filter-chip     == chip inside that bar (plus existing .v3-badge-filter-chip)
+     .v3-ib-tip / .ib-tip                     == methodology popover element
+     .v3-ib-basis / .ib-basis                 == drawer provenance grid (dl > dt/dd)
+     .v3-ib-confidence / .ib-confidence       == drawer corroboration callout
+     .v3-ib-group[data-tier]                  == drawer tier group wrapper
+
+   IMPORTANT — purple ≠ prediction. In intelligence-badges.js purple is also used
+   for "N RELATED" (relationship), "±Nσ" (significance) and "TRENDING" (velocity).
+   The prediction marker is therefore keyed on data-family="prediction" (which IS
+   emitted today) or an explicit predicted state, never on the purple colour alone.
+
+   BUG FIX included: in design-system.css, "html button:hover" (specificity 0,1,2)
+   beats the badge colour rules, so hovering a badge <button> repainted it to
+   var(--surface-3) with an accent border and wiped its semantic colour
+   (verified in headless Chrome, Dark and Light). Fixed below with
+   "html button.v3-ib:hover" (0,2,2), which restores the tier colours.
+   ============================================================================ */
+
+/* ----------------------------------------------------------------------------
+   1. Semantic tokens — Obsidian Dark
+   Legacy --ib-{color}-bg/fg/bd (used by v2-cockpit.css) are re-pointed to the
+   secondary tier so untiered badges inherit the verified palette.
+   ---------------------------------------------------------------------------- */
+:root {
+  --ib-green-bg: rgba(46, 196, 118, 0.13);  --ib-green-fg: #8eeab0;  --ib-green-bd: rgba(46, 196, 118, 0.40);
+  --ib-red-bg:   rgba(255, 110, 88, 0.13);  --ib-red-fg:   #ffad9d;  --ib-red-bd:   rgba(255, 110, 88, 0.42);
+  --ib-amber-bg: rgba(236, 179, 76, 0.13);  --ib-amber-fg: #f6d38f;  --ib-amber-bd: rgba(236, 179, 76, 0.42);
+  --ib-blue-bg:  rgba(110, 178, 255, 0.13); --ib-blue-fg:  #aed6ff;  --ib-blue-bd:  rgba(110, 178, 255, 0.42);
+  --ib-purple-bg:rgba(182, 134, 255, 0.13); --ib-purple-fg:#dcc2ff;  --ib-purple-bd:rgba(182, 134, 255, 0.44);
+  --ib-grey-bg:  rgba(180, 194, 184, 0.10); --ib-grey-fg:  #c2cec5;  --ib-grey-bd:  rgba(180, 194, 184, 0.32);
+
+  --ib-green-solid-bg: #7be6aa;  --ib-green-solid-fg: #062314;
+  --ib-red-solid-bg:   #ff9c8a;  --ib-red-solid-fg:   #2a0a05;
+  --ib-amber-solid-bg: #f4cb7a;  --ib-amber-solid-fg: #2a1c02;
+  --ib-blue-solid-bg:  #9bccff;  --ib-blue-solid-fg:  #04182e;
+  --ib-purple-solid-bg:#d1b0ff;  --ib-purple-solid-fg:#1c0a33;
+  --ib-grey-solid-bg:  #b4c2b8;  --ib-grey-solid-fg:  #101511;
+
+  --ib-green-primary-bg: rgba(46, 196, 118, 0.22);  --ib-green-primary-fg: #9beab9;  --ib-green-primary-bd: rgba(123, 230, 170, 0.62);
+  --ib-green-secondary-bg: var(--ib-green-bg);      --ib-green-secondary-fg: var(--ib-green-fg); --ib-green-secondary-bd: var(--ib-green-bd);
+  --ib-green-tertiary-bg: rgba(46, 196, 118, 0.06); --ib-green-tertiary-fg: #8eeab0; --ib-green-tertiary-bd: rgba(46, 196, 118, 0.26);
+
+  --ib-red-primary-bg: rgba(255, 110, 88, 0.19);    --ib-red-primary-fg: #ffc2b6;    --ib-red-primary-bd: rgba(255, 156, 138, 0.64);
+  --ib-red-secondary-bg: var(--ib-red-bg);          --ib-red-secondary-fg: var(--ib-red-fg); --ib-red-secondary-bd: var(--ib-red-bd);
+  --ib-red-tertiary-bg: rgba(255, 110, 88, 0.06);   --ib-red-tertiary-fg: #ffad9d;   --ib-red-tertiary-bd: rgba(255, 110, 88, 0.28);
+
+  --ib-amber-primary-bg: rgba(236, 179, 76, 0.22);  --ib-amber-primary-fg: #f8da9f;  --ib-amber-primary-bd: rgba(244, 203, 122, 0.64);
+  --ib-amber-secondary-bg: var(--ib-amber-bg);      --ib-amber-secondary-fg: var(--ib-amber-fg); --ib-amber-secondary-bd: var(--ib-amber-bd);
+  --ib-amber-tertiary-bg: rgba(236, 179, 76, 0.06); --ib-amber-tertiary-fg: #f6d38f; --ib-amber-tertiary-bd: rgba(236, 179, 76, 0.28);
+
+  --ib-blue-primary-bg: rgba(110, 178, 255, 0.22);  --ib-blue-primary-fg: #bcdfff;   --ib-blue-primary-bd: rgba(155, 204, 255, 0.64);
+  --ib-blue-secondary-bg: var(--ib-blue-bg);        --ib-blue-secondary-fg: var(--ib-blue-fg); --ib-blue-secondary-bd: var(--ib-blue-bd);
+  --ib-blue-tertiary-bg: rgba(110, 178, 255, 0.06); --ib-blue-tertiary-fg: #aed6ff;  --ib-blue-tertiary-bd: rgba(110, 178, 255, 0.28);
+
+  --ib-purple-primary-bg: rgba(182, 134, 255, 0.22);  --ib-purple-primary-fg: #e2cdff; --ib-purple-primary-bd: rgba(209, 176, 255, 0.66);
+  --ib-purple-secondary-bg: var(--ib-purple-bg);      --ib-purple-secondary-fg: var(--ib-purple-fg); --ib-purple-secondary-bd: var(--ib-purple-bd);
+  --ib-purple-tertiary-bg: rgba(182, 134, 255, 0.06); --ib-purple-tertiary-fg: #dcc2ff; --ib-purple-tertiary-bd: rgba(182, 134, 255, 0.30);
+
+  --ib-grey-primary-bg: rgba(180, 194, 184, 0.18);  --ib-grey-primary-fg: #d6ded8;   --ib-grey-primary-bd: rgba(180, 194, 184, 0.58);
+  --ib-grey-secondary-bg: var(--ib-grey-bg);        --ib-grey-secondary-fg: var(--ib-grey-fg); --ib-grey-secondary-bd: var(--ib-grey-bd);
+  --ib-grey-tertiary-bg: rgba(180, 194, 184, 0.05); --ib-grey-tertiary-fg: #c2cec5;  --ib-grey-tertiary-bd: rgba(180, 194, 184, 0.24);
+
+  /* Component-level tokens */
+  --ib-radius: 5px;
+  --ib-font: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --ib-gap: 4px;
+  --ib-tip-bg: #1e2722;
+  --ib-tip-fg: #e7f0e4;
+  --ib-tip-muted: #a9b8ad;
+  --ib-tip-border: rgba(231, 240, 228, 0.22);
+  --ib-tip-shadow: 0 10px 28px rgba(0, 0, 0, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  --ib-ring: var(--focus-ring, #f2c984);
+  --ib-z-tip: 60;
+  --ib-z-filterbar: 26;
+}
+
+/* ----------------------------------------------------------------------------
+   2. Semantic tokens — Archival Broadsheet Light
+   ---------------------------------------------------------------------------- */
+:root[data-theme="light"] {
+  --ib-green-bg: rgba(20, 116, 66, 0.10);  --ib-green-fg: #0f4f2d;  --ib-green-bd: rgba(20, 116, 66, 0.36);
+  --ib-red-bg:   rgba(181, 40, 28, 0.10);  --ib-red-fg:   #861a11;  --ib-red-bd:   rgba(181, 40, 28, 0.36);
+  --ib-amber-bg: rgba(154, 96, 8, 0.11);   --ib-amber-fg: #663d02;  --ib-amber-bd: rgba(154, 96, 8, 0.38);
+  --ib-blue-bg:  rgba(22, 82, 156, 0.10);  --ib-blue-fg:  #103a70;  --ib-blue-bd:  rgba(22, 82, 156, 0.36);
+  --ib-purple-bg:rgba(108, 48, 178, 0.10); --ib-purple-fg:#4b1e7e;  --ib-purple-bd:rgba(108, 48, 178, 0.38);
+  --ib-grey-bg:  rgba(42, 54, 46, 0.07);   --ib-grey-fg:  #323e36;  --ib-grey-bd:  rgba(42, 54, 46, 0.28);
+
+  --ib-green-solid-bg: #125d36;  --ib-green-solid-fg: #fbf8f1;
+  --ib-red-solid-bg:   #991e14;  --ib-red-solid-fg:   #fbf8f1;
+  --ib-amber-solid-bg: #784802;  --ib-amber-solid-fg: #fbf8f1;
+  --ib-blue-solid-bg:  #134585;  --ib-blue-solid-fg:  #fbf8f1;
+  --ib-purple-solid-bg:#582394;  --ib-purple-solid-fg:#fbf8f1;
+  --ib-grey-solid-bg:  #3c4a40;  --ib-grey-solid-fg:  #fbf8f1;
+
+  --ib-green-primary-bg: rgba(20, 116, 66, 0.16);  --ib-green-primary-fg: #0c4326; --ib-green-primary-bd: rgba(18, 93, 54, 0.58);
+  --ib-green-secondary-bg: var(--ib-green-bg);     --ib-green-secondary-fg: var(--ib-green-fg); --ib-green-secondary-bd: var(--ib-green-bd);
+  --ib-green-tertiary-bg: rgba(20, 116, 66, 0.05); --ib-green-tertiary-fg: #0f4f2d; --ib-green-tertiary-bd: rgba(20, 116, 66, 0.24);
+
+  --ib-red-primary-bg: rgba(181, 40, 28, 0.15);    --ib-red-primary-fg: #75160e;   --ib-red-primary-bd: rgba(153, 30, 20, 0.58);
+  --ib-red-secondary-bg: var(--ib-red-bg);         --ib-red-secondary-fg: var(--ib-red-fg); --ib-red-secondary-bd: var(--ib-red-bd);
+  --ib-red-tertiary-bg: rgba(181, 40, 28, 0.05);   --ib-red-tertiary-fg: #861a11;  --ib-red-tertiary-bd: rgba(181, 40, 28, 0.24);
+
+  --ib-amber-primary-bg: rgba(154, 96, 8, 0.17);   --ib-amber-primary-fg: #5a3602; --ib-amber-primary-bd: rgba(120, 72, 2, 0.58);
+  --ib-amber-secondary-bg: var(--ib-amber-bg);     --ib-amber-secondary-fg: var(--ib-amber-fg); --ib-amber-secondary-bd: var(--ib-amber-bd);
+  --ib-amber-tertiary-bg: rgba(154, 96, 8, 0.05);  --ib-amber-tertiary-fg: #663d02; --ib-amber-tertiary-bd: rgba(154, 96, 8, 0.26);
+
+  --ib-blue-primary-bg: rgba(22, 82, 156, 0.15);   --ib-blue-primary-fg: #0d3160;  --ib-blue-primary-bd: rgba(19, 69, 133, 0.58);
+  --ib-blue-secondary-bg: var(--ib-blue-bg);       --ib-blue-secondary-fg: var(--ib-blue-fg); --ib-blue-secondary-bd: var(--ib-blue-bd);
+  --ib-blue-tertiary-bg: rgba(22, 82, 156, 0.05);  --ib-blue-tertiary-fg: #103a70; --ib-blue-tertiary-bd: rgba(22, 82, 156, 0.24);
+
+  --ib-purple-primary-bg: rgba(108, 48, 178, 0.15);  --ib-purple-primary-fg: #401a6c; --ib-purple-primary-bd: rgba(88, 35, 148, 0.58);
+  --ib-purple-secondary-bg: var(--ib-purple-bg);     --ib-purple-secondary-fg: var(--ib-purple-fg); --ib-purple-secondary-bd: var(--ib-purple-bd);
+  --ib-purple-tertiary-bg: rgba(108, 48, 178, 0.05); --ib-purple-tertiary-fg: #4b1e7e; --ib-purple-tertiary-bd: rgba(108, 48, 178, 0.26);
+
+  --ib-grey-primary-bg: rgba(42, 54, 46, 0.12);    --ib-grey-primary-fg: #2a342d;   --ib-grey-primary-bd: rgba(50, 62, 54, 0.55);
+  --ib-grey-secondary-bg: var(--ib-grey-bg);       --ib-grey-secondary-fg: var(--ib-grey-fg); --ib-grey-secondary-bd: var(--ib-grey-bd);
+  --ib-grey-tertiary-bg: rgba(42, 54, 46, 0.035);  --ib-grey-tertiary-fg: #323e36;  --ib-grey-tertiary-bd: rgba(42, 54, 46, 0.22);
+
+  --ib-tip-bg: #ffffff;
+  --ib-tip-fg: #1b2317;
+  --ib-tip-muted: #525c4e;
+  --ib-tip-border: rgba(22, 30, 24, 0.22);
+  --ib-tip-shadow: 0 10px 26px rgba(28, 34, 26, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  --ib-ring: var(--focus-ring, #7d500c);
+}
+
+/* ----------------------------------------------------------------------------
+   3. Strip layout
+   ---------------------------------------------------------------------------- */
+.v3-ib-strip,
+.ib-strip {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--ib-gap);
+  min-width: 0;
+  max-width: 100%;
+  vertical-align: middle;
+  line-height: 1;
+}
+
+/* ----------------------------------------------------------------------------
+   4. Pill anatomy (base = secondary tier look)
+   ---------------------------------------------------------------------------- */
+html .v3-ib,
+html .ib,
+.v3-ib,
+.ib {
+  --_bg: var(--ib-grey-secondary-bg);
+  --_fg: var(--ib-grey-secondary-fg);
+  --_bd: var(--ib-grey-secondary-bd);
+  position: relative;
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: 0 0 auto;
+  margin: 0;
+  padding: 1px 6px;
+  min-height: 18px;
+  border: 1px solid var(--_bd);
+  border-radius: var(--ib-radius);
+  background: var(--_bg);
+  color: var(--_fg);
+  font-family: var(--ib-font);
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
+  font-size: 0.66rem;
+  font-weight: 600;
+  letter-spacing: 0.035em;
+  line-height: 1.3;
+  text-transform: uppercase;
+  text-decoration: none;
+  white-space: nowrap;
+  vertical-align: middle;
+  -webkit-font-smoothing: antialiased;
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease, box-shadow 120ms ease;
+}
+
+/* Colour channels → local vars (class or data-attribute form) */
+.v3-ib.v3-ib-green,  .ib.ib-green,  .v3-ib[data-ib-color="green"],  .ib[data-ib-color="green"]  { --_bg: var(--ib-green-secondary-bg);  --_fg: var(--ib-green-secondary-fg);  --_bd: var(--ib-green-secondary-bd);  --_p-bg: var(--ib-green-primary-bg);  --_p-fg: var(--ib-green-primary-fg);  --_p-bd: var(--ib-green-primary-bd);  --_t-bg: var(--ib-green-tertiary-bg);  --_t-fg: var(--ib-green-tertiary-fg);  --_t-bd: var(--ib-green-tertiary-bd);  --_s-bg: var(--ib-green-solid-bg);  --_s-fg: var(--ib-green-solid-fg); }
+.v3-ib.v3-ib-red,    .ib.ib-red,    .v3-ib[data-ib-color="red"],    .ib[data-ib-color="red"]    { --_bg: var(--ib-red-secondary-bg);    --_fg: var(--ib-red-secondary-fg);    --_bd: var(--ib-red-secondary-bd);    --_p-bg: var(--ib-red-primary-bg);    --_p-fg: var(--ib-red-primary-fg);    --_p-bd: var(--ib-red-primary-bd);    --_t-bg: var(--ib-red-tertiary-bg);    --_t-fg: var(--ib-red-tertiary-fg);    --_t-bd: var(--ib-red-tertiary-bd);    --_s-bg: var(--ib-red-solid-bg);    --_s-fg: var(--ib-red-solid-fg); }
+.v3-ib.v3-ib-amber,  .ib.ib-amber,  .v3-ib[data-ib-color="amber"],  .ib[data-ib-color="amber"]  { --_bg: var(--ib-amber-secondary-bg);  --_fg: var(--ib-amber-secondary-fg);  --_bd: var(--ib-amber-secondary-bd);  --_p-bg: var(--ib-amber-primary-bg);  --_p-fg: var(--ib-amber-primary-fg);  --_p-bd: var(--ib-amber-primary-bd);  --_t-bg: var(--ib-amber-tertiary-bg);  --_t-fg: var(--ib-amber-tertiary-fg);  --_t-bd: var(--ib-amber-tertiary-bd);  --_s-bg: var(--ib-amber-solid-bg);  --_s-fg: var(--ib-amber-solid-fg); }
+.v3-ib.v3-ib-blue,   .ib.ib-blue,   .v3-ib[data-ib-color="blue"],   .ib[data-ib-color="blue"]   { --_bg: var(--ib-blue-secondary-bg);   --_fg: var(--ib-blue-secondary-fg);   --_bd: var(--ib-blue-secondary-bd);   --_p-bg: var(--ib-blue-primary-bg);   --_p-fg: var(--ib-blue-primary-fg);   --_p-bd: var(--ib-blue-primary-bd);   --_t-bg: var(--ib-blue-tertiary-bg);   --_t-fg: var(--ib-blue-tertiary-fg);   --_t-bd: var(--ib-blue-tertiary-bd);   --_s-bg: var(--ib-blue-solid-bg);   --_s-fg: var(--ib-blue-solid-fg); }
+.v3-ib.v3-ib-purple, .ib.ib-purple, .v3-ib[data-ib-color="purple"], .ib[data-ib-color="purple"] { --_bg: var(--ib-purple-secondary-bg); --_fg: var(--ib-purple-secondary-fg); --_bd: var(--ib-purple-secondary-bd); --_p-bg: var(--ib-purple-primary-bg); --_p-fg: var(--ib-purple-primary-fg); --_p-bd: var(--ib-purple-primary-bd); --_t-bg: var(--ib-purple-tertiary-bg); --_t-fg: var(--ib-purple-tertiary-fg); --_t-bd: var(--ib-purple-tertiary-bd); --_s-bg: var(--ib-purple-solid-bg); --_s-fg: var(--ib-purple-solid-fg); }
+.v3-ib.v3-ib-grey,   .ib.ib-grey,   .v3-ib[data-ib-color="grey"],   .ib[data-ib-color="grey"]   { --_bg: var(--ib-grey-secondary-bg);   --_fg: var(--ib-grey-secondary-fg);   --_bd: var(--ib-grey-secondary-bd);   --_p-bg: var(--ib-grey-primary-bg);   --_p-fg: var(--ib-grey-primary-fg);   --_p-bd: var(--ib-grey-primary-bd);   --_t-bg: var(--ib-grey-tertiary-bg);   --_t-fg: var(--ib-grey-tertiary-fg);   --_t-bd: var(--ib-grey-tertiary-bd);   --_s-bg: var(--ib-grey-solid-bg);   --_s-fg: var(--ib-grey-solid-fg); }
+
+/* ----------------------------------------------------------------------------
+   5. Tier anatomy
+   Primary  — stronger tint, brighter hairline, semibold; optional leading dot.
+   Secondary— subtle tint + hairline (default).
+   Tertiary — quiet: near-transparent fill, dotted hairline, lighter weight.
+   ---------------------------------------------------------------------------- */
+html .v3-ib.tier-primary,
+html .v3-ib[data-ib-tier="primary"],
+html .ib.tier-primary,
+html .ib[data-ib-tier="primary"] {
+  background: var(--_p-bg, var(--_bg));
+  color: var(--_p-fg, var(--_fg));
+  border-color: var(--_p-bd, var(--_bd));
+  font-weight: 700;
+  padding-inline: 6px 7px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+}
+/* No decorative dot on ordinary primary badges: it widens pills and pushed
+   more Explore strips onto a second line (desktop 3 -> 5, mobile 8 -> 11 of 36).
+   The only leading marker is the prediction diamond (section 6). */
+
+html .v3-ib.tier-secondary,
+html .v3-ib[data-ib-tier="secondary"],
+html .ib.tier-secondary {
+  background: var(--_bg);
+  color: var(--_fg);
+  border-color: var(--_bd);
+  font-weight: 600;
+}
+
+html .v3-ib.tier-tertiary,
+html .v3-ib[data-ib-tier="tertiary"],
+html .ib.tier-tertiary {
+  background: var(--_t-bg, transparent);
+  color: var(--_t-fg, var(--_fg));
+  border-color: var(--_t-bd, var(--_bd));
+  border-style: dotted;
+  font-weight: 500;
+  letter-spacing: 0.03em;
+}
+
+/* Opt-in solid emphasis (e.g. a single hero badge): .is-solid or [data-ib-emphasis="solid"] */
+html .v3-ib.is-solid,
+html .v3-ib[data-ib-emphasis="solid"],
+html .ib.is-solid {
+  background: var(--_s-bg, var(--_bg));
+  color: var(--_s-fg, var(--_fg));
+  border-color: var(--_s-bg, var(--_bd));
+}
+
+/* ----------------------------------------------------------------------------
+   6. Observed vs Prediction
+   Prediction / model-derived badges get a dashed border and a diamond marker,
+   so a FORECAST never reads as an observation. Keyed on family/state, NOT purple.
+   ---------------------------------------------------------------------------- */
+.v3-ib[data-family="prediction"],
+.v3-ib[data-state="predicted"],
+.v3-ib[data-ib-state="predicted"],
+.v3-ib[data-ib-family="prediction"],
+.v3-ib.is-predicted,
+.ib[data-family="prediction"],
+.ib.is-predicted {
+  border-style: dashed;
+  border-width: 1px;
+}
+.v3-ib[data-family="prediction"]::before,
+.v3-ib[data-state="predicted"]::before,
+.v3-ib[data-ib-state="predicted"]::before,
+.v3-ib[data-ib-family="prediction"]::before,
+.v3-ib.is-predicted::before,
+.ib[data-family="prediction"]::before {
+  content: "";
+  flex: 0 0 auto;
+  width: 5px;
+  height: 5px;
+  border-radius: 1px;
+  background: currentColor;
+  transform: rotate(45deg);
+  opacity: 0.95;
+  margin-inline: 1px 0;
+}
+
+/* ----------------------------------------------------------------------------
+   7. Interactive states (filterable badges are <button>)
+   ---------------------------------------------------------------------------- */
+html button.v3-ib,
+html button.ib {
+  cursor: pointer;
+  appearance: none;
+  -webkit-appearance: none;
+}
+/* Resting reset not needed; HOVER fix: html button:hover repaints to surface-3. */
+html button.v3-ib:hover,
+html button.ib:hover {
+  background: var(--_bg);
+  color: var(--_fg);
+  border-color: var(--_fg);
+  filter: none;
+  transform: none;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--_fg) 35%, transparent);
+}
+html button.v3-ib.tier-primary:hover,
+html button.v3-ib[data-ib-tier="primary"]:hover {
+  background: var(--_p-bg, var(--_bg));
+  color: var(--_p-fg, var(--_fg));
+  border-color: var(--_p-fg, var(--_fg));
+}
+html button.v3-ib.tier-tertiary:hover,
+html button.v3-ib[data-ib-tier="tertiary"]:hover {
+  background: var(--_bg);
+  color: var(--_t-fg, var(--_fg));
+  border-color: var(--_t-fg, var(--_fg));
+  border-style: solid;
+}
+html button.v3-ib.is-solid:hover { background: var(--_s-bg); color: var(--_s-fg); }
+html button.v3-ib:active,
+html button.ib:active {
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.25);
+}
+html button.v3-ib:focus-visible,
+html button.ib:focus-visible,
+html .v3-badge-filter-chip:focus-visible,
+html .v3-ib-filter-chip:focus-visible {
+  outline: 2px solid var(--ib-ring);
+  outline-offset: 2px;
+}
+/* Badge matching the active Explore badge filter */
+.v3-ib.is-active,
+.v3-ib[aria-pressed="true"],
+.v3-ib[data-ib-active="true"] {
+  background: var(--_s-bg, var(--_bg));
+  color: var(--_s-fg, var(--_fg));
+  border-color: var(--_s-bg, var(--_bd));
+}
+/* Touch targets: expand hit area without changing visual size */
+@media (pointer: coarse) {
+  html button.v3-ib::after,
+  html button.ib::after {
+    content: "";
+    position: absolute;
+    inset: -6px -3px;
+  }
+}
+
+/* ----------------------------------------------------------------------------
+   8. Methodology tooltip / popover
+   Today the methodology lives in the native title attribute (not styleable).
+   If a badge gets data-tip / data-ib-tip, a CSS popover renders on hover/focus.
+   Or render a child .v3-ib-tip element. Opens BELOW the badge so it is not
+   clipped by the sticky header; table scrollers still clip absolute popovers,
+   so keep the native title as fallback there (see spec).
+   ---------------------------------------------------------------------------- */
+.v3-ib[data-tip],
+.v3-ib[data-ib-tip] { cursor: help; }
+html button.v3-ib[data-tip],
+html button.v3-ib[data-ib-tip] { cursor: pointer; }
+
+.v3-ib[data-tip]:hover::after,
+.v3-ib[data-tip]:focus-visible::after,
+.v3-ib[data-ib-tip]:hover::after,
+.v3-ib[data-ib-tip]:focus-visible::after {
+  content: attr(data-tip);
+  position: absolute;
+  z-index: var(--ib-z-tip);
+  top: calc(100% + 6px);
+  left: 0;
+  width: max-content;
+  max-width: min(280px, 80vw);
+  padding: 7px 9px;
+  border-radius: 8px;
+  border: 1px solid var(--ib-tip-border);
+  background: var(--ib-tip-bg);
+  color: var(--ib-tip-fg);
+  box-shadow: var(--ib-tip-shadow);
+  font-family: "Outfit", system-ui, sans-serif;
+  font-size: 0.74rem;
+  font-weight: 400;
+  letter-spacing: 0;
+  line-height: 1.4;
+  text-transform: none;
+  text-align: left;
+  white-space: normal;
+  pointer-events: none;
+}
+.v3-ib[data-ib-tip]:not([data-tip]):hover::after,
+.v3-ib[data-ib-tip]:not([data-tip]):focus-visible::after { content: attr(data-ib-tip); }
+/* Right-edge guard: badges near the right side of a strip open leftwards */
+.v3-ib-strip > .v3-ib:last-child[data-tip]::after,
+.v3-ib-strip > .v3-ib:last-child[data-ib-tip]::after,
+.v3-ib[data-tip-align="end"]::after { left: auto; right: 0; }
+
+.v3-ib-tip,
+.ib-tip {
+  position: absolute;
+  z-index: var(--ib-z-tip);
+  top: calc(100% + 6px);
+  left: 0;
+  width: max-content;
+  max-width: min(300px, 84vw);
+  padding: 8px 10px;
+  border-radius: 9px;
+  border: 1px solid var(--ib-tip-border);
+  background: var(--ib-tip-bg);
+  color: var(--ib-tip-fg);
+  box-shadow: var(--ib-tip-shadow);
+  font-family: "Outfit", system-ui, sans-serif;
+  font-size: 0.76rem;
+  font-weight: 400;
+  letter-spacing: 0;
+  line-height: 1.42;
+  text-transform: none;
+  white-space: normal;
+}
+.v3-ib-tip .v3-ib-tip-title { display: block; font-weight: 600; color: var(--ib-tip-fg); margin-bottom: 2px; }
+.v3-ib-tip .v3-ib-tip-meta  { display: block; font-family: var(--ib-font); font-size: 0.68rem; color: var(--ib-tip-muted); }
+
+/* ----------------------------------------------------------------------------
+   9. Density caps & overflow guardrails
+   JS already caps strips (max 2 primary + 2 secondary; dense rows 1 + 1).
+   CSS adds belt-and-braces caps and keeps tertiary out of dense surfaces.
+   ---------------------------------------------------------------------------- */
+/* Hard caps: never show a 3rd primary or a 4th secondary in a strip */
+.v3-ib-strip > .tier-primary ~ .tier-primary ~ .tier-primary,
+.ib-strip > .tier-primary ~ .tier-primary ~ .tier-primary { display: none; }
+.v3-ib-strip > .tier-secondary ~ .tier-secondary ~ .tier-secondary ~ .tier-secondary,
+.ib-strip > .tier-secondary ~ .tier-secondary ~ .tier-secondary ~ .tier-secondary { display: none; }
+
+/* Tertiary badges stay out of dense cards/rows/tables unless expanded */
+.v3-exp-card .v3-ib.tier-tertiary,
+.v3-coin-row .v3-ib.tier-tertiary,
+.wb-pick .v3-ib.tier-tertiary,
+.v3-map-row-top .v3-ib.tier-tertiary,
+.v3-exp-table .v3-ib.tier-tertiary,
+.v3-top100-table .v3-ib.tier-tertiary,
+.v3-ib-strip.is-compact .tier-tertiary,
+.v3-ib-strip[data-density="compact"] .tier-tertiary {
+  display: none;
+}
+.v3-exp-card.is-expanded .v3-ib.tier-tertiary,
+.v3-exp-card[data-expanded="true"] .v3-ib.tier-tertiary,
+.v3-coin-row.is-expanded .v3-ib.tier-tertiary,
+.v3-ib-inspector .v3-ib.tier-tertiary,
+.v2-drawer .v3-ib.tier-tertiary {
+  display: inline-flex;
+}
+
+/* "+N" overflow pill */
+.v3-ib-more,
+.ib-more,
+[data-ib-more] {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  min-width: 22px;
+  min-height: 18px;
+  padding: 1px 6px;
+  border-radius: var(--ib-radius);
+  border: 1px dashed var(--v2-border-strong, rgba(231, 240, 228, 0.22));
+  background: transparent;
+  color: var(--muted, #9cada0);
+  font-family: var(--ib-font);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.64rem;
+  font-weight: 600;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+html button.v3-ib-more,
+html button.ib-more { cursor: pointer; }
+html button.v3-ib-more:hover,
+html button.ib-more:hover {
+  background: var(--v2-surface-2, transparent);
+  border-color: var(--text, currentColor);
+  color: var(--text, currentColor);
+}
+html button.v3-ib-more:focus-visible { outline: 2px solid var(--ib-ring); outline-offset: 2px; }
+
+/* ----------------------------------------------------------------------------
+   10. Active badge filter chip + chip bar
+   Existing: button.v3-badge-filter-chip inside .v3-rank-right ("Badge: X ✕").
+   ---------------------------------------------------------------------------- */
+html .v3-badge-filter-chip,
+html .v3-ib-filter-chip,
+html .ib-filter-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  min-height: 26px;
+  border-radius: 999px;
+  border: 1px solid var(--v2-border-strong);
+  background: var(--v2-surface-3);
+  color: var(--text);
+  font-family: var(--ib-font);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  line-height: 1.3;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: border-color 120ms ease, box-shadow 120ms ease;
+}
+html .v3-badge-filter-chip:hover,
+html .v3-ib-filter-chip:hover,
+html .ib-filter-chip:hover {
+  background: var(--v2-surface-3);
+  color: var(--text);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 35%, transparent);
+}
+/* Colour-aware chip when JS adds data-ib-color / v3-ib-{color} to the chip */
+.v3-badge-filter-chip.v3-ib-green,  .v3-badge-filter-chip[data-ib-color="green"]  { background: var(--ib-green-primary-bg);  color: var(--ib-green-primary-fg);  border-color: var(--ib-green-primary-bd); }
+.v3-badge-filter-chip.v3-ib-red,    .v3-badge-filter-chip[data-ib-color="red"]    { background: var(--ib-red-primary-bg);    color: var(--ib-red-primary-fg);    border-color: var(--ib-red-primary-bd); }
+.v3-badge-filter-chip.v3-ib-amber,  .v3-badge-filter-chip[data-ib-color="amber"]  { background: var(--ib-amber-primary-bg);  color: var(--ib-amber-primary-fg);  border-color: var(--ib-amber-primary-bd); }
+.v3-badge-filter-chip.v3-ib-blue,   .v3-badge-filter-chip[data-ib-color="blue"]   { background: var(--ib-blue-primary-bg);   color: var(--ib-blue-primary-fg);   border-color: var(--ib-blue-primary-bd); }
+.v3-badge-filter-chip.v3-ib-grey,   .v3-badge-filter-chip[data-ib-color="grey"]   { background: var(--ib-grey-primary-bg);   color: var(--ib-grey-primary-fg);   border-color: var(--ib-grey-primary-bd); }
+html .v3-badge-filter-chip.v3-ib-green:hover,  html .v3-badge-filter-chip[data-ib-color="green"]:hover  { background: var(--ib-green-primary-bg);  color: var(--ib-green-primary-fg);  border-color: var(--ib-green-primary-fg); }
+html .v3-badge-filter-chip.v3-ib-red:hover,    html .v3-badge-filter-chip[data-ib-color="red"]:hover    { background: var(--ib-red-primary-bg);    color: var(--ib-red-primary-fg);    border-color: var(--ib-red-primary-fg); }
+html .v3-badge-filter-chip.v3-ib-amber:hover,  html .v3-badge-filter-chip[data-ib-color="amber"]:hover  { background: var(--ib-amber-primary-bg);  color: var(--ib-amber-primary-fg);  border-color: var(--ib-amber-primary-fg); }
+html .v3-badge-filter-chip.v3-ib-blue:hover,   html .v3-badge-filter-chip[data-ib-color="blue"]:hover   { background: var(--ib-blue-primary-bg);   color: var(--ib-blue-primary-fg);   border-color: var(--ib-blue-primary-fg); }
+html .v3-badge-filter-chip.v3-ib-grey:hover,   html .v3-badge-filter-chip[data-ib-color="grey"]:hover   { background: var(--ib-grey-primary-bg);   color: var(--ib-grey-primary-fg);   border-color: var(--ib-grey-primary-fg); }
+
+/* Dedicated chip bar (optional; render only when ≥1 badge filter is active) */
+.v3-ib-filterbar,
+.ib-filter-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: var(--v2-surface-2);
+  border: 1px solid var(--v2-border);
+  font-size: 0.76rem;
+}
+.v3-ib-filterbar.is-sticky,
+.ib-filter-bar.is-sticky {
+  position: sticky;
+  top: calc(var(--appbar-h, 54px) + 44px);
+  z-index: var(--ib-z-filterbar);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+.v3-ib-filterbar-label,
+.ib-filter-bar-label {
+  font-family: var(--ib-font);
+  font-size: 0.68rem;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  color: var(--muted);
+  margin-right: 2px;
+}
+.v3-ib-filter-chip .v3-ib-chip-x,
+.v3-badge-filter-chip .v3-ib-chip-x,
+.ib-chip-x {
+  display: inline-grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  margin-right: -4px;
+  border-radius: 50%;
+  font-size: 0.8rem;
+  line-height: 1;
+  opacity: 0.85;
+}
+.v3-ib-filter-clear,
+.ib-filter-clear {
+  margin-left: auto;
+  padding: 3px 8px;
+  border-radius: 7px;
+  border: 1px solid var(--v2-border-strong);
+  background: transparent;
+  color: var(--text);
+  font-size: 0.72rem;
+  cursor: pointer;
+  white-space: nowrap;
+}
+html button.v3-ib-filter-clear:hover { background: var(--v2-surface-3); border-color: var(--accent); }
+html button.v3-ib-filter-clear:focus-visible { outline: 2px solid var(--ib-ring); outline-offset: 2px; }
+
+/* ----------------------------------------------------------------------------
+   11. Inspector Drawer — badge methodology card
+   Existing DOM: .v3-ib-inspector > .v3-ib-detail-list > .v3-ib-detail-row
+   ---------------------------------------------------------------------------- */
+.v3-ib-inspector {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.v3-ib-detail-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.v3-ib-detail-row {
+  position: relative;
+  padding: 9px 11px 9px 13px;
+  border-radius: 10px;
+  background: var(--v2-surface-2);
+  border: 1px solid var(--v2-border);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  overflow: hidden;
+}
+/* Left tier rail: primary = solid, secondary = hairline, tertiary = dotted */
+.v3-ib-detail-row::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 3px;
+  background: var(--v2-border-strong);
+}
+.v3-ib-detail-row:has(.tier-primary)::before   { background: var(--accent); }
+.v3-ib-detail-row:has(.tier-tertiary)::before  { background: repeating-linear-gradient(to bottom, var(--v2-border-strong) 0 3px, transparent 3px 6px); }
+
+.v3-ib-detail-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+}
+.v3-ib-detail-meta {
+  font-family: var(--ib-font);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.66rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.v3-ib-detail-method {
+  margin: 0;
+  font-size: 0.78rem;
+  line-height: 1.45;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+/* Optional tier groups (Primary / Secondary / Tertiary headings) */
+.v3-ib-group,
+.ib-group { display: flex; flex-direction: column; gap: 6px; }
+.v3-ib-group + .v3-ib-group { margin-top: 6px; }
+.v3-ib-group-title,
+.ib-group-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-family: var(--ib-font);
+  font-size: 0.66rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.v3-ib-group-title::after {
+  content: "";
+  flex: 1 1 auto;
+  height: 1px;
+  background: var(--v2-border);
+}
+
+/* Per-badge provenance grid: <dl class="v3-ib-basis"><dt>Period</dt><dd>…</dd>… */
+.v3-ib-basis,
+.ib-basis {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr) max-content minmax(0, 1fr);
+  gap: 3px 10px;
+  margin: 2px 0 0;
+  padding-top: 6px;
+  border-top: 1px dashed var(--v2-border);
+  font-size: 0.72rem;
+  line-height: 1.35;
+}
+.v3-ib-basis dt,
+.ib-basis dt {
+  font-family: var(--ib-font);
+  font-size: 0.62rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+  align-self: baseline;
+  white-space: nowrap;
+}
+.v3-ib-basis dd,
+.ib-basis dd {
+  margin: 0;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+/* Confidence / corroboration callout */
+.v3-ib-confidence,
+.ib-confidence {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 9px;
+  background: var(--ib-blue-tertiary-bg);
+  border: 1px solid var(--ib-blue-tertiary-bd);
+  color: var(--text);
+  font-size: 0.76rem;
+  line-height: 1.42;
+}
+.v3-ib-confidence strong { color: var(--ib-blue-secondary-fg); font-variant-numeric: tabular-nums; }
+.v3-ib-confidence.is-low,
+.ib-confidence.is-low {
+  background: var(--ib-amber-tertiary-bg);
+  border-color: var(--ib-amber-tertiary-bd);
+}
+.v3-ib-confidence.is-low strong { color: var(--ib-amber-secondary-fg); }
+.v3-ib-confidence.is-predicted,
+.ib-confidence.is-predicted {
+  background: var(--ib-purple-tertiary-bg);
+  border-color: var(--ib-purple-tertiary-bd);
+  border-style: dashed;
+}
+.v3-ib-confidence.is-predicted strong { color: var(--ib-purple-secondary-fg); }
+
+/* ----------------------------------------------------------------------------
+   12. Explore — Grouped by Desk / Ranked Stream / Compact Table
+   ---------------------------------------------------------------------------- */
+.v3-exp-badges {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 5px;
+  min-width: 0;
+}
+.v3-exp-card-head { align-items: flex-start; }
+.v3-exp-card-head > .meta {
+  flex: 0 0 auto;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+/* Cards: keep the badge row to at most two lines */
+.v3-exp-card .v3-ib-strip { row-gap: 4px; }
+
+/* Grouped by Desk: identical badge rhythm across bands so desks scan alike */
+.v3-explore.mode-grouped .v3-exp-band .v3-exp-card-head { min-height: 20px; }
+
+/* Ranked Stream: slightly roomier strips are fine, still capped by JS/CSS */
+.v3-explore.mode-stream .v3-ib-strip { gap: 5px; }
+
+/* Compact Table: single-line rows; badges (if added) never wrap the row taller */
+.v3-exp-table td { vertical-align: middle; }
+.v3-exp-table .v3-ib-strip,
+.v3-exp-table .v3-exp-badges {
+  flex-wrap: nowrap;
+  overflow: hidden;
+  max-width: 260px;
+}
+.v3-exp-table .v3-ib.tier-secondary ~ .v3-ib.tier-secondary { display: none; } /* 1 secondary max in table */
+.v3-exp-table td.num,
+.v3-exp-table .v3-tbl-metric { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.v3-exp-table .v3-rank-badge { min-width: 44px; }
+
+/* ----------------------------------------------------------------------------
+   13. Measured — Top 100 Cryptos
+   Columns: # · Rank · Asset(+badges) · Price · 24h · 7d · Trend · MCap · Volume
+   ---------------------------------------------------------------------------- */
+.v3-top100-table td,
+.v3-top100-table th { vertical-align: middle; }
+.v3-top100-table td.num,
+.v3-top100-table th.num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.v3-top100-table td.v3-col-num {
+  color: var(--muted);
+  font-family: var(--ib-font);
+  min-width: 2.5ch;
+}
+.v3-top100-table .v3-col-rank .v3-rank-badge { min-width: 46px; }
+.v3-top100-table .v3-col-asset {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  min-width: 0;
+}
+.v3-top100-table .v3-col-asset strong { min-width: 5.5ch; }
+.v3-top100-table .v3-col-asset .v3-ib-strip {
+  flex-wrap: nowrap;
+  margin-left: 2px;
+}
+/* Dense table: secondary-only badges, compact size, 1 line */
+.v3-top100-table .v3-ib {
+  min-height: 17px;
+  padding-block: 0;
+  font-size: 0.62rem;
+}
+.v3-top100-table .v3-col-trend {
+  width: 92px;
+  white-space: nowrap;
+}
+.v3-top100-table .v3-col-trend svg { display: block; }
+.v3-top100-table .v3-coin-row:focus-visible {
+  outline: 2px solid var(--ib-ring);
+  outline-offset: -2px;
+}
+/* Keep up/down deltas distinguishable by sign as well as colour (labels carry +/−) */
+
+/* ----------------------------------------------------------------------------
+   14. Other dense placements
+   ---------------------------------------------------------------------------- */
+.v3-map-row-top .v3-ib-strip,
+.wb-pick .v3-ib-strip { flex-wrap: nowrap; }
+.v3-map-row-top { min-width: 0; }
+
+/* ----------------------------------------------------------------------------
+   15. Mobile (≤760px)
+   ---------------------------------------------------------------------------- */
+@media (max-width: 760px) {
+  html .v3-ib,
+  html .ib { font-size: 0.64rem; }
+  .v3-exp-card .v3-ib-strip { row-gap: 4px; }
+  .v3-top100-table .v3-col-asset .v3-ib-strip { flex-basis: 100%; flex-wrap: wrap; margin-left: 0; }
+  .v3-ib-basis,
+  .ib-basis { grid-template-columns: max-content minmax(0, 1fr); }
+  .v3-ib-filterbar.is-sticky,
+  .ib-filter-bar.is-sticky { top: calc(var(--appbar-h, 54px) + 40px); }
+  .v3-ib[data-tip]:hover::after,
+  .v3-ib[data-ib-tip]:hover::after { max-width: min(240px, 78vw); }
+}
+
+/* ----------------------------------------------------------------------------
+   16. Reduced motion, forced colours, print
+   ---------------------------------------------------------------------------- */
+@media (prefers-reduced-motion: reduce) {
+  html .v3-ib,
+  html .ib,
+  html .v3-badge-filter-chip,
+  html .v3-ib-filter-chip,
+  .v3-coin-row { transition: none !important; }
+  html button.v3-ib:hover { transform: none; }
+}
+@media (forced-colors: active) {
+  .v3-ib, .ib { border: 1px solid CanvasText; }
+  .v3-ib[data-family="prediction"] { border-style: dashed; }
+  html button.v3-ib:focus-visible { outline: 2px solid Highlight; }
+}
+
+/* ----------------------------------------------------------------------------
+   PR #18 additions
+   ---------------------------------------------------------------------------- */
+/* Purple badge filter chip (purple is a real badge colour: significance, trending, related) */
+.v3-badge-filter-chip.v3-ib-purple, .v3-badge-filter-chip[data-ib-color="purple"] { background: var(--ib-purple-primary-bg); color: var(--ib-purple-primary-fg); border-color: var(--ib-purple-primary-bd); }
+html .v3-badge-filter-chip.v3-ib-purple:hover, html .v3-badge-filter-chip[data-ib-color="purple"]:hover { background: var(--ib-purple-primary-bg); color: var(--ib-purple-primary-fg); border-color: var(--ib-purple-primary-fg); }
+
+/* Tsunami flag folded into its earthquake alert (Observatory hazard strip) */
+.v3-alert-tsunami {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+  padding: 1px 6px;
+  min-height: 18px;
+  border-radius: var(--ib-radius, 5px);
+  border: 1px solid var(--ib-red-primary-bd);
+  background: var(--ib-red-primary-bg);
+  color: var(--ib-red-primary-fg);
+  font-family: var(--ib-font, "IBM Plex Mono", ui-monospace, monospace);
+  font-size: 0.64rem;
+  font-weight: 700;
+  letter-spacing: 0.035em;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+/* Mobile header: keep the search placeholder fully visible and the macro kicker on one line */
+@media (max-width: 760px) {
+  html #search-form #search {
+    padding-right: 10px;
+    text-overflow: ellipsis;
+  }
+  html #search::placeholder {
+    text-overflow: ellipsis;
+  }
+  .v3-card-fin-telemetry .v2-card-head .v2-kicker {
+    white-space: nowrap;
+    font-size: 0.68rem;
+    letter-spacing: 0.04em;
+    min-width: 0;
+  }
+}
+@media (max-width: 420px) {
+  html #search-form #search { padding-left: 30px; font-size: 0.84rem; }
+  .v3-card-fin-telemetry .v2-card-head .v2-kicker { font-size: 0.64rem; }
+}
