@@ -524,6 +524,9 @@ function densePanel(title, rows) {
 function readingValue(signal) {
   const metrics = signal.metrics || {};
   if (metrics.magnitude != null) return `M${Number(metrics.magnitude).toFixed(1)}`;
+  if (metrics.cvss != null) return `CVSS ${Number(metrics.cvss).toFixed(1)}`;
+  if (metrics.epss != null && Number(metrics.epss) > 0) return `EPSS ${(Number(metrics.epss) * 100).toFixed(1)}%`;
+  if (metrics.ransomware) return "ransomware";
   if (metrics.price_usd != null) return fmtUsd(metrics.price_usd);
   if (metrics.rate != null) return String(metrics.rate);
   if (metrics.debt_usd != null) return fmtUsd(metrics.debt_usd);
@@ -558,7 +561,12 @@ function signalHref(signal) {
 }
 
 function signalTitle(signal) {
-  if (signal.sourceId === "github_advisories" && signal.summary && !/^GitHub security advisories/i.test(signal.summary)) {
+  if (
+    signal.sourceId === "github_advisories" &&
+    signal.summary &&
+    !/^GitHub security advisories/i.test(signal.summary) &&
+    !/CVE-|GHSA-/i.test(signal.title || "")
+  ) {
     return signal.summary;
   }
   const title = String(signal.title || "").trim();
@@ -587,19 +595,42 @@ function keepSignal(signal) {
   }
   if (signal.sourceId === "gdelt_events_15m") return false;
   if (/^https?:\/\//i.test(signalTitle(signal))) return false;
+  if (/^undefined\b/i.test(signalTitle(signal))) return false;
   return true;
 }
 
 function signalRow(signal) {
+  const metrics = signal.metrics || {};
+  const detail = [
+    metrics.ransomware ? "ransomware" : "",
+    metrics.due ? `due ${metrics.due}` : "",
+    metrics.epss != null && metrics.cvss != null && Number(metrics.epss) > 0 ? `EPSS ${(Number(metrics.epss) * 100).toFixed(1)}%` : "",
+    signal.source || "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
   return {
     title: signalTitle(signal),
     url: signalHref(signal),
     value: readingValue(signal),
-    detail: signal.source || "",
+    detail,
   };
 }
 
 const PULL_DOMAINS = [
+  { title: "Exploited", test: (signal) => /cisa_kev|euvd_exploited/.test(signal.sourceId) },
+  {
+    title: "Vulnerabilities",
+    test: (signal) => /nvd_cves|github_advisories|cve_circl|osv_vulns|euvd_critical|msrc_/.test(signal.sourceId),
+  },
+  { title: "Threat intel", test: (signal) => /feodo_/.test(signal.sourceId) },
+  {
+    title: "Security news",
+    test: (signal) =>
+      /cccs_|sans_isc|news_krebs|news_bleeping|news_hackernews_thn|news_securityweek|news_therecord|news_darkreading|news_register_security|news_schneier|news_techcrunch_security|news_wired_security/.test(
+        signal.sourceId,
+      ),
+  },
   { title: "Earthquakes", test: (signal) => /usgs_|quake_emsc/.test(signal.sourceId) },
   {
     title: "Earth",
@@ -638,9 +669,17 @@ function pullBoards(obs) {
       if (seenUrl.has(row.url)) continue;
       seenUrl.add(row.url);
       const titleKey = String(row.title || "").toLowerCase();
-      if ((domain.title === "Field science" || domain.title === "Filings") && seenTitle.has(titleKey)) continue;
+      if ((domain.title === "Field science" || domain.title === "Filings" || domain.title === "Exploited" || domain.title === "Vulnerabilities") && seenTitle.has(titleKey)) continue;
+      const cve = String(row.title || "").match(/CVE-\d{4}-\d+/i)?.[0];
+      if ((domain.title === "Exploited" || domain.title === "Vulnerabilities") && cve && seenTitle.has(cve)) continue;
+      if (cve) seenTitle.add(cve);
       seenTitle.add(titleKey);
-      rows.push(row);
+      rows.push({ ...row, timestamp: signal.timestamp });
+    }
+    if (domain.title === "Exploited") {
+      rows.sort((a, b) => Number(/CISA KEV/.test(b.detail)) - Number(/CISA KEV/.test(a.detail)) || Date.parse(b.timestamp || 0) - Date.parse(a.timestamp || 0));
+    } else if (["Vulnerabilities", "Threat intel", "Security news"].includes(domain.title)) {
+      rows.sort((a, b) => Date.parse(b.timestamp || 0) - Date.parse(a.timestamp || 0));
     }
     if (domain.title === "Software" && state.observatoryLive?.github?.length) {
       for (const repo of state.observatoryLive.github) {
