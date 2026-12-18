@@ -2,6 +2,7 @@
 // Accessible dialog with Escape, backdrop click, related-signal pivoting, sparklines & copy actions.
 
 import { renderSparklineSvg } from "./sparklines.js";
+import { rankSignal, renderRankBadge } from "./ranking.js";
 import { fmtAge, fmtUsd } from "./util.js";
 
 let drawerEl = null;
@@ -146,6 +147,7 @@ export function openInspector(item, ctx = {}) {
     "is-accent";
 
   const statusEl = el("span", { class: "v2-drawer-status", "aria-live": "polite" });
+  const rankObj = item.rank || rankSignal(item.raw || item);
 
   // Build metrics array
   const metricsEntries = [];
@@ -201,6 +203,7 @@ export function openInspector(item, ctx = {}) {
   panel.replaceChildren(
     el("header", { class: "v2-drawer-head" }, [
       el("div", { class: "v2-drawer-badges" }, [
+        renderRankBadge(rankObj),
         el("span", { class: `v2-badge ${toneClass}` }, item.badge || item.category || "Signal"),
         item.kind ? el("span", { class: "v2-badge is-neutral" }, String(item.kind)) : null,
       ]),
@@ -217,6 +220,21 @@ export function openInspector(item, ctx = {}) {
       item.summary && item.summary !== item.subtitle ? el("p", { class: "v2-drawer-summary" }, item.summary) : null,
 
       sparkSection,
+      rankObj?.breakdown && Object.keys(rankObj.breakdown).length
+        ? el("section", { class: "v2-drawer-section v3-rank-breakdown" }, [
+            el("h3", { class: "v2-drawer-kicker" }, `Signal Rank Breakdown · ${rankObj.score}/100 (${rankObj.tier}-Tier)`),
+            el(
+              "div",
+              { class: "v3-rank-factors" },
+              Object.entries(rankObj.breakdown).map(([k, v]) =>
+                el("div", { class: "v3-rank-factor" }, [
+                  el("span", {}, k),
+                  el("strong", {}, String(v)),
+                ]),
+              ),
+            ),
+          ])
+        : null,
 
       metricsEntries.length
         ? el("section", { class: "v2-drawer-section" }, [

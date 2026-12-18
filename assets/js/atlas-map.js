@@ -505,6 +505,10 @@ export function upgradeAtlasMap(host, pinMetaMap = new Map()) {
     return out.join("");
   }
 
+  let lastRenderedItems = [];
+  let selectedClusterKey = null;
+  let selectedSinglePinId = null;
+
   function renderSvg() {
     clampView();
     const z = mapViewState.zoom;
@@ -519,6 +523,7 @@ export function upgradeAtlasMap(host, pinMetaMap = new Map()) {
     zoomReadout.textContent = z.toFixed(1) + "×";
 
     const items = clusterPins(pins, z);
+    lastRenderedItems = items;
     const invScale = 1 / Math.pow(z, 0.58);
     // Minimum touch/click target (~22px on coarse pointers, ~14px otherwise), in SVG units.
     const rect = svg.getBoundingClientRect();
@@ -532,9 +537,12 @@ export function upgradeAtlasMap(host, pinMetaMap = new Map()) {
         if (item.type === "cluster") {
           const r = Math.min(16, (8.5 + Math.log2(item.count) * 2.3)) * invScale;
           const fontSize = Math.max(6, 9.5 * invScale);
-          const tip = item.count + " items" + (item.maxMag != null ? " (max M" + item.maxMag.toFixed(1) + ")" : "") + " — click to zoom in";
+          const tip = item.count + " items" + (item.maxMag != null ? " (max M" + item.maxMag.toFixed(1) + ")" : "") + " — click to inspect items";
           const hit = Math.max(r * 1.28, minHit / 2);
-          return '<g class="atlas-cluster" data-cluster="' + idx + '" data-cx="' + item.x.toFixed(1) + '" data-cy="' + item.y.toFixed(1) + '" data-tip="' + escHtml(tip) + '" tabindex="0" role="button" aria-label="' + escHtml(tip) + '">' +
+          const cKey = idx + ":" + item.count + ":" + item.x.toFixed(1);
+          const isSelectedCluster = selectedClusterKey === cKey;
+          const activeRing = isSelectedCluster ? '<circle cx="' + item.x.toFixed(1) + '" cy="' + item.y.toFixed(1) + '" r="' + (r * 1.62).toFixed(2) + '" fill="none" stroke="#f4efe4" stroke-width="' + (2 * invScale).toFixed(2) + '" pointer-events="none"></circle>' : "";
+          return '<g class="atlas-cluster' + (isSelectedCluster ? ' is-selected' : '') + '" data-cluster="' + idx + '" data-cluster-key="' + escHtml(cKey) + '" data-cx="' + item.x.toFixed(1) + '" data-cy="' + item.y.toFixed(1) + '" data-tip="' + escHtml(tip) + '" tabindex="0" role="button" aria-label="' + escHtml(tip) + '">' + activeRing +
             '<circle class="atlas-hit" cx="' + item.x.toFixed(1) + '" cy="' + item.y.toFixed(1) + '" r="' + hit.toFixed(2) + '" fill="transparent"></circle>' +
             '<circle cx="' + item.x.toFixed(1) + '" cy="' + item.y.toFixed(1) + '" r="' + (r * 1.28).toFixed(2) + '" fill="' + item.fill + '" fill-opacity="0.24" pointer-events="none"></circle>' +
             '<circle cx="' + item.x.toFixed(1) + '" cy="' + item.y.toFixed(1) + '" r="' + r.toFixed(2) + '" fill="' + item.fill + '" stroke="#08121a" stroke-width="' + (1.2 * invScale).toFixed(2) + '" pointer-events="none"></circle>' +
@@ -569,18 +577,54 @@ export function upgradeAtlasMap(host, pinMetaMap = new Map()) {
   }
 
   function activateCluster(node) {
-    mapViewState.cx = Number(node.getAttribute("data-cx"));
-    mapViewState.cy = Number(node.getAttribute("data-cy"));
-    mapViewState.zoom = Math.min(8, Math.max(mapViewState.zoom * 2.2, mapViewState.zoom + 0.5));
+    // Non-zooming selection: preserve zoom/pan transform and show contained items in the right-hand panel.
+    const idx = Number(node.getAttribute("data-cluster"));
+    const cKey = node.getAttribute("data-cluster-key") || "";
+    const clusterItem = lastRenderedItems[idx];
+    selectedClusterKey = cKey;
+    selectedSinglePinId = null;
     hideTooltip();
     renderSvg();
+    if (clusterItem && clusterItem.type === "cluster") {
+      const pinIds = (clusterItem.pins || []).map((p) => p.id);
+      host.dispatchEvent(
+        new CustomEvent("mushroom:map-select", {
+          bubbles: true,
+          detail: {
+            kind: "cluster",
+            id: cKey,
+            count: clusterItem.count,
+            maxMag: clusterItem.maxMag,
+            label: `Selected Cluster · ${clusterItem.count} items`,
+            pinIds,
+          },
+        }),
+      );
+    }
   }
 
   function activatePin(node) {
+    // Non-zooming pin selection: highlight pin and display it in the right-hand panel.
     const id = node.getAttribute("data-pin");
     const target = pins.find((p) => p.id === id);
-    if (target?.origNode) {
-      target.origNode.dispatchEvent(new MouseEvent("click", { bubbles: false }));
+    selectedClusterKey = null;
+    selectedSinglePinId = id;
+    for (const p of pins) p.selected = p.id === id;
+    hideTooltip();
+    renderSvg();
+    if (target) {
+      host.dispatchEvent(
+        new CustomEvent("mushroom:map-select", {
+          bubbles: true,
+          detail: {
+            kind: "pin",
+            id,
+            count: 1,
+            label: target.title || "Selected item",
+            pinIds: [id],
+          },
+        }),
+      );
     }
   }
 
