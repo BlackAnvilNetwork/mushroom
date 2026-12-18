@@ -299,6 +299,45 @@ export function isNoisyGdeltUrl(url) {
   return NOISY_URL_RE.test(String(url || ""));
 }
 
+const SYNTHETIC_ACTION_RE =
+  /\b(made a statement|appealed|expressed intent to cooperate|consulted|engaged diplomatically|materially cooperated|provided aid|yielded|investigated|demanded|disapproved|rejected|threatened|protested|showed military force|reduced relations|coerced|assaulted|fought|used mass violence|reported)\b/i;
+
+const GENERIC_ACTOR_RE =
+  /^(media|government|police|military|citizen|citizens|people|actor|unspecified|unknown|civilian|civilians|protester|protesters|opposition|rebel|rebels|insurgent|insurgents|terrorist|terrorists|narco terrorist|criminal|criminals|student|students|worker|workers|business|company|journalist|journalists|refugee|refugees|migrant|migrants|security forces?|armed forces?|transport worker|health worker|education|religious|ethnic|party member|gunmen|gunman|militant|militants)$/i;
+
+function actorKey(value) {
+  return String(value || "")
+    .toLowerCase()
+    .replace(/[^a-z0-9 ]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function isGenericActor(value) {
+  const key = actorKey(value);
+  if (!key) return true;
+  if (GENERIC_ACTOR_RE.test(key)) return true;
+  // GDELT category labels such as "narco terrorist" or "rebel group", not a named person or place.
+  return /^(narco |rebel |insurgent |criminal |armed )/.test(key) && key.split(" ").length <= 3;
+}
+
+/** Drop synthetic GDELT actor-pair sentences such as "Narco Terrorist & Media fought in Washington". */
+export function isNoisyGdeltEvent(eventOrTitle) {
+  const event = typeof eventOrTitle === "string" ? { title: eventOrTitle } : eventOrTitle || {};
+  const rawTitle = String(event.title || event.headline || "");
+  const title = cleanGdeltTitle(rawTitle, event.url || "", event.country || "");
+  const actor1 = event.actor1 || event.metrics?.actor1 || "";
+  const actor2 = event.actor2 || event.metrics?.actor2 || "";
+  const paired = title.match(/^(.+?)\s+(?:and|&|↔|⇄)\s+(.+?)\s+/i);
+  const synthetic = SYNTHETIC_ACTION_RE.test(title) || SYNTHETIC_ACTION_RE.test(rawTitle);
+  if (!synthetic) return false;
+  const left = paired?.[1] || actor1;
+  const right = paired?.[2] || actor2;
+  if (isGenericActor(left) || isGenericActor(right)) return true;
+  if (actor1 && actor2 && isGenericActor(actor1) && isGenericActor(actor2)) return true;
+  return false;
+}
+
 export function cleanGdeltTitle(title, url = "", countryCode = "") {
   const fromUrl = headlineFromUrl(url);
   if (fromUrl && fromUrl.length >= 20) return fromUrl;
@@ -447,6 +486,7 @@ export function parseExportRows(rows, stamp, limit = 80) {
     const lon = num(p[57]);
     const url = (p[60] || "").trim();
     if (!/^https?:/i.test(url)) continue;
+    if (isNoisyGdeltUrl(url) || isNoisyGdeltEvent({ title: `${actor1}${actor2 ? ` and ${actor2}` : ""} ${action}${place ? ` in ${place}` : ""}`.trim(), actor1, actor2, url, country })) continue;
     const rank = Math.abs(goldstein) * Math.max(mentions, 1) + articles * 0.5 + Math.abs(tone);
     scored.push({
       rank,

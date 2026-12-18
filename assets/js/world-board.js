@@ -9,7 +9,7 @@ import {
   mannKendall,
   theilSen,
 } from "./board-stats.js";
-import { cleanGdeltTitle, isNoisyGdeltUrl } from "./gdelt-live.js";
+import { cleanGdeltTitle, isNoisyGdeltEvent, isNoisyGdeltUrl } from "./gdelt-live.js";
 import { renderSparklineSvg } from "./sparklines.js";
 
 export const DOMAINS = [
@@ -339,7 +339,7 @@ function signedReading(signal, now) {
 
   // Conflict & Politics from GDELT (cleaned & filtered)
   if ((domain === "conflict" || domain === "politics") && signal.sourceId === "gdelt_events_15m" && num(metrics.goldstein) != null) {
-    if (isNoisyGdeltUrl(url)) return null;
+    if (isNoisyGdeltUrl(url) || isNoisyGdeltEvent(signal)) return null;
     const score = gdeltCompositeScore(metrics);
     if (score == null) return null;
     const cleanTitle = cleanGdeltTitle(signal.title, url, signal.geo?.country);
@@ -842,7 +842,7 @@ export function renderWorldBoard(board, state, actions) {
   // Compact "What changed this window" summary bar
   wrap.append(
     el("div", { class: "wb-summary-banner", role: "status", "aria-label": "What changed this window" }, [
-      el("span", { class: "wb-summary-label" }, "Window delta"),
+      el("span", { class: "wb-summary-label" }, "What changed this window"),
       el("span", { class: "wb-summary-text" }, buildWindowSummary(board)),
     ]),
   );
@@ -957,7 +957,7 @@ export function renderWorldBoard(board, state, actions) {
   const trendPanel = el("section", { class: "wb-panel wb-trends-panel" }, [
     el("div", { class: "wb-panel-head" }, [
       el("h3", {}, "Multi-day trends"),
-      el("span", { class: "wb-panel-meta" }, "Theil–Sen slope · Mann–Kendall significance · 30–120d history"),
+      el("span", { class: "wb-panel-meta", title: "Daily slope uses Theil–Sen. Trend significance uses Mann–Kendall." }, "Typical daily change · whether the direction holds · 30–120d history"),
     ]),
   ]);
   const tableWrap = el("div", { class: "v2-table-scroll" });
@@ -1018,14 +1018,14 @@ export function renderWorldBoard(board, state, actions) {
 
   const divPanel = el("section", { class: "wb-subpanel" }, [
     el("h4", {}, `Pair spread check (${passed.length} mean-reverting)`),
-    el("p", { class: "muted" }, "Half-life reported only when a pair spread passes both ADF (< −2.86) and KPSS (< 0.463)."),
+    el("p", { class: "muted", title: "Half-life is shown only when the spread passes a drift check (ADF) and a steadiness check (KPSS)." }, "A bounce-back time is shown only when the pair’s gap has been steady enough to trust."),
   ]);
   for (const pair of board.pairs) {
     const fit = pair.fit;
     divPanel.append(el("article", { class: "wb-div" }, [
       el("h5", {}, pair.title),
       el("p", {}, fit.reason || "No fit."),
-      el("p", {}, `Overlap ${fit.days?.length || 0}d · z ${fit.z == null ? "—" : fit.z.toFixed(2)}σ · ADF ${fit.adf?.t == null ? "—" : fit.adf.t.toFixed(2)} · KPSS ${fit.kpss?.stat == null ? "—" : fit.kpss.stat.toFixed(3)}`),
+      el("p", { title: "Drift check is the ADF t statistic (needs < −2.86). Steadiness check is the KPSS statistic (needs < 0.463)." }, `Overlap ${fit.days?.length || 0}d · gap z ${fit.z == null ? "—" : fit.z.toFixed(2)}σ · drift check ${fit.adf?.t == null ? "—" : fit.adf.t.toFixed(2)} · steadiness check ${fit.kpss?.stat == null ? "—" : fit.kpss.stat.toFixed(3)}`),
       fit.ok
         ? el("p", {}, `Half-life ${fit.ou.halfLife.toFixed(1)}d · target z=0 · stop ${fit.stop.toFixed(2)}.`)
         : el("p", { class: "muted" }, "Half-life withheld (not statistically mean-reverting)."),
@@ -1043,6 +1043,15 @@ export function renderWorldBoard(board, state, actions) {
     ]));
   }
   diagBody.append(el("section", { class: "wb-subpanel" }, [el("h4", {}, "Domain methodology & glossary"), domainGrid]));
+
+  diagBody.append(el("section", { class: "wb-subpanel wb-glossary" }, [
+    el("h4", {}, "Glossary"),
+    el("p", {}, "Mixed direction: the 90% confidence range crosses zero, so the overall direction is not settled."),
+    el("p", { title: "Technical name: Theil–Sen." }, "Daily slope: typical day-to-day change, resistant to a single wild day."),
+    el("p", { title: "Technical name: Mann–Kendall." }, "Trend p-val: how surprising a consistent direction would be if the series were just noise, adjusted for day-to-day overlap."),
+    el("p", { title: "Shown only after a drift check and a steadiness check." }, "Half-life: expected days for a pair gap to close halfway."),
+    el("p", {}, "Small base: percentage change computed from a very small prior-day baseline; shown with absolute delta and excluded from domain medians."),
+  ]));
 
   wrap.append(
     el("details", { class: "wb-panel wb-diagnostics" }, [
