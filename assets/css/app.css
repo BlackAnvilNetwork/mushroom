@@ -68,7 +68,7 @@ button, a { -webkit-tap-highlight-color: transparent; }
   clip: auto;
   z-index: 20;
   background: var(--accent);
-  color: #1a1408;
+  color: var(--on-accent, #1a1408);
   padding: 8px 12px;
 }
 
@@ -145,7 +145,7 @@ button:hover, .button:hover { border-color: var(--accent); }
 .tabs button { background: transparent; }
 .tabs button[aria-current="page"] {
   background: var(--accent);
-  color: #1b1408;
+  color: var(--on-accent, #1b1408);
   border-color: transparent;
 }
 main { padding: 0 16px 24px; max-width: 1680px; margin: 0 auto; }
@@ -803,9 +803,9 @@ dd { margin: 0; }
 .wb-zero { position: absolute; left: 50%; top: -2px; width: 1px; height: 14px; background: var(--faint); }
 .wb-whisker { position: absolute; top: 3px; height: 4px; background: var(--muted); border-radius: 99px; }
 .wb-dot { position: absolute; top: 1px; width: 8px; height: 8px; margin-left: -4px; border-radius: 50%; background: var(--text); }
-.wb-cat.is-gain .wb-dot, .wb-row.is-gain span { color: var(--good); }
+.wb-cat.is-gain .wb-dot, .wb-row.is-gain > span { color: var(--good); }
 .wb-cat.is-gain .wb-dot { background: var(--good); }
-.wb-cat.is-loss .wb-dot, .wb-row.is-loss span { color: var(--danger); }
+.wb-cat.is-loss .wb-dot, .wb-row.is-loss > span { color: var(--danger); }
 .wb-cat.is-loss .wb-dot { background: var(--danger); }
 .wb-cat.is-unresolved, .wb-row.is-unresolved, tr.is-dim, .wb-skew.is-dim { opacity: 0.62; }
 .wb-row { display: grid; grid-template-columns: minmax(0, 1.6fr) 48px minmax(140px, 0.8fr) minmax(120px, 0.8fr); gap: 8px; padding: 6px 0; border-top: 1px solid var(--line); align-items: baseline; }
@@ -843,5 +843,5 @@ dd { margin: 0; }
   .top-meta { justify-content: flex-start; }
 }
 @media (prefers-reduced-motion: reduce) {
-  * { scroll-behavior: auto !important; transition: none !important; }
+  * { scroll-behavior: auto !important; transition: none !important; animation: none !important; }
 }
