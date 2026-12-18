@@ -11,7 +11,7 @@ Mushroom aggregates ~5,000 public signals across Markets, Geopolitics, Earth/Haz
 All endpoints are plain static files served with CORS over HTTPS. No API keys, no cookies, no rate-limit tokens.
 
 - [Agent Manifest](https://blackanvilnetwork.github.io/mushroom/data/agent-manifest.json): Machine-readable index of all endpoints, WASM ABI exports, browser API methods, and capabilities.
-- [Full Seed Snapshot](https://blackanvilnetwork.github.io/mushroom/data/seed-snapshot.json): ~5,000 multi-source signals + per-source health metadata (refreshed on 15-minute sweeps).
+- [Full Seed Snapshot](https://blackanvilnetwork.github.io/mushroom/data/seed-snapshot.json): ~5,000 multi-source signals + per-source health metadata (live browser sources pulse on a 1-minute tiered cadence with per-source 429 backoff).
 - [Prediction Markets (Polymarket + Kalshi)](https://blackanvilnetwork.github.io/mushroom/data/prediction-markets.json): 1,000 normalized high-signal prediction contracts (top 500 Polymarket + top 500 Kalshi) with YES/NO probabilities, 24h deltas, volume, liquidity, and close dates.
 - [Measured Top 100 Crypto](https://blackanvilnetwork.github.io/mushroom/data/crypto-top100.json): Top 100 crypto assets with market cap, 24h/7d changes, volume, sector, and sparklines.
 - [Publisher Families](https://blackanvilnetwork.github.io/mushroom/data/publisher-families.json): Canonical publisher-family mapping used for cross-source deduplication and authority scoring.

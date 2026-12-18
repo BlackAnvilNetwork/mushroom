@@ -666,7 +666,13 @@ export async function refreshPolymarketLive(marketIndex, opts = {}) {
       headers: { Accept: "application/json" },
       signal: controller ? controller.signal : undefined,
     });
-    if (!res || !res.ok) return { updatedCount: 0, status: res ? res.status : 0 };
+    if (!res || !res.ok) {
+      return {
+        updatedCount: 0,
+        status: res ? res.status : 0,
+        retryAfter: res && res.headers && typeof res.headers.get === "function" ? res.headers.get("retry-after") : null,
+      };
+    }
     const rows = await res.json();
     if (!Array.isArray(rows)) return { updatedCount: 0 };
 

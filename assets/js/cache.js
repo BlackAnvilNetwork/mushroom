@@ -1,4 +1,4 @@
-/** 15-minute local cache. IndexedDB first, localStorage if IndexedDB is unavailable. */
+/** Tiered local cache (1m–24h TTLs + per-source backoff metadata). IndexedDB first, localStorage fallback. */
 
 const DB_NAME = "mushroom";
 const DB_VERSION = 1;
@@ -107,6 +107,10 @@ export class SignalCache {
 
 export function isFresh(entry, now = Date.now()) {
   if (!entry?.fetchedAt) return false;
-  const ttl = Math.max(1, entry.ttlMinutes || 15) * 60 * 1000;
-  return now - Date.parse(entry.fetchedAt) < ttl;
+  const fetchedMs = Date.parse(entry.fetchedAt);
+  if (!Number.isFinite(fetchedMs)) return false;
+  const rawTtl = Number(entry.ttlMinutes);
+  const ttlMinutes = Number.isFinite(rawTtl) && rawTtl > 0 ? rawTtl : 15;
+  const ttl = Math.max(1, ttlMinutes) * 60 * 1000;
+  return now - fetchedMs < ttl;
 }

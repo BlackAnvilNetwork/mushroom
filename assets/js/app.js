@@ -24,6 +24,20 @@ import { closeMarketCorrelationModal, isMarketCorrelationModalOpen, mountSignalM
 import { installMushroomAgent, renderAgentHub } from "./agent-hub.js";
 import { announceViewSwitch, beginSweep, emitEvent, endSweep, initLiveMotion, reconcileLiveNumbers, triggerRecalc, updateSweepProgress } from "./live-motion.js";
 import {
+  clearBackoffState,
+  computeBackoffState,
+  getEffectiveTtlMinutes,
+  getRefreshTier,
+  isInBackoff,
+  isRateLimitStatus,
+  isSourceDue,
+  POLYMARKET_LIVE_TTL_MINUTES,
+  randomJitterMs,
+  selectDueAdapters,
+  summarizeRefreshTiers,
+  SWEEP_MS,
+} from "./refresh-scheduler.js";
+import {
   applyClusterBoost,
   dedupeSignals,
   fmtAge,
@@ -37,7 +51,6 @@ import {
   PILLARS,
 } from "./util.js";
 
-const SWEEP_MS = 15 * 60 * 1000;
 const DECAY_RERANK_MS = 60 * 1000;
 const LS_SWEEP = "mushroom.lastSweep";
 const LS_THEME = "mushroom.theme";
@@ -114,6 +127,10 @@ const state = {
   feedOpen: {},
   cacheMode: "memory",
   nextSweep: Date.now() + SWEEP_MS,
+  lastSweepAt: null,
+  lastSweepTier: null,
+  polymarketLastFetchedAt: null,
+  polymarketBackoff: null,
   sweeping: false,
   booted: false,
 };
@@ -218,6 +235,35 @@ function getCachedMarketTelemetry() {
   return state.marketTelemetryCache;
 }
 
+function getRefreshTelemetry(nowMs = Date.now()) {
+  const summary = summarizeRefreshTiers(ADAPTERS, (id) => cache.get(id), nowMs);
+  const pmBackedOff = isInBackoff(state.polymarketBackoff, nowMs) ? 1 : 0;
+  return {
+    sweepIntervalMs: SWEEP_MS,
+    tierCounts: summary.tierCounts,
+    liveSources: summary.live,
+    snapshotSources: summary.snapshotOnly,
+    backedOffCount: summary.backedOffCount + pmBackedOff,
+    lastSweepAt: state.lastSweepAt,
+    nextSweepAt: state.nextSweep ? new Date(state.nextSweep).toISOString() : null,
+  };
+}
+
+function dispatchSignalsUpdated(updatedSources, sweepTier) {
+  if (!updatedSources || !updatedSources.length) return;
+  if (typeof window === "undefined" || typeof CustomEvent !== "function") return;
+  window.dispatchEvent(
+    new CustomEvent("mushroom:signals-updated", {
+      detail: {
+        updatedSources,
+        totalSignals: state.signals.length,
+        sweepTier,
+        timestamp: new Date().toISOString(),
+      },
+    }),
+  );
+}
+
 function agentRuntimeState() {
   return {
     signals: state.signals,
@@ -230,6 +276,7 @@ function agentRuntimeState() {
     radioStations: state.radioStations,
     seedGeneratedAt: state.seedGeneratedAt || null,
     wasmStatus: getWasmStatus(),
+    refresh: getRefreshTelemetry(),
   };
 }
 
@@ -263,15 +310,7 @@ async function boot() {
       state.marketMatches.clear();
       state.marketTelemetryCache = null;
       scheduleRender();
-      refreshPolymarketLive(state.marketIndex)
-        .then((res) => {
-          if (res && res.updatedCount > 0) {
-            state.marketMatches.clear();
-      state.marketTelemetryCache = null;
-            scheduleRender();
-          }
-        })
-        .catch(() => {});
+      refreshPolymarketIfDue({ force: true }).catch(() => {});
     })
     .catch(() => {});
   const seedPromise = loadJson("./data/seed-snapshot.json").catch((error) => ({ signals: [], health: [], error: error.message }));
@@ -317,13 +356,16 @@ async function boot() {
   state.booted = true;
   refreshObservatoryLive();
   const stored = Number(localStorage.getItem(LS_SWEEP) || 0);
-  state.nextSweep = stored ? stored + SWEEP_MS : Date.now() + SWEEP_MS;
-  if (!stored || Date.now() >= state.nextSweep) {
+  const nowBoot = Date.now();
+  state.nextSweep = stored && stored + SWEEP_MS > nowBoot ? stored + SWEEP_MS : nowBoot + SWEEP_MS;
+  if ((!stored || nowBoot >= stored + SWEEP_MS) && document.visibilityState === "visible") {
     refreshStale();
   }
   setInterval(tick, 1000);
   document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "visible" && Date.now() >= state.nextSweep) refreshStale();
+    if (document.visibilityState === "visible" && !state.sweeping && Date.now() >= state.nextSweep) {
+      refreshStale();
+    }
   });
 }
 
@@ -403,8 +445,8 @@ function tick() {
   const node = document.querySelector("#countdown");
   if (!node) return;
   const nowMs = Date.now();
-  const remain = state.nextSweep - nowMs;
-  node.textContent = state.sweeping ? "Sweeping…" : `Next sweep ${fmtClock(remain)}`;
+  const remain = Math.max(0, state.nextSweep - nowMs);
+  node.textContent = state.sweeping ? "Sweeping…" : `Next pulse ${fmtClock(remain)}`;
   updateSweepProgress(remain, SWEEP_MS);
   if (!state.sweeping && remain <= 0 && document.visibilityState === "visible") {
     refreshStale();
@@ -428,7 +470,8 @@ function serveSnapshot(adapter) {
     name: adapter.name,
     status: "snapshot",
     fetchedAt: existing?.fetchedAt || state.seedGeneratedAt,
-    ttlMinutes: adapter.ttlMinutes,
+    ttlMinutes: getEffectiveTtlMinutes(adapter),
+    refreshTier: getRefreshTier(adapter),
     count: (state.bySource.get(adapter.id) || []).length,
     latencyMs: null,
     error: null,
@@ -440,17 +483,66 @@ function adapterIsSnapshotOnly(adapter) {
   return adapter.delivery !== "browser_direct" || isBrowserBlocked(adapter.url);
 }
 
-async function runAdapter(adapter, { force = false } = {}) {
+async function refreshPolymarketIfDue({ force = false } = {}) {
+  if (!state.marketIndex) return { updated: false, skipped: true };
+  const nowMs = Date.now();
+  const pmEntry = {
+    fetchedAt: state.polymarketLastFetchedAt,
+    backoffCount: state.polymarketBackoff?.backoffCount || 0,
+    backoffUntil: state.polymarketBackoff?.backoffUntil || 0,
+    lastStatus: state.polymarketBackoff?.lastStatus || 200,
+  };
+  const pmAdapter = {
+    id: "polymarket_live",
+    ttlMinutes: POLYMARKET_LIVE_TTL_MINUTES,
+    url: "https://gamma-api.polymarket.com/markets",
+    delivery: "browser_direct",
+  };
+  if (!isSourceDue(pmAdapter, pmEntry, nowMs, { force })) {
+    return { updated: false, skipped: true };
+  }
+  const res = await refreshPolymarketLive(state.marketIndex);
+  if (res && isRateLimitStatus(res.status, res.retryAfter)) {
+    state.polymarketBackoff = computeBackoffState(state.polymarketBackoff, {
+      status: res.status,
+      retryAfter: res.retryAfter,
+      nowMs: Date.now(),
+    });
+    return { updated: false, rateLimited: true };
+  }
+  if (res && res.updatedCount > 0) {
+    state.polymarketLastFetchedAt = res.fetchedAt || new Date().toISOString();
+    state.polymarketBackoff = clearBackoffState();
+    state.marketMatches.clear();
+    state.marketTelemetryCache = null;
+    scheduleRender();
+    return { updated: true, updatedCount: res.updatedCount };
+  }
+  return { updated: false };
+}
+
+async function runAdapter(adapter, { force = false, jitter = false } = {}) {
   if (adapterIsSnapshotOnly(adapter)) {
     serveSnapshot(adapter);
-    return;
+    return { updated: false, skipped: true };
   }
+  const ttlMinutes = getEffectiveTtlMinutes(adapter);
+  const refreshTier = getRefreshTier(adapter);
   const cached = cache.get(adapter.id);
-  if (!force && cached && isFresh({ ...cached, ttlMinutes: adapter.ttlMinutes })) {
-    applySignals(adapter.id, cached.signals);
-    setHealth(cached);
-    return;
+  const nowMs = Date.now();
+
+  if (!isSourceDue(adapter, cached, nowMs, { force })) {
+    if (cached && !isInBackoff(cached, nowMs) && cached.signals?.length) {
+      if (!state.bySource.has(adapter.id)) applySignals(adapter.id, cached.signals);
+      setHealth({ ...cached, ttlMinutes, refreshTier });
+    }
+    return { updated: false, skipped: true };
   }
+
+  if (jitter) {
+    await new Promise((resolve) => setTimeout(resolve, randomJitterMs(50, 350)));
+  }
+
   const started = performance.now();
   try {
     const raw = await adapter.collect();
@@ -462,31 +554,71 @@ async function runAdapter(adapter, { force = false } = {}) {
       sourceId: adapter.id,
       name: adapter.name,
       fetchedAt,
-      ttlMinutes: adapter.ttlMinutes,
+      ttlMinutes,
+      refreshTier,
       signals,
       status: "ok",
       latencyMs: Math.round(performance.now() - started),
       error: null,
       count: signals.length,
       delivery: "browser_direct",
+      ...clearBackoffState(),
     };
     await cache.put(entry);
     setHealth(entry);
     applySignals(adapter.id, signals);
+    return { updated: true, sourceId: adapter.id, tier: refreshTier };
   } catch (error) {
     const previous = state.bySource.get(adapter.id) || [];
-    setHealth({
-      sourceId: adapter.id,
-      name: adapter.name,
-      fetchedAt: cache.get(adapter.id)?.fetchedAt || state.health.get(adapter.id)?.fetchedAt || null,
-      ttlMinutes: adapter.ttlMinutes,
-      status: previous.length ? "degraded" : "error",
-      latencyMs: Math.round(performance.now() - started),
-      error: error.message || "Fetch failed",
-      count: previous.length,
-      delivery: "browser_direct",
-    });
+    const latencyMs = Math.round(performance.now() - started);
+    const rateLimited = isRateLimitStatus(error?.status, error?.retryAfter);
+    const prevFetchedAt = cached?.fetchedAt || state.health.get(adapter.id)?.fetchedAt || null;
+
+    if (rateLimited) {
+      const backoff = computeBackoffState(cached, {
+        status: error.status,
+        retryAfter: error.retryAfter,
+        nowMs: Date.now(),
+      });
+      const cooldownMin = Math.max(1, Math.round(backoff.cooldownMs / 60000));
+      const backedEntry = {
+        ...(cached || {}),
+        sourceId: adapter.id,
+        name: adapter.name,
+        fetchedAt: prevFetchedAt,
+        ttlMinutes,
+        refreshTier,
+        signals: cached?.signals || previous,
+        status: previous.length ? "degraded" : "error",
+        latencyMs,
+        error: `HTTP ${error.status} (backed off ${cooldownMin}m)`,
+        count: previous.length,
+        delivery: "browser_direct",
+        backoffCount: backoff.backoffCount,
+        backoffUntil: backoff.backoffUntil,
+        lastStatus: backoff.lastStatus,
+      };
+      await cache.put(backedEntry);
+      setHealth(backedEntry);
+    } else {
+      setHealth({
+        sourceId: adapter.id,
+        name: adapter.name,
+        fetchedAt: prevFetchedAt,
+        ttlMinutes,
+        refreshTier,
+        status: previous.length ? "degraded" : "error",
+        latencyMs,
+        error: error.message || "Fetch failed",
+        count: previous.length,
+        delivery: "browser_direct",
+        backoffCount: cached?.backoffCount || 0,
+        backoffUntil: cached?.backoffUntil || 0,
+        lastStatus: Number(error?.status) || 0,
+      });
+    }
     scheduleRender();
+    return { updated: false, rateLimited, error: error.message || "Fetch failed" };
   }
 }
 
@@ -498,7 +630,11 @@ function adapterNeedsSweepBoost(adapter) {
 }
 
 function sortSweepQueue(adapters) {
+  const tierRank = { fast: 0, medium: 1, standard: 2, slow: 3 };
   return [...adapters].sort((a, b) => {
+    const tA = tierRank[getRefreshTier(a)] ?? 2;
+    const tB = tierRank[getRefreshTier(b)] ?? 2;
+    if (tA !== tB) return tA - tB;
     const boostA = adapterNeedsSweepBoost(a) ? 0 : 1;
     const boostB = adapterNeedsSweepBoost(b) ? 0 : 1;
     if (boostA !== boostB) return boostA - boostB;
@@ -512,38 +648,89 @@ function showCountdown() {
   state.sweeping = false;
   const node = document.querySelector("#countdown");
   if (!node) return;
-  node.textContent = `Next sweep ${fmtClock(state.nextSweep - Date.now())}`;
+  const remain = Math.max(0, state.nextSweep - Date.now());
+  node.textContent = `Next pulse ${fmtClock(remain)}`;
 }
 
 async function runSweep(forceLive) {
   if (sweepLock) return;
+  if (!forceLive && typeof document !== "undefined" && document.visibilityState !== "visible") {
+    return;
+  }
   sweepLock = true;
   state.sweeping = true;
-  state.nextSweep = Date.now() + SWEEP_MS;
-  beginSweep(forceLive ? "Recalculating live feeds…" : "Refreshing stale feeds…");
+  const sweepStartMs = Date.now();
+  state.nextSweep = sweepStartMs + SWEEP_MS;
+  beginSweep(forceLive ? "Recalculating live feeds…" : "Pulsing due live feeds…");
   const countdown = document.querySelector("#countdown");
   if (countdown) countdown.textContent = "Sweeping…";
-  // Snapshot-only sources return immediately. Release the header on the
-  // next frame so a slow live source cannot pin "Sweeping…" for the queue.
+  // Release the header on the next frame so a slow live source cannot pin "Sweeping…"
   requestAnimationFrame(showCountdown);
+  const updatedSources = [];
+  const updatedTiers = new Set();
   try {
-    const queue = sortSweepQueue(ADAPTERS);
-    await mapPool(queue, (adapter) => runAdapter(adapter, { force: forceLive && !adapterIsSnapshotOnly(adapter) }), { concurrency: 4 });
-    if (forceLive) {
-      refreshObservatoryLive();
-      if (state.marketIndex) {
-        refreshPolymarketLive(state.marketIndex)
-          .then((res) => {
-            if (res && res.updatedCount > 0) {
-              state.marketMatches.clear();
-              scheduleRender();
-            }
-          })
-          .catch(() => {});
+    // Ensure snapshot-only sources have health metadata recorded once
+    for (const adapter of ADAPTERS) {
+      if (adapterIsSnapshotOnly(adapter) && !state.health.has(adapter.id)) {
+        serveSnapshot(adapter);
       }
     }
-    state.nextSweep = Date.now() + SWEEP_MS;
-    localStorage.setItem(LS_SWEEP, String(Date.now()));
+
+    // Select ONLY due live browser-direct sources (respecting per-source TTL + 429 backoff)
+    const dueAdapters = selectDueAdapters(ADAPTERS, (id) => cache.get(id), sweepStartMs, {
+      force: Boolean(forceLive),
+    });
+    const queue = sortSweepQueue(dueAdapters);
+
+    if (queue.length) {
+      const results = await mapPool(
+        queue,
+        (adapter) => runAdapter(adapter, { force: Boolean(forceLive), jitter: !forceLive }),
+        { concurrency: 4 },
+      );
+      for (const res of results) {
+        if (res && res.updated && res.sourceId) {
+          updatedSources.push(res.sourceId);
+          if (res.tier) updatedTiers.add(res.tier);
+        }
+      }
+    }
+
+    // Fast-tier Polymarket live CORS odds refresh (1-minute cadence, backoff-protected)
+    if (state.marketIndex) {
+      try {
+        const pmRes = await refreshPolymarketIfDue({ force: Boolean(forceLive) });
+        if (pmRes && pmRes.updated) {
+          updatedSources.push("polymarket_live");
+          updatedTiers.add("fast");
+        }
+      } catch {
+        /* non-blocking */
+      }
+    }
+
+    if (forceLive) {
+      refreshObservatoryLive();
+    }
+
+    const sweepEndMs = Date.now();
+    state.lastSweepAt = new Date(sweepEndMs).toISOString();
+    state.nextSweep = sweepEndMs + SWEEP_MS;
+    const sweepTier = forceLive
+      ? "all"
+      : updatedTiers.has("slow")
+        ? "slow"
+        : updatedTiers.has("standard")
+          ? "standard"
+          : updatedTiers.has("medium")
+            ? "medium"
+            : "fast";
+    state.lastSweepTier = sweepTier;
+    localStorage.setItem(LS_SWEEP, String(sweepEndMs));
+
+    if (updatedSources.length > 0) {
+      dispatchSignalsUpdated(updatedSources, sweepTier);
+    }
   } finally {
     sweepLock = false;
     showCountdown();
@@ -3078,3 +3265,4 @@ function bindShell() {
 boot().catch((error) => {
   main().replaceChildren(h("p", { class: "empty" }, `Mushroom failed to start: ${error.message}`));
 });
+

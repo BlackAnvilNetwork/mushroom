@@ -631,6 +631,15 @@ export function createMushroomAgent(getRuntimeState) {
         markets,
         crypto: { count: cryptoCount },
         radio: { count: radioCount },
+        refresh: {
+          sweepIntervalMs: Number(st.refresh?.sweepIntervalMs) || 60000,
+          tierCounts: st.refresh?.tierCounts || { fast: 0, medium: 0, standard: 0, slow: 0 },
+          liveSources: Number(st.refresh?.liveSources) || 0,
+          snapshotSources: Number(st.refresh?.snapshotSources) || 0,
+          backedOffCount: Number(st.refresh?.backedOffCount) || 0,
+          lastSweepAt: st.refresh?.lastSweepAt || null,
+          nextSweepAt: st.refresh?.nextSweepAt || null,
+        },
         manifestUrl: BASE_URL + "data/agent-manifest.json",
         llmsTxtUrl: BASE_URL + "llms.txt",
         generatedAt: new Date().toISOString(),
@@ -887,6 +896,14 @@ export function renderAgentHub(getRuntimeState) {
         el("div", { class: "ah-pill" }, [
           el("span", { class: "ah-pill-k" }, "RADIO"),
           el("span", { class: "ah-pill-v" }, st.radio.count + " stations"),
+        ]),
+        el("div", { class: "ah-pill is-good" }, [
+          el("span", { class: "ah-pill-k" }, "PULSE"),
+          el("span", { class: "ah-pill-v" },
+            Math.round((st.refresh.sweepIntervalMs || 60000) / 1000) + "s tiered" +
+            (st.refresh.tierCounts?.fast ? " · " + st.refresh.tierCounts.fast + " fast" : "") +
+            (st.refresh.backedOffCount ? " · " + st.refresh.backedOffCount + " backoff" : ""),
+          ),
         ]),
       ]),
     ]),

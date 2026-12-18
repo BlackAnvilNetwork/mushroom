@@ -400,6 +400,17 @@
       "genres_count": 19,
       "module": "assets/js/radio-map.js",
       "data": "data/radio-stations.json"
+    },
+    "tiered_live_refresh": {
+      "sweep_interval_ms": 60000,
+      "tiers": {
+        "fast_1_to_3m": "Polymarket Gamma live odds, HN Firebase, USGS Earthquakes, NOAA SWPC, NWS Alerts, public crypto spot tickers, Mempool, infra statuspages",
+        "medium_5_to_10m": "CoinGecko free tier (5m floor), DeFiLlama, Bluesky, direct-CORS news/RSS, dev/community feeds",
+        "standard_15_to_30m": "GDELT (15m slices), GitHub unauthenticated (60 req/hr), Reddit, NVD CVEs, regulatory/job feeds",
+        "slow_60m_to_24h": "CISA KEV, OSV, daily science/macro/reference APIs"
+      },
+      "backoff": "Per-source HTTP 429 & 503 Retry-After exponential backoff (5m -> 15m -> 30m -> 60m cap), auto-reset on 200 OK",
+      "update_event": "mushroom:signals-updated"
     }
   }
 }
