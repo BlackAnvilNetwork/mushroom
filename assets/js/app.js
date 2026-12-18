@@ -14,6 +14,7 @@ import { closeCommandPalette, initCommandPalette, isCommandPaletteOpen, openComm
 import { renderGdeltPulseSvg } from "./sparklines.js";
 import { renderTop100CryptoPanel } from "./measured-top100.js";
 import { classifyContentDesk, CONTENT_DESKS, matchesTierFilter, rankFeed, rankSignal, renderRankBadge, renderRankingBar } from "./ranking.js";
+import { buildCohortContext, buildIntelligenceProfile, renderBadgeStrip } from "./intelligence-badges.js";
 import {
   applyClusterBoost,
   dedupeSignals,
@@ -64,6 +65,8 @@ const state = {
   bulkQuery: "",
   mapSideTab: "events",
   mapSelection: null,
+  cohortCtx: null,
+  badgeFilter: null,
   windowLoading: false,
   observatoryLive: null,
   observatoryLoading: false,
@@ -133,6 +136,7 @@ function rebuild() {
   const merged = [];
   for (const list of state.bySource.values()) merged.push(...list);
   state.signals = applyClusterBoost(dedupeSignals(merged));
+  state.cohortCtx = buildCohortContext(state.signals);
   state.digest = buildDigest(state.signals, [...state.health.values()], new Date().toISOString(), ADAPTERS.length);
   scheduleRender();
 }
@@ -1251,8 +1255,19 @@ async function mountAtlasMap() {
   }
 }
 
+function applyBadgeFilter(badge) {
+  if (!badge) return;
+  state.badgeFilter = { family: badge.family, label: badge.label, value: badge.interaction?.filterValue || badge.label };
+  state.view = "explore";
+  state.exploreDesk = "all";
+  state.exploreViewMode = "stream";
+  location.hash = "explore";
+  window.scrollTo({ top: 0, behavior: "instant" });
+  render();
+}
+
 function inspectorCtx() {
-  return { signals: state.signals, boardSeries: state.boardSeries };
+  return { signals: state.signals, boardSeries: state.boardSeries, cohortCtx: state.cohortCtx, onBadgeFilter: applyBadgeFilter };
 }
 
 function renderDigest() {
@@ -1279,6 +1294,8 @@ function renderDigest() {
       alertFilter: state.heroAlertFilter,
       onAlertFilter: (f) => { state.heroAlertFilter = f; render(); },
       onInspect: (item) => openInspector(item, inspectorCtx()),
+      cohortCtx: state.cohortCtx,
+      onBadgeFilter: applyBadgeFilter,
       onInspectSignal: (sig) => openSignalInInspector(sig, inspectorCtx()),
       onJumpView: (mode) => setWorldMode(mode),
       onOpenTop100: () => {
@@ -1357,6 +1374,7 @@ function renderDigest() {
           state.boardRankSort = sort;
           render();
         },
+        onBadgeFilter: applyBadgeFilter,
         pick: (id) => {
           state.boardPick = id;
           render();
@@ -1497,6 +1515,7 @@ function renderDigest() {
             h("div", { class: "v3-map-row-body" }, [
               h("div", { class: "v3-map-row-top" }, [
                 renderRankBadge(r),
+                renderBadgeStrip(buildIntelligenceProfile(pin, state.cohortCtx), { maxPrimary: 1, maxSecondary: 1 }),
                 h("span", { class: "v3-map-row-layer" }, pin.layer),
               ]),
               h("span", { class: "v2-map-event-title" }, pin.title),
@@ -1813,6 +1832,7 @@ function renderExplore() {
     ...sig,
     _desk: classifyContentDesk(sig),
     _rank: rankSignal(sig),
+    _intel: buildIntelligenceProfile(sig, state.cohortCtx),
   }));
 
   // Count per Content-Aware Desk
@@ -1821,10 +1841,18 @@ function renderExplore() {
     if (deskCounts[s._desk] != null) deskCounts[s._desk] += 1;
   }
 
-  // Filter by selected desk + rank tier
+  // Filter by selected desk + rank tier + active Intelligence Badge filter
   const filtered = enriched.filter((s) => {
     if (state.exploreDesk !== "all" && s._desk !== state.exploreDesk) return false;
     if (!matchesTierFilter(s._rank.score, state.exploreRankTier)) return false;
+    if (state.badgeFilter) {
+      const bf = state.badgeFilter;
+      const hit = (s._intel?.badges || []).some((b) =>
+        b.label.toUpperCase() === String(bf.label).toUpperCase() ||
+        (b.family === bf.family && String(b.interaction?.filterValue || "").toUpperCase() === String(bf.value).toUpperCase()),
+      );
+      if (!hit) return false;
+    }
     return true;
   });
 
@@ -1898,11 +1926,19 @@ function renderExplore() {
   );
   winSelect.className = "v3-rank-select";
 
-  const clearBtn = state.exploreDesk !== "all" || state.exploreRankTier !== "all" || state.source !== "all" || state.window !== "all" || state.query
+  const activeBadgeChip = state.badgeFilter
+    ? h("button", {
+        type: "button",
+        class: "v3-badge-filter-chip",
+        onClick: () => { state.badgeFilter = null; render(); },
+      }, `Badge: ${state.badgeFilter.label} ✕`)
+    : null;
+  const clearBtn = state.badgeFilter || state.exploreDesk !== "all" || state.exploreRankTier !== "all" || state.source !== "all" || state.window !== "all" || state.query
     ? h("button", {
         type: "button",
         class: "v3-clear-btn",
         onClick: () => {
+          state.badgeFilter = null;
           state.exploreDesk = "all";
           state.exploreRankTier = "all";
           clearExploreFilters();
@@ -1926,7 +1962,7 @@ function renderExplore() {
           ["source", "Sort: Source A–Z"],
         ],
         onSort: (s) => { state.exploreRankSort = s; render(); },
-        extra: [srcSelect, winSelect, clearBtn],
+        extra: [activeBadgeChip, srcSelect, winSelect, clearBtn],
       }),
     ]),
   );
@@ -1953,7 +1989,10 @@ function renderExplore() {
       },
       [
         h("header", { class: "v3-exp-card-head" }, [
-          renderRankBadge(signal._rank),
+          h("div", { class: "v3-exp-badges" }, [
+            renderRankBadge(signal._rank),
+            renderBadgeStrip(signal._intel, { maxPrimary: 1, maxSecondary: 2, onBadgeClick: applyBadgeFilter }),
+          ]),
           h("span", { class: "meta" }, `${signal.source} · ${fmtAge(signal.timestamp)}`),
         ]),
         h("h3", {}, signal.title),
@@ -2152,6 +2191,7 @@ function renderChartView() {
       renderTop100CryptoPanel({
         data: state.cryptoTop100,
         boardSeries: state.boardSeries,
+        cohortCtx: state.cohortCtx,
         uiState: state.top100Ui,
         onChange: (patch) => {
           state.top100Ui = { ...state.top100Ui, ...patch };

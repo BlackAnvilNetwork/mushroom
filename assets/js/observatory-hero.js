@@ -5,6 +5,7 @@
 //   Desk 3: Earth & Physical Hazards (Active Quakes/Tsunami/Weather/Volcano with kind filters)
 
 import { rankAlert, rankSignal, renderRankBadge } from "./ranking.js";
+import { buildIntelligenceProfile, renderBadgeStrip } from "./intelligence-badges.js";
 import { renderDeltaBar, renderGdeltPulseSvg, renderRegimeGaugeSvg, renderSparklineSvg } from "./sparklines.js";
 import { fmtPct, fmtUsd } from "./util.js";
 
@@ -60,6 +61,8 @@ export function renderObservatoryHero({
   onInspectSignal,
   onJumpView,
   onOpenTop100,
+  cohortCtx = null,
+  onBadgeFilter = null,
 }) {
   const wrap = el("section", { class: "v2-hero v3-desks-wrap", "aria-label": "Content-aware intelligence desks" });
 
@@ -429,7 +432,7 @@ export function renderObservatoryHero({
                     },
                     [
                       renderRankBadge(alert._rank),
-                      el("span", { class: `v2-alert-tag ${b.tone}` }, b.text),
+                      renderBadgeStrip(buildIntelligenceProfile(alert, cohortCtx), { maxPrimary: 1, maxSecondary: 1, onBadgeClick: onBadgeFilter }),
                       el("span", { class: "v2-alert-title" }, alert.title),
                       el("span", { class: "v2-row-arrow", "aria-hidden": "true" }, "›"),
                     ],

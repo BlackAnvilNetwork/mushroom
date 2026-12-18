@@ -12,6 +12,7 @@ import {
 import { cleanGdeltTitle, isNoisyGdeltUrl } from "./gdelt-live.js";
 import { renderSparklineSvg } from "./sparklines.js";
 import { matchesTierFilter, rankSignal, renderRankBadge, renderRankingBar } from "./ranking.js";
+import { buildIntelligenceProfile, renderBadgeStrip } from "./intelligence-badges.js";
 
 export const DOMAINS = [
   {
@@ -974,7 +975,7 @@ export function renderWorldBoard(board, state, actions) {
             class: "wb-pick",
             onClick: () => (actions.inspect ? actions.inspect(reading, domain?.label || domainId) : actions.pick(reading.id)),
           },
-          [renderRankBadge(reading._rank), ...badges, reading.title],
+          [renderRankBadge(reading._rank), renderBadgeStrip(buildIntelligenceProfile(reading, state.cohortCtx), { maxPrimary: 1, maxSecondary: 1, onBadgeClick: actions.onBadgeFilter }), ...badges, reading.title],
         ),
         el("a", { href: reading.url, target: "_blank", rel: "noreferrer", "aria-label": `Open ${reading.title} source` }, "↗"),
         el("span", { class: "wb-row-val" }, `${word} · ${value}`),

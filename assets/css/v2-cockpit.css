@@ -1764,3 +1764,114 @@ button.v2-kpi-card:hover { border-color: var(--accent); }
 .v2-bulk-row { min-width: 0; overflow-wrap: anywhere; }
 .v2-bulk-row-head { flex-wrap: wrap; min-width: 0; }
 .v2-bulk-hint { overflow-wrap: anywhere; }
+
+/* ============================================================================
+   Universal Data Significance & Intelligence Badge System (6-Color Standard)
+   ============================================================================ */
+:root {
+  --ib-green-bg:  rgba(46, 196, 118, 0.14); --ib-green-fg:  #7be6aa; --ib-green-bd:  rgba(46, 196, 118, 0.34);
+  --ib-red-bg:    rgba(255, 110, 88, 0.15); --ib-red-fg:    #ff9c8a; --ib-red-bd:    rgba(255, 110, 88, 0.36);
+  --ib-amber-bg:  rgba(236, 179, 76, 0.15); --ib-amber-fg:  #f4cb7a; --ib-amber-bd:  rgba(236, 179, 76, 0.36);
+  --ib-blue-bg:   rgba(110, 178, 255, 0.15);--ib-blue-fg:   #9bccff; --ib-blue-bd:   rgba(110, 178, 255, 0.36);
+  --ib-purple-bg: rgba(182, 134, 255, 0.15);--ib-purple-fg: #d1b0ff; --ib-purple-bd: rgba(182, 134, 255, 0.38);
+  --ib-grey-bg:   rgba(180, 194, 184, 0.11);--ib-grey-fg:   #b4c2b8; --ib-grey-bd:   rgba(180, 194, 184, 0.24);
+}
+:root[data-theme="light"] {
+  --ib-green-bg:  rgba(20, 116, 66, 0.11);  --ib-green-fg:  #125d36; --ib-green-bd:  rgba(20, 116, 66, 0.30);
+  --ib-red-bg:    rgba(181, 40, 28, 0.11);  --ib-red-fg:    #991e14; --ib-red-bd:    rgba(181, 40, 28, 0.32);
+  --ib-amber-bg:  rgba(154, 96, 8, 0.12);   --ib-amber-fg:  #784802; --ib-amber-bd:  rgba(154, 96, 8, 0.32);
+  --ib-blue-bg:   rgba(22, 82, 156, 0.11);  --ib-blue-fg:   #134585; --ib-blue-bd:   rgba(22, 82, 156, 0.30);
+  --ib-purple-bg: rgba(108, 48, 178, 0.11); --ib-purple-fg: #582394; --ib-purple-bd: rgba(108, 48, 178, 0.32);
+  --ib-grey-bg:   rgba(42, 54, 46, 0.08);   --ib-grey-fg:   #3c4a40; --ib-grey-bd:   rgba(42, 54, 46, 0.20);
+}
+
+.v3-ib-strip {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.v3-ib {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 6px;
+  border-radius: 5px;
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-variant-numeric: tabular-nums;
+  font-size: 0.65rem;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  line-height: 1.25;
+  white-space: nowrap;
+  border: 1px solid transparent;
+}
+button.v3-ib {
+  cursor: pointer;
+  transition: filter 120ms ease, transform 120ms ease;
+}
+button.v3-ib:hover {
+  filter: brightness(1.12);
+  transform: translateY(-0.5px);
+}
+.v3-ib-green  { background: var(--ib-green-bg);  color: var(--ib-green-fg);  border-color: var(--ib-green-bd); }
+.v3-ib-red    { background: var(--ib-red-bg);    color: var(--ib-red-fg);    border-color: var(--ib-red-bd); }
+.v3-ib-amber  { background: var(--ib-amber-bg);  color: var(--ib-amber-fg);  border-color: var(--ib-amber-bd); }
+.v3-ib-blue   { background: var(--ib-blue-bg);   color: var(--ib-blue-fg);   border-color: var(--ib-blue-bd); }
+.v3-ib-purple { background: var(--ib-purple-bg); color: var(--ib-purple-fg); border-color: var(--ib-purple-bd); }
+.v3-ib-grey   { background: var(--ib-grey-bg);   color: var(--ib-grey-fg);   border-color: var(--ib-grey-bd); }
+
+.v3-exp-badges {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.v3-badge-filter-chip {
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--ib-purple-bd);
+  background: var(--ib-purple-bg);
+  color: var(--ib-purple-fg);
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 0.72rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* Inspector Drawer Intelligence Badge Methodology Breakdown */
+.v3-ib-detail-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.v3-ib-detail-row {
+  padding: 8px 10px;
+  border-radius: 9px;
+  background: var(--v2-surface-2);
+  border: 1px solid var(--v2-border);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.v3-ib-detail-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.v3-ib-detail-meta {
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 0.66rem;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.v3-ib-detail-method {
+  margin: 0;
+  font-size: 0.76rem;
+  line-height: 1.38;
+  color: var(--muted);
+}

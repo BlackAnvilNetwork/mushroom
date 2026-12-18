@@ -3,6 +3,7 @@
 
 import { renderSparklineSvg } from "./sparklines.js";
 import { rankSignal, renderRankBadge } from "./ranking.js";
+import { buildIntelligenceProfile, renderInspectorBadgesSection } from "./intelligence-badges.js";
 import { fmtAge, fmtUsd } from "./util.js";
 
 let drawerEl = null;
@@ -148,6 +149,7 @@ export function openInspector(item, ctx = {}) {
 
   const statusEl = el("span", { class: "v2-drawer-status", "aria-live": "polite" });
   const rankObj = item.rank || rankSignal(item.raw || item);
+  const intelProfile = item.intelProfile || buildIntelligenceProfile(item.raw || item, ctx.cohortCtx || null);
 
   // Build metrics array
   const metricsEntries = [];
@@ -220,6 +222,12 @@ export function openInspector(item, ctx = {}) {
       item.summary && item.summary !== item.subtitle ? el("p", { class: "v2-drawer-summary" }, item.summary) : null,
 
       sparkSection,
+      renderInspectorBadgesSection(intelProfile, (badge) => {
+        if (ctx.onBadgeFilter) {
+          closeInspector();
+          ctx.onBadgeFilter(badge);
+        }
+      }),
       rankObj?.breakdown && Object.keys(rankObj.breakdown).length
         ? el("section", { class: "v2-drawer-section v3-rank-breakdown" }, [
             el("h3", { class: "v2-drawer-kicker" }, `Signal Rank Breakdown · ${rankObj.score}/100 (${rankObj.tier}-Tier)`),

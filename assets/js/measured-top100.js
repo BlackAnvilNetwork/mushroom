@@ -3,6 +3,7 @@
 // KPI breadth bar, sector/tier filters, instant search, sorting, sparklines & Drawer inspection.
 
 import { matchesTierFilter, rankCrypto, renderRankBadge, renderRankingBar } from "./ranking.js";
+import { buildIntelligenceProfile, renderBadgeStrip } from "./intelligence-badges.js";
 import { renderDeltaBar, renderSparklineSvg } from "./sparklines.js";
 import { fmtPct, fmtUsd } from "./util.js";
 
@@ -32,7 +33,7 @@ function fmtPrice(v) {
 
 const STABLES = new Set(["USDT", "USDC", "USDS", "DAI", "FDUSD", "TUSD", "USDE", "PYUSD", "USD1", "RLUSD", "BSC-USD"]);
 
-export function renderTop100CryptoPanel({ data, boardSeries, uiState, onChange, onInspect }) {
+export function renderTop100CryptoPanel({ data, boardSeries, cohortCtx, uiState, onChange, onInspect }) {
   const wrap = el("section", { class: "v3-top100", "aria-label": "Top 100 Cryptocurrencies" });
   const coins = Array.isArray(data?.coins) ? data.coins : [];
 
@@ -239,6 +240,7 @@ export function renderTop100CryptoPanel({ data, boardSeries, uiState, onChange, 
         el("td", { class: "v3-col-asset" }, [
           el("strong", {}, c.symbol),
           el("span", {}, c.name),
+          renderBadgeStrip(buildIntelligenceProfile(c, cohortCtx), { maxPrimary: 0, maxSecondary: 2 }),
         ]),
         el("td", { class: "num" }, fmtPrice(c.price_usd)),
         el("td", { class: `num ${Number.isFinite(chg24) ? (chg24 >= 0 ? "up" : "down") : ""}` }, Number.isFinite(chg24) ? fmtPct(chg24) : "—"),
