@@ -3,6 +3,7 @@
 
 import { renderSparklineSvg } from "./sparklines.js";
 import { rankSignal, renderRankBadge } from "./ranking.js";
+import { emitEvent } from "./live-motion.js";
 import { mountSignalMarketStrip } from "./prediction-markets-ui.js";
 import { buildIntelligenceProfile, renderInspectorBadgesSection } from "./intelligence-badges.js";
 import { fmtAge, fmtUsd } from "./util.js";
@@ -186,6 +187,7 @@ export function openInspector(item, ctx = {}) {
   currentContext = ctx;
   const { backdrop, panel } = ensureDrawer();
   if (!isInspectorOpen()) lastFocus = document.activeElement;
+  emitEvent(`Inspect · ${String(item.title || "Signal").slice(0, 34)}`, { tone: "live", meta: item.category || item.source || "", durationMs: 3500 });
 
   const toneClass =
     item.tone === "danger" || item.severity === "critical" || item.severity === "high" ? "is-danger" :

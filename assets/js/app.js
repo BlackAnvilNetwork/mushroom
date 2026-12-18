@@ -21,6 +21,7 @@ import { sanitizeSignal, sanitizeSignalUrl } from "./signal-hygiene.js";
 import { applyHashParams, renderRadioView, setRadioHostView } from "./radio-map.js";
 import { buildMarketIndex, matchMarketsForSignal, refreshPolymarketLive } from "./prediction-markets.js";
 import { closeMarketCorrelationModal, isMarketCorrelationModalOpen, mountSignalMarketStrip } from "./prediction-markets-ui.js";
+import { announceViewSwitch, beginSweep, emitEvent, endSweep, initLiveMotion, reconcileLiveNumbers, triggerRecalc, updateSweepProgress } from "./live-motion.js";
 import {
   applyClusterBoost,
   dedupeSignals,
@@ -334,11 +335,16 @@ async function ensureWindowPack(stamp) {
 
 function rerankLiveSignals() {
   if (!state.signals.length) return;
+  const t0 = performance.now();
   const nowMs = Date.now();
   state.lastDecayRerankMs = nowMs;
   primeSignalRanks(state.signals, nowMs);
   state.digest = buildDigest(state.signals, [...state.health.values()], new Date(nowMs).toISOString(), ADAPTERS.length);
   scheduleRender();
+  requestAnimationFrame(() => {
+    reconcileLiveNumbers(main(), { forceFlash: true });
+    triggerRecalc({ label: "Recalculated desks", count: state.signals.length, unit: "signals", durationMs: performance.now() - t0 });
+  });
 }
 
 function tick() {
@@ -347,6 +353,7 @@ function tick() {
   const nowMs = Date.now();
   const remain = state.nextSweep - nowMs;
   node.textContent = state.sweeping ? "Sweeping…" : `Next sweep ${fmtClock(remain)}`;
+  updateSweepProgress(remain, SWEEP_MS);
   if (!state.sweeping && remain <= 0 && document.visibilityState === "visible") {
     refreshStale();
     return;
@@ -461,6 +468,7 @@ async function runSweep(forceLive) {
   sweepLock = true;
   state.sweeping = true;
   state.nextSweep = Date.now() + SWEEP_MS;
+  beginSweep(forceLive ? "Recalculating live feeds…" : "Refreshing stale feeds…");
   const countdown = document.querySelector("#countdown");
   if (countdown) countdown.textContent = "Sweeping…";
   // Snapshot-only sources return immediately. Release the header on the
@@ -488,6 +496,7 @@ async function runSweep(forceLive) {
     sweepLock = false;
     showCountdown();
     rerankLiveSignals();
+    endSweep("Synced");
   }
 }
 
@@ -628,6 +637,7 @@ function h(tag, attrs = {}, children = []) {
 }
 
 function render() {
+  initLiveMotion();
   paintChrome();
   const root = main();
   root.replaceChildren();
@@ -644,8 +654,10 @@ function render() {
   setRadioHostView(state.view, () => {
     state.view = "radio";
     location.hash = "radio";
+    announceViewSwitch("radio");
     render();
   });
+  reconcileLiveNumbers(root);
 }
 
 function syncAppbarHeight() {
@@ -2894,6 +2906,7 @@ async function copyText(text, message) {
   }
   const status = document.querySelector("#copy-status");
   if (status) status.textContent = message;
+  emitEvent(message || "Copied to clipboard", { tone: "synced", durationMs: 2800 });
 }
 
 function openDetail(id) {
@@ -2918,6 +2931,7 @@ function bindShell() {
       }
       location.hash = state.view;
       window.scrollTo({ top: 0, behavior: "instant" });
+      announceViewSwitch(state.view);
       render();
     });
   });
