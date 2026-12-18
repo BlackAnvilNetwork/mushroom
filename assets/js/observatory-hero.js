@@ -4,10 +4,11 @@
 //   Desk 2: Geopolitics & Narratives (Cross-Source Clusters + 24h GDELT Global Pulse)
 //   Desk 3: Earth & Physical Hazards (Active Quakes/Tsunami/Weather/Volcano with kind filters)
 
-import { rankAlert, rankSignal, renderRankBadge } from "./ranking.js";
+import { rankAlert, renderRankBadge } from "./ranking.js";
 import { buildIntelligenceProfile, renderBadgeStrip } from "./intelligence-badges.js";
+import { countMarketBackedSignals, selectLiveGeopoliticsItems, selectMarketBackedArticles } from "./observatory-live-select.js";
 import { renderDeltaBar, renderGdeltPulseSvg, renderRegimeGaugeSvg, renderSparklineSvg } from "./sparklines.js";
-import { fmtPct, fmtUsd } from "./util.js";
+import { fmtAge, fmtPct, fmtUsd } from "./util.js";
 
 function el(tag, attrs = {}, children = []) {
   const node = document.createElement(tag);
@@ -78,9 +79,24 @@ function seriesForCoin(symbol, boardSeries) {
   return null;
 }
 
+function fmtProbPct(prob) {
+  const p = Math.max(0, Math.min(1, Number(prob) || 0)) * 100;
+  return `${p < 1 && p > 0 ? "<1" : Math.round(p)}%`;
+}
+
+function fmtMarketDelta(delta) {
+  if (delta === null || delta === undefined || !Number.isFinite(Number(delta))) return null;
+  const d = Number(delta);
+  if (Math.abs(d) < 0.05) return { text: "0.0¢", cls: "pm-delta--flat" };
+  return { text: `${d > 0 ? "+" : ""}${d.toFixed(1)}¢`, cls: d > 0 ? "pm-delta--up" : "pm-delta--down" };
+}
+
 export function renderObservatoryHero({
   book,
   digest,
+  signals = [],
+  marketIndex = null,
+  getSignalMarketMatch = null,
   boardSeries,
   windowIndex,
   dayRollup,
@@ -92,8 +108,10 @@ export function renderObservatoryHero({
   onInspectSignal,
   onJumpView,
   onOpenTop100,
+  onOpenMarketBacked = null,
   cohortCtx = null,
   onBadgeFilter = null,
+  nowMs = Date.now(),
 }) {
   const wrap = el("section", { class: "v2-hero v3-desks-wrap", "aria-label": "Content-aware intelligence desks" });
 
@@ -103,6 +121,7 @@ export function renderObservatoryHero({
     { class: "v3-desk-nav", role: "tablist", "aria-label": "Content-aware intelligence desks" },
     [
       ["all", "All Desks"],
+      ["related-markets", "Related Markets"],
       ["markets", "Markets & Crypto"],
       ["geopolitics", "Geopolitics & Narratives"],
       ["earth", "Earth & Physical Hazards"],
@@ -289,10 +308,101 @@ export function renderObservatoryHero({
   }
 
   // =========================================================================
-  // DESK 2: GEOPOLITICS, NEWS & NARRATIVES (GDELT + Cross-Source Clusters)
+  // DESK 1B: ARTICLES WITH RELATED MARKETS (Polymarket & Kalshi)
+  // =========================================================================
+  if (activeDesk === "all" || activeDesk === "related-markets") {
+    const marketBackedItems = selectMarketBackedArticles({
+      signals,
+      marketIndex,
+      getMatch: getSignalMarketMatch,
+      nowMs,
+      limit: 6,
+      articlesOnly: true,
+      maxPerMarket: 2,
+    });
+    const totalMarketBacked = countMarketBackedSignals(signals, {
+      marketIndex,
+      getMatch: getSignalMarketMatch,
+    });
+
+    if (marketBackedItems.length) {
+      const mbDesk = el("section", { class: "v3-desk v3-desk-market-backed", "data-desk": "related-markets" }, [
+        el("header", { class: "v3-desk-head" }, [
+          el("div", { class: "v3-desk-title-row" }, [
+            el("span", { class: "v3-desk-dot is-accent" }),
+            el("h2", {}, "Articles with Related Markets"),
+            el("span", { class: "v2-pill is-accent" }, `${totalMarketBacked.toLocaleString("en-US")} live · Polymarket & Kalshi`),
+          ]),
+          onOpenMarketBacked
+            ? el("button", { type: "button", class: "v2-link-btn", onClick: () => onOpenMarketBacked() }, "View all market-backed →")
+            : null,
+        ]),
+        el(
+          "div",
+          { class: "v3-mb-grid" },
+          marketBackedItems.map(({ signal, match, rank }) => {
+            const cv = match.crossVenue;
+            const spreadPill =
+              cv && cv.comparable
+                ? el(
+                    "span",
+                    { class: "pm-spread-chip", title: "Cross-venue YES probability spread (Polymarket vs Kalshi)" },
+                    `${cv.spreadPts.toFixed(cv.spreadPts % 1 === 0 ? 0 : 1)}¢ spread`,
+                  )
+                : null;
+            const marketPills = match.matches.slice(0, 2).map((item) => {
+              const m = item.market;
+              const isPoly = item.venue === "polymarket";
+              const delta = fmtMarketDelta(m.change24h);
+              return el("div", { class: "v3-mb-pill", title: m.question }, [
+                el("span", { class: `pm-venue ${isPoly ? "pm-venue--poly" : "pm-venue--kalshi"}` }, isPoly ? "POLY" : "KALSHI"),
+                el("span", { class: "v3-mb-pill-q" }, m.question),
+                el("span", { class: "v3-mb-pill-odds" }, [
+                  el("strong", {}, `${fmtProbPct(m.yesProb)} YES`),
+                  delta ? el("span", { class: `pm-delta ${delta.cls}` }, delta.text) : null,
+                ]),
+              ]);
+            });
+
+            return el(
+              "article",
+              {
+                class: "v2-bento-card v3-mb-card",
+                role: "button",
+                tabIndex: "0",
+                onClick: () => onInspectSignal?.(signal),
+                onKeydown: (event) => {
+                  if (event.key === "Enter" || event.key === " ") {
+                    event.preventDefault();
+                    onInspectSignal?.(signal);
+                  }
+                },
+              },
+              [
+                el("div", { class: "v3-mb-card-head" }, [
+                  el("div", { class: "v3-mb-card-left" }, [
+                    renderRankBadge(rank),
+                    spreadPill,
+                  ]),
+                  el("span", { class: "v3-mb-card-meta" }, `${signal.source || signal.sourceId || "Live"} · ${fmtAge(signal.timestamp, nowMs)}`),
+                ]),
+                el("h3", { class: "v3-mb-title" }, signal.title),
+                el("div", { class: "v3-mb-pills" }, marketPills),
+              ],
+            );
+          }),
+        ),
+      ]);
+      wrap.append(mbDesk);
+    }
+  }
+
+  // =========================================================================
+  // DESK 2: GEOPOLITICS, NEWS & NARRATIVES (Live Decayed Signal Rank + GDELT)
   // =========================================================================
   if (activeDesk === "all" || activeDesk === "geopolitics") {
     const clusters = (book?.clusters?.length ? book.clusters : digest?.analysis?.clusters) || [];
+    const liveGeoItems = selectLiveGeopoliticsItems({ signals, clusters, nowMs, limit: 6 });
     const totalGdelt = dayRollup?.total_events || windowIndex?.total_events || null;
     const avgTone = dayRollup?.tone_avg;
     const windows = windowIndex?.windows || [];
@@ -303,57 +413,64 @@ export function renderObservatoryHero({
         el("div", { class: "v3-desk-title-row" }, [
           el("span", { class: "v3-desk-dot is-info" }),
           el("h2", {}, "Geopolitics, News & Narratives"),
-          el("span", { class: "v2-pill is-info" }, `${clusters.length} cross-source clusters`),
+          el("span", { class: "v2-pill is-info" }, `${liveGeoItems.length} live · ${clusters.length} clusters`),
         ]),
         el("button", { type: "button", class: "v2-link-btn", onClick: () => onJumpView?.("map") }, "Open World Map Cockpit →"),
       ]),
       el("div", { class: "v3-geo-grid" }, [
         el("article", { class: "v2-bento-card" }, [
           el("header", { class: "v2-card-head" }, [
-            el("span", { class: "v2-kicker" }, "Cross-Source Narrative Clusters"),
-            el("span", { class: "v2-pill is-info" }, "Ranked by outlet count"),
+            el("span", { class: "v2-kicker" }, "Live Geopolitics & Narrative Stream"),
+            el("span", { class: "v2-pill is-info" }, "Live Signal Rank · decays with age"),
           ]),
-          clusters.length
+          liveGeoItems.length
             ? el(
                 "div",
                 { class: "v2-clusters" },
-                clusters.slice(0, 4).map((c) => {
-                  const r = rankSignal({ title: c.label, score: Math.min(1, (c.count || 3) / 10), source: "Cross-source cluster" });
+                liveGeoItems.map((item) => {
+                  const ageStr = item.timestamp ? fmtAge(item.timestamp, nowMs) : "";
                   return el(
                     "button",
                     {
                       type: "button",
                       class: "v2-cluster-row",
-                      onClick: () =>
+                      onClick: () => {
+                        if (item.signal && onInspectSignal) {
+                          onInspectSignal(item.signal);
+                          return;
+                        }
                         onInspect?.({
-                          title: c.label,
+                          title: item.title,
                           category: "Geopolitics & Narratives",
-                          badge: `${c.count} sources`,
-                          kind: c.channel || "Cross-source",
+                          badge: item.isCluster ? `${item.count} sources` : item.source,
+                          kind: item.channel || "Cross-source",
                           tone: "info",
-                          rank: r,
-                          summary: `Repeated across ${c.count} independent outlets (${(c.sources || []).join(", ")}). Transmission channel: ${c.channel || "General"}.`,
+                          url: item.url,
+                          timestamp: item.timestamp || null,
+                          rank: item.rank,
+                          summary: item.summary,
                           metrics: {
-                            outlets: c.count,
-                            channel: c.channel || "—",
-                            books: c.books || "—",
-                            sources: (c.sources || []).slice(0, 5).join(", "),
+                            outlets: item.count,
+                            channel: item.channel || "—",
+                            books: item.books || "—",
+                            sources: (item.sources || []).slice(0, 5).join(", "),
                           },
-                          raw: c,
-                        }),
+                          raw: item.cluster || item,
+                        });
+                      },
                     },
                     [
-                      renderRankBadge(r),
-                      el("span", { class: "v2-cluster-title" }, c.label),
+                      renderRankBadge(item.rank),
+                      el("span", { class: "v2-cluster-title" }, item.title),
                       el("span", { class: "v2-cluster-meta" }, [
-                        el("b", {}, `${c.count}×`),
-                        c.channel ? el("em", {}, c.channel) : null,
+                        item.isCluster ? el("b", {}, `${item.count}×`) : el("em", {}, item.source),
+                        ageStr ? el("span", { class: "v2-cluster-age" }, ageStr) : null,
                       ]),
                     ],
                   );
                 }),
               )
-            : el("p", { class: "muted" }, "No multi-source narrative clusters detected in this window."),
+            : el("p", { class: "muted" }, "No live geopolitical stories detected in this window."),
         ]),
         el("article", { class: "v2-bento-card" }, [
           el("header", { class: "v2-card-head" }, [
