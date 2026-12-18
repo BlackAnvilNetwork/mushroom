@@ -107,9 +107,19 @@ function setHealth(entry) {
   state.health.set(entry.sourceId, entry);
 }
 
+let rebuildTimer = 0;
+
+function queueRebuild() {
+  if (rebuildTimer) return;
+  rebuildTimer = setTimeout(() => {
+    rebuildTimer = 0;
+    rebuild();
+  }, 250);
+}
+
 function applySignals(sourceId, signals) {
   state.bySource.set(sourceId, signals);
-  rebuild();
+  queueRebuild();
 }
 
 async function loadJson(path) {
@@ -126,7 +136,9 @@ async function boot() {
   } catch {
     /* ignore */
   }
-  const windowIndex = await loadJson("./data/windows/index.json").catch(() => null);
+  const windowPromise = loadJson("./data/windows/index.json").catch(() => null);
+  const seedPromise = loadJson("./data/seed-snapshot.json").catch((error) => ({ signals: [], health: [], error: error.message }));
+  const windowIndex = await windowPromise;
   state.windowIndex = windowIndex;
   state.selectedWindow = windowIndex?.newest
     ? (windowIndex.windows || []).find((row) => row.window_iso === windowIndex.newest)?.window || windowIndex.windows?.[0]?.window
@@ -134,13 +146,7 @@ async function boot() {
   render();
   if (state.selectedWindow) ensureWindowPack(state.selectedWindow);
 
-  const [seed, catalog, bulkIndex] = await Promise.all([
-    loadJson("./data/seed-snapshot.json").catch((error) => ({ signals: [], health: [], error: error.message })),
-    loadJson("./data/sources-catalog.json").catch(() => null),
-    loadJson("./data/bulk-index.json").catch(() => null),
-  ]);
-  state.catalog = catalog;
-  state.bulkIndex = bulkIndex;
+  const seed = await seedPromise;
   for (const signal of seed.signals || []) {
     if (!state.bySource.has(signal.sourceId)) state.bySource.set(signal.sourceId, []);
     state.bySource.get(signal.sourceId).push(signal);
@@ -149,7 +155,7 @@ async function boot() {
   state.seedGeneratedAt = seed.generated_at || null;
   state.seedReady = true;
   rebuild();
-  ensureBoardSeries();
+  if (state.worldMode === "board") ensureBoardSeries();
   state.cacheMode = await cache.open();
   let cacheHits = 0;
   for (const entry of cache.entries()) {
@@ -196,6 +202,7 @@ function setWorldMode(mode) {
   } catch {
     /* ignore */
   }
+  if (mode === "board") ensureBoardSeries();
   render();
 }
 
@@ -1089,7 +1096,6 @@ async function mountAtlasMap() {
 
 function renderDigest() {
   const book = analyze(state.signals);
-  const obs = buildObservatory(state.signals, state.windowIndex, state.selectedWindow, state.observatoryLive, currentWindowPack());
   const wrap = h("div", { class: "view observatory" });
   wrap.append(
     h("div", { class: "view-head dense-head" }, [
@@ -1164,25 +1170,6 @@ function renderDigest() {
       ])
     : null;
 
-  const worldStories = groupStories(filteredWorldEvents(obs.world)).filter((story) =>
-    queryHit(story.readable?.headline, story.readable?.place, story.readable?.sentence, story.title),
-  );
-  const boards = pullBoards(obs);
-  const worldPanel = worldStories.length
-    ? h("section", { class: "dense-panel dense-world" }, [
-        h("h2", {}, "World stories"),
-        h(
-          "div",
-          { class: "dense-stories" },
-          worldStories.map((story) => storyTile(story)),
-        ),
-      ])
-    : h("section", { class: "dense-panel dense-world" }, [
-        h("h2", {}, "World stories"),
-        h("p", { class: "muted" }, state.windowLoading || !state.selectedWindow ? "Loading world events…" : "No events in this window."),
-      ]);
-  const board = h("div", { class: "dense-board" }, [worldPanel, ...boards]);
-
   if (state.worldMode === "board") {
     const board = buildBoard(state.signals, state.boardSeries, state.seedGeneratedAt || new Date().toISOString());
     wrap.append(
@@ -1205,7 +1192,31 @@ function renderDigest() {
         },
       }),
     );
-  } else if (state.worldMode === "map") {
+    if (!state.seedReady) wrap.append(h("p", { class: "muted" }, "Loading the rest of this pull…"));
+    return wrap;
+  }
+
+  const obs = buildObservatory(state.signals, state.windowIndex, state.selectedWindow, state.observatoryLive, currentWindowPack());
+  const worldStories = groupStories(filteredWorldEvents(obs.world)).filter((story) =>
+    queryHit(story.readable?.headline, story.readable?.place, story.readable?.sentence, story.title),
+  );
+  const boards = pullBoards(obs);
+  const worldPanel = worldStories.length
+    ? h("section", { class: "dense-panel dense-world" }, [
+        h("h2", {}, "World stories"),
+        h(
+          "div",
+          { class: "dense-stories" },
+          worldStories.map((story) => storyTile(story)),
+        ),
+      ])
+    : h("section", { class: "dense-panel dense-world" }, [
+        h("h2", {}, "World stories"),
+        h("p", { class: "muted" }, state.windowLoading || !state.selectedWindow ? "Loading world events…" : "No events in this window."),
+      ]);
+  const board = h("div", { class: "dense-board" }, [worldPanel, ...boards]);
+
+  if (state.worldMode === "map") {
     const layers = ["all", "events", "quakes", "earth", "science", "other"];
     const pins = filteredPins(obs);
     const selected = pins.find((pin) => pin.id === state.selectedPinId) || pins[0] || null;

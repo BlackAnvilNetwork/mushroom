@@ -388,6 +388,8 @@ main { padding: 0 16px 24px; max-width: 1680px; margin: 0 auto; }
   border-radius: 8px;
   background: var(--panel-2);
   min-width: 0;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 72px;
 }
 .story-tile .kicker { margin: 0; font-size: 0.64rem; letter-spacing: 0.06em; }
 .story-tile a { color: var(--text); text-decoration: none; font-size: 0.8rem; line-height: 1.25; font-weight: 560; }
@@ -402,6 +404,8 @@ main { padding: 0 16px 24px; max-width: 1680px; margin: 0 auto; }
   color: inherit;
   text-decoration: none;
   font-size: 0.78rem;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 52px;
 }
 .dense-row:last-child { border-bottom: 0; }
 .dense-row strong {

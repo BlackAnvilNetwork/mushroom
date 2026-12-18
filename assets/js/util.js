@@ -352,12 +352,30 @@ export function applyClusterBoost(signals) {
       .filter((word) => word.length > 3 && !STOP.has(word));
     return new Set(words);
   });
+  const index = new Map();
+  for (let i = 0; i < tokens.length; i += 1) {
+    for (const word of tokens[i]) {
+      const bucket = index.get(word);
+      if (bucket) bucket.push(i);
+      else index.set(word, [i]);
+    }
+  }
   const boosts = new Array(signals.length).fill(0);
   for (let i = 0; i < signals.length; i += 1) {
     if (tokens[i].size < 2) continue;
+    const seen = new Set();
+    const candidates = [];
+    for (const word of tokens[i]) {
+      for (const j of index.get(word) || []) {
+        if (j === i || seen.has(j)) continue;
+        seen.add(j);
+        candidates.push(j);
+      }
+    }
+    candidates.sort((a, b) => a - b);
     let matches = 0;
-    for (let j = 0; j < signals.length; j += 1) {
-      if (i === j || signals[i].sourceId === signals[j].sourceId || tokens[j].size < 2) continue;
+    for (const j of candidates) {
+      if (signals[i].sourceId === signals[j].sourceId || tokens[j].size < 2) continue;
       let shared = 0;
       for (const word of tokens[i]) {
         if (tokens[j].has(word)) shared += 1;
