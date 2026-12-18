@@ -10,6 +10,7 @@ import {
   theilSen,
 } from "./board-stats.js";
 import { cleanGdeltTitle, isNoisyGdeltEvent, isNoisyGdeltUrl } from "./gdelt-live.js";
+import { renderSparklineSvg } from "./sparklines.js";
 
 export const DOMAINS = [
   {
@@ -830,15 +831,15 @@ function barRow(category, onPick) {
 }
 
 export function renderWorldBoard(board, state, actions) {
-  const wrap = el("div", { class: "world-board" });
+  const wrap = el("div", { class: "world-board v2-world-board" });
   const roleOrder = ROLE_ORDER[state.boardRole] || ROLE_ORDER.general;
   const categories = [...board.categories].sort((a, b) => roleOrder.indexOf(a.id) - roleOrder.indexOf(b.id));
   const stream = visibleReadings(board, state);
-  const picked = board.readings.find((reading) => reading.id === state.boardPick) || stream[0] || null;
   const passed = board.pairs.filter((pair) => pair.fit.ok);
   const overdueTotal = board.readings.filter((r) => r.domain === "cyber" && r.overdue).length;
+  const seriesList = state.boardSeries?.series || [];
 
-  // 1-line "What changed this window" summary banner
+  // Compact "What changed this window" summary bar
   wrap.append(
     el("div", { class: "wb-summary-banner", role: "status", "aria-label": "What changed this window" }, [
       el("span", { class: "wb-summary-label" }, "What changed this window"),
@@ -846,51 +847,59 @@ export function renderWorldBoard(board, state, actions) {
     ]),
   );
 
-  wrap.append(
-    el("div", { class: "wb-head" }, [
-      el("div", {}, [
-        el("h2", {}, "World Board"),
-        el("p", {}, "Measured direction and active hazards by domain, computed directly from this window's live feeds."),
-      ]),
-      el("p", { class: "wb-net" }, passed.length ? `Pair spreads: ${passed.length} currently mean-reverting` : "Pair spreads: none currently mean-reverting"),
-    ]),
-  );
-
-  const controls = el("div", { class: "wb-controls" });
-  for (const [id, label] of [["both", "All signals"], ["gain", "Positive / up"], ["loss", "Negative & alerts"]]) {
-    controls.append(el("button", {
+  // Grouped filter toolbar (Direction | Role | Reset domain)
+  const dirGroup = el("div", { class: "wb-ctrl-group", role: "group", "aria-label": "Direction filter" });
+  for (const [id, label] of [["both", "All signals"], ["gain", "Positive"], ["loss", "Alerts & down"]]) {
+    dirGroup.append(el("button", {
       type: "button",
       class: state.boardSide === id ? "chip on" : "chip",
       onClick: () => actions.setSide(id),
     }, label));
   }
+  const roleGroup = el("div", { class: "wb-ctrl-group", role: "group", "aria-label": "Desk lens" });
   for (const [id, label] of [["general", "General"], ["security", "Security"], ["markets", "Markets"], ["policy", "Policy"]]) {
-    controls.append(el("button", {
+    roleGroup.append(el("button", {
       type: "button",
       class: state.boardRole === id ? "chip on" : "chip",
       onClick: () => actions.setRole(id),
     }, label));
   }
-  controls.append(el("button", {
-    type: "button",
-    class: state.boardDomain === "all" ? "chip on" : "chip",
-    onClick: () => actions.setDomain("all"),
-  }, "All domains"));
+  const controls = el("div", { class: "wb-controls wb-controls-bar" }, [
+    dirGroup,
+    roleGroup,
+    state.boardDomain !== "all"
+      ? el("button", {
+          type: "button",
+          class: "chip on",
+          onClick: () => actions.setDomain("all"),
+        }, `Domain: ${state.boardDomain} ✕`)
+      : el("button", {
+          type: "button",
+          class: "chip on",
+          onClick: () => actions.setDomain("all"),
+        }, "All domains"),
+  ]);
   wrap.append(controls);
 
-  wrap.append(el("p", { class: "wb-rule" }, "Muted rows indicate mixed direction (confidence range crosses zero). Each domain bar is scaled to its own unit; small-base spikes are annotated separately so they do not distort medians."));
+  // 2-column Domain Pulse matrix
+  const pulseGrid = el("div", { class: "wb-pulse-grid" });
+  for (const category of categories) pulseGrid.append(barRow(category, actions.setDomain));
+  wrap.append(
+    el("section", { class: "wb-panel wb-pulse-panel" }, [
+      el("div", { class: "wb-panel-head" }, [
+        el("h3", {}, "Domain pulse"),
+        el("span", { class: "wb-panel-meta" }, "Click any domain to filter readings below"),
+      ]),
+      pulseGrid,
+    ]),
+  );
 
-  const cats = el("section", { class: "wb-panel" }, [el("h3", {}, "Domain pulse")]);
-  for (const category of categories) cats.append(barRow(category, actions.setDomain));
-  wrap.append(cats);
-
-  const streamPanel = el("section", { class: "wb-panel" }, [
-    el("h3", {}, state.boardSide === "gain" ? "Positive movers" : state.boardSide === "loss" ? "Negative movers & alerts" : "Live readings by domain"),
-    el("p", { class: "muted" }, state.boardSide === "gain"
-      ? "Positive measured moves only. Active hazards are shown under Negative & alerts."
-      : state.boardSide === "loss"
-        ? "Negative measured moves plus active hazards (CVEs by due date, deduplicated M5+ quakes, WHO alerts)."
-        : "Deduplicated readings across active domains. Overdue CVEs and small-base percentage spikes are clearly badged."),
+  // Deduplicated readings stream (click any row to open Slide-Over Inspector Drawer)
+  const streamPanel = el("section", { class: "wb-panel wb-stream-panel" }, [
+    el("div", { class: "wb-panel-head" }, [
+      el("h3", {}, state.boardSide === "gain" ? "Positive movers" : state.boardSide === "loss" ? "Negative movers & hazards" : "Live readings by domain"),
+      el("span", { class: "wb-panel-meta" }, `${stream.length} readings · click any row to inspect`),
+    ]),
   ]);
   if (!stream.length) streamPanel.append(el("p", { class: "muted" }, "No readings match this filter."));
 
@@ -927,65 +936,74 @@ export function renderWorldBoard(board, state, actions) {
       }
       const rowClass = `wb-row ${word === "up" ? "is-gain" : word === "down" || reading.hazard ? "is-loss" : "is-unresolved"}${reading.overdue ? " is-overdue" : ""}`;
       streamPanel.append(el("div", { class: rowClass }, [
-        el("button", { type: "button", class: "wb-pick", onClick: () => actions.pick(reading.id) }, [...badges, reading.title]),
-        el("a", { href: reading.url, target: "_blank", rel: "noreferrer" }, "Open"),
-        el("span", {}, `${word} · ${value}`),
+        el(
+          "button",
+          {
+            type: "button",
+            class: "wb-pick",
+            onClick: () => (actions.inspect ? actions.inspect(reading, domain?.label || domainId) : actions.pick(reading.id)),
+          },
+          [...badges, reading.title],
+        ),
+        el("a", { href: reading.url, target: "_blank", rel: "noreferrer", "aria-label": `Open ${reading.title} source` }, "↗"),
+        el("span", { class: "wb-row-val" }, `${word} · ${value}`),
         el("em", {}, reading.rankLabel || reading.source),
       ]));
     }
   }
   wrap.append(streamPanel);
 
-  if (picked) {
-    wrap.append(el("section", { class: "wb-panel wb-detail" }, [
-      el("h3", {}, picked.title),
-      el("p", {}, [
-        el("a", { href: picked.url, target: "_blank", rel: "noreferrer" }, "Open source"),
-      ]),
-      el("dl", {}, [
-        el("dt", {}, "Reading"),
-        el("dd", {}, formatReadingValue(picked)),
-        el("dt", {}, "Who gains"),
-        el("dd", {}, picked.exposure.beneficiary),
-        el("dt", {}, "Who pays"),
-        el("dd", {}, picked.exposure.victim),
-        el("dt", {}, "Second order"),
-        el("dd", {}, picked.exposure.second),
-      ]),
-      picked.exposure.note ? el("p", { class: "muted" }, picked.exposure.note) : null,
-    ]));
-  }
-
-  const trendPanel = el("section", { class: "wb-panel" }, [
-    el("h3", {}, "Multi-day trend check"),
-    el("p", { class: "muted", title: "Daily slope uses Theil–Sen. Trend significance uses Mann–Kendall with autocorrelation adjustment." }, "Typical daily change and whether that direction holds across days. Dimmed rows are uncertain or have fewer than 8 effective days."),
+  // Multi-day trend check WITH inline SVG sparklines
+  const trendPanel = el("section", { class: "wb-panel wb-trends-panel" }, [
+    el("div", { class: "wb-panel-head" }, [
+      el("h3", {}, "Multi-day trends"),
+      el("span", { class: "wb-panel-meta", title: "Daily slope uses Theil–Sen. Trend significance uses Mann–Kendall." }, "Typical daily change · whether the direction holds · 30–120d history"),
+    ]),
   ]);
+  const tableWrap = el("div", { class: "v2-table-scroll" });
   const table = el("table", { class: "ledger" }, [
     el("thead", {}, el("tr", {}, [
       el("th", {}, "Series"),
+      el("th", {}, "Trend"),
       el("th", { class: "num" }, "Daily slope"),
-      el("th", { class: "num" }, "Trend p-val"),
+      el("th", { class: "num" }, "p-val"),
       el("th", {}, "Momentum"),
-      el("th", { class: "num" }, "Days (eff.)"),
+      el("th", { class: "num" }, "Days"),
     ])),
   ]);
   const body = el("tbody");
   for (const row of board.trends) {
+    const matched = seriesList.find((s) => s.id === row.id || s.title === row.title);
+    const spark = matched?.points?.length >= 2
+      ? renderSparklineSvg(matched.points.slice(-45), {
+          width: 96,
+          height: 24,
+          tone: row.slope > 0 ? "good" : row.slope < 0 ? "danger" : "accent",
+          label: `${row.title} multi-day trend`,
+          showDot: true,
+        })
+      : el("span", { class: "muted" }, "—");
+
     body.append(el("tr", { class: row.established ? "" : "is-dim" }, [
       el("td", {}, [el("a", { href: row.url, target: "_blank", rel: "noreferrer" }, row.title), el("small", {}, ` through ${row.end}`)]),
-      el("td", { class: "num" }, row.slope == null ? "—" : `${fmt(row.slope, 3)} ${row.unit}/day`),
+      el("td", { class: "v2-spark-cell" }, spark),
+      el("td", { class: "num" }, row.slope == null ? "—" : `${fmt(row.slope, 3)} ${row.unit}/d`),
       el("td", { class: "num" }, row.mk.p == null ? "n/a" : row.mk.p.toFixed(3)),
       el("td", {}, row.accel.label),
       el("td", { class: "num" }, `${row.n} (${row.mk.nStar == null ? "—" : row.mk.nStar.toFixed(1)})`),
     ]));
   }
   table.append(body);
-  trendPanel.append(table);
+  tableWrap.append(table);
+  trendPanel.append(tableWrap);
   wrap.append(trendPanel);
 
-  const skewPanel = el("section", { class: "wb-panel" }, [
-    el("h3", {}, "Tail asymmetry"),
-    el("p", { class: "muted" }, "Upside vs. downside skew of daily changes with a 90% confidence range. Series under 100 days are shown for context only."),
+  // Progressive disclosure: Quantitative Diagnostics & Domain Guide (collapsed by default)
+  const diagBody = el("div", { class: "wb-diag-body" });
+
+  const skewPanel = el("section", { class: "wb-subpanel" }, [
+    el("h4", {}, "Tail asymmetry"),
+    el("p", { class: "muted" }, "Upside vs. downside skew of daily changes (90% bootstrap CI)."),
   ]);
   for (const row of board.trends) {
     const skew = row.skew;
@@ -993,47 +1011,41 @@ export function renderWorldBoard(board, state, actions) {
     const glyph = !skew.ranked ? "short history" : skew.lo > 0 ? "▲ upside tail" : skew.hi < 0 ? "▼ downside tail" : "balanced / mixed";
     skewPanel.append(el("p", { class: skew.ranked ? "wb-skew" : "wb-skew is-dim" }, [
       el("a", { href: row.url, target: "_blank", rel: "noreferrer" }, row.title),
-      ` · ${glyph} · skew ${fmt(skew.skew)} · 90% range ${fmt(skew.lo)} to ${fmt(skew.hi)} · n=${skew.n}`,
+      ` · ${glyph} · skew ${fmt(skew.skew)} · 90% CI ${fmt(skew.lo)} to ${fmt(skew.hi)} · n=${skew.n}`,
     ]));
   }
-  wrap.append(skewPanel);
+  diagBody.append(skewPanel);
 
-  const divPanel = el("section", { class: "wb-panel" }, [
-    el("h3", {}, "Pair spread check"),
+  const divPanel = el("section", { class: "wb-subpanel" }, [
+    el("h4", {}, `Pair spread check (${passed.length} mean-reverting)`),
     el("p", { class: "muted", title: "Half-life is shown only when the spread passes a drift check (ADF) and a steadiness check (KPSS)." }, "A bounce-back time is shown only when the pair’s gap has been steady enough to trust."),
   ]);
   for (const pair of board.pairs) {
     const fit = pair.fit;
     divPanel.append(el("article", { class: "wb-div" }, [
-      el("h4", {}, pair.title),
+      el("h5", {}, pair.title),
       el("p", {}, fit.reason || "No fit."),
-      el("p", { title: "Drift check is the ADF t statistic (needs < −2.86). Steadiness check is the KPSS statistic (needs < 0.463)." }, `Overlap ${fit.days?.length || 0} days. Gap z ${fit.z == null ? "—" : fit.z.toFixed(2)}σ. Drift check ${fit.adf?.t == null ? "—" : fit.adf.t.toFixed(2)} (needs below −2.86). Steadiness check ${fit.kpss?.stat == null ? "—" : fit.kpss.stat.toFixed(3)} (needs below 0.463).`),
+      el("p", { title: "Drift check is the ADF t statistic (needs < −2.86). Steadiness check is the KPSS statistic (needs < 0.463)." }, `Overlap ${fit.days?.length || 0}d · gap z ${fit.z == null ? "—" : fit.z.toFixed(2)}σ · drift check ${fit.adf?.t == null ? "—" : fit.adf.t.toFixed(2)} · steadiness check ${fit.kpss?.stat == null ? "—" : fit.kpss.stat.toFixed(3)}`),
       fit.ok
-        ? el("p", {}, `Half-life ${fit.ou.halfLife.toFixed(1)} days. Target z=0. Stop if z exceeds ${fit.stop.toFixed(2)}. First-half ${fit.halfLifeFirst?.toFixed?.(1) ?? "—"}d, second-half ${fit.halfLifeSecond?.toFixed?.(1) ?? "—"}d.`)
-        : el("p", {}, "Half-life withheld because the pair spread is not statistically mean-reverting."),
+        ? el("p", {}, `Half-life ${fit.ou.halfLife.toFixed(1)}d · target z=0 · stop ${fit.stop.toFixed(2)}.`)
+        : el("p", { class: "muted" }, "Half-life withheld (not statistically mean-reverting)."),
     ]));
   }
-  wrap.append(divPanel);
+  diagBody.append(divPanel);
 
-  const domainPanel = el("section", { class: "wb-panel wb-domains" }, [
-    el("h3", {}, "Domain guide"),
-    el("p", { class: "muted" }, "How each domain is measured and what to watch. Role chips above reorder these cards."),
-  ]);
+  const domainGrid = el("div", { class: "wb-domain-grid" });
   for (const category of categories) {
-    domainPanel.append(el("article", { class: "wb-domain" }, [
-      el("h4", {}, [category.label, el("span", {}, category.gate)]),
-      el("p", {}, [el("b", {}, "What it costs: "), category.cost]),
-      el("p", {}, [el("b", {}, "What it pays: "), category.pay]),
-      el("p", {}, [el("b", {}, "How measured: "), category.measure]),
-      el("p", {}, [el("b", {}, "False alarm: "), category.alarm]),
-      el("p", {}, [el("b", {}, "Blind spot: "), category.blind]),
+    domainGrid.append(el("article", { class: "wb-domain" }, [
+      el("h5", {}, [category.label, el("span", {}, category.gate)]),
+      el("p", {}, [el("b", {}, "Cost: "), category.cost]),
+      el("p", {}, [el("b", {}, "Measure: "), category.measure]),
       el("p", {}, [el("b", {}, "Action: "), category.action]),
     ]));
   }
-  wrap.append(domainPanel);
+  diagBody.append(el("section", { class: "wb-subpanel" }, [el("h4", {}, "Domain methodology & glossary"), domainGrid]));
 
-  wrap.append(el("details", { class: "wb-glossary" }, [
-    el("summary", {}, "Glossary"),
+  diagBody.append(el("section", { class: "wb-subpanel wb-glossary" }, [
+    el("h4", {}, "Glossary"),
     el("p", {}, "Mixed direction: the 90% confidence range crosses zero, so the overall direction is not settled."),
     el("p", { title: "Technical name: Theil–Sen." }, "Daily slope: typical day-to-day change, resistant to a single wild day."),
     el("p", { title: "Technical name: Mann–Kendall." }, "Trend p-val: how surprising a consistent direction would be if the series were just noise, adjusted for day-to-day overlap."),
@@ -1041,11 +1053,20 @@ export function renderWorldBoard(board, state, actions) {
     el("p", {}, "Small base: percentage change computed from a very small prior-day baseline; shown with absolute delta and excluded from domain medians."),
   ]));
 
+  wrap.append(
+    el("details", { class: "wb-panel wb-diagnostics" }, [
+      el("summary", {}, [
+        el("span", {}, "Quantitative diagnostics, tail asymmetry, pair spreads & domain guide"),
+        el("small", {}, `${passed.length} mean-reverting · ${categories.length} domains`),
+      ]),
+      diagBody,
+    ]),
+  );
+
   if (board.seriesError) wrap.append(el("p", { class: "muted" }, board.seriesError));
   if (state.boardSeriesLoading) wrap.append(el("p", { class: "muted" }, "Refreshing daily series…"));
   return wrap;
 }
-
 function dropOpenDay(series) {
   if (series.kind !== "price") return series;
   const today = new Date().toISOString().slice(0, 10);
