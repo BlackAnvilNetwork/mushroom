@@ -15,6 +15,7 @@ import { WAVE2_ADAPTERS } from "./adapters-wave2.js";
 import { NEWS_ADAPTERS } from "./adapters-news.js";
 import { WAVE3_ADAPTERS } from "./adapters-wave3.js";
 import { SCIENCE_ADAPTERS } from "./adapters-science.js";
+import { VULN_ADAPTERS } from "./adapters-vuln.js";
 
 const P = {
   business: ["business", "Business"],
@@ -2167,4 +2168,5 @@ export const ADAPTERS = uniqueAdapters([
   ...WAVE3_ADAPTERS,
   ...SCIENCE_ADAPTERS,
   ...NEWS_ADAPTERS,
+  ...VULN_ADAPTERS,
 ]);

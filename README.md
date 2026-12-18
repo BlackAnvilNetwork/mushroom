@@ -20,7 +20,7 @@ Do not add a GitHub Actions workflow. Nothing here needs to be compiled, and sna
 - **Explore.** Client-side search (`/` focuses the box), desk and source filters, and sort by signal score, recency, or relevance. Open a card to inspect metrics.
 - **Charts.** Signals by desk, CoinGecko movers, repeated tags, fetch latency, and the USGS magnitude timeline.
 - **Sources.** Every wired adapter, with countdown, latency, and a manual refresh, plus the full verified catalog (CORS-open vs snapshot-only, auth, rate-limit notes).
-- **100M+.** The 150 bulk datasets (OpenAlex, Crossref, Wikidata, GDELT, PubMed, GBIF, DataCite, OpenStreetMap, Common Crawl, plus MusicBrainz, ROR, CMS Open Payments, Certificate Transparency, FineWeb/Dolma/RedPajama, LAION, EIA, ENTSO-E, AIS and the rest) with sizes and query links. Together they are estimated at about 351.9 billion records, or about 241.3 billion without Common Crawl and OpenStreetMap. Sizes are published or order-of-magnitude estimates, and the 70 newest entries carry a confidence label and access notes.
+- **Deep now.** Live slices from bulk corpora (GDELT, OpenAlex, Crossref, Wikipedia attention, GitHub, SEC, GLEIF, arXiv, ClinicalTrials, CelesTrak, macro) keyed to the current Digest window — what to read or check next. The static `bulk-index.json` dump catalog stays folded under the desks for agents that need URLs/sizes.
 - **Agents.** Copy the current digest as JSON, Markdown, or an LLM prompt. Static files are linked below.
 
 The sweep countdown is 15 minutes. CelesTrak Starlink stays cached for 2 hours, Remotive for 6 hours, and the YC directory for 24 hours, matching `suggested_cache_minutes` in the catalog. A failed live fetch keeps the previous copy and marks that source degraded.

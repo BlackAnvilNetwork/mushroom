@@ -1,10 +1,10 @@
 {
-  "generated_at": "2026-12-18T07:47:03.517Z",
+  "generated_at": "2026-12-18T08:06:12.081Z",
   "window_minutes": 15,
-  "headline": "Mushroom 15-minute world slice at 2026-12-18T07:47:03.517Z: 4,582 live signals across 410 sources. GDELT window: UNIVERSITY ↔ MEDIA fought in London, London, City of, United Kingdom. Crypto sentiment is Extreme Fear at 10 on the Fear & Greed index. Bitcoin is $44,765 (-1.0% 24h). SEC current filings: 4 - Sysco Holdings Corp (0002134688) (Issuer). Hacker News: Mistral 5 Nano and Flash. Trending: Epstein files release. Largest quake in the USGS/EMSC pulls is M7.4 — 295 km ESE of Attu Station, Alaska.",
+  "headline": "Regime 31/100, risk-off. BTC $44,765 (-1.0%). Of 15 liquid coins, 8 are up (breadth 53%, σ 2.59 pp). Total crypto cap -3.0%, 2.0 pp weaker than BTC. Largest repeated story maps to trade / semis.",
   "briefing": {
     "instruction": "Read this as the current 15-minute public-data slice of the world. Cite source name + URL for every claim. Prefer alerts and GDELT events for geopolitical/physical risk, markets movers for price action, and opportunities for jobs/grants. Do not invent numbers outside this payload.",
-    "what_changed": "Mushroom 15-minute world slice at 2026-12-18T07:47:03.517Z: 4,582 live signals across 410 sources. GDELT window: UNIVERSITY ↔ MEDIA fought in London, London, City of, United Kingdom. Crypto sentiment is Extreme Fear at 10 on the Fear & Greed index. Bitcoin is $44,765 (-1.0% 24h). SEC current filings: 4 - Sysco Holdings Corp (0002134688) (Issuer). Hacker News: Mistral 5 Nano and Flash. Trending: Epstein files release. Largest quake in the USGS/EMSC pulls is M7.4 — 295 km ESE of Attu Station, Alaska.",
+    "what_changed": "Regime 31/100, risk-off. BTC $44,765 (-1.0%). Of 15 liquid coins, 8 are up (breadth 53%, σ 2.59 pp). Total crypto cap -3.0%, 2.0 pp weaker than BTC. Largest repeated story maps to trade / semis.",
     "watch_now": [
       "earthquake: M 7.4 - 295 km ESE of Attu Station, Alaska",
       "earthquake: M 6.8 - 3 km S of Nueva Palestina, Mexico",
@@ -24,6 +24,3489 @@
     ],
     "gdelt_window": "20261218070000",
     "next_refresh_minutes": 15
+  },
+  "analysis": {
+    "lead": "Regime 31/100, risk-off. BTC $44,765 (-1.0%). Of 15 liquid coins, 8 are up (breadth 53%, σ 2.59 pp). Total crypto cap -3.0%, 2.0 pp weaker than BTC. Largest repeated story maps to trade / semis.",
+    "regime": {
+      "score": 31,
+      "label": "Risk-off",
+      "parts": [
+        {
+          "name": "Fear & Greed",
+          "weight": 0.45,
+          "input": 0.1,
+          "detail": "10 / 100"
+        },
+        {
+          "name": "Breadth",
+          "weight": 0.35,
+          "input": 0.5333333333333333,
+          "detail": "8/15 up"
+        },
+        {
+          "name": "BTC move",
+          "weight": 0.2,
+          "input": 0.3810285127693295,
+          "detail": "tanh(-1.0% / 4)"
+        }
+      ]
+    },
+    "tape": [
+      {
+        "id": "13e11717930c83c71d577d996d019d42181803ee",
+        "title": "Bitcoin",
+        "summary": "BTC $44,765 · -1.0% 24h · mcap $900.87B",
+        "soundByte": "Bitcoin $44,765 (-1.0% 24h), rank 1.",
+        "category": "Markets / Crypto",
+        "categoryId": "markets",
+        "source": "CoinGecko markets",
+        "sourceId": "coingecko_markets",
+        "url": "https://www.coingecko.com/en/coins/bitcoin",
+        "timestamp": "2026-12-18T07:43:51.000Z",
+        "metrics": {
+          "symbol": "BTC",
+          "price_usd": 44765,
+          "change_pct": -0.97037,
+          "market_cap": 900872790665,
+          "volume_usd": 29538310626
+        },
+        "tags": [
+          "BTC",
+          "crypto"
+        ],
+        "kind": "metric",
+        "geo": null,
+        "fetchedAt": "2026-12-18T07:45:51.860Z",
+        "delivery": "browser_direct",
+        "ttlMinutes": 15,
+        "baseScore": 0.671,
+        "score": 0.671
+      },
+      {
+        "id": "3c319bdf82b9d27fc17e15143bd95ed182504cc2",
+        "title": "Ethereum",
+        "summary": "ETH $1,428 · +1.5% 24h · mcap $174.67B",
+        "soundByte": "Ethereum $1,428 (+1.5% 24h), rank 2.",
+        "category": "Markets / Crypto",
+        "categoryId": "markets",
+        "source": "CoinGecko markets",
+        "sourceId": "coingecko_markets",
+        "url": "https://www.coingecko.com/en/coins/ethereum",
+        "timestamp": "2026-12-18T07:43:51.000Z",
+        "metrics": {
+          "symbol": "ETH",
+          "price_usd": 1428.02,
+          "change_pct": 1.45778,
+          "market_cap": 174667964086,
+          "volume_usd": 13222323997
+        },
+        "tags": [
+          "ETH",
+          "crypto"
+        ],
+        "kind": "metric",
+        "geo": null,
+        "fetchedAt": "2026-12-18T07:45:51.860Z",
+        "delivery": "browser_direct",
+        "ttlMinutes": 15,
+        "baseScore": 0.683,
+        "score": 0.683
+      },
+      {
+        "id": "69be264247aa9bd89fc22612178e469db0056ede",
+        "title": "Solana",
+        "summary": "SOL $55.58 · -1.0% 24h · mcap $33.11B",
+        "soundByte": "Solana $55.58 (-1.0% 24h), rank 7.",
+        "category": "Markets / Crypto",
+        "categoryId": "markets",
+        "source": "CoinGecko markets",
+        "sourceId": "coingecko_markets",
+        "url": "https://www.coingecko.com/en/coins/solana",
+        "timestamp": "2026-12-18T07:43:51.000Z",
+        "metrics": {
+          "symbol": "SOL",
+          "price_usd": 55.58,
+          "change_pct": -0.98735,
+          "market_cap": 33109140398,
+          "volume_usd": 2374651230
+        },
+        "tags": [
+          "SOL",
+          "crypto"
+        ],
+        "kind": "metric",
+        "geo": null,
+        "fetchedAt": "2026-12-18T07:45:51.860Z",
+        "delivery": "browser_direct",
+        "ttlMinutes": 15,
+        "baseScore": 0.671,
+        "score": 0.671
+      },
+      {
+        "id": "1dbd0ad303b057564f34460ff554a1da559eb7eb",
+        "title": "Monero",
+        "summary": "XMR $362.88 · +4.5% 24h · mcap $6.84B",
+        "soundByte": "Monero $362.88 (+4.5% 24h), rank 15.",
+        "category": "Markets / Crypto",
+        "categoryId": "markets",
+        "source": "CoinGecko markets",
+        "sourceId": "coingecko_markets",
+        "url": "https://www.coingecko.com/en/coins/monero",
+        "timestamp": "2026-12-18T07:43:51.000Z",
+        "metrics": {
+          "symbol": "XMR",
+          "price_usd": 362.88,
+          "change_pct": 4.46542,
+          "market_cap": 6838568378,
+          "volume_usd": 46013623
+        },
+        "tags": [
+          "XMR",
+          "crypto"
+        ],
+        "kind": "metric",
+        "geo": null,
+        "fetchedAt": "2026-12-18T07:45:51.860Z",
+        "delivery": "browser_direct",
+        "ttlMinutes": 15,
+        "baseScore": 0.758,
+        "score": 0.758
+      },
+      {
+        "id": "9ffd9c9d9bd73097798d2c3951863eb46e246005",
+        "title": "Bitcoin Cash",
+        "summary": "BCH $177.22 · -3.6% 24h · mcap $3.57B",
+        "soundByte": "Bitcoin Cash $177.22 (-3.6% 24h), rank 22.",
+        "category": "Markets / Crypto",
+        "categoryId": "markets",
+        "source": "CoinGecko markets",
+        "sourceId": "coingecko_markets",
+        "url": "https://www.coingecko.com/en/coins/bitcoin-cash",
+        "timestamp": "2026-12-18T07:43:51.000Z",
+        "metrics": {
+          "symbol": "BCH",
+          "price_usd": 177.22,
+          "change_pct": -3.5665,
+          "market_cap": 3567843038,
+          "volume_usd": 81193771
+        },
+        "tags": [
+          "BCH",
+          "crypto"
+        ],
+        "kind": "metric",
+        "geo": null,
+        "fetchedAt": "2026-12-18T07:45:51.860Z",
+        "delivery": "browser_direct",
+        "ttlMinutes": 15,
+        "baseScore": 0.736,
+        "score": 0.736
+      },
+      {
+        "id": "3b16a68a72c700a52939cb084b285fcede42c7ad",
+        "title": "Hedera",
+        "summary": "HBAR $0.05 · +3.4% 24h · mcap $2.08B",
+        "soundByte": "Hedera $0.05 (+3.4% 24h), rank 39.",
+        "category": "Markets / Crypto",
+        "categoryId": "markets",
+        "source": "CoinGecko markets",
+        "sourceId": "coingecko_markets",
+        "url": "https://www.coingecko.com/en/coins/hedera-hashgraph",
+        "timestamp": "2026-12-18T07:43:51.000Z",
+        "metrics": {
+          "symbol": "HBAR",
+          "price_usd": 0.0468519,
+          "change_pct": 3.43005,
+          "market_cap": 2077849467,
+          "volume_usd": 59879910
+        },
+        "tags": [
+          "HBAR",
+          "crypto"
+        ],
+        "kind": "metric",
+        "geo": null,
+        "fetchedAt": "2026-12-18T07:45:51.860Z",
+        "delivery": "browser_direct",
+        "ttlMinutes": 15,
+        "baseScore": 0.733,
+        "score": 0.733
+      }
+    ],
+    "cross": {
+      "n": 15,
+      "mean": 0.309298,
+      "median": 0.37536,
+      "stdev": 2.590056779800121,
+      "up": 8,
+      "down": 7,
+      "breadth": 0.5333333333333333,
+      "p10": -3.3801,
+      "p90": 3.43005,
+      "coins": [
+        {
+          "symbol": "BTC",
+          "name": "Bitcoin",
+          "change_pct": -0.97037,
+          "price_usd": 44765,
+          "market_cap": 900872790665,
+          "url": "https://www.coingecko.com/en/coins/bitcoin"
+        },
+        {
+          "symbol": "ETH",
+          "name": "Ethereum",
+          "change_pct": 1.45778,
+          "price_usd": 1428.02,
+          "market_cap": 174667964086,
+          "url": "https://www.coingecko.com/en/coins/ethereum"
+        },
+        {
+          "symbol": "BNB",
+          "name": "BNB",
+          "change_pct": -0.64247,
+          "price_usd": 431.9,
+          "market_cap": 56799077099,
+          "url": "https://www.coingecko.com/en/coins/binancecoin"
+        },
+        {
+          "symbol": "XRP",
+          "name": "XRP",
+          "change_pct": 0.73468,
+          "price_usd": 0.761237,
+          "market_cap": 48526308793,
+          "url": "https://www.coingecko.com/en/coins/ripple"
+        },
+        {
+          "symbol": "SOL",
+          "name": "Solana",
+          "change_pct": -0.98735,
+          "price_usd": 55.58,
+          "market_cap": 33109140398,
+          "url": "https://www.coingecko.com/en/coins/solana"
+        },
+        {
+          "symbol": "TRX",
+          "name": "TRON",
+          "change_pct": 0.37536,
+          "price_usd": 0.28016,
+          "market_cap": 26641360503,
+          "url": "https://www.coingecko.com/en/coins/tron"
+        },
+        {
+          "symbol": "HYPE",
+          "name": "Hyperliquid",
+          "change_pct": -3.3801,
+          "price_usd": 63.43,
+          "market_cap": 14931299219,
+          "url": "https://www.coingecko.com/en/coins/hyperliquid"
+        },
+        {
+          "symbol": "ZEC",
+          "name": "Zcash",
+          "change_pct": -2.4291,
+          "price_usd": 645.12,
+          "market_cap": 11032015679,
+          "url": "https://www.coingecko.com/en/coins/zcash"
+        },
+        {
+          "symbol": "LEO",
+          "name": "LEO Token",
+          "change_pct": -2.19208,
+          "price_usd": 8.98,
+          "market_cap": 8257919029,
+          "url": "https://www.coingecko.com/en/coins/leo-token"
+        },
+        {
+          "symbol": "XMR",
+          "name": "Monero",
+          "change_pct": 4.46542,
+          "price_usd": 362.88,
+          "market_cap": 6838568378,
+          "url": "https://www.coingecko.com/en/coins/monero"
+        },
+        {
+          "symbol": "LINK",
+          "name": "Chainlink",
+          "change_pct": 2.92475,
+          "price_usd": 7.62,
+          "market_cap": 5843354078,
+          "url": "https://www.coingecko.com/en/coins/chainlink"
+        },
+        {
+          "symbol": "ADA",
+          "name": "Cardano",
+          "change_pct": 2.25013,
+          "price_usd": 0.127521,
+          "market_cap": 4795973804,
+          "url": "https://www.coingecko.com/en/coins/cardano"
+        },
+        {
+          "symbol": "BCH",
+          "name": "Bitcoin Cash",
+          "change_pct": -3.5665,
+          "price_usd": 177.22,
+          "market_cap": 3567843038,
+          "url": "https://www.coingecko.com/en/coins/bitcoin-cash"
+        },
+        {
+          "symbol": "SUI",
+          "name": "Sui",
+          "change_pct": 3.16927,
+          "price_usd": 0.564849,
+          "market_cap": 2349568813,
+          "url": "https://www.coingecko.com/en/coins/sui"
+        },
+        {
+          "symbol": "HBAR",
+          "name": "Hedera",
+          "change_pct": 3.43005,
+          "price_usd": 0.0468519,
+          "market_cap": 2077849467,
+          "url": "https://www.coingecko.com/en/coins/hedera-hashgraph"
+        }
+      ]
+    },
+    "dxy": null,
+    "eurusdGapBp": null,
+    "ecb": 1.0711,
+    "fear": 10,
+    "fearLabel": "Extreme Fear",
+    "btc": {
+      "id": "13e11717930c83c71d577d996d019d42181803ee",
+      "title": "Bitcoin",
+      "summary": "BTC $44,765 · -1.0% 24h · mcap $900.87B",
+      "soundByte": "Bitcoin $44,765 (-1.0% 24h), rank 1.",
+      "category": "Markets / Crypto",
+      "categoryId": "markets",
+      "source": "CoinGecko markets",
+      "sourceId": "coingecko_markets",
+      "url": "https://www.coingecko.com/en/coins/bitcoin",
+      "timestamp": "2026-12-18T07:43:51.000Z",
+      "metrics": {
+        "symbol": "BTC",
+        "price_usd": 44765,
+        "change_pct": -0.97037,
+        "market_cap": 900872790665,
+        "volume_usd": 29538310626
+      },
+      "tags": [
+        "BTC",
+        "crypto"
+      ],
+      "kind": "metric",
+      "geo": null,
+      "fetchedAt": "2026-12-18T07:45:51.860Z",
+      "delivery": "browser_direct",
+      "ttlMinutes": 15,
+      "baseScore": 0.671,
+      "score": 0.671
+    },
+    "eth": {
+      "id": "3c319bdf82b9d27fc17e15143bd95ed182504cc2",
+      "title": "Ethereum",
+      "summary": "ETH $1,428 · +1.5% 24h · mcap $174.67B",
+      "soundByte": "Ethereum $1,428 (+1.5% 24h), rank 2.",
+      "category": "Markets / Crypto",
+      "categoryId": "markets",
+      "source": "CoinGecko markets",
+      "sourceId": "coingecko_markets",
+      "url": "https://www.coingecko.com/en/coins/ethereum",
+      "timestamp": "2026-12-18T07:43:51.000Z",
+      "metrics": {
+        "symbol": "ETH",
+        "price_usd": 1428.02,
+        "change_pct": 1.45778,
+        "market_cap": 174667964086,
+        "volume_usd": 13222323997
+      },
+      "tags": [
+        "ETH",
+        "crypto"
+      ],
+      "kind": "metric",
+      "geo": null,
+      "fetchedAt": "2026-12-18T07:45:51.860Z",
+      "delivery": "browser_direct",
+      "ttlMinutes": 15,
+      "baseScore": 0.683,
+      "score": 0.683
+    },
+    "sol": {
+      "id": "69be264247aa9bd89fc22612178e469db0056ede",
+      "title": "Solana",
+      "summary": "SOL $55.58 · -1.0% 24h · mcap $33.11B",
+      "soundByte": "Solana $55.58 (-1.0% 24h), rank 7.",
+      "category": "Markets / Crypto",
+      "categoryId": "markets",
+      "source": "CoinGecko markets",
+      "sourceId": "coingecko_markets",
+      "url": "https://www.coingecko.com/en/coins/solana",
+      "timestamp": "2026-12-18T07:43:51.000Z",
+      "metrics": {
+        "symbol": "SOL",
+        "price_usd": 55.58,
+        "change_pct": -0.98735,
+        "market_cap": 33109140398,
+        "volume_usd": 2374651230
+      },
+      "tags": [
+        "SOL",
+        "crypto"
+      ],
+      "kind": "metric",
+      "geo": null,
+      "fetchedAt": "2026-12-18T07:45:51.860Z",
+      "delivery": "browser_direct",
+      "ttlMinutes": 15,
+      "baseScore": 0.671,
+      "score": 0.671
+    },
+    "btcChange": -0.97037,
+    "globalCap": 1696427899278.9644,
+    "globalChange": -3.0179994952163645,
+    "dominance": 53.11525304665834,
+    "debt": 40863725428295.45,
+    "hicp": {
+      "value": 2.3,
+      "period": "2025-12"
+    },
+    "curve": {
+      "bill": 4.101,
+      "note": 3.451,
+      "bond": 3.495,
+      "billNoteBp": 65
+    },
+    "quakes": {
+      "n": 30,
+      "max": 5.9,
+      "place": "76 km SSW of Ende, Indonesia",
+      "equivalent": 6.002503479985028,
+      "share": 0.7018507688851657,
+      "url": "https://earthquake.usgs.gov/earthquakes/eventpage/us7000u6yx",
+      "transmission": "No market transmission. This book treats M6.5 in a populated region as the first quake that can touch insurance and local risk assets. The day-feed peak is M5.9."
+    },
+    "defi": {
+      "top": {
+        "name": "Ethereum",
+        "tvl": 31548673890.377266,
+        "url": "https://defillama.com/chain/Ethereum"
+      },
+      "topShare": 0.6038208011747035,
+      "hhi": 0.38850556656393725,
+      "nChains": 10,
+      "medianProtocol": 2.14516654505843,
+      "stableNow": 256363023776.371,
+      "medianStable": 0.09843026011850771,
+      "chains": [
+        {
+          "name": "Ethereum",
+          "tvl": 31548673890.377266,
+          "url": "https://defillama.com/chain/Ethereum"
+        },
+        {
+          "name": "Solana",
+          "tvl": 3916219318.0052485,
+          "url": "https://defillama.com/chain/Solana"
+        },
+        {
+          "name": "Tron",
+          "tvl": 3896363974.4876456,
+          "url": "https://defillama.com/chain/Tron"
+        },
+        {
+          "name": "Base",
+          "tvl": 3783840753.1654882,
+          "url": "https://defillama.com/chain/Base"
+        },
+        {
+          "name": "BSC",
+          "tvl": 3545843683.735562,
+          "url": "https://defillama.com/chain/BSC"
+        },
+        {
+          "name": "Hyperliquid L1",
+          "tvl": 2224673778.103289,
+          "url": "https://defillama.com/chain/Hyperliquid%20L1"
+        },
+        {
+          "name": "Arbitrum",
+          "tvl": 1047915828.7946445,
+          "url": "https://defillama.com/chain/Arbitrum"
+        },
+        {
+          "name": "Robinhood Chain",
+          "tvl": 964534923.7777201,
+          "url": "https://defillama.com/chain/Robinhood%20Chain"
+        }
+      ]
+    },
+    "venues": [
+      {
+        "name": "Coinbase",
+        "price": 44752.14,
+        "bps": -2.872780073718437
+      },
+      {
+        "name": "Kraken",
+        "price": 44765.9,
+        "bps": 0.20104992739896238
+      },
+      {
+        "name": "Binance",
+        "price": 44826.94,
+        "bps": 13.836702781191184
+      }
+    ],
+    "clusters": [
+      {
+        "token": "lutnick",
+        "label": "US Commerce chief Howard Lutnick denies criticism over Nvidia scandal",
+        "count": 10,
+        "sources": [
+          "Deutsche Welle",
+          "NYT front",
+          "Fast Company",
+          "WIRED"
+        ],
+        "channel": "Trade / semis",
+        "books": "Risk, USD, crypto beta",
+        "url": "https://www.dw.com/en/us-commerce-chief-howard-lutnick-denies-criticism-over-nvidia-scandal/a-80260301?maca=en-rss-en-all-1573-rdf"
+      },
+      {
+        "token": "nvidia",
+        "label": "Nvidia’s stock books its biggest gain since the day of Jensen Huang’s return as CEO",
+        "count": 2,
+        "sources": [
+          "MarketWatch",
+          "NYT Business"
+        ],
+        "channel": "Trade / semis",
+        "books": "Risk, USD, crypto beta",
+        "url": "https://www.marketwatch.com/story/nvidias-stock-is-on-track-for-its-biggest-gain-since-the-day-of-jensen-huangs-return-759828c6?mod=mw_rss_topstories"
+      },
+      {
+        "token": "epstein",
+        "label": "Epstein Files Bill Becomes Law After Congress Overrides Trump’s Veto",
+        "count": 6,
+        "sources": [
+          "NYT front",
+          "Bluesky trends",
+          "NYT Business",
+          "Deutsche Welle"
+        ],
+        "channel": "Attention",
+        "books": "No direct price series in this window",
+        "url": "https://www.nytimes.com/2026/12/17/us/politics/epstein-trump-veto-congress-override.html"
+      },
+      {
+        "token": "chinese",
+        "label": "Congress passes bill banning Chinese vehicles in U.S., sends to Trump",
+        "count": 4,
+        "sources": [
+          "CNBC Business",
+          "NYT Business",
+          "WIRED"
+        ],
+        "channel": "Trade / semis",
+        "books": "Risk, USD, crypto beta",
+        "url": "https://www.cnbc.com/2026/12/17/connected-vehicle-security-act-china-us-car-restrictions.html"
+      }
+    ],
+    "actions": [
+      "Fear & Greed is 10 (Extreme Fear) and BTC is only -1.0%. Sentiment is louder than spot. Do not size off the index until breadth, now 53%, moves with it.",
+      "Liquid cross-section n=15: median +0.4%, mean +0.3%, σ 2.59 pp. A name inside ±1σ is noise; outside ±2.6 pp is the only move worth opening.",
+      "Treasury bills yield 4.10% versus notes at 3.45% (bill−note 65 bp, latest fiscal print). Cash still pays more than a flat 24h crypto median of +0.4%.",
+      "No market transmission. This book treats M6.5 in a populated region as the first quake that can touch insurance and local risk assets. The day-feed peak is M5.9.",
+      "Euro area HICP is 2.3% for 2025-12. That series is monthly and already in the level of EURUSD. It is context, not today's impulse.",
+      "DeFi chain book: Ethereum is 60% of tracked TVL (HHI 0.39). Median listed protocol change is +2.1%. A bridge printing +60% on a small base is not the market.",
+      "Largest repeated story is “US Commerce chief Howard Lutnick denies criticism over Nvidia scandal” on 10 feeds (Deutsche Welle, NYT front, Fast Company, WIRED). Channel: Trade / semis. The price series attached to that channel in this window: Risk, USD, crypto beta."
+    ],
+    "ledger": [
+      {
+        "sourceId": "news_abc_au_business",
+        "source": "ABC Australia Business",
+        "category": "Business",
+        "n": 10,
+        "stat": "Jack Robinson trusts Kanoa Igarashi enough to babysit his toddler son, but that didn't stop him from downing the Japanese surfer at Pipe Masters."
+      },
+      {
+        "sourceId": "news_arxiv_econ",
+        "source": "arXiv econ",
+        "category": "Business",
+        "n": 10,
+        "stat": "arXiv:2612.27453v1 Announce Type: new Abstract: We refine the assignment game core from Nash's (1953) complementary perspectives. The refinement excludes stable payoffs vulnerable…"
+      },
+      {
+        "sourceId": "axios_rss",
+        "source": "Axios RSS",
+        "category": "Business",
+        "n": 12,
+        "stat": "<p>Attorney General <a href=\"https://www.axios.com/2026/04/02/trump-todd-blanche-acting-attorney-general\" target=\"_blank\">Todd Blanche</a> distanced himself Thursday from Commerce…"
+      },
+      {
+        "sourceId": "boe_rss",
+        "source": "Bank of England news RSS",
+        "category": "Business",
+        "n": 12,
+        "stat": "Exchange of letters between the Governor and the Chancellor"
+      },
+      {
+        "sourceId": "bbc_business_rss",
+        "source": "BBC Business RSS",
+        "category": "Business",
+        "n": 12,
+        "stat": "There has been an explosion in hacking in the last two months, hitting services and big brands alike."
+      },
+      {
+        "sourceId": "bls_cpi",
+        "source": "BLS CPI-U",
+        "category": "Business",
+        "n": 6,
+        "stat": "US consumer prices index 336.040 for November 2026, +3.7% year over year."
+      },
+      {
+        "sourceId": "cfpb_newsroom_rss",
+        "source": "CFPB newsroom RSS",
+        "category": "Business",
+        "n": 12,
+        "stat": "The CFPB, FRB, and OCC are announcing that the 2027 threshold for higher-priced mortgage loans that are subject to special appraisal requirements will increase from $34,200 to $35…"
+      },
+      {
+        "sourceId": "clinicaltrials",
+        "source": "ClinicalTrials.gov",
+        "category": "Business",
+        "n": 12,
+        "stat": "Clinical trial NCT07225985 updated: Pralatrexate With Bendamustine and Total-Body Irradiation Followed by Donor Stem Cell Transplant for the Treatment of R…"
+      },
+      {
+        "sourceId": "cnbc_business_rss",
+        "source": "CNBC Business",
+        "category": "Business",
+        "n": 12,
+        "stat": "The bipartisan bill, known as the Connected Vehicle Security Act of 2026, marks a significant protectionist step for the country's automotive industry."
+      },
+      {
+        "sourceId": "news_doj_press",
+        "source": "DOJ press releases",
+        "category": "Business",
+        "n": 12,
+        "stat": "Artem Vladimirovich Revenskii, 31, also known as “Digit,” “Digits,” and “.” of Moscow, Russia, was sentenced today to 100 months in prison for conspiring with a Russian government…"
+      },
+      {
+        "sourceId": "doj_press_rss",
+        "source": "DOJ press releases RSS",
+        "category": "Business",
+        "n": 12,
+        "stat": "Seattle – A 26-year-old Kent, Washington man was sentenced today in U.S. District Court in Seattle to 50 years in prison for 17 federal felonies connected to the robbery crew he l…"
+      },
+      {
+        "sourceId": "news_dw_business",
+        "source": "DW Business",
+        "category": "Business",
+        "n": 12,
+        "stat": "The European Central Bank has raised its benchmark interest rates for the eurozone for the third time in 2026. It cited the \"energy shock that started in March\" amid the outbreak…"
+      },
+      {
+        "sourceId": "ecb_policy_rss",
+        "source": "ECB press RSS",
+        "category": "Business",
+        "n": 12,
+        "stat": "Christine Lagarde, Boris Vujčić: Monetary policy statement (with Q&A)"
+      },
+      {
+        "sourceId": "entrepreneur_rss",
+        "source": "Entrepreneur RSS",
+        "category": "Business",
+        "n": 10,
+        "stat": "AI is built to predict the average. Here's how to use it for speed without letting it erase what makes your brand stand out."
+      },
+      {
+        "sourceId": "fastcompany_rss",
+        "source": "Fast Company",
+        "category": "Business",
+        "n": 12,
+        "stat": "Secretary of Commerce Howard Lutnick was all smiles before the start of his congressional testimony Thursday, taking the unusual step of greeting members of the Senate Committee o…"
+      },
+      {
+        "sourceId": "fec_candidates",
+        "source": "FEC candidates",
+        "category": "Business",
+        "n": 12,
+        "stat": "FEC lists EDENFIELD, RODNEY CHRISTOPHER as a REPUBLICAN PARTY candidate for House."
+      },
+      {
+        "sourceId": "fedreg_docs",
+        "source": "Federal Register",
+        "category": "Business",
+        "n": 16,
+        "stat": "16 documents. Read titles in Explore; they are not priced here."
+      },
+      {
+        "sourceId": "fedreg_public_inspection",
+        "source": "Federal Register inspection",
+        "category": "Business",
+        "n": 12,
+        "stat": "12 documents. Read titles in Explore; they are not priced here."
+      },
+      {
+        "sourceId": "federalreserve_press_rss",
+        "source": "Federal Reserve press releases RSS",
+        "category": "Business",
+        "n": 12,
+        "stat": "Federal Reserve Board invites comment on proposal to update more than 20 fixed-dollar thresholds across its banking regulations to reflect changes in the economy"
+      },
+      {
+        "sourceId": "news_ft_home",
+        "source": "Financial Times",
+        "category": "Business",
+        "n": 9,
+        "stat": "Quarter-point rise comes as Japanese inflation accelerates to its quickest pace in a year"
+      },
+      {
+        "sourceId": "fortune_rss",
+        "source": "Fortune RSS",
+        "category": "Business",
+        "n": 10,
+        "stat": "Congress just passed a bill blocking Chinese vehicles until 2042, but Hyundai, Toyota, and U.S. tech giants are already closing in."
+      },
+      {
+        "sourceId": "ftc_press_rss",
+        "source": "FTC press releases RSS",
+        "category": "Business",
+        "n": 10,
+        "stat": "Significant technology and talent transfers can trigger HSR Act reporting requirements <p>The Federal Trade Commission and Department of Justice issued a <a href=\"https://www.ftc.…"
+      },
+      {
+        "sourceId": "gleif_lei",
+        "source": "GLEIF new LEIs",
+        "category": "Business",
+        "n": 15,
+        "stat": "BEERWAH MARKETPLACE PARTNERSHIP- ALTARLY PTY LTD ATF ABRAHAMS FAMILY TRUST & ELLHAR PTY LTD ATF ELLHAR TRUST & SILVACREST PTY LTD ATF HIRSCH BEERWAH PARTNERSHIP & ASHLEY AND BRIGI…"
+      },
+      {
+        "sourceId": "guardian_business_rss",
+        "source": "Guardian Business RSS",
+        "category": "Business",
+        "n": 12,
+        "stat": "<p>Trump ally Howard Lutnick also faced questions at Senate hearing over personal conflicts of interest with his firm</p><ul><li><p><a href=\"https://www.theguardian.com/us-news/li…"
+      },
+      {
+        "sourceId": "inc_rss",
+        "source": "Inc.",
+        "category": "Business",
+        "n": 12,
+        "stat": "Google Search is introducing a new obstacle for signed-out users. Here’s why."
+      },
+      {
+        "sourceId": "marketwatch_top_rss",
+        "source": "MarketWatch",
+        "category": "Business",
+        "n": 10,
+        "stat": "Census data flash a warning sign for an aging America"
+      },
+      {
+        "sourceId": "npr_business_rss",
+        "source": "NPR Business RSS",
+        "category": "Business",
+        "n": 10,
+        "stat": "European Union digital regulators hit TikTok with a record fine of 1.9 billion euros ($2 billion) and demanded changes such as removing infinite scroll and autoplay."
+      },
+      {
+        "sourceId": "nyt_business_rss",
+        "source": "NYT Business",
+        "category": "Business",
+        "n": 12,
+        "stat": "The entrepreneur, who founded the blood-testing start-up Theranos, was convicted of four counts of defrauding investors in 2022."
+      },
+      {
+        "sourceId": "oecd_cli_usa",
+        "source": "OECD composite leading indicator: USA",
+        "category": "Business",
+        "n": 6,
+        "stat": "OECD's US leading indicator is 100.9 for 2026-11."
+      },
+      {
+        "sourceId": "openfda_devices",
+        "source": "openFDA 510(k)",
+        "category": "Business",
+        "n": 12,
+        "stat": "FDA cleared IGNIS Coagulation Forceps from Anrei Medical (Hangzhou) Co., Ltd.."
+      },
+      {
+        "sourceId": "openfda_drugs",
+        "source": "openFDA drug labels",
+        "category": "Business",
+        "n": 12,
+        "stat": "FDA label updated for Drug label from manufacturer n/a."
+      },
+      {
+        "sourceId": "openfda_enforcement",
+        "source": "openFDA enforcement",
+        "category": "Business",
+        "n": 15,
+        "stat": "Class II by Apace KY LLC in Fountain Run, KY."
+      },
+      {
+        "sourceId": "news_scmp_business",
+        "source": "SCMP Business",
+        "category": "Business",
+        "n": 10,
+        "stat": "Shanghai’s new party chief has visited semiconductor foundry Hua Hong less than two weeks after taking office, signalling continuity in the city’s commitment to its technology sec…"
+      },
+      {
+        "sourceId": "sec_current_atom",
+        "source": "SEC current filings",
+        "category": "Business",
+        "n": 20,
+        "stat": "<b>Filed:</b> 2026-12-17 <b>AccNo:</b> 0001104659-26-138753 <b>Size:</b> 6 KB"
+      },
+      {
+        "sourceId": "sec_current_13f_atom",
+        "source": "SEC current filings 13F atom",
+        "category": "Business",
+        "n": 12,
+        "stat": "<b>Filed:</b> 2026-12-17 <b>AccNo:</b> 0001172661-26-005506 <b>Size:</b> 563 KB"
+      },
+      {
+        "sourceId": "sec_current_424b_atom",
+        "source": "SEC current filings 424B atom",
+        "category": "Business",
+        "n": 12,
+        "stat": "<b>Filed:</b> 2026-12-17 <b>AccNo:</b> 0001104659-26-138575 <b>Size:</b> 1 MB"
+      },
+      {
+        "sourceId": "sec_submissions_apple",
+        "source": "SEC EDGAR · Apple",
+        "category": "Business",
+        "n": 18,
+        "stat": "Form 4 × 10, Form 144 × 3, Form 25-NSE × 1, Form 8-K × 1, Form 424B2 × 2, Form FWP × 1"
+      },
+      {
+        "sourceId": "sec_current_10k_atom",
+        "source": "SEC EDGAR latest 10-K filings (Atom)",
+        "category": "Business",
+        "n": 12,
+        "stat": "<b>Filed:</b> 2026-12-17 <b>AccNo:</b> 0001193125-26-501559 <b>Size:</b> 353 KB"
+      },
+      {
+        "sourceId": "sec_current_8k_atom",
+        "source": "SEC EDGAR latest 8-K filings (Atom)",
+        "category": "Business",
+        "n": 12,
+        "stat": "<b>Filed:</b> 2026-12-17 <b>AccNo:</b> 0001104659-26-138569 <b>Size:</b> 545 KB <br>Item 8.01: Other Events <br>Item 9.01: Financial Statements and Exhibits"
+      },
+      {
+        "sourceId": "sec_current_form4_atom",
+        "source": "SEC EDGAR latest Form 4 insider trades (Atom)",
+        "category": "Business",
+        "n": 12,
+        "stat": "<b>Filed:</b> 2026-12-17 <b>AccNo:</b> 0001104659-26-138753 <b>Size:</b> 6 KB"
+      },
+      {
+        "sourceId": "sec_current_s1_atom",
+        "source": "SEC EDGAR latest S-1 IPO filings (Atom)",
+        "category": "Business",
+        "n": 11,
+        "stat": "<b>Filed:</b> 2026-12-17 <b>AccNo:</b> 0001193125-26-501563 <b>Size:</b> 5 MB"
+      },
+      {
+        "sourceId": "news_economist_business",
+        "source": "The Economist Business",
+        "category": "Business",
+        "n": 12,
+        "stat": "An independent report into a series of unfortunate incidents"
+      },
+      {
+        "sourceId": "news_economist_finance",
+        "source": "The Economist Finance & Economics",
+        "category": "Business",
+        "n": 12,
+        "stat": "But how, exactly?"
+      },
+      {
+        "sourceId": "treasury_mts",
+        "source": "Treasury MTS",
+        "category": "Business",
+        "n": 12,
+        "stat": "Treasury FY 2026: receipts $0.00, outlays $0.00."
+      },
+      {
+        "sourceId": "usaspending_agencies",
+        "source": "USAspending agencies",
+        "category": "Business",
+        "n": 12,
+        "stat": "Office of Personnel Management has obligated $270.80B this fiscal year."
+      },
+      {
+        "sourceId": "whitehouse_rss",
+        "source": "White House",
+        "category": "Business",
+        "n": 12,
+        "stat": "President Donald J. Trump is calling on Congress to pass the Epstein Victims Bill of Rights, legislation that puts victims first, strengthens accountability, and protects the cons…"
+      },
+      {
+        "sourceId": "news_wired_business",
+        "source": "WIRED Business",
+        "category": "Business",
+        "n": 10,
+        "stat": "The just-released models aren’t as powerful as Chinese offerings, but the French lab says the price point makes up for that."
+      },
+      {
+        "sourceId": "worldbank_gdp",
+        "source": "World Bank GDP",
+        "category": "Business",
+        "n": 7,
+        "stat": "United States GDP was $30.77T in 2025."
+      },
+      {
+        "sourceId": "worldbank_gdp_usa",
+        "source": "World Bank GDP: USA",
+        "category": "Business",
+        "n": 8,
+        "stat": "United States gdp was $29.30T in 2024."
+      },
+      {
+        "sourceId": "worldbank_indicators",
+        "source": "World Bank indicators",
+        "category": "Business",
+        "n": 25,
+        "stat": "World Bank indicator: Poverty Headcount ($1.90 a day)."
+      },
+      {
+        "sourceId": "worldbank_pop_world",
+        "source": "World Bank population: world",
+        "category": "Business",
+        "n": 8,
+        "stat": "World population was 8,216,360,214 in 2025."
+      },
+      {
+        "sourceId": "wsj_markets_rss",
+        "source": "WSJ Markets RSS",
+        "category": "Business",
+        "n": 12,
+        "stat": "U.S. stocks were mostly lower, with the Nasdaq leading declines as makers of AI infrastructure suffered steep falls, many in the double digits. Nvidia was down 16%."
+      },
+      {
+        "sourceId": "news_wto",
+        "source": "WTO news",
+        "category": "Business",
+        "n": 10,
+        "stat": "The Dispute Settlement Body (DSB) agreed at its meeting on 17 December to a request from Brazil for the establishment of a panel to review additional US duties on products origina…"
+      },
+      {
+        "sourceId": "yc_companies",
+        "source": "Y Combinator directory",
+        "category": "Business",
+        "n": 14,
+        "stat": "14 most recently launched. Directory, 24h cache."
+      },
+      {
+        "sourceId": "greenhouse_airbnb",
+        "source": "Airbnb jobs",
+        "category": "Jobs",
+        "n": 12,
+        "stat": "Airbnb is hiring Senior Fullstack Software Engineer in San Francisco, CA."
+      },
+      {
+        "sourceId": "arbeitnow",
+        "source": "Arbeitnow",
+        "category": "Jobs",
+        "n": 12,
+        "stat": "12 listings, 9 with an AI/ML/GPU token (75%)."
+      },
+      {
+        "sourceId": "arbeitnow_page2",
+        "source": "Arbeitnow jobs page 2",
+        "category": "Jobs",
+        "n": 12,
+        "stat": "Arbeitnow jobs page 2: Head of Revenue Operations"
+      },
+      {
+        "sourceId": "ashby_openai",
+        "source": "Ashby · OpenAI",
+        "category": "Jobs",
+        "n": 10,
+        "stat": "10 listings, 10 with an AI/ML/GPU token (100%)."
+      },
+      {
+        "sourceId": "ashby_ramp",
+        "source": "Ashby job board: Ramp",
+        "category": "Jobs",
+        "n": 12,
+        "stat": "Ashby job board: Ramp: Manager, Account Executive | Mid-Market"
+      },
+      {
+        "sourceId": "greenhouse_stripe",
+        "source": "Greenhouse · Stripe",
+        "category": "Jobs",
+        "n": 12,
+        "stat": "12 listings, 1 with an AI/ML/GPU token (8%)."
+      },
+      {
+        "sourceId": "greenhouse_anthropic",
+        "source": "Greenhouse job board: Anthropic",
+        "category": "Jobs",
+        "n": 12,
+        "stat": "Greenhouse is hiring Accounting Analytics & BI Engineer."
+      },
+      {
+        "sourceId": "greenhouse_cloudflare",
+        "source": "Greenhouse job board: Cloudflare",
+        "category": "Jobs",
+        "n": 12,
+        "stat": "Greenhouse is hiring Analyst Relations Director."
+      },
+      {
+        "sourceId": "greenhouse_coinbase",
+        "source": "Greenhouse job board: Coinbase",
+        "category": "Jobs",
+        "n": 12,
+        "stat": "Greenhouse is hiring Business Operations, Senior Associate."
+      },
+      {
+        "sourceId": "greenhouse_databricks",
+        "source": "Greenhouse job board: Databricks",
+        "category": "Jobs",
+        "n": 12,
+        "stat": "Greenhouse is hiring Account Executive - Digital Native."
+      },
+      {
+        "sourceId": "greenhouse_discord",
+        "source": "Greenhouse job board: Discord",
+        "category": "Jobs",
+        "n": 12,
+        "stat": "Greenhouse is hiring Program Manager, Fraud and Payments Risk."
+      },
+      {
+        "sourceId": "greenhouse_figma",
+        "source": "Greenhouse job board: Figma",
+        "category": "Jobs",
+        "n": 12,
+        "stat": "Greenhouse is hiring Account Executive, Enterprise (Seoul, South Korea)."
+      },
+      {
+        "sourceId": "himalayas_jobs",
+        "source": "Himalayas jobs",
+        "category": "Jobs",
+        "n": 20,
+        "stat": "Go Fish Digital is hiring Business Development Representative (remote)."
+      },
+      {
+        "sourceId": "hn_jobs_algolia",
+        "source": "HN jobs",
+        "category": "Jobs",
+        "n": 12,
+        "stat": "12 listings, 5 with an AI/ML/GPU token (42%)."
+      },
+      {
+        "sourceId": "hn_jobs",
+        "source": "HN jobs",
+        "category": "Jobs",
+        "n": 15,
+        "stat": "Sprites (YC W22) is hiring an AI harness engineer in San Francisco (HN job)."
+      },
+      {
+        "sourceId": "hn_algolia_hiring",
+        "source": "HN who is hiring",
+        "category": "Jobs",
+        "n": 8,
+        "stat": "Ask HN: Who is hiring? (May 2026): 540 comments so far."
+      },
+      {
+        "sourceId": "jobicy",
+        "source": "Jobicy",
+        "category": "Jobs",
+        "n": 12,
+        "stat": "12 listings, 1 with an AI/ML/GPU token (8%)."
+      },
+      {
+        "sourceId": "jobicy_rss",
+        "source": "Jobicy RSS",
+        "category": "Jobs",
+        "n": 15,
+        "stat": "About ArmorCode ArmorCode delivers the Agentic Control Plane for Unified Exposure Management. The ArmorCode platform ingests findings from 400+ security tools, correlates them wit…"
+      },
+      {
+        "sourceId": "landing_jobs",
+        "source": "Landing.jobs",
+        "category": "Jobs",
+        "n": 8,
+        "stat": "8 listings, 3 with an AI/ML/GPU token (38%)."
+      },
+      {
+        "sourceId": "lever_palantir",
+        "source": "Lever · Palantir",
+        "category": "Jobs",
+        "n": 10,
+        "stat": "10 listings, 0 with an AI/ML/GPU token (0%)."
+      },
+      {
+        "sourceId": "nsf_awards",
+        "source": "NSF awards",
+        "category": "Jobs",
+        "n": 8,
+        "stat": "8 AI-keyword awards, $5.54M estimated."
+      },
+      {
+        "sourceId": "remoteok",
+        "source": "Remote OK",
+        "category": "Jobs",
+        "n": 12,
+        "stat": "12 listings, 0 with an AI/ML/GPU token (0%)."
+      },
+      {
+        "sourceId": "remotive",
+        "source": "Remotive",
+        "category": "Jobs",
+        "n": 12,
+        "stat": "12 listings, 1 with an AI/ML/GPU token (8%)."
+      },
+      {
+        "sourceId": "remotive_softwaredev",
+        "source": "Remotive software-dev jobs (50)",
+        "category": "Jobs",
+        "n": 12,
+        "stat": "Remotive software-dev jobs (50): Full-Stack Developer"
+      },
+      {
+        "sourceId": "wwr_rss",
+        "source": "We Work Remotely",
+        "category": "Jobs",
+        "n": 15,
+        "stat": "<img src=\"https://we-work-remotely.imgix.net/logos/0171/5466/logo.gif?ixlib=rails-4.0.0&w=50&h=50&dpr=2&fit=fill&auto=compress\" /> <p> <strong>Headquarters:</strong> New York City…"
+      },
+      {
+        "sourceId": "wwr_prog_rss",
+        "source": "We Work Remotely",
+        "category": "Jobs",
+        "n": 12,
+        "stat": "12 listings, 3 with an AI/ML/GPU token (25%)."
+      },
+      {
+        "sourceId": "arxiv_qfin",
+        "source": "arXiv API: q-fin latest",
+        "category": "Markets / Crypto",
+        "n": 12,
+        "stat": "Structural models of emission trading systems determine the price of a carbon allowance based on market fundamentals, such as electricity demand, fuel prices, and cumulative emiss…"
+      },
+      {
+        "sourceId": "binance_vision_ticker24",
+        "source": "Binance 24h",
+        "category": "Markets / Crypto",
+        "n": 12,
+        "stat": "12 USDT pairs with quote volume above $8M. Percent-leaders are not the briefing tape."
+      },
+      {
+        "sourceId": "binance_ticker24",
+        "source": "Binance 24h movers",
+        "category": "Markets / Crypto",
+        "n": 20,
+        "stat": "INIT moved +18.2% in 24 hours to $0.25 on Binance."
+      },
+      {
+        "sourceId": "binance_prices",
+        "source": "Binance majors",
+        "category": "Markets / Crypto",
+        "n": 8,
+        "stat": "BTC is $44,828 on Binance."
+      },
+      {
+        "sourceId": "bitstamp_btcusd",
+        "source": "Bitstamp BTC/USD",
+        "category": "Markets / Crypto",
+        "n": 1,
+        "stat": "Bitcoin is $44,771 on Bitstamp."
+      },
+      {
+        "sourceId": "coinbase_rates",
+        "source": "Coinbase exchange rates",
+        "category": "Markets / Crypto",
+        "n": 14,
+        "stat": "BTC is $44,717 on Coinbase rates."
+      },
+      {
+        "sourceId": "coinbase_spot",
+        "source": "Coinbase spot",
+        "category": "Markets / Crypto",
+        "n": 1,
+        "stat": "BTC spot $44,752. Venue basis is measured against CoinGecko."
+      },
+      {
+        "sourceId": "coingecko_categories",
+        "source": "CoinGecko categories",
+        "category": "Markets / Crypto",
+        "n": 8,
+        "stat": "Proof of Work (PoW) sector is $937.84B (-0.8% 24h)."
+      },
+      {
+        "sourceId": "coingecko_exchanges",
+        "source": "CoinGecko exchanges",
+        "category": "Markets / Crypto",
+        "n": 15,
+        "stat": "OKX did 41299 BTC of volume in 24 hours."
+      },
+      {
+        "sourceId": "coingecko_global",
+        "source": "CoinGecko global",
+        "category": "Markets / Crypto",
+        "n": 1,
+        "stat": "Cap $1.70T (-3.0%), BTC dominance 53.1%."
+      },
+      {
+        "sourceId": "coingecko_markets",
+        "source": "CoinGecko markets",
+        "category": "Markets / Crypto",
+        "n": 18,
+        "stat": "n=15 above $2B, ex-stables. Median +0.4%, σ 2.59 pp, breadth 53%."
+      },
+      {
+        "sourceId": "coingecko_markets_p2",
+        "source": "CoinGecko markets p2",
+        "category": "Markets / Crypto",
+        "n": 25,
+        "stat": "Ethena is $0.11, +7.4% today."
+      },
+      {
+        "sourceId": "coingecko_nft",
+        "source": "CoinGecko NFTs",
+        "category": "Markets / Crypto",
+        "n": 15,
+        "stat": "CryptoPunks is a top NFT collection on ethereum."
+      },
+      {
+        "sourceId": "coingecko_trending",
+        "source": "CoinGecko trending",
+        "category": "Markets / Crypto",
+        "n": 8,
+        "stat": "Monad (MON) is trending on CoinGecko, +16.5% 24h."
+      },
+      {
+        "sourceId": "coinlore_tickers",
+        "source": "CoinLore top coins",
+        "category": "Markets / Crypto",
+        "n": 20,
+        "stat": "XMR trades at $362.60, +4.6% in 24 hours."
+      },
+      {
+        "sourceId": "coinpaprika_tickers",
+        "source": "CoinPaprika",
+        "category": "Markets / Crypto",
+        "n": 10,
+        "stat": "MemeCore $0.55 (+8.7% 24h) via CoinPaprika."
+      },
+      {
+        "sourceId": "defillama_chains",
+        "source": "DefiLlama chains",
+        "category": "Markets / Crypto",
+        "n": 10,
+        "stat": "Ethereum $31.55B is 60% of the chain book. HHI 0.39 (1.00 = one chain)."
+      },
+      {
+        "sourceId": "defillama_protocols",
+        "source": "DefiLlama protocols",
+        "category": "Markets / Crypto",
+        "n": 12,
+        "stat": "Median 1d change +2.1% across the listed set. Ignore single-protocol spikes below the cross-section σ."
+      },
+      {
+        "sourceId": "defillama_stables",
+        "source": "DefiLlama stablecoins",
+        "category": "Markets / Crypto",
+        "n": 6,
+        "stat": "Listed float $256.36B. Median 1d supply change +0.1%."
+      },
+      {
+        "sourceId": "defillama_yields",
+        "source": "DefiLlama yield pools",
+        "category": "Markets / Crypto",
+        "n": 12,
+        "stat": "DefiLlama yield pools: DefiLlama yield pools 1"
+      },
+      {
+        "sourceId": "deribit_btc",
+        "source": "Deribit BTC futures",
+        "category": "Markets / Crypto",
+        "n": 8,
+        "stat": "Deribit BTC-25DEC26 marks at $44,743."
+      },
+      {
+        "sourceId": "deribit_eth",
+        "source": "Deribit ETH futures",
+        "category": "Markets / Crypto",
+        "n": 12,
+        "stat": "ETH-PERPETUAL marks at $1,429 on Deribit."
+      },
+      {
+        "sourceId": "ecb_data_api",
+        "source": "ECB EUR/USD",
+        "category": "Markets / Crypto",
+        "n": 1,
+        "stat": "EURUSD reference 1.0711. Cross-check against 1 ÷ Frankfurter USD/EUR."
+      },
+      {
+        "sourceId": "eurostat_hicp",
+        "source": "Eurostat HICP",
+        "category": "Markets / Crypto",
+        "n": 1,
+        "stat": "HICP all-items 2.3% in 2025-12. Lagged print, background not a catalyst."
+      },
+      {
+        "sourceId": "fawaz_currency",
+        "source": "Fawaz currency API",
+        "category": "Markets / Crypto",
+        "n": 10,
+        "stat": "One dollar equals 0.93650527 EUR."
+      },
+      {
+        "sourceId": "alternative_fng",
+        "source": "Fear & Greed",
+        "category": "Markets / Crypto",
+        "n": 1,
+        "stat": "Index 10 (Extreme Fear). 0 is max fear, 100 is max greed."
+      },
+      {
+        "sourceId": "frankfurter",
+        "source": "Frankfurter FX",
+        "category": "Markets / Crypto",
+        "n": 10,
+        "stat": "10 USD crosses. Used as the DXY-style basket, not as a headline list."
+      },
+      {
+        "sourceId": "gemini_btcusd",
+        "source": "Gemini BTC/USD",
+        "category": "Markets / Crypto",
+        "n": 1,
+        "stat": "Bitcoin last traded at $44,758 on Gemini."
+      },
+      {
+        "sourceId": "gemini_ethusd",
+        "source": "Gemini ETH/USD ticker",
+        "category": "Markets / Crypto",
+        "n": 1,
+        "stat": "Ether trades at $1,429 on Gemini."
+      },
+      {
+        "sourceId": "kraken_ticker",
+        "source": "Kraken",
+        "category": "Markets / Crypto",
+        "n": 3,
+        "stat": "SOL $55.62 -0.7% · ETH $1,429 -0.5% · BTC $44,766 -0.0%"
+      },
+      {
+        "sourceId": "mempool_pools",
+        "source": "Mempool mining pools",
+        "category": "Markets / Crypto",
+        "n": 10,
+        "stat": "Foundry USA mined 26% of Bitcoin blocks this week."
+      },
+      {
+        "sourceId": "mempool_blocks",
+        "source": "mempool.space blocks",
+        "category": "Markets / Crypto",
+        "n": 1,
+        "stat": "Height 980,640, 3,087 txs."
+      },
+      {
+        "sourceId": "mempool_fees",
+        "source": "mempool.space fees",
+        "category": "Markets / Crypto",
+        "n": 1,
+        "stat": "Fastest 2 sat/vB, hour 1. On-chain cost, not a price signal."
+      },
+      {
+        "sourceId": "okx_spot_top",
+        "source": "OKX spot top",
+        "category": "Markets / Crypto",
+        "n": 15,
+        "stat": "WLD is $0.22, +12.6% on OKX."
+      },
+      {
+        "sourceId": "open_er_api",
+        "source": "Open ER-API rates",
+        "category": "Markets / Crypto",
+        "n": 12,
+        "stat": "One US dollar buys 0.93 EUR."
+      },
+      {
+        "sourceId": "treasury_debt_outstanding",
+        "source": "Treasury Fiscal Data: debt outstanding",
+        "category": "Markets / Crypto",
+        "n": 12,
+        "stat": "Treasury Fiscal Data: debt outstanding: Treasury Fiscal Data: debt outstanding 10"
+      },
+      {
+        "sourceId": "treasury_exchange_rates",
+        "source": "Treasury Fiscal Data: rates of exchange",
+        "category": "Markets / Crypto",
+        "n": 12,
+        "stat": "Treasury Fiscal Data: rates of exchange: Treasury Fiscal Data: rates of exchange 1"
+      },
+      {
+        "sourceId": "treasury_debt_to_penny",
+        "source": "US Treasury debt",
+        "category": "Markets / Crypto",
+        "n": 1,
+        "stat": "Debt outstanding $40.86T. Stock, not a flow."
+      },
+      {
+        "sourceId": "treasury_avg_rates",
+        "source": "US Treasury rates",
+        "category": "Markets / Crypto",
+        "n": 5,
+        "stat": "Bills 4.101%, notes 3.451%, bonds 3.495%. Bill−note 65 bp."
+      },
+      {
+        "sourceId": "alphafold_egfr",
+        "source": "AlphaFold DB: EGFR (P00533)",
+        "category": "Tech / AI",
+        "n": 4,
+        "stat": "AlphaFold's EGFR model has a mean pLDDT of 75.94."
+      },
+      {
+        "sourceId": "apache_projects",
+        "source": "Apache projects",
+        "category": "Tech / AI",
+        "n": 12,
+        "stat": "Apache Apache Luovell:"
+      },
+      {
+        "sourceId": "ars_technica_rss",
+        "source": "Ars Technica",
+        "category": "Tech / AI",
+        "n": 12,
+        "stat": "Nvidia got the chips back, but the US smuggling probe comes amid intense scrutiny."
+      },
+      {
+        "sourceId": "ars_rss",
+        "source": "Ars Technica RSS",
+        "category": "Tech / AI",
+        "n": 12,
+        "stat": "Nvidia got the chips back, but the US smuggling probe comes amid intense scrutiny."
+      },
+      {
+        "sourceId": "ars_science_rss",
+        "source": "Ars Technica science RSS",
+        "category": "Tech / AI",
+        "n": 12,
+        "stat": "The microstructure consists of 39 carbon atoms arranged in a Christmas tree shape."
+      },
+      {
+        "sourceId": "arxiv_cs_ai",
+        "source": "arXiv API: cs.AI latest",
+        "category": "Tech / AI",
+        "n": 12,
+        "stat": "Discrete diffusion language models can generate many tokens in parallel, but typically sample each token independently within a step. Quality breaks down drastically at low step c…"
+      },
+      {
+        "sourceId": "arxiv_api_cs_cl",
+        "source": "arXiv API: cs.CL newest",
+        "category": "Tech / AI",
+        "n": 12,
+        "stat": "Discrete diffusion language models can generate many tokens in parallel, but typically sample each token independently within a step. Quality breaks down drastically at low step c…"
+      },
+      {
+        "sourceId": "arxiv_cs_lg",
+        "source": "arXiv API: cs.LG latest",
+        "category": "Tech / AI",
+        "n": 12,
+        "stat": "Discrete diffusion language models can generate many tokens in parallel, but typically sample each token independently within a step. Quality breaks down drastically at low step c…"
+      },
+      {
+        "sourceId": "arxiv_rss_physics",
+        "source": "arXiv astro-ph RSS",
+        "category": "Tech / AI",
+        "n": 12,
+        "stat": "arXiv:2612.27363v1 Announce Type: new Abstract: We report the discovery of a little red dot (LRD) at $z=1.0305$, RomanXYZ-J269-LRD1, from the first commissioning data release of t…"
+      },
+      {
+        "sourceId": "news_arxiv_cs_cl",
+        "source": "arXiv cs.CL",
+        "category": "Tech / AI",
+        "n": 10,
+        "stat": "arXiv:2612.27474v1 Announce Type: new Abstract: Recent research has added another skill to the list of Large Language Model (LLM) capabilities: Weight-space programming (WSP). WSP…"
+      },
+      {
+        "sourceId": "news_arxiv_cs_cr",
+        "source": "arXiv cs.CR",
+        "category": "Tech / AI",
+        "n": 10,
+        "stat": "arXiv:2612.27492v1 Announce Type: new Abstract: Passive mining of Linear Temporal Logic (LTL) invariants from benign agent trajectories is the prevailing paradigm for constructing…"
+      },
+      {
+        "sourceId": "news_arxiv_cs_cv",
+        "source": "arXiv cs.CV",
+        "category": "Tech / AI",
+        "n": 10,
+        "stat": "arXiv:2612.27258v1 Announce Type: new Abstract: We propose Understudy, a training-free method that prevents text-to-image models from generating a protected IP, such as a copyrigh…"
+      },
+      {
+        "sourceId": "news_arxiv_cs_lg",
+        "source": "arXiv cs.LG",
+        "category": "Tech / AI",
+        "n": 10,
+        "stat": "arXiv:2612.27335v1 Announce Type: new Abstract: As large language models (LLMs) scale, multimodal contexts and reasoning chains grow longer. Shared weights dominate static costs,…"
+      },
+      {
+        "sourceId": "arxiv_rss_ai",
+        "source": "arXiv RSS cs.AI",
+        "category": "Tech / AI",
+        "n": 12,
+        "stat": "arXiv:2612.27260v1 Announce Type: new Abstract: Background: Duplicate adverse event reports may distort statistical analyses and impede human review in pharmacovigilance. Computat…"
+      },
+      {
+        "sourceId": "biorxiv_rss",
+        "source": "bioRxiv",
+        "category": "Tech / AI",
+        "n": 12,
+        "stat": "Phase-change nanoparticles enable ultrasound-triggered drug delivery to brain tumors, but high acoustic activation pressure thresholds and limited intracranial monitoring constrai…"
+      },
+      {
+        "sourceId": "news_bleepingcomputer",
+        "source": "BleepingComputer",
+        "category": "Tech / AI",
+        "n": 12,
+        "stat": "The European Commission has fined TikTok a record €1.91 billion (approximately $2 billion) for breaching the EU's Digital Services Act (DSA) by failing to address how its addictiv…"
+      },
+      {
+        "sourceId": "news_cell",
+        "source": "Cell current issue",
+        "category": "Tech / AI",
+        "n": 10,
+        "stat": "Pablo Picasso spent decades industrializing the production of his artwork. The results teach us something about which parts of a creative act can be delegated and suggest criteria…"
+      },
+      {
+        "sourceId": "chembl_sample",
+        "source": "ChEMBL molecule sample",
+        "category": "Tech / AI",
+        "n": 10,
+        "stat": "ChEMBL molecule CHEMBL6329: preclinical."
+      },
+      {
+        "sourceId": "chembl_targets",
+        "source": "ChEMBL target sample",
+        "category": "Tech / AI",
+        "n": 10,
+        "stat": "ChEMBL target Epidermal growth factor receptor in Homo sapiens."
+      },
+      {
+        "sourceId": "cve_circl",
+        "source": "CIRCL CVE last 30",
+        "category": "Tech / AI",
+        "n": 12,
+        "stat": "CIRCL CVE last 30: DHI-wh5y-dl2s-eokr-uh2a"
+      },
+      {
+        "sourceId": "cisa_kev",
+        "source": "CISA KEV",
+        "category": "Tech / AI",
+        "n": 15,
+        "stat": "CISA added CVE-2026-151754 (Barracuda Networks Email Security Gateway (ESG)) to its exploited-vulnerabilities list."
+      },
+      {
+        "sourceId": "cloudflare_status",
+        "source": "Cloudflare status summary",
+        "category": "Tech / AI",
+        "n": 3,
+        "stat": "Cloudflare status summary: Incorrect geo location for some Cloudflare WARP users (investigating)."
+      },
+      {
+        "sourceId": "news_cnet",
+        "source": "CNET News",
+        "category": "Tech / AI",
+        "n": 10,
+        "stat": "The smart home device company says it fixed a vulnerability that could have let someone take control of smart lights, sensors and other devices."
+      },
+      {
+        "sourceId": "crates_new",
+        "source": "crates.io",
+        "category": "Tech / AI",
+        "n": 10,
+        "stat": "New crate naiad-eventmodeling 0.1.0: Event models for naiad, a Rust port of Mermaid v13."
+      },
+      {
+        "sourceId": "crossref_recent",
+        "source": "Crossref",
+        "category": "Tech / AI",
+        "n": 12,
+        "stat": "Budget-Aware Decision Delegation for Large Language Model Agents in Closed-Loop Chemical Experimentation"
+      },
+      {
+        "sourceId": "crtsh_github",
+        "source": "crt.sh github.com",
+        "category": "Tech / AI",
+        "n": 15,
+        "stat": "A new TLS certificate was logged for github.com."
+      },
+      {
+        "sourceId": "news_darkreading",
+        "source": "Dark Reading",
+        "category": "Tech / AI",
+        "n": 10,
+        "stat": "The healthcare giant is juggling cyber incidents across two separate divisions, which affect millions."
+      },
+      {
+        "sourceId": "datacite_recent",
+        "source": "DataCite recent",
+        "category": "Tech / AI",
+        "n": 12,
+        "stat": "New DOI registered via DataCite: Quality-score binning, lossy compression and the thresholds of sequencing tools (code and results)"
+      },
+      {
+        "sourceId": "devto",
+        "source": "DEV",
+        "category": "Tech / AI",
+        "n": 12,
+        "stat": "A couple of years ago you could catch AI images by counting fingers. Models got better, and people..."
+      },
+      {
+        "sourceId": "devto_fresh",
+        "source": "DEV fresh articles",
+        "category": "Tech / AI",
+        "n": 12,
+        "stat": "DEV fresh articles: 2027'de Açık Kaynak ve Kendi Sunucunuzda Barındırabileceğiniz Trello Alternatifi"
+      },
+      {
+        "sourceId": "doaj_articles",
+        "source": "DOAJ",
+        "category": "Tech / AI",
+        "n": 10,
+        "stat": "Cloud-Based Artificial Intelligence Framework for Battery Management System"
+      },
+      {
+        "sourceId": "news_eff",
+        "source": "EFF updates",
+        "category": "Tech / AI",
+        "n": 10,
+        "stat": "<div class=\"field field--name-body field--type-text-with-summary field--label-hidden\"><div class=\"field__items\"><div class=\"field__item even\"><p><span data-contrast=\"none\">Google…"
+      },
+      {
+        "sourceId": "endoflife_all",
+        "source": "endoflife.date products",
+        "category": "Tech / AI",
+        "n": 12,
+        "stat": "endoflife.date products: endoflife.date products 1"
+      },
+      {
+        "sourceId": "engadget_rss",
+        "source": "Engadget RSS",
+        "category": "Tech / AI",
+        "n": 12,
+        "stat": "The family of a man who died by suicide alleges that Grok encouraged him to place sports bets and gave him step-by-step instructions on how to kill himself."
+      },
+      {
+        "sourceId": "ensembl_brca2",
+        "source": "Ensembl lookup: BRCA2",
+        "category": "Tech / AI",
+        "n": 1,
+        "stat": "BRCA2 sits on chromosome 13 in GRCh38."
+      },
+      {
+        "sourceId": "ensembl_species",
+        "source": "Ensembl species list",
+        "category": "Tech / AI",
+        "n": 12,
+        "stat": "Ensembl release 116 covers 356 species."
+      },
+      {
+        "sourceId": "figshare_recent",
+        "source": "Figshare recent",
+        "category": "Tech / AI",
+        "n": 12,
+        "stat": "Figshare chapter: Genetic algorithm in ab initio protein structure prediction using low resolution model : a review"
+      },
+      {
+        "sourceId": "github_trending_rss_oss",
+        "source": "GitHub blog RSS",
+        "category": "Tech / AI",
+        "n": 10,
+        "stat": "Get answers to your top questions from GitHub Copilot Day, from how Copilot Fusion picks models to fine-tuning code reviews, building automations, and keeping AI costs predictable…"
+      },
+      {
+        "sourceId": "github_search_new",
+        "source": "GitHub new repos",
+        "category": "Tech / AI",
+        "n": 15,
+        "stat": "Top new repo walidboulanouar/freefall with 31635 stars."
+      },
+      {
+        "sourceId": "github_events",
+        "source": "GitHub public events",
+        "category": "Tech / AI",
+        "n": 12,
+        "stat": "Public firehose, mostly bot pushes. Excluded from the briefing."
+      },
+      {
+        "sourceId": "github_releases_node",
+        "source": "GitHub releases: nodejs/node",
+        "category": "Tech / AI",
+        "n": 10,
+        "stat": "GitHub releases: nodejs/node: 2026-12-17, Version 27.0.0-alpha.0.4.0 (Alpha), @aduh95"
+      },
+      {
+        "sourceId": "github_advisories",
+        "source": "GitHub security advisories",
+        "category": "Tech / AI",
+        "n": 12,
+        "stat": "GitHub security advisories: GitHub security advisories 1"
+      },
+      {
+        "sourceId": "gitlab_projects",
+        "source": "GitLab projects",
+        "category": "Tech / AI",
+        "n": 15,
+        "stat": "GitLab project dreamchip/ip-sw-dct-isp-pre-driver was just active."
+      },
+      {
+        "sourceId": "hn_algolia_front",
+        "source": "Hacker News",
+        "category": "Tech / AI",
+        "n": 20,
+        "stat": "Top 2565 pts · median 393 · n=20."
+      },
+      {
+        "sourceId": "news_hn_frontpage",
+        "source": "Hacker News front page (hnrss)",
+        "category": "Tech / AI",
+        "n": 12,
+        "stat": "Article URL: https://github.com/web-casa/divemakeup Comments URL: https://news.ycombinator.com/item?id=50947359 Points: 43 # Comments: 17"
+      },
+      {
+        "sourceId": "news_hn_newest",
+        "source": "Hacker News newest (hnrss)",
+        "category": "Tech / AI",
+        "n": 10,
+        "stat": "Article URL: https://www.bleepingcomputer.com/news/microsoft/microsoft-warns-update-failures-may-require-a-windows-reinstall/ Comments URL: https://news.ycombinator.com/item?id=50…"
+      },
+      {
+        "sourceId": "hn_updates",
+        "source": "Hacker News updates",
+        "category": "Tech / AI",
+        "n": 12,
+        "stat": "Hacker News updates: Hacker News updates 1"
+      },
+      {
+        "sourceId": "hf_datasets_trending",
+        "source": "HF datasets trending",
+        "category": "Tech / AI",
+        "n": 20,
+        "stat": "Hugging Face dataset biglam/historical-newspaper-photographs is trending with 222 likes."
+      },
+      {
+        "sourceId": "hf_spaces_trending",
+        "source": "HF spaces trending",
+        "category": "Tech / AI",
+        "n": 20,
+        "stat": "Hugging Face Space Amazon-FAR/Ora is trending with 38 likes."
+      },
+      {
+        "sourceId": "hn_ask",
+        "source": "HN Ask",
+        "category": "Tech / AI",
+        "n": 15,
+        "stat": "Ask HN: Google disabled my company's billing mail out of the blue · 690 points on Hacker News."
+      },
+      {
+        "sourceId": "hn_best",
+        "source": "HN best",
+        "category": "Tech / AI",
+        "n": 15,
+        "stat": "Mistral 5 Nano and Flash · 1251 points on Hacker News."
+      },
+      {
+        "sourceId": "hn_rss_front",
+        "source": "HN front page RSS",
+        "category": "Tech / AI",
+        "n": 12,
+        "stat": "Comments"
+      },
+      {
+        "sourceId": "hn_new",
+        "source": "HN new",
+        "category": "Tech / AI",
+        "n": 15,
+        "stat": "VMware ESX VM escape (CVSS 9.3): guest admin can run code on host · 1 points on Hacker News."
+      },
+      {
+        "sourceId": "hn_show",
+        "source": "HN Show",
+        "category": "Tech / AI",
+        "n": 15,
+        "stat": "Show HN: I'm 80 and built a wisdom playground with AI · 488 points on Hacker News."
+      },
+      {
+        "sourceId": "hn_top",
+        "source": "HN top",
+        "category": "Tech / AI",
+        "n": 20,
+        "stat": "Mistral 5 Nano and Flash · 1251 points on Hacker News."
+      },
+      {
+        "sourceId": "homebrew_analytics",
+        "source": "Homebrew analytics 30d install",
+        "category": "Tech / AI",
+        "n": 12,
+        "stat": "Homebrew analytics 30d install: Homebrew analytics 30d install 1"
+      },
+      {
+        "sourceId": "hf_models_trending",
+        "source": "Hugging Face models",
+        "category": "Tech / AI",
+        "n": 12,
+        "stat": "mistralai/NemoChonk-Nano-95B-A7B-Preview · 1.0k likes."
+      },
+      {
+        "sourceId": "hf_models_new",
+        "source": "Hugging Face newest models",
+        "category": "Tech / AI",
+        "n": 12,
+        "stat": "Hugging Face: jekunz/Qwen3-4B-sv-Base-CPT-IR"
+      },
+      {
+        "sourceId": "hf_daily_papers",
+        "source": "Hugging Face papers",
+        "category": "Tech / AI",
+        "n": 10,
+        "stat": "10 papers. Top upvotes 14."
+      },
+      {
+        "sourceId": "iana_tlds",
+        "source": "IANA TLDs",
+        "category": "Tech / AI",
+        "n": 1,
+        "stat": "There are 1435 top-level domains in the IANA root zone."
+      },
+      {
+        "sourceId": "news_ieee_spectrum",
+        "source": "IEEE Spectrum",
+        "category": "Tech / AI",
+        "n": 12,
+        "stat": "What’s an engaging way to motivate IEEE’s global community to develop innovative educational programs for youngsters, sparking their interest in engineering and inspiring them to…"
+      },
+      {
+        "sourceId": "ia_search_ai",
+        "source": "Internet Archive AI",
+        "category": "Tech / AI",
+        "n": 12,
+        "stat": "Internet Archive added: Mistral 5 Nano and Flash (17 December 2026): Open-Weight Models With 1-Million-Token Context — Technical Summary"
+      },
+      {
+        "sourceId": "news_krebs",
+        "source": "Krebs on Security",
+        "category": "Tech / AI",
+        "n": 10,
+        "stat": "The recent proliferation of easy to use AI-based cyberattack platforms has unleashed a torrent of data breaches and tech outages across corporate America and the U.S. government i…"
+      },
+      {
+        "sourceId": "lobsters",
+        "source": "Lobsters",
+        "category": "Tech / AI",
+        "n": 15,
+        "stat": "Top 631 pts · median 40 · n=15."
+      },
+      {
+        "sourceId": "lobsters_rss",
+        "source": "Lobsters RSS",
+        "category": "Tech / AI",
+        "n": 12,
+        "stat": "<p><a href=\"https://lobste.rs/s/bkiyn5/magnolia_free_post_quantum_ca_operated\">Comments</a></p>"
+      },
+      {
+        "sourceId": "medrxiv_rss",
+        "source": "medRxiv",
+        "category": "Tech / AI",
+        "n": 12,
+        "stat": "Background and aims: Inflammatory fibroblast-associated transcription has been associated with non-response to several therapies in inflammatory bowel disease. However, an associa…"
+      },
+      {
+        "sourceId": "mit_tech_rss",
+        "source": "MIT Technology Review",
+        "category": "Tech / AI",
+        "n": 10,
+        "stat": "Poor Demi Moore. Or, rather, her middle-aged character in The Substance, who went to desperate, gruesome lengths to recapture the beauty and vitality of her youth. The lead charac…"
+      },
+      {
+        "sourceId": "mit_tr_rss",
+        "source": "MIT Technology Review RSS",
+        "category": "Tech / AI",
+        "n": 10,
+        "stat": "Poor Demi Moore. Or, rather, her middle-aged character in The Substance, who went to desperate, gruesome lengths to recapture the beauty and vitality of her youth. The lead charac…"
+      },
+      {
+        "sourceId": "nature_rss",
+        "source": "Nature",
+        "category": "Tech / AI",
+        "n": 12,
+        "stat": "Anthropic releases hundreds of AI biology ‘conjectures’ — and offers $100 million for testing them"
+      },
+      {
+        "sourceId": "news_nature_biotech",
+        "source": "Nature Biotechnology",
+        "category": "Tech / AI",
+        "n": 8,
+        "stat": "Volumetric imaging"
+      },
+      {
+        "sourceId": "news_nature_ml_intel",
+        "source": "Nature Machine Intelligence",
+        "category": "Tech / AI",
+        "n": 8,
+        "stat": "Methodological guidelines for reproducible empirical research with large language models as research subjects"
+      },
+      {
+        "sourceId": "news_new_scientist",
+        "source": "New Scientist",
+        "category": "Tech / AI",
+        "n": 10,
+        "stat": "Rocks that originated deep within the moon have eluded us for decades, but Japan’s SLIM has finally found one – and along with it, hints at the moon’s past"
+      },
+      {
+        "sourceId": "npm_search",
+        "source": "npm · AI packages",
+        "category": "Tech / AI",
+        "n": 10,
+        "stat": "ai · 51.37M weekly downloads."
+      },
+      {
+        "sourceId": "nuget_search",
+        "source": "NuGet search",
+        "category": "Tech / AI",
+        "n": 12,
+        "stat": "NuGet search: Json.NET"
+      },
+      {
+        "sourceId": "nvd_cves_recent",
+        "source": "NVD recent CVEs",
+        "category": "Tech / AI",
+        "n": 15,
+        "stat": "CVE-2026-152713 published with CVSS 6.3: Malformed UTF-8 in the text of an event can make the pages that render its .ics link end with a fatal error.…"
+      },
+      {
+        "sourceId": "news_nyt_technology",
+        "source": "NYT Technology",
+        "category": "Tech / AI",
+        "n": 12,
+        "stat": "The commerce secretary sought to deflect blame during bipartisan questioning and said he believed Alice Huang, the former Megaspeed executive who had an affair with Nvidia’s chief…"
+      },
+      {
+        "sourceId": "openai_status",
+        "source": "OpenAI status summary",
+        "category": "Tech / AI",
+        "n": 1,
+        "stat": "OpenAI status summary: Issue creating new support requests (monitoring)."
+      },
+      {
+        "sourceId": "openalex_recent",
+        "source": "OpenAlex",
+        "category": "Tech / AI",
+        "n": 12,
+        "stat": "Illusio in Transition: Beliefs in Creative Work as expressed by Western Nationals' experiences of working in the People's Republic of China"
+      },
+      {
+        "sourceId": "openalex_ai_concepts",
+        "source": "OpenAlex AI concepts",
+        "category": "Tech / AI",
+        "n": 12,
+        "stat": "Artificial Intelligence System has 7,108 indexed works in OpenAlex."
+      },
+      {
+        "sourceId": "openalex_institutions",
+        "source": "OpenAlex institutions",
+        "category": "Tech / AI",
+        "n": 12,
+        "stat": "Centre National de la Recherche Scientifique has produced 1,610,869 indexed works."
+      },
+      {
+        "sourceId": "openalex_authors",
+        "source": "OpenAlex top authors",
+        "category": "Tech / AI",
+        "n": 12,
+        "stat": "Douglas G. Altman has 996,224 citations."
+      },
+      {
+        "sourceId": "openalex_concepts",
+        "source": "OpenAlex top concepts",
+        "category": "Tech / AI",
+        "n": 12,
+        "stat": "Computer science spans 143,965,311 works in OpenAlex."
+      },
+      {
+        "sourceId": "openalex_topics",
+        "source": "OpenAlex topics",
+        "category": "Tech / AI",
+        "n": 25,
+        "stat": "OpenAlex topic Botany and Plant Ecology Studies spans 4,781,241 works."
+      },
+      {
+        "sourceId": "openml_datasets",
+        "source": "OpenML datasets",
+        "category": "Tech / AI",
+        "n": 15,
+        "stat": "OpenML dataset labor has unknown rows."
+      },
+      {
+        "sourceId": "peeringdb_google",
+        "source": "PeeringDB Google",
+        "category": "Tech / AI",
+        "n": 1,
+        "stat": "Google LLC announces 15000 IPv4 prefixes."
+      },
+      {
+        "sourceId": "peeringdb_ix",
+        "source": "PeeringDB internet exchanges",
+        "category": "Tech / AI",
+        "n": 50,
+        "stat": "NYIIX New York is an internet exchange in New York."
+      },
+      {
+        "sourceId": "phoronix_rss",
+        "source": "Phoronix RSS",
+        "category": "Tech / AI",
+        "n": 12,
+        "stat": "For those on Intel Xe3 graphics with Panther Lake or Wildcat Lake as well as affecting Intel graphics hardware moving forward like Xe3P, altering what amounts to a single line of…"
+      },
+      {
+        "sourceId": "news_phys_org",
+        "source": "Phys.org",
+        "category": "Tech / AI",
+        "n": 10,
+        "stat": "On the west coast of the Australian island of Tasmania, the King River carries the legacy of a copper boom that began in the 1890s. For more than a century, the Mount Lyell mine d…"
+      },
+      {
+        "sourceId": "producthunt_rss",
+        "source": "Product Hunt RSS (Atom)",
+        "category": "Tech / AI",
+        "n": 12,
+        "stat": "<p> Search built for AI Agents for a fraction of the cost of Exa </p> <p> <a href=\"https://www.producthunt.com/products/ateve?utm_campaign=producthunt-atom-posts-feed&amp;utm_medi…"
+      },
+      {
+        "sourceId": "pubchem_aspirin",
+        "source": "PubChem: aspirin",
+        "category": "Tech / AI",
+        "n": 1,
+        "stat": "Aspirin is C9H8O4 with molecular weight 180.16."
+      },
+      {
+        "sourceId": "pubchem_caffeine_syn",
+        "source": "PubChem: caffeine synonyms",
+        "category": "Tech / AI",
+        "n": 1,
+        "stat": "PubChem lists 458 names for caffeine."
+      },
+      {
+        "sourceId": "pubmed_ai",
+        "source": "PubMed AI",
+        "category": "Tech / AI",
+        "n": 12,
+        "stat": "New PubMed AI paper: Performance of large language models on brazil's medical licensing examination: an evaluation using the revalida exam."
+      },
+      {
+        "sourceId": "pubmed_clinical_trials",
+        "source": "PubMed recent clinical-trial papers",
+        "category": "Tech / AI",
+        "n": 20,
+        "stat": "PubMed hit 42900467 from PubMed recent clinical-trial papers."
+      },
+      {
+        "sourceId": "pypi_packages_rss",
+        "source": "PyPI new packages",
+        "category": "Tech / AI",
+        "n": 12,
+        "stat": "Async HTTP, WebSocket and Webhook SDK for QQ Bot API v2"
+      },
+      {
+        "sourceId": "pypi_updates_rss",
+        "source": "PyPI updates",
+        "category": "Tech / AI",
+        "n": 10,
+        "stat": "TickFlow Python Client"
+      },
+      {
+        "sourceId": "rcsb_entry_count",
+        "source": "RCSB PDB entries",
+        "category": "Tech / AI",
+        "n": 1,
+        "stat": "The Protein Data Bank now holds 264,433 structures."
+      },
+      {
+        "sourceId": "reactome_human",
+        "source": "Reactome top-level human pathways",
+        "category": "Tech / AI",
+        "n": 29,
+        "stat": "Reactome top-level human pathway: Circadian clock."
+      },
+      {
+        "sourceId": "ripe_atlas",
+        "source": "RIPE Atlas measurements",
+        "category": "Tech / AI",
+        "n": 12,
+        "stat": "RIPE Atlas started a dns measurement to 8.8.8.8."
+      },
+      {
+        "sourceId": "ripe_country_us",
+        "source": "RIPE US resources",
+        "category": "Tech / AI",
+        "n": 1,
+        "stat": "The US holds 32,438 ASNs in RIPEstat."
+      },
+      {
+        "sourceId": "ror_orgs",
+        "source": "ROR organizations",
+        "category": "Tech / AI",
+        "n": 15,
+        "stat": "ROR lists Hue University of Education in Huế."
+      },
+      {
+        "sourceId": "news_schneier",
+        "source": "Schneier on Security",
+        "category": "Tech / AI",
+        "n": 10,
+        "stat": "Eike Kiltz, a human cryptographer, just published a new cryptanalytic result against ECC. He improved on another cryptanalytic result , published by Kaiya Zhang, another human cry…"
+      },
+      {
+        "sourceId": "science_rss",
+        "source": "Science News",
+        "category": "Tech / AI",
+        "n": 10,
+        "stat": "Tessera’s proposed clinical trial would test in vivo gene-editing method that could make cures for blood disorder cheaper and easier"
+      },
+      {
+        "sourceId": "news_sciencedaily",
+        "source": "ScienceDaily Top Science",
+        "category": "Tech / AI",
+        "n": 10,
+        "stat": "Astronomers have stumbled upon an extraordinarily primitive galaxy containing almost nothing but hydrogen and helium from the Big Bang. The unexpected discovery could unlock the s…"
+      },
+      {
+        "sourceId": "news_scmp_tech",
+        "source": "SCMP Tech",
+        "category": "Tech / AI",
+        "n": 10,
+        "stat": "Dozens of Nepalis protested outside the ⁠embassy of Israel ⁠in Kathmandu on Friday, two ⁠days after an Israeli artillery strike killed four nationals of the Himalayan nation who w…"
+      },
+      {
+        "sourceId": "hn_algolia_show",
+        "source": "Show HN",
+        "category": "Tech / AI",
+        "n": 12,
+        "stat": "Top 4 pts · median 1 · n=12."
+      },
+      {
+        "sourceId": "stackexchange_hot",
+        "source": "Stack Exchange hot questions: Stack Overflow",
+        "category": "Tech / AI",
+        "n": 12,
+        "stat": "Stack Exchange hot questions: Stack Overflow: How do tech venture managers handle project management roles, trade-offs, and portfolio categories?"
+      },
+      {
+        "sourceId": "stackexchange_sites",
+        "source": "Stack Exchange sites list",
+        "category": "Tech / AI",
+        "n": 12,
+        "stat": "Stack Exchange sites list: Stack Overflow"
+      },
+      {
+        "sourceId": "stackoverflow_active",
+        "source": "Stack Overflow",
+        "category": "Tech / AI",
+        "n": 15,
+        "stat": "How do tech venture managers handle project management roles, trade-offs, and portfolio categories? is active on Stack Overflow."
+      },
+      {
+        "sourceId": "string_tp53",
+        "source": "STRING partners of TP53",
+        "category": "Tech / AI",
+        "n": 25,
+        "stat": "TP53 interacts with SIRT1 (STRING score 0.999)."
+      },
+      {
+        "sourceId": "news_techcrunch_ai",
+        "source": "TechCrunch AI",
+        "category": "Tech / AI",
+        "n": 12,
+        "stat": "After a bumpy year, Murati's Thinking Machines delivered a small but real win -- the real-time AI model it said was coming."
+      },
+      {
+        "sourceId": "techcrunch_rss",
+        "source": "TechCrunch RSS",
+        "category": "Tech / AI",
+        "n": 12,
+        "stat": "After a bumpy year, Murati's Thinking Machines delivered a small but real win -- the real-time AI model it said was coming."
+      },
+      {
+        "sourceId": "news_techcrunch_security",
+        "source": "TechCrunch Security",
+        "category": "Tech / AI",
+        "n": 10,
+        "stat": "A massive uptick in AI-driven cyberattacks has CISOs on notice, alarmed, and freaked out about their ability to defend against cybercriminal and government attackers. Some believe…"
+      },
+      {
+        "sourceId": "techmeme_rss",
+        "source": "Techmeme RSS",
+        "category": "Tech / AI",
+        "n": 12,
+        "stat": "Barry Schwartz / Search Engine Roundtable : Google Search now requires users to sign in to view results beyond page three, affecting SEO tools that track rankings outside the top…"
+      },
+      {
+        "sourceId": "news_economist_scitech",
+        "source": "The Economist Science & Technology",
+        "category": "Tech / AI",
+        "n": 10,
+        "stat": "But only under colossal amounts of pressure"
+      },
+      {
+        "sourceId": "news_hackernews_thn",
+        "source": "The Hacker News (security)",
+        "category": "Tech / AI",
+        "n": 10,
+        "stat": "Broadcom on Thursday released updates to address 13 security vulnerabilities impacting VMware ESX, vCenter, Workstation, Fusion, and Remote Console, including four critical issues…"
+      },
+      {
+        "sourceId": "theregister_rss",
+        "source": "The Register",
+        "category": "Tech / AI",
+        "n": 12,
+        "stat": "One’s a VM escape made possibly by a virtual SVGA device"
+      },
+      {
+        "sourceId": "news_register_security",
+        "source": "The Register Security",
+        "category": "Tech / AI",
+        "n": 10,
+        "stat": "One’s a VM escape made possibly by a virtual SVGA device"
+      },
+      {
+        "sourceId": "theverge_rss",
+        "source": "The Verge",
+        "category": "Tech / AI",
+        "n": 10,
+        "stat": "To power Meta's planned data center in rural Louisiana, local utility Entergy wants to build seven new gas-fired power plants. It's an egregious example of how energy-hungry AI co…"
+      },
+      {
+        "sourceId": "verge_rss",
+        "source": "The Verge RSS (Atom)",
+        "category": "Tech / AI",
+        "n": 10,
+        "stat": "To power Meta's planned data center in rural Louisiana, local utility Entergy wants to build seven new gas-fired power plants. It's an egregious example of how energy-hungry AI co…"
+      },
+      {
+        "sourceId": "news_verge_science",
+        "source": "The Verge Science",
+        "category": "Tech / AI",
+        "n": 10,
+        "stat": "To power Meta's planned data center in rural Louisiana, local utility Entergy wants to build seven new gas-fired power plants. It's an egregious example of how energy-hungry AI co…"
+      },
+      {
+        "sourceId": "news_verge_tech",
+        "source": "The Verge Tech",
+        "category": "Tech / AI",
+        "n": 10,
+        "stat": "To power Meta's planned data center in rural Louisiana, local utility Entergy wants to build seven new gas-fired power plants. It's an egregious example of how energy-hungry AI co…"
+      },
+      {
+        "sourceId": "uniprot_sample",
+        "source": "UniProtKB reviewed sample",
+        "category": "Tech / AI",
+        "n": 10,
+        "stat": "UniProt entry A0A1B0GTW7: Ciliated left-right organizer metallopeptidase from Homo sapiens."
+      },
+      {
+        "sourceId": "news_wired_science",
+        "source": "WIRED Science",
+        "category": "Tech / AI",
+        "n": 10,
+        "stat": "A new program offers up to $100 million for scientists to pursue biology conjectures generated by Claude. But not everyone is excited about AI systems setting research priorities."
+      },
+      {
+        "sourceId": "news_wired_security",
+        "source": "WIRED Security",
+        "category": "Tech / AI",
+        "n": 10,
+        "stat": "Now-patched vulnerabilities potentially exposed WeChat’s Android users to a remote attack that new research ties to the spyware firm Candiru."
+      },
+      {
+        "sourceId": "zdnet_rss",
+        "source": "ZDNET RSS",
+        "category": "Tech / AI",
+        "n": 12,
+        "stat": "Microsoft says the installation error has been seen only on PCs that previously installed the October 2026 preview, but user forum reports suggest otherwise. But there’s a fix."
+      },
+      {
+        "sourceId": "zenodo_recent",
+        "source": "Zenodo recent",
+        "category": "Tech / AI",
+        "n": 12,
+        "stat": "Zenodo Conference paper: CONTENT ANALYSIS OF THE EFL CURRICULUM: HOW MUCH MULTIMODALITY DOES A READING AND WRITING COURSE ACTUALLY CONTAIN?"
+      },
+      {
+        "sourceId": "news_abc_au_politics",
+        "source": "ABC Australia Politics",
+        "category": "Trending",
+        "n": 10,
+        "stat": "The disgraced founder of the blood-testing start-up Theranos seeks to overturn her fraud conviction, alleging prosecutors concealed millions of files that could have helped her de…"
+      },
+      {
+        "sourceId": "abc_au_rss",
+        "source": "ABC News Australia RSS",
+        "category": "Trending",
+        "n": 12,
+        "stat": "Jack Robinson trusts Kanoa Igarashi enough to babysit his toddler son, but that didn't stop him from downing the Japanese surfer at Pipe Masters."
+      },
+      {
+        "sourceId": "aljazeera_rss",
+        "source": "Al Jazeera",
+        "category": "Trending",
+        "n": 12,
+        "stat": "Carbon monoxide levels in parts of the mine have exceeded 40 times the permissible limit."
+      },
+      {
+        "sourceId": "artic_artworks",
+        "source": "Art Institute of Chicago artworks",
+        "category": "Trending",
+        "n": 12,
+        "stat": "Art Institute of Chicago artworks: Scene from Bohemian Life"
+      },
+      {
+        "sourceId": "bbc_top_rss",
+        "source": "BBC News top stories RSS",
+        "category": "Trending",
+        "n": 12,
+        "stat": "The rare rebuke of Trump came hours after he vetoed the bill, arguing it put victims' privacy at risk and opened officials to legal \"attack\"."
+      },
+      {
+        "sourceId": "bbc_science_rss",
+        "source": "BBC science & environment RSS",
+        "category": "Trending",
+        "n": 12,
+        "stat": "Welsh ministers say enforcement will be limited until the rest of the UK introduces bans in 2027."
+      },
+      {
+        "sourceId": "bbc_tech_rss",
+        "source": "BBC technology RSS",
+        "category": "Trending",
+        "n": 12,
+        "stat": "There has been an explosion in hacking in the last two months, hitting services and big brands alike."
+      },
+      {
+        "sourceId": "bbc_world_rss",
+        "source": "BBC World",
+        "category": "Trending",
+        "n": 12,
+        "stat": "Duterte's conviction also disqualifies her from running for president in 2028, where she is the frontrunner."
+      },
+      {
+        "sourceId": "bsky_trends",
+        "source": "Bluesky trends",
+        "category": "Trending",
+        "n": 8,
+        "stat": "Epstein files release (4.9k) · Senators question Howard Lutnick (516) · Burnham's House of Lords plan (1.5k)"
+      },
+      {
+        "sourceId": "bsky_whats_hot",
+        "source": "Bluesky What's Hot",
+        "category": "Trending",
+        "n": 10,
+        "stat": "Median likes 6679."
+      },
+      {
+        "sourceId": "cdc_newsroom_rss",
+        "source": "CDC newsroom RSS",
+        "category": "Trending",
+        "n": 12,
+        "stat": "CDC Director Dr. Erica Schwartz Adopts National Definition for Measles-Associated Deaths"
+      },
+      {
+        "sourceId": "commons_recentchanges",
+        "source": "Commons new files",
+        "category": "Trending",
+        "n": 20,
+        "stat": "New Wikimedia Commons file: Pnggg.png"
+      },
+      {
+        "sourceId": "dw_rss",
+        "source": "Deutsche Welle",
+        "category": "Trending",
+        "n": 12,
+        "stat": "The antisemitism probe found that there were no intelligence failures before the Hanukkah massacre at Australia's Bondi Beach last year."
+      },
+      {
+        "sourceId": "esa_rss",
+        "source": "ESA top news RSS",
+        "category": "Trending",
+        "n": 12,
+        "stat": "Seven new views from the Nancy Grace Roman Space Telescope showcase the power of rapidly surveying the Universe in high resolution and prove new technologies that ultimately will…"
+      },
+      {
+        "sourceId": "news_euronews_all",
+        "source": "Euronews top stories",
+        "category": "Trending",
+        "n": 12,
+        "stat": "The Japanese yen has been in decline for months due to ongoing domestic economic pressures and external factors, chief among them, the war in Iran and its ensuing energy crisis."
+      },
+      {
+        "sourceId": "fosstodon_trends",
+        "source": "Fosstodon trending statuses",
+        "category": "Trending",
+        "n": 12,
+        "stat": "Fosstodon trending statuses: 117806180151432743"
+      },
+      {
+        "sourceId": "france24_rss",
+        "source": "France 24 RSS",
+        "category": "Trending",
+        "n": 12,
+        "stat": "At least 42 people have been confirmed dead after an explosion in a coal mine in West Bengal almost a week ago, authorities said. In all, 58 people were trapped in the mine follow…"
+      },
+      {
+        "sourceId": "gdelt_lastupdate",
+        "source": "GDELT last update",
+        "category": "Trending",
+        "n": 3,
+        "stat": "Three new 15-minute files (events, mentions, GKG). The files are the product; rows are not parsed in the browser."
+      },
+      {
+        "sourceId": "gdelt_masterfilelist",
+        "source": "GDELT master file list",
+        "category": "Trending",
+        "n": 15,
+        "stat": "GDELT published an event export for 2026-12-18 07:45:00 UTC."
+      },
+      {
+        "sourceId": "gnews_business",
+        "source": "Google News Business RSS",
+        "category": "Trending",
+        "n": 12,
+        "stat": "<ol><li><a href=\"https://news.google.com/rss/articles/CBMinwFBVV95cUxNcUZ2RDNfcXZPbkpRem55UzRlSEpneTh0T3JTem02dnRpcXJRMmllY2FlZGc4RG9yeWhzenFocERYdUc5X1h0ZnhaU0hsay1lUFV0UHcxYnhLW…"
+      },
+      {
+        "sourceId": "reuters_agency_rss",
+        "source": "Google News RSS: Reuters world",
+        "category": "Trending",
+        "n": 10,
+        "stat": "<a href=\"https://news.google.com/rss/articles/CBMimgFBVV95cUxObzBuUUZ2NGhhTjFsMGlSM1JrMkRBT3ptYzhKalZvVG9rZjdtekV4YVU3Q2dzNFJBVVJ1eER0Wk5iU29xZS1ZSEpocmx4S3lYZ2hMQzBQYTdpR0ZEM1pOR…"
+      },
+      {
+        "sourceId": "gnews_science",
+        "source": "Google News Science RSS",
+        "category": "Trending",
+        "n": 12,
+        "stat": "<ol><li><a href=\"https://news.google.com/rss/articles/CBMi1gFBVV95cUxQS2RGM2NKSURRSURRZVBCWFdzckh3eHNoQ0JubjV1dzk3aVNoTWdrS3Zxa25WbFdHR183ZGxBalVWSXNEWld2M2lVcmhIa0Z5UkdCbktVV0FIV…"
+      },
+      {
+        "sourceId": "gnews_search_ai",
+        "source": "Google News search RSS (AI)",
+        "category": "Trending",
+        "n": 12,
+        "stat": "<a href=\"https://news.google.com/rss/articles/CBMiW0FVX3lxTFB1M01pbWVpYWM4YnlPZUstbjQ3WHpkSFRqcTU0UUlveS1NbUg3aEx4VXVLUlJFMXJGSjEtWjk4OW00SXliRlRybEtpZHdvOFYxajZqY3I0RnBweTg?oc=5\"…"
+      },
+      {
+        "sourceId": "gnews_tech",
+        "source": "Google News Technology RSS",
+        "category": "Trending",
+        "n": 12,
+        "stat": "<ol><li><a href=\"https://news.google.com/rss/articles/CBMivwFBVV95cUxOR04wMkRpMmZtSHVuS3diX1d5M2tOUGlFWEoxaUJFamg2N3BZcVpoc2NEeDk5cEJSQVlJYVh6WlBEVmM0a191Ql92by1MYjFWd291UnFleWZvM…"
+      },
+      {
+        "sourceId": "gnews_top",
+        "source": "Google News top stories RSS",
+        "category": "Trending",
+        "n": 12,
+        "stat": "<ol><li><a href=\"https://news.google.com/rss/articles/CBMidkFVX3lxTE5ORXlaU18zSFloSmtSUlJUdXZfRk5feGpxOHNHTHVMS2c0UkkyMC1UTjU0VHNOOVR5dm95eFEzZVI4c1VuM2RvdUlHZ0xuZVRRRnNCQW9OY21Fb…"
+      },
+      {
+        "sourceId": "gnews_world",
+        "source": "Google News World RSS",
+        "category": "Trending",
+        "n": 12,
+        "stat": "<ol><li><a href=\"https://news.google.com/rss/articles/CBMivgFBVV95cUxQdW5wcWVuT1BMOEFhSnhOYjFSN29ZOG9fTEVMUURRV3lXVEFHOWdnMnh2alM3VC01a1pqLThTdEVxbnRTUjhFZG1XNVVibkFpOVJMV2ZvbDdOV…"
+      },
+      {
+        "sourceId": "google_trends_daily",
+        "source": "Google Trends daily trending searches RSS (US)",
+        "category": "Trending",
+        "n": 1,
+        "stat": "florence pugh"
+      },
+      {
+        "sourceId": "guardian_science_rss",
+        "source": "Guardian science RSS",
+        "category": "Trending",
+        "n": 12,
+        "stat": "<p>Take a deep dive into four panoramas taken by the Nancy Grace Roman space telescope’s 300-megapixel camera</p><p>Nasa has released a series of images of the universe from its n…"
+      },
+      {
+        "sourceId": "guardian_tech_rss",
+        "source": "Guardian technology RSS",
+        "category": "Trending",
+        "n": 12,
+        "stat": "<p>Exclusive: Wave of hacks supercharged by AI almost certainly makes 2026 worst hacking year on record</p><p>Britain is being hit by more than 100 cyber-attacks a week that affec…"
+      },
+      {
+        "sourceId": "news_guardian_uk",
+        "source": "Guardian UK",
+        "category": "Trending",
+        "n": 10,
+        "stat": "<p>Exclusive: Wave of hacks supercharged by AI almost certainly makes 2026 worst hacking year on record</p><p>Britain is being hit by more than 100 cyber-attacks a week that affec…"
+      },
+      {
+        "sourceId": "guardian_us_rss",
+        "source": "Guardian US news RSS",
+        "category": "Trending",
+        "n": 12,
+        "stat": "<p>Theranos founder was sentenced to more than 11 years in prison for defrauding investors of her blood-testing firm</p><p>Elizabeth Holmes, the disgraced Theranos founder, is see…"
+      },
+      {
+        "sourceId": "guardian_world_rss",
+        "source": "Guardian World",
+        "category": "Trending",
+        "n": 12,
+        "stat": "<p>Chinese foreign ministry claimed Trump told Xi the US ‘does not support the views and actions’ of Taiwan’s leader</p><p>The US has described China’s description of a conversati…"
+      },
+      {
+        "sourceId": "lemmy_world",
+        "source": "Lemmy World",
+        "category": "Trending",
+        "n": 10,
+        "stat": "Epstein records bill becomes law as a united Congress swiftly overrides Trump’s veto"
+      },
+      {
+        "sourceId": "mastodon_trending_tags",
+        "source": "Mastodon tags",
+        "category": "Trending",
+        "n": 8,
+        "stat": "#SlowAndSteadyASong 321 · #2026毛象年度总结 8 · #musiquinta 14"
+      },
+      {
+        "sourceId": "mastodon_trending_links",
+        "source": "Mastodon trending links",
+        "category": "Trending",
+        "n": 15,
+        "stat": "Congress to vote on overriding Trump after he vetoes new Epstein bill is trending on Mastodon with 72 shares."
+      },
+      {
+        "sourceId": "mastodon_trending",
+        "source": "Mastodon trending posts",
+        "category": "Trending",
+        "n": 15,
+        "stat": "Trending on Mastodon: Microsoft is struggling to sell Copilot to businesses, despite offering 30 times (!) discount rates."
+      },
+      {
+        "sourceId": "nasa_news_rss",
+        "source": "NASA breaking news RSS",
+        "category": "Trending",
+        "n": 10,
+        "stat": "APOD Science APOD APOD: 2026 December 18 –… Today’s APOD Archive Submissions Index Search Calendar RSS Education About Discuss APOD Astronomy Picture of the Day Discover the cosmo…"
+      },
+      {
+        "sourceId": "nhk_rss",
+        "source": "NHK World",
+        "category": "Trending",
+        "n": 7,
+        "stat": "8日は北日本から西日本にかけての広い範囲で大気の状態が非常に不安定になり、「記録的短時間大雨」の気象防災速報があわせて7回発表されるなど局地的な大雨となりました。9日も大気の状態が非常に不安定になる見込みで、低い土地の浸水や急な川の増水などに十分注意が必要です。"
+      },
+      {
+        "sourceId": "npr_news_rss",
+        "source": "NPR News",
+        "category": "Trending",
+        "n": 10,
+        "stat": "European Union digital regulators hit TikTok with a record fine of 1.9 billion euros ($2 billion) and demanded changes such as removing infinite scroll and autoplay."
+      },
+      {
+        "sourceId": "news_npr_politics",
+        "source": "NPR Politics",
+        "category": "Trending",
+        "n": 10,
+        "stat": "NPR's Ailsa Chang talks with Sen. Catherine Cortez Masto, D-Nev., about her biggest takeaways from Secretary of Commerce Howard Lutnick's testimony to the Senate Banking Committee."
+      },
+      {
+        "sourceId": "npr_science_rss",
+        "source": "NPR science RSS",
+        "category": "Trending",
+        "n": 10,
+        "stat": "In the 1984 movie <em>This Is Spinal Tap</em>, the band's drummers die mysterious, premature deaths. Scientists took a look at whether the \"curse of the drummer\" holds up in real-…"
+      },
+      {
+        "sourceId": "npr_tech_rss",
+        "source": "NPR technology RSS",
+        "category": "Trending",
+        "n": 10,
+        "stat": "The European Union has hit TikTok with the biggest fine ever under the bloc's digital services legislation."
+      },
+      {
+        "sourceId": "nyt_home_rss",
+        "source": "NYT front",
+        "category": "Trending",
+        "n": 12,
+        "stat": "The first day of the annual convention was supposed to focus on uniting Republicans, but it unfolded as President Trump fought with his own party over the Epstein files."
+      },
+      {
+        "sourceId": "news_nyt_world",
+        "source": "NYT World",
+        "category": "Trending",
+        "n": 12,
+        "stat": "Ms. Duterte, a scion of a powerful political family, was removed from office after Philippine senators convicted her of amassing unexplained wealth."
+      },
+      {
+        "sourceId": "openlibrary_trending",
+        "source": "Open Library",
+        "category": "Trending",
+        "n": 8,
+        "stat": "Atomic Habits is trending on Open Library."
+      },
+      {
+        "sourceId": "openlibrary_recent",
+        "source": "Open Library recent changes",
+        "category": "Trending",
+        "n": 12,
+        "stat": "Open Library recent changes: 177434870"
+      },
+      {
+        "sourceId": "pbs_newshour_rss",
+        "source": "PBS NewsHour",
+        "category": "Trending",
+        "n": 12,
+        "stat": "A major independent inquiry into antisemitism in Australia has said in its final report that there was no intelligence failure among the country's security and law enforcement age…"
+      },
+      {
+        "sourceId": "pbs_rss",
+        "source": "PBS NewsHour RSS",
+        "category": "Trending",
+        "n": 12,
+        "stat": "A major independent inquiry into antisemitism in Australia has said in its final report that there was no intelligence failure among the country's security and law enforcement age…"
+      },
+      {
+        "sourceId": "news_politico_congress",
+        "source": "Politico Congress",
+        "category": "Trending",
+        "n": 12,
+        "stat": "The Commerce secretary repeatedly said that an indictment against the Megaspeed executive is coming “very, very soon.”"
+      },
+      {
+        "sourceId": "politico_rss",
+        "source": "Politico RSS",
+        "category": "Trending",
+        "n": 12,
+        "stat": "Greg Casar is prepared to push his party to the left"
+      },
+      {
+        "sourceId": "propublica_rss",
+        "source": "ProPublica",
+        "category": "Trending",
+        "n": 12,
+        "stat": "The post Millions of Renters Could Benefit From $360M in Settlements Over Alleged Price-Fixing Scheme appeared first on ProPublica ."
+      },
+      {
+        "sourceId": "news_skynews_world",
+        "source": "Sky News World",
+        "category": "Trending",
+        "n": 10,
+        "stat": "Israel has approved plans for thousands of settler homes in the occupied West Bank while also ordering the evacuation of illegal outposts in parts of the occupied territory."
+      },
+      {
+        "sourceId": "wikipedia_es_recentchanges",
+        "source": "Spanish Wikipedia recent changes",
+        "category": "Trending",
+        "n": 20,
+        "stat": "Kuma (estrella) was just edited on Spanish Wikipedia."
+      },
+      {
+        "sourceId": "thehill_rss",
+        "source": "The Hill RSS",
+        "category": "Trending",
+        "n": 12,
+        "stat": "Commerce Secretary Howard Lutnick emerged from a Senate Banking Committee hearing Thursday facing criticism from senators that he was deflecting responsibility for his department’…"
+      },
+      {
+        "sourceId": "news_wapo_world",
+        "source": "Washington Post World",
+        "category": "Trending",
+        "n": 12,
+        "stat": "Reform of the legislative body of some 800 unelected lifetime appointees has long been a Labour Party goal. But the proposal to eliminate it caught many by surprise."
+      },
+      {
+        "sourceId": "who_news_rss",
+        "source": "WHO news RSS",
+        "category": "Trending",
+        "n": 12,
+        "stat": "<h3><em></em></h3><p>Today, as part of its commitment to strengthening health information systems and improving health[1], especially in the context of the COVID-19 pandemic, WHO…"
+      },
+      {
+        "sourceId": "wikipedia_pageviews_top_de",
+        "source": "Wikimedia top pageviews (de.wikipedia)",
+        "category": "Trending",
+        "n": 1,
+        "stat": "Wikimedia top pageviews (de.wikipedia): Wikimedia top pageviews (de.wikipedia) 1"
+      },
+      {
+        "sourceId": "wikipedia_pageviews_top_es",
+        "source": "Wikimedia top pageviews (es.wikipedia)",
+        "category": "Trending",
+        "n": 1,
+        "stat": "Wikimedia top pageviews (es.wikipedia): Wikimedia top pageviews (es.wikipedia) 1"
+      },
+      {
+        "sourceId": "wiki_featured",
+        "source": "Wikipedia featured",
+        "category": "Trending",
+        "n": 7,
+        "stat": "Peak 1.50M views. Attention, not flow."
+      },
+      {
+        "sourceId": "wikimedia_recentchanges",
+        "source": "Wikipedia recent changes",
+        "category": "Trending",
+        "n": 20,
+        "stat": "Your Woman was edited on Wikipedia."
+      },
+      {
+        "sourceId": "wiki_top_pageviews",
+        "source": "Wikipedia top",
+        "category": "Trending",
+        "n": 12,
+        "stat": "Peak 1.37M views. Attention, not flow."
+      },
+      {
+        "sourceId": "wired_rss",
+        "source": "WIRED",
+        "category": "Trending",
+        "n": 12,
+        "stat": "The embattled commerce secretary tried to deflect blame to others in the Trump administration—but senators weren’t buying it."
+      },
+      {
+        "sourceId": "yahoo_news_rss",
+        "source": "Yahoo News RSS",
+        "category": "Trending",
+        "n": 12,
+        "stat": "The U.S. military said it killed three people Thursday in a lethal strike on a small boat in the Caribbean Sea, the latest attack in the Trump administration's ongoing campaign ag…"
+      },
+      {
+        "sourceId": "news_amnesty",
+        "source": "Amnesty International",
+        "category": "World / Earth",
+        "n": 12,
+        "stat": "Women leading the search for more than 50 people allegedly disappeared by the military under President Daniel Noboa’s administration in Ecuador face alarming abandonment by the au…"
+      },
+      {
+        "sourceId": "news_arxiv_physics",
+        "source": "arXiv physics",
+        "category": "World / Earth",
+        "n": 10,
+        "stat": "arXiv:2612.27235v1 Announce Type: new Abstract: Flow past a hemisphere mounted in a Blasius boundary layer is studied at $\\ReR=650$ and $1370$ by direct numerical simulation. As $…"
+      },
+      {
+        "sourceId": "news_arxiv_q_bio",
+        "source": "arXiv q-bio",
+        "category": "World / Earth",
+        "n": 10,
+        "stat": "arXiv:2612.27285v1 Announce Type: new Abstract: Embodied intelligence requires effective control as environments, movement demands and body morphologies change. Biological nervous…"
+      },
+      {
+        "sourceId": "news_bbc_africa",
+        "source": "BBC Africa",
+        "category": "World / Earth",
+        "n": 12,
+        "stat": "Recent attacks have added to a longstanding conflict involving land, grazing rights, farming and cattle rustling."
+      },
+      {
+        "sourceId": "news_bbc_asia",
+        "source": "BBC Asia",
+        "category": "World / Earth",
+        "n": 12,
+        "stat": "Duterte's conviction also disqualifies her from running for president in 2028, where she is the frontrunner."
+      },
+      {
+        "sourceId": "news_bbc_europe",
+        "source": "BBC Europe",
+        "category": "World / Earth",
+        "n": 12,
+        "stat": "Inés Mendoza's family said she died because of trauma she suffered due to her work as a moderator."
+      },
+      {
+        "sourceId": "news_bbc_latam",
+        "source": "BBC Latin America",
+        "category": "World / Earth",
+        "n": 12,
+        "stat": "Excessive rain exacerbated by El Niño caused the landslip that buried houses in a three-storey torrent of mud and rocks."
+      },
+      {
+        "sourceId": "news_bbc_middle_east",
+        "source": "BBC Middle East",
+        "category": "World / Earth",
+        "n": 12,
+        "stat": "The new civilian force would help govern Gaza under a plan for the transfer of rule from Hamas."
+      },
+      {
+        "sourceId": "cdc_open_data",
+        "source": "CDC open data",
+        "category": "World / Earth",
+        "n": 12,
+        "stat": "CDC updated dataset: Percent Positivity of Respiratory Syncytial Virus Nucleic Acid Amplification Tests by HHS Region, National Respiratory and Enteri…"
+      },
+      {
+        "sourceId": "cdc_socrata_catalog",
+        "source": "CDC open data catalog",
+        "category": "World / Earth",
+        "n": 25,
+        "stat": "CDC dataset: Percent positivity of select enteric viruses by nucleic acid amplification tests (NAATs), as reported on the National Respiratory and Enteric Virus Surveillance Syste…"
+      },
+      {
+        "sourceId": "celestrak_active",
+        "source": "CelesTrak active",
+        "category": "World / Earth",
+        "n": 9,
+        "stat": "CelesTrak tracks 16957 active satellites objects."
+      },
+      {
+        "sourceId": "celestrak_gps",
+        "source": "CelesTrak GPS",
+        "category": "World / Earth",
+        "n": 9,
+        "stat": "CelesTrak tracks 32 gps satellites objects."
+      },
+      {
+        "sourceId": "celestrak_starlink",
+        "source": "CelesTrak Starlink",
+        "category": "World / Earth",
+        "n": 1,
+        "stat": "11,141 objects. Catalog size, slow-moving."
+      },
+      {
+        "sourceId": "celestrak_stations",
+        "source": "CelesTrak stations",
+        "category": "World / Earth",
+        "n": 1,
+        "stat": "17 objects. Catalog size, slow-moving."
+      },
+      {
+        "sourceId": "celestrak_weather",
+        "source": "CelesTrak weather",
+        "category": "World / Earth",
+        "n": 9,
+        "stat": "CelesTrak tracks 75 weather satellites objects."
+      },
+      {
+        "sourceId": "news_cna_asia",
+        "source": "CNA (Channel NewsAsia)",
+        "category": "World / Earth",
+        "n": 12,
+        "stat": "The final stretch of the passage into the mine is proving challenging for rescuers to cross because of lethal gases such as carbon monoxide and methane, as well as the risk of fur…"
+      },
+      {
+        "sourceId": "restcountries_world",
+        "source": "Countries by area",
+        "category": "World / Earth",
+        "n": 15,
+        "stat": "Russia covers 17,098,242 square kilometres."
+      },
+      {
+        "sourceId": "news_dw_world",
+        "source": "DW World",
+        "category": "World / Earth",
+        "n": 12,
+        "stat": "After several years of diplomatic tension, the EU appears to be making an effort to resume ties with the countries of the Alliance of Sahel States (AES). But can Europe succeed in…"
+      },
+      {
+        "sourceId": "eia_ciso",
+        "source": "EIA CAISO demand",
+        "category": "World / Earth",
+        "n": 12,
+        "stat": "California grid demand is 26,773 megawatt-hours."
+      },
+      {
+        "sourceId": "quake_emsc",
+        "source": "EMSC quakes",
+        "category": "World / Earth",
+        "n": 15,
+        "stat": "Magnitude 4.6 earthquake in SOUTH OF FIJI ISLANDS."
+      },
+      {
+        "sourceId": "news_euronews_world",
+        "source": "Euronews World",
+        "category": "World / Earth",
+        "n": 12,
+        "stat": "The Japanese yen has been in decline for months due to ongoing domestic economic pressures and external factors, chief among them, the war in Iran and its ensuing energy crisis."
+      },
+      {
+        "sourceId": "news_foreign_affairs",
+        "source": "Foreign Affairs",
+        "category": "World / Earth",
+        "n": 12,
+        "stat": "The conflicts in Sudan and Ethiopia are merging."
+      },
+      {
+        "sourceId": "news_france24_africa",
+        "source": "France 24 Africa",
+        "category": "World / Earth",
+        "n": 12,
+        "stat": "In tonight's edition, thousands of Tunisians protest against their country's economic stagnation as they also mark the 16th anniversary of the start of the Arab Spring. Also, lawm…"
+      },
+      {
+        "sourceId": "news_france24_europe",
+        "source": "France 24 Europe",
+        "category": "World / Earth",
+        "n": 12,
+        "stat": "Ukraine attacked Russia’s bridge to the annexed peninsula of Crimea early on Friday, a Moscow-installed official said. Traffic was temporarily suspended. The bridge is a key milit…"
+      },
+      {
+        "sourceId": "news_france24_middle_east",
+        "source": "France 24 Middle East",
+        "category": "World / Earth",
+        "n": 12,
+        "stat": "Former Israeli prime minister Benjamin Netanyahu on Thursday urged \"masses\" of protesters to rally against Prime Minister Gadi Eisenkot's government, but called for an end to the…"
+      },
+      {
+        "sourceId": "gbif_occurrence_recent",
+        "source": "GBIF occurrences: Arizona",
+        "category": "World / Earth",
+        "n": 20,
+        "stat": "Eurema mexicana (Boisduval, 1836) recorded in Arizona."
+      },
+      {
+        "sourceId": "gbif_species_sample",
+        "source": "GBIF species: Amanita",
+        "category": "World / Earth",
+        "n": 20,
+        "stat": "GBIF lists Amanitaceae (family) in Fungi."
+      },
+      {
+        "sourceId": "gdacs_api",
+        "source": "GDACS",
+        "category": "World / Earth",
+        "n": 8,
+        "stat": "Orange Drought in Burundi, Democratic Republic of Congo, Central African Republic, Cameroon, Djibouti, Eritrea, Ethiopia, Kenya, Nigeria, Rwanda, Sudan, Somalia, South Sudan, Chad, Tanzania, Uganda; Red Tropical Cyclone MURASU-26; Red Tropical Cyclone ARNAB-26"
+      },
+      {
+        "sourceId": "gdacs_rss",
+        "source": "GDACS disaster alerts RSS",
+        "category": "World / Earth",
+        "n": 12,
+        "stat": "On 12/18/2026 7:06:48 AM, an earthquake occurred in Indonesia potentially affecting 510 thousand in MMI IV. The earthquake had Magnitude 5.9M, Depth:104.467km."
+      },
+      {
+        "sourceId": "gdelt_events_15m",
+        "source": "GDELT 15-minute events",
+        "category": "World / Earth",
+        "n": 80,
+        "stat": "In this 15-minute world window, UNIVERSITY ↔ MEDIA fought in London, London, City of, United Kingdom. Goldstein -9.5; 7 articles."
+      },
+      {
+        "sourceId": "hdx_packages",
+        "source": "HDX datasets",
+        "category": "World / Earth",
+        "n": 15,
+        "stat": "HDX updated: Humanitarian Response Plans"
+      },
+      {
+        "sourceId": "news_hrw",
+        "source": "Human Rights Watch",
+        "category": "World / Earth",
+        "n": 12,
+        "stat": "Click to expand Image Saudi Crown Prince Mohammed bin Salman (L), FIFA President Gianni Infantino (C) and Russian President Vladimir Putin at 2018 World Cup in Moscow, June 14, 20…"
+      },
+      {
+        "sourceId": "inat_mushrooms",
+        "source": "iNaturalist recent fungi",
+        "category": "World / Earth",
+        "n": 25,
+        "stat": "New iNaturalist sighting: Flammula."
+      },
+      {
+        "sourceId": "inat_observations",
+        "source": "iNaturalist recent observations",
+        "category": "World / Earth",
+        "n": 25,
+        "stat": "New iNaturalist sighting: western cypresses near Mansell St & John F Shelley Dr, San Francisco, CA 94134, USA."
+      },
+      {
+        "sourceId": "ioda",
+        "source": "IODA internet outages",
+        "category": "World / Earth",
+        "n": 12,
+        "stat": "IODA internet outages: IODA internet outages 7"
+      },
+      {
+        "sourceId": "iss_wheretheiss",
+        "source": "ISS position",
+        "category": "World / Earth",
+        "n": 1,
+        "stat": "Alt 418 km, 27584 km/h. Not a market input."
+      },
+      {
+        "sourceId": "spacedevs_agencies",
+        "source": "Launch Library 2 agencies",
+        "category": "World / Earth",
+        "n": 12,
+        "stat": "Launch Library 2 agencies: 1worldspace"
+      },
+      {
+        "sourceId": "spacedevs_events",
+        "source": "Launch Library 2 events upcoming",
+        "category": "World / Earth",
+        "n": 12,
+        "stat": "Launch Library 2 events upcoming: Solar Orbiter Venus Flyby"
+      },
+      {
+        "sourceId": "metno",
+        "source": "MET Norway Oslo",
+        "category": "World / Earth",
+        "n": 1,
+        "stat": "Oslo is 0.1°C with wind 0.6 m/s."
+      },
+      {
+        "sourceId": "nager_holidays_us",
+        "source": "Nager.Date US public holidays 2027",
+        "category": "World / Earth",
+        "n": 11,
+        "stat": "Nager.Date US public holidays 2027: Columbus Day"
+      },
+      {
+        "sourceId": "donki_cme",
+        "source": "NASA DONKI CMEs",
+        "category": "World / Earth",
+        "n": 12,
+        "stat": "A coronal mass ejection at 327 km/s was logged by NASA DONKI."
+      },
+      {
+        "sourceId": "nasa_eonet",
+        "source": "NASA EONET",
+        "category": "World / Earth",
+        "n": 12,
+        "stat": "12 open events. Weather and fire context, not a price series."
+      },
+      {
+        "sourceId": "epic_earth",
+        "source": "NASA EPIC Earth",
+        "category": "World / Earth",
+        "n": 6,
+        "stat": "DSCOVR captured Earth at 2026-12-15 11:21:57 UTC."
+      },
+      {
+        "sourceId": "nasa_neo",
+        "source": "NASA NEO",
+        "category": "World / Earth",
+        "n": 5,
+        "stat": "Closest miss 6.41M km. Hazardous flags: 1."
+      },
+      {
+        "sourceId": "news_nasa_releases",
+        "source": "NASA news releases",
+        "category": "World / Earth",
+        "n": 10,
+        "stat": "APOD Science APOD APOD: 2026 December 18 –… Today’s APOD Archive Submissions Index Search Calendar RSS Education About Discuss APOD Astronomy Picture of the Day Discover the cosmo…"
+      },
+      {
+        "sourceId": "news_nature_climate",
+        "source": "Nature Climate Change",
+        "category": "World / Earth",
+        "n": 8,
+        "stat": "Artificial intelligence drives divergent emission futures"
+      },
+      {
+        "sourceId": "open_meteo_nyc",
+        "source": "New York weather",
+        "category": "World / Earth",
+        "n": 1,
+        "stat": "New York is 33°F and clear."
+      },
+      {
+        "sourceId": "nextstrain_available",
+        "source": "Nextstrain datasets",
+        "category": "World / Earth",
+        "n": 15,
+        "stat": "Nextstrain has a avian-flu/h5n1-cattle-outbreak/genome pathogen dataset."
+      },
+      {
+        "sourceId": "nhc_rss",
+        "source": "NHC Atlantic tropical cyclones RSS",
+        "category": "World / Earth",
+        "n": 1,
+        "stat": "The Atlantic hurricane season runs from June 1st through November 30th."
+      },
+      {
+        "sourceId": "swpc_xray",
+        "source": "NOAA GOES X-ray",
+        "category": "World / Earth",
+        "n": 1,
+        "stat": "Solar X-ray flux is class B1.9; six-hour peak B2.4."
+      },
+      {
+        "sourceId": "swpc_kp",
+        "source": "NOAA Kp index",
+        "category": "World / Earth",
+        "n": 8,
+        "stat": "Planetary Kp index is 1."
+      },
+      {
+        "sourceId": "news_noaa",
+        "source": "NOAA news",
+        "category": "World / Earth",
+        "n": 10,
+        "stat": "Dive into the most loved marine content from 2026 Sea lions swim underwater. Credit: NOAA Fisheries/David Huff (Image credit: NOAA Fisheries/David Huff) Download Image December 15…"
+      },
+      {
+        "sourceId": "swpc_scales",
+        "source": "NOAA space scales",
+        "category": "World / Earth",
+        "n": 1,
+        "stat": "R0 S0 G0. G1+ is the first scale with a power-grid footnote."
+      },
+      {
+        "sourceId": "noaa_tides",
+        "source": "NOAA tides",
+        "category": "World / Earth",
+        "n": 4,
+        "stat": "San Francisco water level is 2.377 feet."
+      },
+      {
+        "sourceId": "noaa_water_level",
+        "source": "NOAA water level: San Francisco",
+        "category": "World / Earth",
+        "n": 1,
+        "stat": "San Francisco water level is 0.72 meters above MLLW."
+      },
+      {
+        "sourceId": "news_npr_world",
+        "source": "NPR World",
+        "category": "World / Earth",
+        "n": 10,
+        "stat": "European Union digital regulators hit TikTok with a record fine of 1.9 billion euros ($2 billion) and demanded changes such as removing infinite scroll and autoplay."
+      },
+      {
+        "sourceId": "nws_alerts_az",
+        "source": "NWS active alerts: Arizona",
+        "category": "World / Earth",
+        "n": 1,
+        "stat": "NWS active alerts: Arizona: https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.aef7ff3d330e983085d34134875137028e70607a.001.1"
+      },
+      {
+        "sourceId": "nws_alerts_ca",
+        "source": "NWS active alerts: California",
+        "category": "World / Earth",
+        "n": 12,
+        "stat": "NWS active alerts: California: https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.31ec561ac7d4f6b1887feed729b987b463dff5b0.002.1"
+      },
+      {
+        "sourceId": "nws_alerts",
+        "source": "NWS alerts",
+        "category": "World / Earth",
+        "n": 16,
+        "stat": "16 severe/extreme of 16. 3 distinct event types. Zones are not separate catalysts."
+      },
+      {
+        "sourceId": "nws_stations_az",
+        "source": "NWS observation stations (Arizona)",
+        "category": "World / Earth",
+        "n": 12,
+        "stat": "NWS observation stations (Arizona): https://api.weather.gov/stations/A1200"
+      },
+      {
+        "sourceId": "news_nyt_africa",
+        "source": "NYT Africa",
+        "category": "World / Earth",
+        "n": 12,
+        "stat": "Zineb Bentahila, a longtime diplomat who helped advance relations between the two nations, will lead Morocco’s first embassy in Israel."
+      },
+      {
+        "sourceId": "news_nyt_americas",
+        "source": "NYT Americas",
+        "category": "World / Earth",
+        "n": 12,
+        "stat": "The International Criminal Court’s first public charges in Venezuela accuse two men of overseeing torture, rape and persecution. Both remain in government roles."
+      },
+      {
+        "sourceId": "news_nyt_europe",
+        "source": "NYT Europe",
+        "category": "World / Earth",
+        "n": 12,
+        "stat": "Prime Minister Andy Burnham unveiled a proposal to abolish the centuries-old unelected chamber as part of a 10-year plan for the country."
+      },
+      {
+        "sourceId": "news_nyt_middle_east",
+        "source": "NYT Middle East",
+        "category": "World / Earth",
+        "n": 12,
+        "stat": "The meeting, which is expected to take place on Tuesday, would be Gadi Eisenkot’s first face-to-face with the president."
+      },
+      {
+        "sourceId": "news_nyt_science",
+        "source": "NYT Science",
+        "category": "World / Earth",
+        "n": 12,
+        "stat": "The company is inviting scientists to explore these “conjectures” proposed by its Claude model — and potentially prove them, through research and experimentation."
+      },
+      {
+        "sourceId": "open_meteo_aq",
+        "source": "Open-Meteo air quality",
+        "category": "World / Earth",
+        "n": 1,
+        "stat": "Phoenix air quality is US AQI 60 (PM2.5 null)."
+      },
+      {
+        "sourceId": "open_meteo_london",
+        "source": "Open-Meteo forecast: London",
+        "category": "World / Earth",
+        "n": 1,
+        "stat": "Open-Meteo forecast: London: 9.7°C now."
+      },
+      {
+        "sourceId": "open_meteo_tokyo",
+        "source": "Open-Meteo forecast: Tokyo",
+        "category": "World / Earth",
+        "n": 1,
+        "stat": "Open-Meteo forecast: Tokyo: 12.8°C now."
+      },
+      {
+        "sourceId": "open_meteo_marine",
+        "source": "Open-Meteo marine",
+        "category": "World / Earth",
+        "n": 4,
+        "stat": "Monterey Bay has 3.84-metre waves at 15.6 seconds."
+      },
+      {
+        "sourceId": "open_meteo",
+        "source": "Open-Meteo Phoenix",
+        "category": "World / Earth",
+        "n": 1,
+        "stat": "Phoenix is 9.1°C with wind 5.2 km/h (Open-Meteo)."
+      },
+      {
+        "sourceId": "openfda_drug_labels",
+        "source": "openFDA drug labels",
+        "category": "World / Earth",
+        "n": 10,
+        "stat": "FDA drug label for Moisturizing Antibacterial from Walmart Inc.."
+      },
+      {
+        "sourceId": "openfda_food_enforcement",
+        "source": "openFDA food enforcement",
+        "category": "World / Earth",
+        "n": 10,
+        "stat": "FDA Class II food recall by The H.T. Hackney Company: Foreign object: potential metal shavings"
+      },
+      {
+        "sourceId": "people_in_space",
+        "source": "People in space",
+        "category": "World / Earth",
+        "n": 11,
+        "stat": "There are 10 humans in orbit right now."
+      },
+      {
+        "sourceId": "sunrise_phoenix",
+        "source": "Phoenix sunrise",
+        "category": "World / Earth",
+        "n": 1,
+        "stat": "Phoenix gets 9.94 hours of daylight today."
+      },
+      {
+        "sourceId": "open_meteo_phoenix",
+        "source": "Phoenix weather",
+        "category": "World / Earth",
+        "n": 1,
+        "stat": "Phoenix is 48°F and clear."
+      },
+      {
+        "sourceId": "news_rferl",
+        "source": "Radio Free Europe / Radio Liberty",
+        "category": "World / Earth",
+        "n": 12,
+        "stat": "Russia has ramped up attacks on civilian transit in Ukraine. In recent weeks, strikes on buses and civilian infrastructure in the Zaporizhzhya region have killed and injured dozen…"
+      },
+      {
+        "sourceId": "ripe_announced_google",
+        "source": "RIPEstat prefixes: AS15169",
+        "category": "World / Earth",
+        "n": 1,
+        "stat": "Google's AS15169 is announcing 1,451 network prefixes."
+      },
+      {
+        "sourceId": "news_scmp_asia",
+        "source": "SCMP Asia",
+        "category": "World / Earth",
+        "n": 12,
+        "stat": "Dozens of Nepalis protested outside the ⁠embassy of Israel ⁠in Kathmandu on Friday, two ⁠days after an Israeli artillery strike killed four nationals of the Himalayan nation who w…"
+      },
+      {
+        "sourceId": "news_scmp_china",
+        "source": "SCMP China",
+        "category": "World / Earth",
+        "n": 12,
+        "stat": "A teenage girl arrested after the beating on a New York City subway platform that killed Chinese immigrant chef Jacky Liang Jiecai – an attack that triggered worldwide outrage – w…"
+      },
+      {
+        "sourceId": "sfn_articles",
+        "source": "Spaceflight News",
+        "category": "World / Earth",
+        "n": 12,
+        "stat": "APOD Science APOD APOD: 2026 December 18 –… Today’s APOD Archive Submissions Index Search Calendar RSS Education About Discuss APOD Astronomy Picture of the Day Discover the cosmo…"
+      },
+      {
+        "sourceId": "news_straitstimes_world",
+        "source": "Straits Times World",
+        "category": "World / Earth",
+        "n": 12,
+        "stat": "<p>The projects include East Potomac Park, the Tidal Basin and the Lincoln Memorial Promenade.</p>"
+      },
+      {
+        "sourceId": "swpc_alerts",
+        "source": "SWPC alerts",
+        "category": "World / Earth",
+        "n": 4,
+        "stat": "WATCH: Geomagnetic Storm Category G1 Predicted"
+      },
+      {
+        "sourceId": "news_smh_world",
+        "source": "Sydney Morning Herald World",
+        "category": "World / Earth",
+        "n": 12,
+        "stat": "Lawyers for Holmes claim to have discovered a trove of data from the defunct blood-testing start-up that would have been central to her defence against the criminal charges filed…"
+      },
+      {
+        "sourceId": "news_economist_intl",
+        "source": "The Economist International",
+        "category": "World / Earth",
+        "n": 12,
+        "stat": "From world leaders to weekly columnists, everyone does better with a word limit"
+      },
+      {
+        "sourceId": "news_economist_world_week",
+        "source": "The Economist The World This Week",
+        "category": "World / Earth",
+        "n": 12,
+        "stat": "A lighter take on the news"
+      },
+      {
+        "sourceId": "news_japantimes",
+        "source": "The Japan Times",
+        "category": "World / Earth",
+        "n": 12,
+        "stat": "The move to 1.5% was widely expected as inflation remains high and the economic recovery continues."
+      },
+      {
+        "sourceId": "news_toi_world",
+        "source": "Times of India World",
+        "category": "World / Earth",
+        "n": 12,
+        "stat": "<img border=\"0\" hspace=\"10\" align=\"left\" style=\"margin-top:3px;margin-right:5px;\" src=\"https://timesofindia.indiatimes.com/photo/136840945.cms\" />"
+      },
+      {
+        "sourceId": "uk_carbon",
+        "source": "UK carbon intensity",
+        "category": "World / Earth",
+        "n": 1,
+        "stat": "117 gCO₂/kWh (moderate). Power-market color, not in the regime score."
+      },
+      {
+        "sourceId": "news_ohchr",
+        "source": "UN Human Rights (OHCHR)",
+        "category": "World / Earth",
+        "n": 10,
+        "stat": "<span>Good governance and anti-corruption</span> <span><span lang about=\"https://www.ohchr.org/en/user/788\" typeof=\"schema:Person\" property=\"schema:name\" datatype>Rami</span></spa…"
+      },
+      {
+        "sourceId": "news_un_news",
+        "source": "UN News",
+        "category": "World / Earth",
+        "n": 12,
+        "stat": "A day after an Israeli strike killed four UN peacekeepers and injured 11 others in the Golan, the Security Council met on Thursday to discuss the UN force that has watched over th…"
+      },
+      {
+        "sourceId": "news_un_press",
+        "source": "UN Press",
+        "category": "World / Earth",
+        "n": 10,
+        "stat": "The Security Council today paid tribute to Secretary-General António Guterres as his decade-long tenure at the helm of the United Nations draws to a close, unanimously adopting Co…"
+      },
+      {
+        "sourceId": "unhcr_population",
+        "source": "UNHCR refugee population API",
+        "category": "World / Earth",
+        "n": 12,
+        "stat": "UNHCR refugee population API: UNHCR refugee population API 1"
+      },
+      {
+        "sourceId": "ll2_upcoming",
+        "source": "Upcoming launches",
+        "category": "World / Earth",
+        "n": 8,
+        "stat": "Electron | LOXSAT 1 · Go for Launch · NET 2026-12-22 01:45:00 UTC."
+      },
+      {
+        "sourceId": "news_dod_news",
+        "source": "US Defense Department news",
+        "category": "World / Earth",
+        "n": 10,
+        "stat": "More than 100 soldiers from across the United States gathered at Fort Hood, Texas, for a 48th Chemical Brigade exercise designed to test leadership, critical thinking and teamwork…"
+      },
+      {
+        "sourceId": "usgs_comcat_m25",
+        "source": "USGS ComCat FDSN M2.5+ past week",
+        "category": "World / Earth",
+        "n": 25,
+        "stat": "USGS: M4.6 — south of the Fiji Islands."
+      },
+      {
+        "sourceId": "usgs_all_day",
+        "source": "USGS earthquakes",
+        "category": "World / Earth",
+        "n": 30,
+        "stat": "n=30 at M2.5+. Peak M5.9. Energy-equivalent single event M6.00. Largest quake holds 70% of the day's energy."
+      },
+      {
+        "sourceId": "usgs_m45_month",
+        "source": "USGS M4.5+ month",
+        "category": "World / Earth",
+        "n": 20,
+        "stat": "Magnitude 5.9 earthquake 76 km SSW of Ende, Indonesia."
+      },
+      {
+        "sourceId": "usgs_all_week",
+        "source": "USGS M4.5+ week",
+        "category": "World / Earth",
+        "n": 25,
+        "stat": "Magnitude 5.9 earthquake 76 km SSW of Ende, Indonesia."
+      },
+      {
+        "sourceId": "usgs_sig_month",
+        "source": "USGS significant month",
+        "category": "World / Earth",
+        "n": 15,
+        "stat": "Magnitude 7.4 earthquake 295 km ESE of Attu Station, Alaska."
+      },
+      {
+        "sourceId": "usgs_water",
+        "source": "USGS streamflow",
+        "category": "World / Earth",
+        "n": 5,
+        "stat": "Mississippi River at St. Louis, MO is flowing at 166000 cubic feet per second."
+      },
+      {
+        "sourceId": "volcano_usgs",
+        "source": "USGS volcanoes",
+        "category": "World / Earth",
+        "n": 3,
+        "stat": "Ahyi Seamount · ADVISORY; Kilauea · ADVISORY; Great Sitkin · WATCH"
+      },
+      {
+        "sourceId": "usgs_water_az",
+        "source": "USGS water services: Arizona sites",
+        "category": "World / Earth",
+        "n": 1,
+        "stat": "USGS water services: Arizona sites: ns1:timeSeriesResponseType"
+      },
+      {
+        "sourceId": "waqi_phoenix",
+        "source": "WAQI Phoenix",
+        "category": "World / Earth",
+        "n": 1,
+        "stat": "Air quality index in Phoenix is 147."
+      },
+      {
+        "sourceId": "who_don",
+        "source": "WHO outbreak news",
+        "category": "World / Earth",
+        "n": 10,
+        "stat": "WHO outbreak news: WHO’s Global Public Health Intelligence Activities – 2025"
+      }
+    ]
   },
   "categories": {
     "business": [
@@ -553,46 +4036,46 @@
       "severity": "WATCH"
     },
     {
-      "kind": "space_weather",
-      "title": "WATCH: Geomagnetic Storm Category G1 Predicted",
-      "url": "https://www.swpc.noaa.gov/products/alerts-watches-and-warnings",
-      "severity": "watch"
+      "kind": "disaster",
+      "title": "Drought in Burundi, Democratic Republic of Congo, Central African Republic, Cameroon, Djibouti, Eritrea, Ethiopia, Kenya, Nigeria, Rwanda, Sudan, Somalia, South Sudan, Chad, Tanzania, Uganda",
+      "url": "https://www.gdacs.org/report.aspx?eventtype=DR&eventid=1027450",
+      "severity": "Orange"
     },
     {
-      "kind": "space_weather",
-      "title": "WATCH: Geomagnetic Storm Category G1 Predicted",
-      "url": "https://www.swpc.noaa.gov/products/alerts-watches-and-warnings",
-      "severity": "watch"
+      "kind": "disaster",
+      "title": "Tropical Cyclone MURASU-26",
+      "url": "https://www.gdacs.org/report.aspx?eventtype=TC&eventid=1001346",
+      "severity": "Red"
     },
     {
-      "kind": "market",
-      "title": "Crypto Fear & Greed is Extreme Fear (10)",
-      "url": "https://alternative.me/crypto/fear-and-greed-index/",
-      "severity": "Extreme Fear"
+      "kind": "disaster",
+      "title": "Tropical Cyclone ARNAB-26",
+      "url": "https://www.gdacs.org/report.aspx?eventtype=TC&eventid=1001345",
+      "severity": "Red"
     },
     {
-      "kind": "world_event",
-      "title": "UNIVERSITY ↔ MEDIA fought in London, London, City of, United Kingdom",
-      "url": "https://www.radiotimes.com/tv/entertainment/masterchef-the-critics-festive-special-cast-line-up/",
-      "severity": -9.5
+      "kind": "disaster",
+      "title": "Tropical Cyclone CHAMPI-26",
+      "url": "https://www.gdacs.org/report.aspx?eventtype=TC&eventid=1001338",
+      "severity": "Red"
     },
     {
-      "kind": "world_event",
-      "title": "RUSSIAN ↔ UKRAINE fought in Kremlin, Moskva, Russia",
-      "url": "http://www.goskagit.com/news/ap_business/european-union-leaders-rally-behind-zelenskyy-as-the-us-moves-closer-to-putin/article_034cdbc1-fd7d-5c39-913a-9ac3ad5d8411.html",
-      "severity": -10
+      "kind": "disaster",
+      "title": "Drought in Belize, Costa Rica, Dominican Republic, Guatemala, Honduras, Mexico, Nicaragua, El Salvador",
+      "url": "https://www.gdacs.org/report.aspx?eventtype=DR&eventid=1027449",
+      "severity": "Orange"
     },
     {
-      "kind": "world_event",
-      "title": "UKRAINE ↔ RUSSIA fought in Ryazan, Ryazanskaya Oblast', Russia",
-      "url": "http://www.goskagit.com/news/ap_business/european-union-leaders-rally-behind-zelenskyy-as-the-us-moves-closer-to-putin/article_034cdbc1-fd7d-5c39-913a-9ac3ad5d8411.html",
-      "severity": -10
+      "kind": "disaster",
+      "title": "Drought in Brunei, Indonesia, Cambodia, Laos, Malaysia, Papua New Guinea, Philippines, Singapore, Vietnam",
+      "url": "https://www.gdacs.org/report.aspx?eventtype=DR&eventid=1018545",
+      "severity": "Orange"
     },
     {
-      "kind": "world_event",
-      "title": "NARCO TERRORIST ↔ MEDIA fought in Washington, District of Columbia, United States",
-      "url": "https://english.news.cn/20261218/061168cae816412090f6e3f8e64d6bfe/c.html",
-      "severity": -10
+      "kind": "disaster",
+      "title": "Drought in Albania, Austria, Bosnia and Herzegovina, Belgium, Bulgaria, Belarus, Switzerland, Czech Republic, Germany, Denmark, Spain, France, Greece, Croatia, Hungary, Ireland, Italy, Liechtenstein, Luxembourg, Montene…",
+      "url": "https://www.gdacs.org/report.aspx?eventtype=DR&eventid=1018332",
+      "severity": "Orange"
     }
   ],
   "opportunities": [
@@ -646,9 +4129,9 @@
     }
   ],
   "stats": {
-    "signals": 4582,
-    "sources_reporting": 410,
-    "sources_degraded": 52,
+    "signals": 4602,
+    "sources_reporting": 412,
+    "sources_degraded": 49,
     "gdelt_events": 80
   }
 }

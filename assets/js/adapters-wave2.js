@@ -125,6 +125,23 @@ function nvdStamp(date) {
   return date.toISOString().replace("Z", "");
 }
 
+async function loadEpss(cves) {
+  const scores = new Map();
+  const ids = [...new Set(cves.filter(Boolean))];
+  for (let i = 0; i < ids.length; i += 100) {
+    const chunk = ids.slice(i, i + 100);
+    try {
+      const json = await fetchJson(`https://api.first.org/data/v1/epss?cve=${chunk.join(",")}`);
+      for (const row of json.data || []) {
+        scores.set(row.cve, { epss: num(row.epss), percentile: num(row.percentile) });
+      }
+    } catch {
+      /* EPSS is optional enrichment */
+    }
+  }
+  return scores;
+}
+
 function pickEnergy(row) {
   return String(row.energy || "").includes("0.1-0.8");
 }
@@ -448,33 +465,48 @@ export const WAVE2_ADAPTERS = [
       }));
     },
   }),
-  api({
+  adapter({
     id: "cisa_kev",
     name: "CISA KEV",
     pillar: "tech",
     kind: "alert",
     priority: 1,
-    delivery: "snapshot_json",
-    ttlMinutes: 120,
-    url: "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json",
-    map(json) {
-      return (json.vulnerabilities || [])
+    ttlMinutes: 60,
+    url: "https://raw.githubusercontent.com/cisagov/kev-data/develop/known_exploited_vulnerabilities.json",
+    async collect() {
+      let json;
+      try {
+        json = await fetchJson(this.url, { timeout: 30000 });
+      } catch {
+        json = await fetchJson("https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json", { timeout: 30000 });
+      }
+      const newest = (json.vulnerabilities || [])
+        .slice()
         .sort((a, b) => Date.parse(b.dateAdded) - Date.parse(a.dateAdded))
-        .slice(0, 15)
-        .map((v) => ({
+        .slice(0, 40);
+      const epss = await loadEpss(newest.map((row) => row.cveID));
+      return newest.map((v) => {
+        const score = epss.get(v.cveID);
+        return mk({
           title: `${v.cveID}: ${v.vulnerabilityName}`,
           summary: clip(`${v.vendorProject} ${v.product}. ${v.shortDescription}`, 280),
           sound: `CISA added ${v.cveID} (${v.vendorProject} ${v.product}) to its exploited-vulnerabilities list.`,
           url: `https://nvd.nist.gov/vuln/detail/${v.cveID}`,
           timestamp: v.dateAdded,
-          tags: ["cisa", "kev", "security", v.vendorProject],
+          tags: ["cisa", "kev", "security", v.vendorProject, v.product],
           kind: "alert",
-          metrics: { ransomware: v.knownRansomwareCampaignUse === "Known", due: v.dueDate },
+          metrics: {
+            ransomware: v.knownRansomwareCampaignUse === "Known",
+            due: v.dueDate,
+            epss: score?.epss ?? null,
+            percentile: score?.percentile ?? null,
+          },
           key: v.cveID,
-        }));
+        });
+      });
     },
   }),
-  api({
+  adapter({
     id: "nvd_cves_recent",
     name: "NVD recent CVEs",
     pillar: "tech",
@@ -484,28 +516,33 @@ export const WAVE2_ADAPTERS = [
     async collect() {
       const end = new Date();
       const start = new Date(end.getTime() - 2 * 86400000);
-      const url = `${this.url}?pubStartDate=${nvdStamp(start)}&pubEndDate=${nvdStamp(end)}&resultsPerPage=200`;
+      const url = `${this.url}?lastModStartDate=${nvdStamp(start)}&lastModEndDate=${nvdStamp(end)}&resultsPerPage=200`;
       const json = await fetchJson(url, { timeout: 30000 });
-      return (json.vulnerabilities || [])
+      const scored = (json.vulnerabilities || [])
         .map((v) => v.cve)
         .filter(Boolean)
-        .sort((a, b) => Date.parse(b.published) - Date.parse(a.published))
-        .slice(0, 15)
         .map((cve) => {
           const desc = cve.descriptions?.find((d) => d.lang === "en")?.value || cve.id;
           const metric = cve.metrics?.cvssMetricV31?.[0]?.cvssData || cve.metrics?.cvssMetricV40?.[0]?.cvssData || cve.metrics?.cvssMetricV2?.[0]?.cvssData;
-          return mk({
-            title: `${cve.id}${metric ? ` · ${metric.baseSeverity || ""} ${metric.baseScore}` : ""}`,
-            summary: desc,
-            sound: `${cve.id} published${metric ? ` with CVSS ${metric.baseScore}` : ""}: ${clip(desc, 110)}`,
-            url: `https://nvd.nist.gov/vuln/detail/${cve.id}`,
-            timestamp: cve.published,
-            tags: ["nvd", "cve", "security"],
-            kind: "alert",
-            metrics: { cvss: num(metric?.baseScore) },
-            key: cve.id,
-          });
-        });
+          return { cve, desc, metric, score: num(metric?.baseScore) || 0 };
+        })
+        .sort((a, b) => b.score - a.score || Date.parse(b.cve.lastModified || b.cve.published) - Date.parse(a.cve.lastModified || a.cve.published));
+      const picked = scored.filter((row) => row.score >= 7).slice(0, 20);
+      const rows = (picked.length ? picked : scored.slice(0, 20));
+      const epss = await loadEpss(rows.map((row) => row.cve.id));
+      return rows.map(({ cve, desc, metric, score }) =>
+        mk({
+          title: `${cve.id}: ${clip(desc, 140)}`,
+          summary: desc,
+          sound: `${cve.id}${metric ? ` CVSS ${metric.baseScore}` : ""}: ${clip(desc, 110)}`,
+          url: `https://nvd.nist.gov/vuln/detail/${cve.id}`,
+          timestamp: cve.lastModified || cve.published,
+          tags: ["nvd", "cve", "security"],
+          kind: "alert",
+          metrics: { cvss: score || null, severity: metric?.baseSeverity || "", epss: epss.get(cve.id)?.epss ?? null },
+          key: cve.id,
+        }),
+      );
     },
   }),
 

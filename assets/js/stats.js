@@ -247,6 +247,14 @@ function venueBasis(signals) {
     }));
 }
 
+function genericLedgerLine(rows) {
+  const n = rows.length;
+  if (!n) return "";
+  const title = (rows[0]?.title || "").trim();
+  const word = n === 1 ? "signal" : "signals";
+  return title ? `${n} ${word} · ${title}` : `${n} ${word}`;
+}
+
 function oneLine(sourceId, rows) {
   const first = rows[0];
   const m = first?.metrics || {};
@@ -373,7 +381,7 @@ function oneLine(sourceId, rows) {
       return `${rows.length} listings, ${ai} with an AI/ML/GPU token (${rows.length ? Math.round((100 * ai) / rows.length) : 0}%).`;
     }
     default:
-      return first?.soundByte || `${rows.length} items`;
+      return first?.soundByte || genericLedgerLine(rows);
   }
 }
 
@@ -389,7 +397,7 @@ function ledgerRows(signals, extras) {
       source: rows[0].source,
       category: rows[0].category,
       n: rows.length,
-      stat: oneLine(sourceId, rows) || extras[sourceId] || rows[0].soundByte,
+      stat: oneLine(sourceId, rows) || extras[sourceId] || rows[0].soundByte || genericLedgerLine(rows),
     }))
     .sort((a, b) => a.category.localeCompare(b.category) || a.source.localeCompare(b.source));
 }

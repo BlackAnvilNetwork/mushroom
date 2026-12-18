@@ -3330,92 +3330,112 @@ adapter({
   }),
 adapter({
     id: "osv_vulns",
-    name: "OSV vulnerability query (PyPI requests)",
+    name: "OSV package vulnerabilities",
     pillar: "tech",
-    priority: 3,
-    kind: "metric",
+    priority: 2,
+    kind: "alert",
     ttlMinutes: 60,
     delivery: "browser_direct",
-    url: "https://api.osv.dev/v1/vulns/GHSA-9wx4-h78v-vm56",
+    url: "https://api.osv.dev/v1/query",
     async collect() {
-      const json = await fetchJson(this.url);
-      let rows = Array.isArray(json) ? json : json.results || json.data || json.items || json.jobs || json.features || json.value || json.molecules || json.targets || json.species || [];
-      if (!Array.isArray(rows) && json.PropertyTable?.Properties) rows = json.PropertyTable.Properties;
-      if (!Array.isArray(rows)) rows = [json];
-      return rows.slice(0, 12).map((row, index) => {
-        const title = row.title || row.name || row.display_name || row.displayName || row.pref_name || row.scientificName || row.common_name || row.product_description || row.incident_name || row.id || row.CID || `OSV vulnerability query (PyPI requests) ${index + 1}`;
-        const summary = clip(row.summary || row.description || row.comment || row.status || row.place || "", 240);
-        return {
-          title: String(title).slice(0, 220),
-          summary: summary || String(title),
-          soundByte: clip(`OSV vulnerability query (PyPI requests): ${title}`, 180),
-          url: row.url || row.html_url || row.uri || row.id || this.url,
-          timestamp: row.timestamp || row.updated_at || row.created_at || row.date || row.time || row.published || new Date().toISOString(),
-          tags: ["osv"],
-          kind: "metric",
-          key: String(row.id || row.key || row.CID || title || index),
-        };
-      }).filter((item) => item.title);
+      const packages = [
+        ["PyPI", "requests"],
+        ["PyPI", "django"],
+        ["npm", "lodash"],
+        ["npm", "express"],
+        ["Go", "golang.org/x/net"],
+        ["Maven", "org.apache.logging.log4j:log4j-core"],
+      ];
+      const found = [];
+      for (const [ecosystem, name] of packages) {
+        const response = await fetch(this.url, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Accept: "application/json" },
+          body: JSON.stringify({ package: { ecosystem, name } }),
+        });
+        if (!response.ok) continue;
+        const json = await response.json();
+        for (const vuln of json.vulns || []) found.push({ ...vuln, ecosystem, packageName: name });
+      }
+      const seen = new Set();
+      return found
+        .sort((a, b) => Date.parse(b.modified || b.published || 0) - Date.parse(a.modified || a.published || 0))
+        .filter((vuln) => {
+          if (!vuln.id || seen.has(vuln.id)) return false;
+          seen.add(vuln.id);
+          return true;
+        })
+        .slice(0, 20)
+        .map((vuln) => {
+          const alias = (vuln.aliases || []).find((id) => /^CVE-/.test(id));
+          const summary = vuln.summary || vuln.details || vuln.id;
+          return {
+            title: `${alias || vuln.id}: ${clip(summary, 140)}`,
+            summary: clip(vuln.details || summary, 280),
+            soundByte: clip(`${vuln.packageName}: ${summary}`, 180),
+            url: alias ? `https://nvd.nist.gov/vuln/detail/${alias}` : `https://osv.dev/vulnerability/${vuln.id}`,
+            timestamp: vuln.modified || vuln.published,
+            tags: ["osv", vuln.ecosystem, vuln.packageName],
+            kind: "alert",
+            key: vuln.id,
+          };
+        });
     },
   }),
-adapter({
+  adapter({
     id: "github_advisories",
     name: "GitHub security advisories",
     pillar: "tech",
-    priority: 3,
-    kind: "metric",
+    priority: 1,
+    kind: "alert",
     ttlMinutes: 15,
     delivery: "browser_direct",
-    url: "https://api.github.com/advisories?per_page=25",
+    url: "https://api.github.com/advisories?per_page=20&sort=published&direction=desc",
     async collect() {
       const json = await fetchJson(this.url);
-      let rows = Array.isArray(json) ? json : json.results || json.data || json.items || json.jobs || json.features || json.value || json.molecules || json.targets || json.species || [];
-      if (!Array.isArray(rows) && json.PropertyTable?.Properties) rows = json.PropertyTable.Properties;
-      if (!Array.isArray(rows)) rows = [json];
-      return rows.slice(0, 12).map((row, index) => {
-        const title = row.title || row.name || row.display_name || row.displayName || row.pref_name || row.scientificName || row.common_name || row.product_description || row.incident_name || row.id || row.CID || `GitHub security advisories ${index + 1}`;
-        const summary = clip(row.summary || row.description || row.comment || row.status || row.place || "", 240);
-        return {
-          title: String(title).slice(0, 220),
-          summary: summary || String(title),
-          soundByte: clip(`GitHub security advisories: ${title}`, 180),
-          url: row.url || row.html_url || row.uri || row.id || this.url,
-          timestamp: row.timestamp || row.updated_at || row.created_at || row.date || row.time || row.published || new Date().toISOString(),
-          tags: ["github"],
-          kind: "metric",
-          key: String(row.id || row.key || row.CID || title || index),
-        };
-      }).filter((item) => item.title);
+      const rows = Array.isArray(json) ? json : [];
+      return rows.slice(0, 20).map((row) => ({
+        title: `${row.cve_id || row.ghsa_id}: ${row.summary || row.ghsa_id}`,
+        summary: clip(row.description || row.summary || "", 280),
+        soundByte: clip(row.summary || row.ghsa_id, 180),
+        url: row.html_url || `https://github.com/advisories/${row.ghsa_id}`,
+        timestamp: row.published_at || row.updated_at,
+        tags: ["github", "advisory", row.severity].filter(Boolean),
+        kind: "alert",
+        metrics: { severity: row.severity || "", cvss: row.cvss?.score ?? null },
+        key: row.ghsa_id,
+      }));
     },
   }),
-adapter({
+  adapter({
     id: "cve_circl",
-    name: "CIRCL CVE last 30",
+    name: "CIRCL recent vulnerabilities",
     pillar: "tech",
-    priority: 3,
-    kind: "metric",
+    priority: 2,
+    kind: "alert",
     ttlMinutes: 15,
     delivery: "browser_direct",
     url: "https://cve.circl.lu/api/last",
     async collect() {
       const json = await fetchJson(this.url);
-      let rows = Array.isArray(json) ? json : json.results || json.data || json.items || json.jobs || json.features || json.value || json.molecules || json.targets || json.species || [];
-      if (!Array.isArray(rows) && json.PropertyTable?.Properties) rows = json.PropertyTable.Properties;
-      if (!Array.isArray(rows)) rows = [json];
-      return rows.slice(0, 12).map((row, index) => {
-        const title = row.title || row.name || row.display_name || row.displayName || row.pref_name || row.scientificName || row.common_name || row.product_description || row.incident_name || row.id || row.CID || `CIRCL CVE last 30 ${index + 1}`;
-        const summary = clip(row.summary || row.description || row.comment || row.status || row.place || "", 240);
-        return {
-          title: String(title).slice(0, 220),
-          summary: summary || String(title),
-          soundByte: clip(`CIRCL CVE last 30: ${title}`, 180),
-          url: row.url || row.html_url || row.uri || row.id || this.url,
-          timestamp: row.timestamp || row.updated_at || row.created_at || row.date || row.time || row.published || new Date().toISOString(),
-          tags: ["cve"],
-          kind: "metric",
-          key: String(row.id || row.key || row.CID || title || index),
-        };
-      }).filter((item) => item.title);
+      const rows = Array.isArray(json) ? json : [];
+      return rows
+        .filter((row) => (row.id || (row.aliases || []).some((id) => /^CVE-/.test(id))) && (row.details || row.summary))
+        .slice(0, 20)
+        .map((row) => {
+          const alias = (row.aliases || []).find((id) => /^CVE-/.test(id)) || row.id;
+          const detail = row.details || row.summary || alias;
+          return {
+            title: `${alias}: ${clip(detail, 140)}`,
+            summary: clip(detail, 280),
+            soundByte: clip(detail, 180),
+            url: /^CVE-/.test(alias) ? `https://nvd.nist.gov/vuln/detail/${alias}` : `https://vulnerability.circl.lu/vuln/${encodeURIComponent(row.id)}`,
+            timestamp: row.modified || row.published,
+            tags: ["cve", "circl"],
+            kind: "alert",
+            key: row.id || alias,
+          };
+        });
     },
   }),
 adapter({
