@@ -1031,7 +1031,7 @@ function renderAgent() {
     ["./data/manifest.json", "Fetch manifest"],
     ["./data/seed-snapshot.json", "Seed signals"],
     ["./data/search-index.json", "Compact search index"],
-    ["./data/bulk-index.json", "Static bulk dump index (sizes/URLs only)"],
+    ["./data/windows/current.json", "Current 15-minute world slice (JSON)"],
     ["./data/sources-catalog.json", "Full source catalog"],
     ["./data/sources.json", "Catalog copy for agents"],
   ]) {
