@@ -464,34 +464,45 @@ function groupStories(events) {
   return groups;
 }
 
+function queryTerms() {
+  return state.query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+}
+
+function queryHit(...parts) {
+  const terms = queryTerms();
+  if (!terms.length) return true;
+  const hay = parts.filter(Boolean).join(" ").toLowerCase();
+  return terms.every((term) => hay.includes(term));
+}
+
+function storyHref(event) {
+  const primary = event.articles?.find((article) => article.url === event.url) || event.articles?.[0];
+  return primary?.url || event.url;
+}
+
 function storyCard(event, { selected = false } = {}) {
   const readable = event.readable || {};
-  const primary = event.articles?.find((article) => article.url === event.url) || event.articles?.[0];
-  const related = (event.related || [])
-    .map((row) => row.readable?.sentence)
-    .filter((sentence, index, list) => sentence && list.indexOf(sentence) === index)
-    .slice(0, 3);
+  const headline = readable.headline || event.headline || event.title;
   return h("article", { class: selected ? "story-card selected" : "story-card" }, [
     h("p", { class: "kicker" }, [event.kind || "event", readable.place || readable.country].filter(Boolean).join(" · ")),
-    h("h3", {}, [
-      h("a", { href: primary?.url || event.url, target: "_blank", rel: "noreferrer" }, readable.headline || event.headline || event.title),
-    ]),
-    h("p", { class: "story-sentence" }, readable.sentence || event.title),
-    h("p", { class: "muted" }, [
-      event.timestamp ? String(event.timestamp).slice(11, 16) + " UTC" : "",
-      primary?.source || "",
-      (event.articles?.length || 0) > 1 ? `${event.articles.length} articles` : "",
-      related.length > 1 ? related[1] : "",
-    ]
-      .filter(Boolean)
-      .join(" · ")),
+    h("h3", {}, [h("a", { href: storyHref(event), target: "_blank", rel: "noreferrer" }, headline)]),
+    readable.sentence && readable.sentence !== headline ? h("p", { class: "story-sentence" }, readable.sentence) : null,
+    articleCards(event),
+  ]);
+}
+
+function storyTile(event) {
+  const readable = event.readable || {};
+  return h("article", { class: "story-tile" }, [
+    h("p", { class: "kicker" }, [event.kind || "event", readable.place || readable.country].filter(Boolean).join(" · ")),
+    h("a", { href: storyHref(event), target: "_blank", rel: "noreferrer" }, readable.headline || event.headline || event.title),
     articleCards(event),
   ]);
 }
 
 function denseRows(rows) {
   const list = h("div", { class: "dense-list" });
-  const linked = rows.filter((row) => httpUrl(row.url));
+  const linked = rows.filter((row) => httpUrl(row.url) && queryHit(row.title, row.value, row.detail));
   if (!linked.length) list.append(h("p", { class: "muted" }, "No linked readings yet."));
   for (const row of linked) {
     list.append(
@@ -505,7 +516,166 @@ function denseRows(rows) {
 }
 
 function densePanel(title, rows) {
+  const linked = rows.filter((row) => httpUrl(row.url) && queryHit(row.title, row.value, row.detail));
+  if (!linked.length) return null;
   return h("section", { class: "dense-panel" }, [h("h2", {}, title), denseRows(rows)]);
+}
+
+function readingValue(signal) {
+  const metrics = signal.metrics || {};
+  if (metrics.magnitude != null) return `M${Number(metrics.magnitude).toFixed(1)}`;
+  if (metrics.price_usd != null) return fmtUsd(metrics.price_usd);
+  if (metrics.rate != null) return String(metrics.rate);
+  if (metrics.debt_usd != null) return fmtUsd(metrics.debt_usd);
+  if (metrics.views != null) return `${Number(metrics.views).toLocaleString("en-US")} views`;
+  if (metrics.cited_by != null) return `${metrics.cited_by} cites`;
+  if (metrics.stars != null) return `★ ${metrics.stars}`;
+  if (metrics.change_pct != null) return fmtPct(metrics.change_pct);
+  if (metrics.min_salary || metrics.max_salary) {
+    return `${Number(metrics.min_salary || 0).toLocaleString("en-US")}–${Number(metrics.max_salary || 0).toLocaleString("en-US")}`;
+  }
+  if (metrics.pair) return metrics.pair;
+  return "";
+}
+
+function signalHref(signal) {
+  if (signal.sourceId === "gleif_lei") {
+    if (/search\.gleif\.org\/#\/record\//i.test(signal.url || "")) return signal.url;
+    const lei =
+      String(signal.summary || "").match(/\bLEI\s+([A-Z0-9]{20})\b/i)?.[1] ||
+      (/^[A-Z0-9]{20}$/i.test(signal.key || "") ? signal.key : "");
+    if (lei) return `https://search.gleif.org/#/record/${lei}`;
+  }
+  if (signal.sourceId === "github_advisories") {
+    const ghsa = String(signal.url || signal.key || "").match(/GHSA-[a-z0-9-]+/i)?.[0];
+    if (ghsa) return `https://github.com/advisories/${ghsa}`;
+  }
+  if ((signal.sourceId === "frankfurter" || signal.sourceId === "ecb_data_api") && signal.metrics?.pair) {
+    const match = String(signal.metrics.pair).match(/([A-Z]{3})\s*\/\s*([A-Z]{3})/);
+    if (match) return `https://www.google.com/finance/quote/${match[1]}-${match[2]}`;
+  }
+  return httpUrl(signal.url);
+}
+
+function signalTitle(signal) {
+  if (signal.sourceId === "github_advisories" && signal.summary && !/^GitHub security advisories/i.test(signal.summary)) {
+    return signal.summary;
+  }
+  const title = String(signal.title || "").trim();
+  if (/^https?:\/\//i.test(title)) {
+    const summary = String(signal.summary || "")
+      .replace(/<[^>]+>/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+    if (summary && !/^https?:\/\//i.test(summary)) return summary;
+  }
+  return title;
+}
+
+function keepSignal(signal) {
+  const url = signalHref(signal);
+  if (!httpUrl(url)) return false;
+  if (signal.sourceId === "wiki_top_pageviews" && /^(Main Page|Special:|Wikipedia:|Portal:|File:|Category:)/i.test(signal.title || "")) {
+    return false;
+  }
+  if (/^PubMed \d+$/i.test(signal.title || "")) return false;
+  if (String(signal.sourceId).startsWith("sec_")) {
+    const title = signal.title || "";
+    if (signal.sourceId === "sec_current_form4_atom" || /\bFORM\s*[34]\b/i.test(title) || /^[34]\s+-/.test(title) || /\b144\b/.test(title)) {
+      return false;
+    }
+  }
+  if (signal.sourceId === "gdelt_events_15m") return false;
+  if (/^https?:\/\//i.test(signalTitle(signal))) return false;
+  return true;
+}
+
+function signalRow(signal) {
+  return {
+    title: signalTitle(signal),
+    url: signalHref(signal),
+    value: readingValue(signal),
+    detail: signal.source || "",
+  };
+}
+
+const PULL_DOMAINS = [
+  { title: "Earthquakes", test: (signal) => /usgs_|quake_emsc/.test(signal.sourceId) },
+  {
+    title: "Earth",
+    test: (signal) => /eonet|gdacs|nws_|volcano|swpc|open_meteo|noaa_|usgs_water|epic_earth|waqi|metno|sunrise_/.test(signal.sourceId),
+  },
+  { title: "Field science", test: (signal) => /inat_|gbif_/.test(signal.sourceId) },
+  { title: "Filings", test: (signal) => /^sec_|gleif_/.test(signal.sourceId) },
+  { title: "Markets", test: (signal) => signal.categoryId === "markets" || /frankfurter|ecb_data|treasury_/.test(signal.sourceId) },
+  {
+    title: "Research",
+    test: (signal) => /openalex|crossref|arxiv|pubmed|biorxiv|nature_rss|science_rss|reactome|string_/.test(signal.sourceId),
+  },
+  { title: "Jobs", test: (signal) => signal.categoryId === "jobs" },
+  { title: "News", test: (signal) => /rss|gnews|guardian|bbc_|france24|aljazeera|nyt_|cnbc_/.test(signal.sourceId) },
+  { title: "Attention", test: (signal) => /wiki|wikimedia|mastodon|hn_|reddit|pageviews|commons_/.test(signal.sourceId) },
+  { title: "Software", test: (signal) => /github_|hf_|stackoverflow|npm_|pypi|peeringdb/.test(signal.sourceId) },
+  { title: "Trials", test: (signal) => /clinicaltrials|pubmed_clinical/.test(signal.sourceId) },
+  { title: "Orbit", test: (signal) => /celestrak|iss_|starlink|spacex/.test(signal.sourceId) },
+  { title: "Business", test: (signal) => signal.categoryId === "business" },
+  { title: "Tech", test: (signal) => signal.categoryId === "tech" },
+  { title: "World", test: (signal) => signal.categoryId === "world" },
+  { title: "Trending", test: (signal) => signal.categoryId === "trending" },
+];
+
+function pullBoards(obs) {
+  const used = new Set();
+  const boards = [];
+  for (const domain of PULL_DOMAINS) {
+    const rows = [];
+    const seenUrl = new Set();
+    const seenTitle = new Set();
+    for (const signal of state.signals) {
+      if (used.has(signal.id) || !keepSignal(signal) || !domain.test(signal)) continue;
+      used.add(signal.id);
+      const row = signalRow(signal);
+      if (seenUrl.has(row.url)) continue;
+      seenUrl.add(row.url);
+      const titleKey = String(row.title || "").toLowerCase();
+      if ((domain.title === "Field science" || domain.title === "Filings") && seenTitle.has(titleKey)) continue;
+      seenTitle.add(titleKey);
+      rows.push(row);
+    }
+    if (domain.title === "Software" && state.observatoryLive?.github?.length) {
+      for (const repo of state.observatoryLive.github) {
+        if (!httpUrl(repo.html_url)) continue;
+        rows.unshift({
+          title: repo.full_name,
+          url: repo.html_url,
+          value: repo.stargazers_count != null ? `★ ${repo.stargazers_count}` : "",
+          detail: "GitHub",
+        });
+      }
+    }
+    if (domain.title === "Orbit") {
+      for (const sat of obs.space?.sample || obs.space?.newest || []) {
+        if (!httpUrl(sat.url)) continue;
+        rows.unshift({
+          title: sat.name,
+          url: sat.url,
+          value: sat.norad ? `NORAD ${sat.norad}` : "",
+          detail: sat.epoch ? String(sat.epoch).slice(0, 16).replace("T", " ") : "CelesTrak",
+        });
+      }
+    }
+    const panel = densePanel(domain.title, rows);
+    if (panel) boards.push(panel);
+  }
+  return boards;
+}
+
+function pinLayer(signal) {
+  if (/usgs_|quake_emsc/.test(signal.sourceId)) return "quakes";
+  if (/eonet|gdacs|nws_|volcano|swpc|open_meteo|noaa_|usgs_water|epic_earth|waqi|metno|sunrise_/.test(signal.sourceId)) return "earth";
+  if (/inat_|gbif_/.test(signal.sourceId)) return "science";
+  if (signal.sourceId === "gdelt_events_15m") return "events";
+  return "other";
 }
 
 function systemPins(obs) {
@@ -513,38 +683,38 @@ function systemPins(obs) {
   const seen = new Set();
   const add = (pin) => {
     if (pin.lat == null || pin.lon == null || !httpUrl(pin.url)) return;
-    const key = `${pin.url}|${pin.lat}|${pin.lon}`;
+    if (!queryHit(pin.title, pin.detail, pin.kind)) return;
+    const key = `${pin.url}|${Number(pin.lat).toFixed(3)}|${Number(pin.lon).toFixed(3)}`;
     if (seen.has(key)) return;
     seen.add(key);
     pins.push(pin);
   };
-  for (const event of obs.world.events || []) {
+  for (const story of groupStories(obs.world.events || [])) {
     add({
-      id: `event:${event.id || event.url}`,
+      id: `event:${story.id || story.url}`,
       layer: "events",
-      kind: event.kind || "event",
-      title: event.readable?.headline || event.title,
-      detail: event.readable?.sentence || "",
-      url: event.url,
-      lat: event.lat,
-      lon: event.lon,
-      event,
+      kind: story.kind || "event",
+      title: story.readable?.headline || story.title,
+      detail: story.readable?.place || story.readable?.sentence || "",
+      url: storyHref(story),
+      lat: story.lat,
+      lon: story.lon,
+      event: story,
     });
   }
   for (const signal of state.signals) {
+    if (signal.sourceId === "gdelt_events_15m" || !keepSignal(signal)) continue;
     const lat = Number(signal.geo?.lat);
     const lon = Number(signal.geo?.lon);
     if (!Number.isFinite(lat) || !Number.isFinite(lon)) continue;
-    const quake = /usgs_|quake_emsc/.test(signal.sourceId);
-    const earth = /eonet|gdacs|nws_|volcano|swpc|open_meteo|noaa_|usgs_water/.test(signal.sourceId);
-    const science = /inat_|gbif_/.test(signal.sourceId);
+    const layer = pinLayer(signal);
     add({
       id: `sig:${signal.id}`,
-      layer: quake ? "quakes" : earth ? "earth" : science ? "science" : signal.sourceId === "gdelt_events_15m" ? "events" : "other",
-      kind: quake ? "quake" : signal.categoryId || "other",
-      title: signal.title,
-      detail: [signal.source, signal.metrics?.magnitude != null ? `M${signal.metrics.magnitude}` : ""].filter(Boolean).join(" · "),
-      url: signal.url,
+      layer,
+      kind: layer === "quakes" ? "quake" : signal.categoryId || "other",
+      title: signalTitle(signal),
+      detail: [signal.source, readingValue(signal)].filter(Boolean).join(" · "),
+      url: signalHref(signal),
       lat,
       lon,
     });
@@ -824,111 +994,29 @@ function renderDigest() {
       ])
     : null;
 
-  const worldStories = groupStories(filteredWorldEvents(obs.world));
-  const debtSignal = state.signals.find((signal) => signal.sourceId === "treasury_debt_to_penny");
-  const boards = [
-    densePanel(
-      "World stories",
-      worldStories.slice(0, 24).map((story) => ({
-        title: story.readable?.headline || story.title,
-        url: story.url,
-        value: story.readable?.place || "",
-        detail: [story.readable?.sentence, story.articles?.length > 1 ? `${story.articles.length} articles` : ""].filter(Boolean).join(" · "),
-      })),
-    ),
-    densePanel(
-      "Earthquakes",
-      (obs.quakes || []).slice(0, 16).map((quake) => ({
-        title: quake.title,
-        url: quake.url,
-        value: quake.metrics?.magnitude != null ? `M${Number(quake.metrics.magnitude).toFixed(1)}` : "",
-        detail: quake.source,
-      })),
-    ),
-    densePanel(
-      "Filings",
-      obs.finance.profiles.map((profile) => ({
-        title: profile.company,
-        url: profile.url,
-        value: profile.form,
-        detail: profile.cik ? `CIK ${profile.cik}` : "",
-      })),
-    ),
-    densePanel(
-      "Markets",
-      [
-        ...(obs.finance.debtUsd != null && httpUrl(debtSignal?.url)
-          ? [{ title: obs.finance.debtTitle || "US public debt", url: debtSignal.url, value: fmtUsd(obs.finance.debtUsd), detail: "" }]
-          : []),
-        ...obs.finance.fx.map((row) => ({
-          title: row.metrics?.pair || row.title,
-          url: row.url,
-          value: row.metrics?.rate != null ? String(row.metrics.rate) : "",
-          detail: row.source,
-        })),
-      ],
-    ),
-    densePanel(
-      "Research",
-      obs.research.papers.slice(0, 16).map((paper) => ({
-        title: paper.title,
-        url: paper.url,
-        value: paper.metrics?.cited_by != null ? `${paper.metrics.cited_by} cites` : "",
-        detail: paper.source,
-      })),
-    ),
-    densePanel(
-      "Attention",
-      obs.knowledge.views.map((row) => ({
-        title: row.title,
-        url: row.url,
-        value: row.metrics?.views != null ? `${Number(row.metrics.views).toLocaleString("en-US")} views` : "",
-        detail: row.source,
-      })),
-    ),
-    densePanel(
-      "Software",
-      [
-        ...obs.tech.repos.map((row) => ({
-          title: row.title,
-          url: row.url,
-          value: row.metrics?.stars != null ? `★ ${row.metrics.stars}` : "",
-          detail: row.source,
-        })),
-        ...obs.tech.advisories.map((row) => ({ title: row.title, url: row.url, value: "advisory", detail: row.source })),
-      ],
-    ),
-    densePanel(
-      "Trials and jobs",
-      [
-        ...obs.health.trials.slice(0, 8).map((row) => ({ title: row.title, url: row.url, value: "trial", detail: "" })),
-        ...obs.health.jobs.slice(0, 10).map((row) => ({
-          title: row.title,
-          url: row.url,
-          value:
-            row.metrics?.min_salary || row.metrics?.max_salary
-              ? `${Number(row.metrics.min_salary || 0).toLocaleString("en-US")}–${Number(row.metrics.max_salary || 0).toLocaleString("en-US")}`
-              : "job",
-          detail: row.source,
-        })),
-      ],
-    ),
-    densePanel(
-      "Orbit",
-      (obs.space.newest || []).map((row) => ({
-        title: row.name,
-        url: row.url,
-        value: row.norad ? `NORAD ${row.norad}` : "",
-        detail: row.epoch ? String(row.epoch).slice(0, 16).replace("T", " ") : "",
-      })),
-    ),
-  ];
+  const worldStories = groupStories(filteredWorldEvents(obs.world)).filter((story) =>
+    queryHit(story.readable?.headline, story.readable?.place, story.readable?.sentence, story.title),
+  );
+  const boards = pullBoards(obs);
+  const worldPanel = worldStories.length
+    ? h("section", { class: "dense-panel dense-world" }, [
+        h("h2", {}, "World stories"),
+        h(
+          "div",
+          { class: "dense-stories" },
+          worldStories.map((story) => storyTile(story)),
+        ),
+      ])
+    : h("section", { class: "dense-panel dense-world" }, [
+        h("h2", {}, "World stories"),
+        h("p", { class: "muted" }, state.windowLoading || !state.selectedWindow ? "Loading world events…" : "No events in this window."),
+      ]);
+  const board = h("div", { class: "dense-board" }, [worldPanel, ...boards]);
 
   if (state.worldMode === "map") {
     const layers = ["all", "events", "quakes", "earth", "science", "other"];
     const pins = filteredPins(obs);
     const selected = pins.find((pin) => pin.id === state.selectedPinId) || pins[0] || null;
-    const rail = h("div", { class: "map-rail" }, boards);
     wrap.append(
       h("div", { class: "map-filters" }, [
         ...layers.map((layer) =>
@@ -953,28 +1041,21 @@ function renderDigest() {
         h("div", { class: "map-main" }, [
           h("div", { id: "world-atlas", class: "world-atlas" }),
           selected
-            ? h("article", { class: "story-card selected" }, [
-                h("p", { class: "kicker" }, selected.layer),
-                h("h3", {}, [h("a", { href: selected.url, target: "_blank", rel: "noreferrer" }, selected.title)]),
-                selected.detail ? h("p", { class: "story-sentence" }, selected.detail) : null,
-                selected.event ? articleCards(selected.event) : null,
-              ])
+            ? selected.event
+              ? storyCard(selected.event, { selected: true })
+              : h("article", { class: "story-card selected" }, [
+                  h("p", { class: "kicker" }, selected.layer),
+                  h("h3", {}, [h("a", { href: selected.url, target: "_blank", rel: "noreferrer" }, selected.title)]),
+                  selected.detail ? h("p", { class: "story-sentence" }, selected.detail) : null,
+                ])
             : null,
           slider,
         ]),
-        rail,
       ]),
     );
+    wrap.append(board);
   } else {
-    const worldPanel = h("section", { class: "dense-panel dense-world" }, [
-      h("h2", {}, "World stories"),
-      h(
-        "div",
-        { class: "dense-stories" },
-        worldStories.slice(0, 24).map((story) => storyCard(story)),
-      ),
-    ]);
-    wrap.append(h("div", { class: "dense-board" }, [worldPanel, ...boards.slice(1)]));
+    wrap.append(board);
     if (slider) wrap.append(slider);
   }
 
