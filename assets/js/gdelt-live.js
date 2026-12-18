@@ -262,6 +262,104 @@ export function hostOf(url) {
   }
 }
 
+const GENERIC_ACTORS = new Set([
+  "actor",
+  "agnostic",
+  "armed gang",
+  "authorities",
+  "business",
+  "citizen",
+  "citizens",
+  "civilian",
+  "civilians",
+  "college",
+  "community",
+  "companies",
+  "company",
+  "criminal",
+  "criminals",
+  "demonstrator",
+  "demonstrators",
+  "employee",
+  "employees",
+  "farmer",
+  "farmers",
+  "gang",
+  "government",
+  "gunmen",
+  "hospital",
+  "investor",
+  "investors",
+  "journalist",
+  "journalists",
+  "media",
+  "militant",
+  "militants",
+  "military",
+  "militia",
+  "muslim",
+  "brahmin",
+  "narco terrorist",
+  "official",
+  "officials",
+  "opposition party",
+  "police",
+  "police officer",
+  "protester",
+  "protesters",
+  "rebel",
+  "rebels",
+  "resident",
+  "residents",
+  "ruling party",
+  "school",
+  "separatist",
+  "separatists",
+  "settlement",
+  "student",
+  "students",
+  "terrorist",
+  "transport worker",
+  "university",
+  "villager",
+  "villagers",
+  "worker",
+  "workers",
+  "ymca",
+]);
+
+const JUNK_ACTORS = new Set(["actor", "agnostic", "criminal", "criminals", "gunmen", "media", "narco terrorist", "terrorist", "transport worker"]);
+
+const ACTION_TAIL =
+  /\s+(?:made a statement|appealed|expressed intent to cooperate|consulted(?: \/ met)?|engaged diplomatically|materially cooperated|provided aid|yielded(?: \/ conceded)?|investigated|demanded|disapproved|rejected(?: \/ refused)?|threatened|protested|exhibited military posture|showed military force|reduced relations|coerced|assaulted|fought|used(?: unconventional)? mass violence)\b[\s\S]*$/i;
+
+function normActor(value) {
+  return String(value || "")
+    .replace(ACTION_TAIL, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function actorsOf(event) {
+  const explicit = [event?.actor1, event?.actor2].map(normActor).filter(Boolean);
+  if (explicit.length) return explicit;
+  const title = String(event?.title || "");
+  const parts = title.split(/\s*[↔⇄]\s*/);
+  if (parts.length >= 2) return [normActor(parts[0]), normActor(parts.slice(1).join(" "))].filter(Boolean);
+  const one = normActor(title);
+  return one ? [one] : [];
+}
+
+/** Generic GDELT actor codes ("MEDIA", "GUNMEN", a literal "Actor") are not a named event. */
+export function isNoisyGdeltEvent(event = {}) {
+  const actors = actorsOf(event);
+  if (!actors.length) return false;
+  if (actors.some((actor) => JUNK_ACTORS.has(actor))) return true;
+  return actors.every((actor) => GENERIC_ACTORS.has(actor));
+}
+
 export function readableEvent(event) {
   const actor1 = titleCaseActor(event.actor1 || "");
   const actor2 = titleCaseActor(event.actor2 || "");
@@ -380,7 +478,10 @@ export function parseExportRows(rows, stamp, limit = 80) {
     });
   }
   scored.sort((a, b) => b.rank - a.rank);
-  return scored.slice(0, limit).map((row) => row.event);
+  return scored
+    .map((row) => row.event)
+    .filter((event) => !isNoisyGdeltEvent(event))
+    .slice(0, limit);
 }
 
 export function parseMentions(rows) {

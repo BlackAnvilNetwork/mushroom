@@ -1,0 +1,380 @@
+/* Observatory-only upgrades. Scoped so other views keep their own layout. */
+
+.observatory {
+  max-width: 100%;
+}
+
+.observatory .wb-changed {
+  margin: 8px 0 0;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel);
+  font-size: 0.92rem;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.observatory .wb-changed b {
+  font-weight: 640;
+}
+
+.observatory .wb-cat {
+  grid-template-columns: minmax(168px, 220px) minmax(0, 1fr);
+  align-items: center;
+}
+
+.observatory .wb-cat-name {
+  grid-column: 1;
+  grid-row: 1;
+}
+
+.observatory .wb-meter,
+.observatory .wb-cat > .wb-track {
+  grid-column: 2;
+  grid-row: 1;
+  width: 100%;
+}
+
+.observatory .wb-cat strong {
+  grid-column: 1;
+  grid-row: 2;
+}
+
+.observatory .wb-cat em {
+  grid-column: 2;
+  grid-row: 2;
+}
+
+.observatory .wb-meter {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  width: 100%;
+}
+
+.observatory .wb-scale {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 0.62rem;
+  letter-spacing: 0.02em;
+}
+
+.observatory .wb-track {
+  height: 12px;
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+}
+
+.observatory .wb-track.wb-hist {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  width: 100%;
+  height: 34px;
+  padding: 2px 2px 0;
+  overflow: hidden;
+  box-sizing: border-box;
+  background:
+    linear-gradient(to right, transparent 49.6%, var(--faint) 49.6%, var(--faint) 50.4%, transparent 50.4%),
+    var(--panel-2);
+}
+
+.observatory .wb-bin {
+  flex: 1 1 0;
+  min-width: 2px;
+  min-height: 0;
+  border-radius: 1px 1px 0 0;
+  background: #ff6d4a;
+}
+
+.observatory .wb-cat.is-gain .wb-bin {
+  background: var(--good);
+}
+
+.observatory .wb-fold {
+  margin-top: 8px;
+  border-top: 1px solid var(--line);
+  padding-top: 6px;
+}
+
+.observatory .wb-fold summary {
+  cursor: pointer;
+  color: var(--muted);
+  font-size: 0.84rem;
+}
+
+.observatory .wb-quiet {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  text-align: left;
+  background: transparent;
+  color: inherit;
+  border: 0;
+  border-top: 1px solid var(--line);
+  padding: 6px 0;
+  cursor: pointer;
+}
+
+.observatory .wb-quiet em {
+  color: var(--muted);
+  font-style: normal;
+  font-size: 0.75rem;
+}
+
+.observatory .wb-badge {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--danger);
+  color: #fff;
+  font-family: var(--mono);
+  font-size: 0.66rem;
+  font-style: normal;
+  letter-spacing: 0.02em;
+  line-height: 1.5;
+  vertical-align: 1px;
+  white-space: nowrap;
+}
+
+.observatory .wb-badge-soon {
+  background: transparent;
+  color: var(--danger);
+  border: 1px solid var(--danger);
+}
+
+.observatory .wb-pick,
+.observatory .wb-row,
+.observatory .wb-cat,
+.observatory .wb-cat strong,
+.observatory .wb-div p {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.observatory .dense-row,
+.observatory .story-tile {
+  min-width: 0;
+  content-visibility: visible;
+}
+
+.observatory .dense-row strong {
+  display: block;
+  overflow: visible;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  -webkit-line-clamp: unset;
+  -webkit-box-orient: unset;
+}
+
+.observatory .dense-row span {
+  display: block;
+  min-width: 0;
+  white-space: normal !important;
+  overflow: visible !important;
+  text-overflow: unset !important;
+  overflow-wrap: anywhere;
+}
+
+.observatory .story-tile a,
+.observatory .story-card h3,
+.observatory .story-card h3 a {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.observatory .obs-card-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 8px 0 2px;
+}
+
+.observatory .dense-board.obs-grouped {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.observatory .obs-group {
+  min-width: 0;
+}
+
+.observatory .obs-group-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  width: 100%;
+  margin: 0 0 6px;
+  padding: 2px 0 6px;
+  background: transparent;
+  color: inherit;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  cursor: pointer;
+  font: inherit;
+  text-align: left;
+}
+
+.observatory .obs-group-head strong {
+  font-size: 0.95rem;
+}
+
+.observatory .obs-group-head span {
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 0.72rem;
+}
+
+.observatory .obs-group.is-collapsed .obs-group-head {
+  margin-bottom: 0;
+  border-bottom: 0;
+}
+
+.observatory .obs-group.is-collapsed .obs-group-grid {
+  display: none;
+}
+
+.observatory .obs-group-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  min-width: 0;
+}
+
+.observatory .obs-group-grid .dense-world {
+  grid-column: 1 / -1;
+}
+
+.observatory:has(#world-atlas) .dense-board,
+.observatory:has(#world-atlas) .obs-card-tools {
+  display: none !important;
+}
+
+.observatory .obs-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  align-items: center;
+  margin: 4px 0 8px;
+  color: var(--muted);
+  font-size: 0.78rem;
+  max-width: 100%;
+}
+
+.observatory .obs-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.observatory .obs-legend i {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  flex: 0 0 auto;
+}
+
+.observatory .obs-legend-note {
+  flex-basis: 100%;
+  color: var(--faint);
+  font-size: 0.74rem;
+  line-height: 1.35;
+}
+
+.observatory .map-main {
+  position: relative;
+  min-width: 0;
+}
+
+.observatory .world-atlas {
+  position: relative;
+  max-width: 100%;
+  max-height: none;
+  overflow: hidden;
+  border-radius: 10px;
+  background: #0b1720;
+}
+
+.observatory .world-atlas svg {
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  max-height: min(70vh, 680px);
+  display: block;
+  cursor: grab;
+  background: #0b1720;
+  touch-action: pan-y;
+}
+
+.observatory .world-atlas svg.is-panning {
+  cursor: grabbing;
+}
+
+.observatory .atlas-label {
+  fill: #d7e4dc;
+  font-family: Outfit, sans-serif;
+  pointer-events: none;
+  paint-order: stroke;
+  stroke: #0b1720;
+  stroke-width: 3px;
+}
+
+.observatory .atlas-cluster {
+  cursor: pointer;
+}
+
+.observatory .atlas-controls {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  z-index: 2;
+}
+
+.observatory .atlas-zoom {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  border: 1px solid #3f6b52;
+  background: rgba(11, 23, 32, 0.88);
+  color: #f4efe4;
+  font: 600 16px/1 Outfit, sans-serif;
+  cursor: pointer;
+}
+
+.observatory .atlas-zoom:hover {
+  border-color: #7dcea0;
+  color: #fff;
+}
+
+@media (max-width: 980px) {
+  .observatory .obs-group-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+@media (max-width: 680px) {
+  .observatory .obs-group-grid,
+  .observatory .obs-group-grid .dense-stories,
+  .observatory .wb-meter {
+    grid-template-columns: 1fr;
+  }
+  .observatory .wb-cat-name,
+  .observatory .wb-meter,
+  .observatory .wb-cat > .wb-track,
+  .observatory .wb-cat strong,
+  .observatory .wb-cat em {
+    grid-column: 1;
+    grid-row: auto;
+  }
+}

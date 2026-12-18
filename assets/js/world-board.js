@@ -10,6 +10,8 @@ import {
   median,
   theilSen,
 } from "./board-stats.js";
+import { isNoisyGdeltEvent } from "./gdelt-live.js";
+import { indexQuakes } from "./observatory.js";
 
 export const DOMAINS = [
   {
@@ -30,7 +32,7 @@ export const DOMAINS = [
     gate: "tight gate",
     cost: "Energy importers and transit insurers, when the event names that exposure.",
     pay: "Defense and rerouted logistics, only when the reading names them.",
-    measure: "Goldstein score on the named event. Negative means more conflictual.",
+    measure: "Conflict score on the named event, from −10 (most hostile) to +10 (most cooperative).",
     alarm: "A false alarm reprices a region that did not move.",
     blind: "Mobilization before contact, and intent.",
     action: "Reprice the named place. Do not treat the headline as a payoff.",
@@ -57,7 +59,7 @@ export const DOMAINS = [
     measure: "24-hour change on the coin, and daily closes where a series was kept.",
     alarm: "You can trade on this, so a false alarm has a cash cost.",
     blind: "Why the price moved, and who is positioned.",
-    action: "Size gradually and state the stop. A spread without a stationarity pass is not a trade.",
+    action: "Size gradually and state the stop. A spread that fails the stability check is not a trade.",
     role: "markets",
   },
   {
@@ -284,19 +286,26 @@ function signedReading(signal, now) {
   }
   if (domain === "culture" && String(signal.sourceId).startsWith("wiki_trend") && num(metrics.change_pct) != null) {
     const value = num(metrics.change_pct);
+    const views = num(metrics.views);
+    const priorViews = views != null && 1 + value / 100 > 0 ? views / (1 + value / 100) : null;
+    const smallBase = Math.abs(value) >= 500 || (priorViews != null && priorViews < 2500 && Math.abs(value) >= 250);
     return {
       id: signal.id,
       title: signal.title,
       url,
       domain,
       value,
-      unit: Math.abs(value) >= 500 ? "% views vs prior day, from a small base" : "% views vs prior day",
+      views,
+      priorViews,
+      smallBase,
+      unit: "% views vs prior day",
       signed: true,
       source: signal.source,
       exposure: exposureFor(signal, domain, value),
     };
   }
   if (domain === "conflict" && num(metrics.goldstein) != null) {
+    if (isNoisyGdeltEvent({ title: signal.title })) return null;
     const value = num(metrics.goldstein);
     return {
       id: signal.id,
@@ -304,7 +313,7 @@ function signedReading(signal, now) {
       url,
       domain,
       value,
-      unit: "Goldstein",
+      unit: "conflict score",
       signed: true,
       source: signal.source,
       exposure: exposureFor(signal, domain, value),
@@ -325,7 +334,8 @@ function signedReading(signal, now) {
       daysLeft: left,
       due: metrics.due,
       rankKey: epss != null && left != null ? epss / Math.max(left, 1) : epss,
-      rankLabel: "EPSS per day until the due date",
+      rankLabel: "exploit chance weighed by days left",
+      rankTip: "EPSS per day until the due date",
       source: signal.source,
       exposure: exposureFor(signal, domain, null),
     };
@@ -341,6 +351,10 @@ function signedReading(signal, now) {
       signed: false,
       hazard: true,
       source: signal.source,
+      lat: num(signal.geo?.lat),
+      lon: num(signal.geo?.lon),
+      time: signal.timestamp || "",
+      sourceId: signal.sourceId || "",
       exposure: exposureFor(signal, "climate", null),
     };
   }
@@ -356,7 +370,24 @@ function dedupeReadings(readings) {
     seen.add(key);
     out.push(reading);
   }
-  return out;
+  const quakes = [];
+  const rest = [];
+  for (const reading of out) {
+    if (reading.domain === "climate" && reading.unit === "magnitude") quakes.push(reading);
+    else rest.push(reading);
+  }
+  if (quakes.length < 2) return [...rest, ...quakes];
+  const index = indexQuakes(
+    quakes.map((reading) => ({
+      title: reading.title,
+      mag: reading.value,
+      lat: reading.lat,
+      lon: reading.lon,
+      time: reading.time,
+      sourceId: reading.sourceId || reading.source || "",
+    })),
+  );
+  return [...rest, ...quakes.filter((_, position) => index.keep.has(position))];
 }
 
 function seriesValues(series) {
@@ -399,17 +430,23 @@ export function buildBoard(signals, seriesPack, now = new Date().toISOString()) 
     }),
   );
   const categories = DOMAINS.map((domain) => {
-    const signed = readings
+    const signedReadings = readings
       .filter((reading) => reading.domain === domain.id && reading.signed)
-      .filter((reading) => reading.domain !== "culture" || Math.abs(reading.value) < 500)
-      .map((reading) => reading.value);
+      .filter((reading) => reading.domain !== "culture" || (Math.abs(reading.value) < 500 && !reading.smallBase));
+    const signed = signedReadings.map((reading) => reading.value);
     const boot = bootstrapMedian(signed, `cat:${domain.id}`);
-    const hazards = readings.filter((reading) => reading.domain === domain.id && reading.hazard).length;
+    const hazardRows = readings.filter((reading) => reading.domain === domain.id && reading.hazard);
+    const spread = domain.id === "conflict" && signed.length ? scoreSpread(signed) : null;
     return {
       ...domain,
       boot,
-      hazards,
-      unit: domain.id === "culture" ? "% views vs prior day" : domain.id === "market" ? "% vs prior day" : domain.id === "conflict" ? "Goldstein" : "",
+      hazards: hazardRows.length,
+      values: signed,
+      spread,
+      maxMag: domain.id === "climate" ? hazardRows.reduce((max, row) => Math.max(max, row.value || 0), 0) : null,
+      maxEpss: domain.id === "cyber" ? hazardRows.reduce((max, row) => (row.value == null ? max : Math.max(max, row.value)), null) : null,
+      overdue: domain.id === "cyber" ? hazardRows.filter((row) => row.daysLeft != null && row.daysLeft < 0).length : 0,
+      unit: domain.id === "culture" ? "% views vs prior day" : domain.id === "market" ? "% vs prior day" : domain.id === "conflict" ? "conflict score" : "",
     };
   });
   const series = seriesPack?.series || [];
@@ -443,6 +480,30 @@ export function buildBoard(signals, seriesPack, now = new Date().toISOString()) 
     seriesNote: seriesPack?.generated_at || "",
     seriesError: seriesPack?.error || "",
   };
+}
+
+function scoreSpread(values) {
+  const sorted = [...values].sort((a, b) => a - b);
+  const floor = sorted.filter((value) => value <= -9.95).length;
+  return { min: sorted[0], max: sorted[sorted.length - 1], floor, n: sorted.length, higher: sorted.length - floor };
+}
+
+function fmtScore(value) {
+  if (value == null || !Number.isFinite(value)) return "—";
+  const rounded = Math.round(value * 10) / 10;
+  const text = Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1);
+  return `${rounded > 0 ? "+" : ""}${text}`;
+}
+
+function histogram(values, bins = 21) {
+  const counts = Array(bins).fill(0);
+  for (const value of values) {
+    const clamped = Math.max(-10, Math.min(10, value));
+    const index = Math.min(bins - 1, Math.max(0, Math.round(((clamped + 10) / 20) * (bins - 1))));
+    counts[index] += 1;
+  }
+  const peak = Math.max(...counts, 1);
+  return counts.map((count) => count / peak);
 }
 
 function fmt(value, digits = 2) {
@@ -492,28 +553,150 @@ function visibleReadings(board, state) {
     });
 }
 
-function barRow(category, onPick) {
+function conflictMeter(category) {
+  const bins = histogram(category.values || []);
+  const spread = category.spread;
+  const track = el("span", {
+    class: "wb-track wb-hist",
+    title: "Each bar is one slice of the conflict score, from −10 most hostile to +10 most cooperative. The technical name for the score is the Goldstein scale.",
+  }, bins.map((share) => el("i", {
+    class: "wb-bin",
+    style: `height:${share ? Math.max(12, share * 100) : 0}%`,
+  })));
+  const higher = spread?.higher || 0;
+  const strong = higher
+    ? `${fmtScore(spread.min)} to ${fmtScore(spread.max)} ${category.unit}`
+    : `${fmtScore(spread?.min)} ${category.unit}`;
+  const em = higher
+    ? `${spread.floor} of ${spread.n} at the most hostile score · ${higher} sit higher, up to ${fmtScore(spread.max)}`
+    : `all ${spread?.n || 0} readings are at the most hostile score`;
+  return { track: el("span", { class: "wb-meter" }, [
+    track,
+    el("span", { class: "wb-scale" }, [el("span", {}, "most hostile"), el("span", {}, "most cooperative")]),
+  ]), strong, em, klass: "is-loss" };
+}
+
+function hazardMeter(category) {
+  if (category.id === "climate" && category.maxMag) {
+    const left = Math.max(6, Math.min(94, (category.maxMag / 10) * 100));
+    return {
+      track: el("span", { class: "wb-track" }, [el("i", { class: "wb-dot", style: `left:${left}%` })]),
+      strong: `M${category.maxMag.toFixed(1)} largest`,
+      em: `${category.hazards} quake${category.hazards === 1 ? "" : "s"} · magnitude has no up or down`,
+      klass: "is-unresolved",
+      title: "Magnitude is a size, not a gain or a loss.",
+    };
+  }
+  if (category.id === "cyber" && category.hazards) {
+    const pct = category.maxEpss == null ? null : category.maxEpss * 100;
+    const left = pct == null ? 8 : Math.max(6, Math.min(94, pct));
+    return {
+      track: el("span", { class: "wb-track" }, [el("i", { class: "wb-dot", style: `left:${left}%` })]),
+      strong: pct == null ? `${category.hazards} open flaws` : `${pct.toFixed(0)}% highest exploit chance`,
+      em: `${category.hazards} open flaws · ${category.overdue || 0} already overdue · no up or down`,
+      klass: "is-unresolved",
+      title: "Exploit chance is a size, not a gain or a loss. The technical name is EPSS.",
+    };
+  }
+  return null;
+}
+
+function signedMeter(category) {
   const boot = category.boot;
   const unresolved = !boot || boot.unresolved;
-  const word = !boot ? "no signed reading" : unresolved ? "unresolved sign" : boot.median > 0 ? "net gain" : boot.median < 0 ? "net loss" : "flat";
+  const word = !boot ? "no signed reading" : unresolved ? "direction unsettled" : boot.median > 0 ? "net gain" : boot.median < 0 ? "net loss" : "flat";
   const scale = boot ? Math.max(Math.abs(boot.lo), Math.abs(boot.hi), Math.abs(boot.median), 1e-6) : 1;
   const left = boot ? 50 + (boot.median / scale) * 46 : 50;
   const lo = boot ? 50 + (boot.lo / scale) * 46 : 50;
   const hi = boot ? 50 + (boot.hi / scale) * 46 : 50;
+  return {
+    track: el("span", { class: "wb-track" }, [
+      el("i", { class: "wb-zero" }),
+      boot ? el("i", { class: "wb-whisker", style: `left:${Math.min(lo, hi)}%;width:${Math.max(Math.abs(hi - lo), 1.5)}%` }) : null,
+      boot ? el("i", { class: "wb-dot", style: `left:${left}%` }) : null,
+    ]),
+    strong: boot ? `${fmt(boot.median)} ${category.unit}` : "—",
+    em: boot ? `${word} · band ${fmt(boot.lo)} to ${fmt(boot.hi)} · n=${boot.n}` : "no signed reading",
+    klass: unresolved ? "is-unresolved" : boot?.median > 0 ? "is-gain" : "is-loss",
+    title: unresolved ? "The size can be real while the direction is not settled." : "",
+  };
+}
+
+function barRow(category, onPick) {
+  const meter = category.id === "conflict" && category.values?.length
+    ? conflictMeter(category)
+    : !category.boot && category.hazards
+      ? hazardMeter(category) || signedMeter(category)
+      : signedMeter(category);
   return el("button", {
     type: "button",
-    class: `wb-cat ${unresolved ? "is-unresolved" : boot?.median > 0 ? "is-gain" : "is-loss"}`,
+    class: `wb-cat ${meter.klass}`,
+    title: meter.title || "",
     onClick: () => onPick(category.id),
   }, [
     el("span", { class: "wb-cat-name" }, category.label),
-    el("span", { class: "wb-track" }, [
-      el("i", { class: "wb-zero" }),
-      boot ? el("i", { class: "wb-whisker", style: `left:${Math.min(lo, hi)}%;width:${Math.abs(hi - lo)}%` }) : null,
-      boot ? el("i", { class: "wb-dot", style: `left:${left}%` }) : null,
-    ]),
-    el("strong", {}, boot ? `${fmt(boot.median)} ${category.unit}` : "—"),
-    el("em", {}, boot ? `${word} · 90% CI ${fmt(boot.lo)} to ${fmt(boot.hi)} · n=${boot.n}` : category.hazards ? `${category.hazards} unsigned readings` : "no signed reading"),
+    meter.track,
+    el("strong", {}, meter.strong),
+    el("em", {}, meter.em),
   ]);
+}
+
+function smallBaseText(reading) {
+  const views = reading.views != null ? `${Math.round(reading.views).toLocaleString("en-US")} views` : "Attention jump";
+  const prior = reading.priorViews != null ? ` from about ${Math.max(1, Math.round(reading.priorViews)).toLocaleString("en-US")} yesterday` : "";
+  return `${views}${prior}`;
+}
+
+function readingValueText(reading) {
+  if (reading.smallBase) return smallBaseText(reading);
+  if (reading.signed) return `${reading.domain === "conflict" ? fmtScore(reading.value) : fmt(reading.value)} ${reading.unit}`;
+  if (reading.due) {
+    const chance = reading.value == null ? "—" : `${(reading.value * 100).toFixed(0)}%`;
+    const when = reading.daysLeft == null ? "" : reading.daysLeft < 0 ? "" : reading.daysLeft === 0 ? " · due today" : ` · ${reading.daysLeft}d left`;
+    return `exploit chance ${chance} · due ${reading.due}${when}`;
+  }
+  return `${reading.value ?? "—"} ${reading.unit}`;
+}
+
+function readingLine(reading, actions) {
+  const word = sideWord(reading);
+  const overdue = reading.daysLeft != null && reading.daysLeft < 0;
+  const dueToday = reading.daysLeft === 0;
+  const tone = word === "gain" ? "is-gain" : word === "loss" || reading.hazard ? "is-loss" : "is-unresolved";
+  return el("div", { class: `wb-row ${tone}` }, [
+    el("button", { type: "button", class: "wb-pick", onClick: () => actions.pick(reading.id) }, reading.title),
+    el("a", { href: reading.url, target: "_blank", rel: "noreferrer" }, "Open"),
+    el("span", {}, [
+      `${word} · ${readingValueText(reading)}`,
+      overdue ? el("span", { class: "wb-badge", title: "The remediation date has already passed." }, `Overdue ${Math.abs(reading.daysLeft)}d`) : null,
+      dueToday ? el("span", { class: "wb-badge wb-badge-soon" }, "Due today") : null,
+    ]),
+    el("em", { title: reading.rankTip || (reading.domain === "conflict" ? "Goldstein scale: −10 most hostile, +10 most cooperative." : "") }, reading.rankLabel || reading.source),
+  ]);
+}
+
+function windowChangedLine(board) {
+  const bits = [];
+  const market = board.categories.find((category) => category.id === "market");
+  const culture = board.categories.find((category) => category.id === "culture");
+  const conflict = board.categories.find((category) => category.id === "conflict");
+  const climate = board.categories.find((category) => category.id === "climate");
+  const cyber = board.categories.find((category) => category.id === "cyber");
+  if (market?.boot) bits.push(`markets ${fmt(market.boot.median)}% on the day${market.boot.unresolved ? ", direction unsettled" : ""}`);
+  if (culture?.boot) bits.push(`attention ${fmt(culture.boot.median)}%${culture.boot.unresolved ? ", direction unsettled" : ""}`);
+  if (conflict?.spread) {
+    const spread = conflict.spread;
+    bits.push(spread.higher
+      ? `conflict scores ${fmtScore(spread.min)} to ${fmtScore(spread.max)}, ${spread.floor} of ${spread.n} at the hostile end`
+      : `conflict scores sit at ${fmtScore(spread.min)}`);
+  }
+  if (climate?.maxMag) bits.push(`largest quake M${climate.maxMag.toFixed(1)}`);
+  if (cyber) {
+    const open = board.readings.filter((reading) => reading.domain === "cyber" && !(reading.daysLeft < 0)).length;
+    const late = board.readings.filter((reading) => reading.domain === "cyber" && reading.daysLeft < 0).length;
+    if (open || late) bits.push(`${open} flaws still before their due date, ${late} already overdue`);
+  }
+  return bits.length ? `${bits.join("; ")}.` : "no signed move in this pull yet.";
 }
 
 export function renderWorldBoard(board, state, actions) {
@@ -530,9 +713,17 @@ export function renderWorldBoard(board, state, actions) {
         el("h2", {}, "Two-sided board"),
         el("p", {}, "Signed readings by domain. Expected value is withheld: this pull has no cost to act and no recorded forward payoff."),
       ]),
-      el("p", { class: "wb-net" }, passed.length ? `${passed.length} spread passed the stationarity gate` : "No spread passed the stationarity gate"),
+      el("p", {
+        class: "wb-net",
+        title: "Stability check: a Dickey–Fuller drift test and a KPSS steadiness test. Both have to pass before a half-life is shown.",
+      }, passed.length ? `${passed.length} spread passed the stability check` : "No spread passed the stability check"),
     ]),
   );
+
+  wrap.append(el("p", { class: "wb-changed" }, [
+    el("b", {}, "What changed this window: "),
+    windowChangedLine(board),
+  ]));
 
   const controls = el("div", { class: "wb-controls" });
   for (const [id, label] of [["both", "Both sides"], ["gain", "Gain only"], ["loss", "Loss only"]]) {
@@ -559,7 +750,25 @@ export function renderWorldBoard(board, state, actions) {
   wrap.append(el("p", { class: "wb-rule" }, "Grey means the sign is unresolved: the size can be real while the direction is not settled. Watch, do not act. Each bar is scaled to its own unit. Bars are not added into one world total."));
 
   const cats = el("section", { class: "wb-panel" }, [el("h3", {}, "Signed reading by domain")]);
-  for (const category of categories) cats.append(barRow(category, actions.setDomain));
+  const activeCategories = categories.filter((category) => category.boot || category.hazards);
+  const quietCategories = categories.filter((category) => !category.boot && !category.hazards);
+  for (const category of activeCategories) cats.append(barRow(category, actions.setDomain));
+  if (quietCategories.length) {
+    const fold = el("details", { class: "wb-fold" }, [
+      el("summary", {}, `${quietCategories.length} domains with no signed reading`),
+    ]);
+    for (const category of quietCategories) {
+      fold.append(el("button", {
+        type: "button",
+        class: "wb-quiet",
+        onClick: () => actions.setDomain(category.id),
+      }, [
+        el("span", {}, category.label),
+        el("em", {}, "No signed reading in this pull"),
+      ]));
+    }
+    cats.append(fold);
+  }
   wrap.append(cats);
 
   const streamPanel = el("section", { class: "wb-panel" }, [
@@ -567,29 +776,38 @@ export function renderWorldBoard(board, state, actions) {
     el("p", { class: "muted" }, state.boardSide === "gain"
       ? "Positive measured moves only. Unsigned hazards stay off this side."
       : state.boardSide === "loss"
-        ? "Negative measured moves, plus unsigned hazards with a due date or a magnitude."
-        : "Named readings. Culture moves of 500% or more stay in this list and out of the culture bar, because a tiny prior-day base inflates the percent."),
+        ? "Negative measured moves, plus unsigned hazards with a due date or a magnitude. Already-overdue flaws are folded below."
+        : "Named readings. Attention jumps off a tiny prior-day base are folded below so a huge percent cannot crowd out the rest."),
   ]);
-  if (!stream.length) streamPanel.append(el("p", { class: "muted" }, "No readings on this side."));
+  const overdue = [];
+  const spikes = [];
+  const main = [];
+  for (const reading of stream) {
+    if (reading.domain === "cyber" && reading.daysLeft != null && reading.daysLeft < 0) overdue.push(reading);
+    else if (reading.smallBase) spikes.push(reading);
+    else main.push(reading);
+  }
+  if (!main.length && !overdue.length && !spikes.length) streamPanel.append(el("p", { class: "muted" }, "No readings on this side."));
   for (const domainId of roleOrder) {
-    const group = stream.filter((reading) => reading.domain === domainId).slice(0, 6);
+    const group = main.filter((reading) => reading.domain === domainId).slice(0, 6);
     if (!group.length) continue;
     const domain = DOMAINS.find((item) => item.id === domainId);
     streamPanel.append(el("h4", { class: "wb-group" }, domain?.label || domainId));
-    for (const reading of group) {
-      const word = sideWord(reading);
-      const value = reading.signed
-        ? `${fmt(reading.value)} ${reading.unit}`
-        : reading.due
-          ? `EPSS ${reading.value == null ? "—" : `${(reading.value * 100).toFixed(2)}%`} · due ${reading.due}${reading.daysLeft == null ? "" : reading.daysLeft < 0 ? ` · overdue by ${Math.abs(reading.daysLeft)} days` : ` · ${reading.daysLeft}d left`}`
-          : `${reading.value ?? "—"} ${reading.unit}`;
-      streamPanel.append(el("div", { class: `wb-row ${word === "gain" ? "is-gain" : word === "loss" || reading.hazard ? "is-loss" : "is-unresolved"}` }, [
-        el("button", { type: "button", class: "wb-pick", onClick: () => actions.pick(reading.id) }, reading.title),
-        el("a", { href: reading.url, target: "_blank", rel: "noreferrer" }, "Open"),
-        el("span", {}, `${word} · ${value}`),
-        el("em", {}, reading.rankLabel || reading.source),
-      ]));
-    }
+    for (const reading of group) streamPanel.append(readingLine(reading, actions));
+  }
+  if (overdue.length) {
+    const fold = el("details", { class: "wb-fold" }, [
+      el("summary", {}, [`Already overdue`, el("span", { class: "wb-badge" }, String(overdue.length))]),
+    ]);
+    for (const reading of overdue.slice(0, 20)) fold.append(readingLine(reading, actions));
+    streamPanel.append(fold);
+  }
+  if (spikes.length) {
+    const fold = el("details", { class: "wb-fold" }, [
+      el("summary", {}, `Attention jumps from a small base · ${spikes.length}`),
+    ]);
+    for (const reading of spikes.slice(0, 12)) fold.append(readingLine(reading, actions));
+    streamPanel.append(fold);
   }
   wrap.append(streamPanel);
 
@@ -601,7 +819,7 @@ export function renderWorldBoard(board, state, actions) {
       ]),
       el("dl", {}, [
         el("dt", {}, "Measured"),
-        el("dd", {}, picked.signed ? `${fmt(picked.value)} ${picked.unit}` : `${picked.value ?? "unsigned"} ${picked.unit}`),
+        el("dd", { title: picked.domain === "conflict" ? "Goldstein scale: −10 most hostile, +10 most cooperative." : picked.rankTip || "" }, readingValueText(picked)),
         el("dt", {}, "Who gains"),
         el("dd", {}, picked.exposure.beneficiary),
         el("dt", {}, "Who pays"),
@@ -615,15 +833,15 @@ export function renderWorldBoard(board, state, actions) {
 
   const trendPanel = el("section", { class: "wb-panel" }, [
     el("h3", {}, "Trend channel"),
-    el("p", { class: "muted" }, "Theil–Sen slope and Mann–Kendall with a Hamed–Rao correction. Dim rows have p above 0.05 or an effective sample below 8. Slope is in the series unit per day."),
+    el("p", { class: "muted" }, "Whether a daily series is steadily rising or falling, and how fast. Dim rows are too noisy or too short to trust."),
   ]);
   const table = el("table", { class: "ledger" }, [
     el("thead", {}, el("tr", {}, [
       el("th", {}, "Signal"),
-      el("th", { class: "num" }, "Slope"),
-      el("th", { class: "num" }, "MK p"),
-      el("th", {}, "Accel"),
-      el("th", { class: "num" }, "n / n*"),
+      el("th", { class: "num", title: "Theil–Sen slope, in the series unit per day. One spike cannot drag it the way a straight-line fit can." }, "Daily drift"),
+      el("th", { class: "num", title: "Mann–Kendall p-value with a Hamed–Rao correction. Under 0.05 means the rise or fall is steady." }, "Steady?"),
+      el("th", { title: "Whether the latest change is speeding up or slowing down." }, "Pace"),
+      el("th", { class: "num", title: "Sample size, and the effective size after neighbors are correlated." }, "Points"),
     ])),
   ]);
   const body = el("tbody");
@@ -642,7 +860,7 @@ export function renderWorldBoard(board, state, actions) {
 
   const skewPanel = el("section", { class: "wb-panel" }, [
     el("h3", {}, "Convexity"),
-    el("p", { class: "muted" }, "Skew of daily changes, with a 90% bootstrap interval. A series under 100 changes is shown and not used to rank."),
+    el("p", { class: "muted" }, "Whether daily changes have a long tail up or down. A series under 100 changes is shown and not used to rank."),
   ]);
   for (const row of board.trends) {
     const skew = row.skew;
@@ -657,17 +875,21 @@ export function renderWorldBoard(board, state, actions) {
 
   const divPanel = el("section", { class: "wb-panel" }, [
     el("h3", {}, "Divergence"),
-    el("p", { class: "muted" }, "Half-life is printed only when the spread passes Dickey–Fuller and KPSS. Nasdaq is absent: no keyless browser series answered."),
+    el("p", { class: "muted" }, "A half-life is shown only when the spread passes the stability check. Nasdaq is absent: no keyless browser series answered."),
   ]);
   for (const pair of board.pairs) {
     const fit = pair.fit;
     divPanel.append(el("article", { class: "wb-div" }, [
       el("h4", {}, pair.title),
       el("p", {}, fit.reason || "No fit."),
-      el("p", {}, `Overlap ${fit.days?.length || 0} days. Spread z ${fit.z == null ? "—" : fit.z.toFixed(2)}σ. Dickey–Fuller t ${fit.adf?.t == null ? "—" : fit.adf.t.toFixed(2)} (needs below −2.86). KPSS ${fit.kpss?.stat == null ? "—" : fit.kpss.stat.toFixed(3)} (needs below 0.463).`),
+      el("p", {}, [
+        `Overlap ${fit.days?.length || 0} days. Distance from the usual gap: ${fit.z == null ? "—" : `${fit.z.toFixed(2)}σ`}. `,
+        el("span", { title: "Dickey–Fuller unit-root test. The 5% line is −2.86." }, `Drift check ${fit.adf?.t == null ? "—" : fit.adf.t.toFixed(2)} (needs to be below −2.86). `),
+        el("span", { title: "KPSS steadiness test. The 5% line is 0.463." }, `Steadiness check ${fit.kpss?.stat == null ? "—" : fit.kpss.stat.toFixed(3)} (needs to be below 0.463).`),
+      ]),
       fit.ok
-        ? el("p", {}, `Half-life ${fit.ou.halfLife.toFixed(1)} days. Target z=0. Stop if z moves beyond ${fit.stop.toFixed(2)}. First-half half-life ${fit.halfLifeFirst?.toFixed?.(1) ?? "—"}, second half ${fit.halfLifeSecond?.toFixed?.(1) ?? "—"}.`)
-        : el("p", {}, "Half-life withheld. A large z on a spread that failed the gate is not a clock."),
+        ? el("p", {}, `Half-life ${fit.ou.halfLife.toFixed(1)} days, the time to close half the gap. Target is a gap of zero. Stop if the gap moves past ${fit.stop.toFixed(2)}. First half ${fit.halfLifeFirst?.toFixed?.(1) ?? "—"} days, second half ${fit.halfLifeSecond?.toFixed?.(1) ?? "—"}.`)
+        : el("p", {}, "Half-life withheld. A wide gap that failed the stability check is not a countdown."),
     ]));
   }
   wrap.append(divPanel);
@@ -696,11 +918,12 @@ export function renderWorldBoard(board, state, actions) {
 
   wrap.append(el("details", { class: "wb-glossary" }, [
     el("summary", {}, "Glossary"),
-    el("p", {}, "Unresolved sign: the size is real but the direction is not settled. Watch, do not act."),
-    el("p", {}, "Theil–Sen slope: the median of pairwise slopes. One spike cannot drag it the way a straight-line fit can."),
-    el("p", {}, "Mann–Kendall p: whether the series is monotone. The Hamed–Rao correction shrinks the effective sample when neighbors are correlated."),
-    el("p", {}, "Half-life: how many days the spread takes to close half the gap, and only after the stationarity gate."),
-    el("p", {}, "Unsigned: the reading has a size and no direction. Quake magnitude and an exploited flaw are unsigned until a holder is named."),
+    el("p", {}, "Direction unsettled: the size is real but the up-or-down call is not settled. Watch, do not act."),
+    el("p", {}, "Daily drift: the typical day-to-day slope. One spike cannot drag it the way a straight-line fit can."),
+    el("p", {}, "Steady?: whether the rise or fall keeps pointing the same way. Under 0.05 is steady enough to trust."),
+    el("p", {}, "Half-life: how many days the gap takes to close halfway, and only after the stability check."),
+    el("p", {}, "Unsigned: the reading has a size and no direction. Quake magnitude and an open flaw are unsigned until a holder is named."),
+    el("p", {}, "Technical names, if you want them: conflict score is the Goldstein scale; the stability check is a Dickey–Fuller test plus a KPSS test."),
   ]));
 
   if (board.seriesError) wrap.append(el("p", { class: "muted" }, board.seriesError));
