@@ -2787,7 +2787,10 @@ adapter({
       if (!Array.isArray(rows) && json.PropertyTable?.Properties) rows = json.PropertyTable.Properties;
       if (!Array.isArray(rows)) rows = [json];
       return rows.slice(0, 12).map((row, index) => {
-        const title = row.title || row.name || row.display_name || row.displayName || row.pref_name || row.scientificName || row.common_name || row.product_description || row.incident_name || row.id || row.CID || `NWS active alerts: Arizona ${index + 1}`;
+        const props = row.properties || {};
+        const area = String(props.areaDesc || "").split(";")[0].trim();
+        const headline = String(props.headline || props.event || "").replace(/\s+/g, " ").trim();
+        const title = headline || [props.event, area].filter(Boolean).join(" · ") || `NWS alert · Arizona ${index + 1}`;
         const summary = clip(row.summary || row.description || row.comment || row.status || row.place || "", 240);
         return {
           title: String(title).slice(0, 220),
@@ -2817,7 +2820,10 @@ adapter({
       if (!Array.isArray(rows) && json.PropertyTable?.Properties) rows = json.PropertyTable.Properties;
       if (!Array.isArray(rows)) rows = [json];
       return rows.slice(0, 12).map((row, index) => {
-        const title = row.title || row.name || row.display_name || row.displayName || row.pref_name || row.scientificName || row.common_name || row.product_description || row.incident_name || row.id || row.CID || `NWS active alerts: California ${index + 1}`;
+        const props = row.properties || {};
+        const area = String(props.areaDesc || "").split(";")[0].trim();
+        const headline = String(props.headline || props.event || "").replace(/\s+/g, " ").trim();
+        const title = headline || [props.event, area].filter(Boolean).join(" · ") || `NWS alert · California ${index + 1}`;
         const summary = clip(row.summary || row.description || row.comment || row.status || row.place || "", 240);
         return {
           title: String(title).slice(0, 220),
