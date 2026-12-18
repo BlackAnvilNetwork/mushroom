@@ -257,7 +257,31 @@ main { padding: 0 22px 28px; max-width: 1440px; margin: 0 auto; }
 }
 .status-ok { color: var(--good); }
 .status-snapshot, .status-pending { color: var(--info); }
-.status-degraded, .status-error { color: var(--danger); }
+.status-degraded, .status-error, .status-missing { color: var(--danger); }
+.status-silent { color: var(--faint); margin-left: 6px; }
+.health-silent { border-style: dashed; opacity: 0.92; }
+.coverage-strip .coverage-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  align-items: baseline;
+  margin-bottom: 10px;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+.coverage-strip .coverage-head strong { color: var(--ink); font-family: var(--mono); font-size: 0.8rem; }
+.coverage-pillars { display: flex; flex-wrap: wrap; gap: 6px; }
+.desk-rundown-grid {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  margin-top: 10px;
+}
+.desk-rundown-col h3 { font-size: 0.95rem; margin: 0 0 6px; }
+.desk-rundown-col ol { margin: 0; padding-left: 1.1rem; font-size: 0.82rem; color: var(--muted); }
+.desk-rundown-col li { margin: 4px 0; }
+.desk-rundown-col a { color: var(--accent); }
+.health-overview h2 { margin-top: 0; }
 .load-more { margin: 14px auto; display: block; }
 .empty { padding: 24px; color: var(--muted); }
 .chart figcaption { display: flex; flex-direction: column; gap: 4px; margin-bottom: 8px; }

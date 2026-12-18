@@ -36,7 +36,7 @@ const state = {
   sort: "score",
   window: "all",
   view: location.hash.replace("#", "") || "digest",
-  pageSize: 60,
+  pageSize: 100,
   cacheMode: "memory",
   nextSweep: Date.now() + SWEEP_MS,
   sweeping: false,
@@ -420,9 +420,133 @@ function statCell(label, value, note) {
   return h("div", { class: "stat" }, [h("span", {}, label), h("b", {}, value), h("small", {}, note)]);
 }
 
+function countByPillar(signals) {
+  const counts = Object.fromEntries(PILLARS.map((pillar) => [pillar.id, 0]));
+  for (const signal of signals) {
+    if (counts[signal.categoryId] != null) counts[signal.categoryId] += 1;
+  }
+  return counts;
+}
+
+function adapterHealthStatus(adapter) {
+  const row = state.health.get(adapter.id);
+  if (!row || row.status === "pending") return "missing";
+  if (row.status === "ok" || row.status === "snapshot") return row.status;
+  if (row.status === "degraded" || row.status === "error") return "error";
+  return "missing";
+}
+
+function adapterIsSilent(adapter) {
+  return !(state.bySource.get(adapter.id) || []).length;
+}
+
+function agentDigestExport(digest) {
+  const payload = {
+    generated_at: digest.generated_at,
+    window_minutes: digest.window_minutes,
+    headline: digest.headline,
+    briefing: digest.briefing,
+    categories: digest.categories,
+    alerts: digest.alerts,
+    opportunities: digest.opportunities,
+    movers: digest.movers,
+    stats: digest.stats,
+  };
+  if (digest.coverage) payload.coverage = digest.coverage;
+  if (digest.analysis) payload.analysis = digest.analysis;
+  if (digest.gdelt) payload.gdelt = digest.gdelt;
+  return payload;
+}
+
+function buildSignalIndexExport() {
+  const digest = state.digest || buildDigest(state.signals, [...state.health.values()]);
+  const bySource = {};
+  for (const adapter of ADAPTERS) bySource[adapter.id] = (state.bySource.get(adapter.id) || []).length;
+  for (const [id, list] of state.bySource) {
+    if (bySource[id] == null) bySource[id] = list.length;
+  }
+  return {
+    generated_at: digest.generated_at || state.seedGeneratedAt || new Date().toISOString(),
+    count: state.signals.length,
+    bySource,
+    sample: state.signals.slice(0, 200).map((signal) => ({
+      id: signal.id,
+      title: signal.title,
+      url: signal.url,
+    })),
+  };
+}
+
+function renderExploreCoverage(visibleCount, totalCount) {
+  const pillars = countByPillar(state.signals);
+  const strip = h("section", { class: "coverage-strip panel tight" }, [
+    h("div", { class: "coverage-head" }, [
+      h("span", {}, "Coverage"),
+      h(
+        "strong",
+        {},
+        `${visibleCount.toLocaleString("en-US")} visible · ${totalCount.toLocaleString("en-US")} total`,
+      ),
+    ]),
+    h(
+      "div",
+      { class: "coverage-pillars" },
+      PILLARS.map((pillar) =>
+        h("span", { class: `pill pillar-${pillar.id}` }, `${pillar.label} ${pillars[pillar.id].toLocaleString("en-US")}`),
+      ),
+    ),
+  ]);
+  return strip;
+}
+
+function renderDeskRundown() {
+  const section = h("section", { class: "desk-rundown panel tight" }, [
+    h("h2", {}, "Desk rundown"),
+    h("p", { class: "muted" }, "Top scored titles per desk — switch Desk to drill in."),
+  ]);
+  const grid = h("div", { class: "desk-rundown-grid" });
+  for (const pillar of PILLARS) {
+    const top = state.signals
+      .filter((signal) => signal.categoryId === pillar.id)
+      .sort((a, b) => b.score - a.score || Date.parse(b.timestamp) - Date.parse(a.timestamp))
+      .slice(0, 3);
+    grid.append(
+      h("article", { class: `desk-rundown-col pillar-${pillar.id}` }, [
+        h("h3", {}, pillar.label),
+        h(
+          "ol",
+          {},
+          top.length
+            ? top.map((signal) =>
+                h("li", {}, [
+                  signal.url
+                    ? h(
+                        "a",
+                        {
+                          href: signal.url,
+                          target: "_blank",
+                          rel: "noreferrer",
+                          onClick: (event) => event.stopPropagation(),
+                        },
+                        signal.title,
+                      )
+                    : signal.title,
+                ]),
+              )
+            : [h("li", { class: "muted" }, "No signals yet")],
+        ),
+      ]),
+    );
+  }
+  section.append(grid);
+  return section;
+}
+
 function renderExplore() {
   const rows = visibleSignals();
   const shown = rows.slice(0, state.pageSize);
+  const total = state.signals.length;
+  const hiddenByFilters = total - rows.length;
   const wrap = h("div", { class: "view" });
   const sources = [...new Set(state.signals.map((signal) => signal.sourceId))].sort();
   const controls = h("div", { class: "filters" }, [
@@ -434,7 +558,7 @@ function renderExplore() {
         state.pillar,
         (value) => {
           state.pillar = value;
-          state.pageSize = 60;
+          state.pageSize = 100;
         },
       ),
     ]),
@@ -446,7 +570,7 @@ function renderExplore() {
         state.source,
         (value) => {
           state.source = value;
-          state.pageSize = 60;
+          state.pageSize = 100;
         },
       ),
     ]),
@@ -478,15 +602,25 @@ function renderExplore() {
         state.window,
         (value) => {
           state.window = value;
-          state.pageSize = 60;
+          state.pageSize = 100;
         },
       ),
     ]),
   ]);
   wrap.append(h("div", { class: "view-head" }, [h("h1", {}, "Signal explorer"), h("p", {}, `${rows.length.toLocaleString("en-US")} match${rows.length === 1 ? "" : "es"}`)]));
+  wrap.append(renderExploreCoverage(rows.length, total));
   wrap.append(controls);
+  if (state.pillar === "all" && !state.query.trim()) {
+    wrap.append(renderDeskRundown());
+  }
   const list = h("div", { class: "feed" });
-  if (!shown.length) list.append(h("p", { class: "empty" }, "Nothing in this slice. Clear a filter or wait for the next sweep."));
+  if (!shown.length) {
+    const empty =
+      hiddenByFilters > 0
+        ? `Nothing in this slice. ${hiddenByFilters.toLocaleString("en-US")} signal${hiddenByFilters === 1 ? "" : "s"} hidden by current filters — clear Desk, Source, Window, or search.`
+        : "Nothing in this slice. Clear a filter or wait for the next sweep.";
+    list.append(h("p", { class: "empty" }, empty));
+  }
   for (const signal of shown) list.append(signalCard(signal));
   wrap.append(list);
   if (rows.length > shown.length) {
@@ -497,7 +631,7 @@ function renderExplore() {
           type: "button",
           class: "load-more",
           onClick: () => {
-            state.pageSize += 60;
+            state.pageSize += 100;
             render();
           },
         },
@@ -595,14 +729,34 @@ function renderSources() {
   wrap.append(
     h("div", { class: "view-head" }, [
       h("h1", {}, "Source directory"),
-      h("p", {}, `${filtered.length} of ${catalog.length} verified sources. Live adapters are marked on the health strip.`),
+      h("p", {}, `${filtered.length} of ${catalog.length} verified sources · adapter health reflects in-memory pulls, not the catalog probe alone.`),
     ]),
   );
   const waves = adapterWaveCounts();
   const browserCount = ADAPTERS.filter((adapter) => adapter.delivery === "browser_direct").length;
+  let adaptersWithSignals = 0;
+  let adaptersSilent = 0;
+  let adaptersDegraded = 0;
+  for (const adapter of ADAPTERS) {
+    if ((state.bySource.get(adapter.id) || []).length) adaptersWithSignals += 1;
+    else adaptersSilent += 1;
+    const row = state.health.get(adapter.id);
+    if (row?.status === "degraded" || row?.status === "error") adaptersDegraded += 1;
+  }
+  wrap.append(
+    h("section", { class: "panel tight health-overview" }, [
+      h("h2", {}, "Adapter health"),
+      h("p", { class: "muted" }, "Every wired adapter — status from this browser session (ok · snapshot · error · missing). Silent = zero signals in memory."),
+      h("section", { class: "stat-strip" }, [
+        statTile(adaptersWithSignals.toLocaleString("en-US"), "With signals"),
+        statTile(adaptersSilent.toLocaleString("en-US"), "Silent"),
+        statTile(adaptersDegraded.toLocaleString("en-US"), "Degraded"),
+        statTile(ADAPTERS.length.toLocaleString("en-US"), "Wired total"),
+      ]),
+    ]),
+  );
   wrap.append(
     h("section", { class: "stat-strip" }, [
-      statTile(ADAPTERS.length.toLocaleString("en-US"), "Wired adapters"),
       statTile(waves.core.toLocaleString("en-US"), "Core"),
       statTile(waves.wave2.toLocaleString("en-US"), "Wave 2"),
       statTile(waves.wave3.toLocaleString("en-US"), "Wave 3"),
@@ -660,19 +814,22 @@ function renderSources() {
   const ordered = [...ADAPTERS].sort((a, b) => a.name.localeCompare(b.name));
   for (const adapter of ordered) {
     const row = state.health.get(adapter.id);
-    const status = row?.status || "pending";
+    const status = adapterHealthStatus(adapter);
+    const silent = adapterIsSilent(adapter);
+    const signalCount = (state.bySource.get(adapter.id) || []).length;
     const remain = row?.fetchedAt ? adapter.ttlMinutes * 60000 - (Date.now() - Date.parse(row.fetchedAt)) : null;
     wired.append(
-      h("article", { class: `health health-${status}` }, [
+      h("article", { class: `health health-${status}${silent ? " health-silent" : ""}` }, [
         h("header", {}, [
           h("strong", {}, adapter.name),
           h("span", { class: `status status-${status}` }, status),
+          silent ? h("span", { class: "status status-silent" }, "silent") : null,
         ]),
         h("p", {}, [
           `${adapter.categoryLabel} · ${adapterWave(adapter)} · cache ${adapter.ttlMinutes}m · ${adapter.delivery === "browser_direct" ? "browser" : "snapshot"}`,
         ]),
         h("p", { class: "muted" }, [
-          row?.count != null ? `${row.count} signals` : "not loaded",
+          signalCount ? `${signalCount} signals in memory` : "silent — 0 signals in memory",
           row?.latencyMs != null ? ` · ${row.latencyMs} ms` : "",
           remain != null ? ` · ${remain > 0 ? `${fmtClock(remain)} left` : "due"}` : "",
           row?.error ? ` · ${row.error}` : "",
@@ -691,7 +848,12 @@ function renderSources() {
       ]),
     );
   }
-  wrap.append(h("section", {}, [h("h2", {}, `Wired adapters · ${ADAPTERS.length} (core ${waves.core} · wave2 ${waves.wave2} · wave3 ${waves.wave3})`), wired]));
+  wrap.append(
+    h("section", {}, [
+      h("h2", {}, `All wired adapters · ${ADAPTERS.length} (core ${waves.core} · wave2 ${waves.wave2} · wave3 ${waves.wave3})`),
+      wired,
+    ]),
+  );
 
   const table = h("div", { class: "directory" });
   for (const source of filtered) {
@@ -872,7 +1034,7 @@ function renderAgent() {
   wrap.append(
     h("div", { class: "view-head" }, [
       h("h1", {}, "Agent toolkit"),
-      h("p", {}, "Copy the current 15-minute digest, or fetch the static JSON that ships with the site."),
+      h("p", {}, "Copy the in-browser digest export, the full signal index sample, or fetch static JSON — including windows/current.json for the committed slice and Deep now live bulk queries."),
     ]),
   );
   const briefing = digest.briefing || {};
@@ -886,7 +1048,16 @@ function renderAgent() {
     );
   }
   const actions = h("div", { class: "agent-actions" }, [
-    h("button", { type: "button", onClick: () => copyText(JSON.stringify(digest, null, 2), "Digest JSON copied") }, "Copy digest JSON"),
+    h(
+      "button",
+      { type: "button", onClick: () => copyText(JSON.stringify(agentDigestExport(digest), null, 2), "Digest export copied") },
+      "Copy digest export",
+    ),
+    h(
+      "button",
+      { type: "button", onClick: () => copyText(JSON.stringify(buildSignalIndexExport(), null, 2), "Signal index copied") },
+      "Copy full signal index",
+    ),
     h("button", { type: "button", onClick: () => copyText(digestMarkdown(digest), "Markdown copied") }, "Copy Markdown"),
     h("button", { type: "button", onClick: () => copyText(digestPrompt(digest), "Prompt copied") }, "Copy briefing prompt"),
   ]);
@@ -906,7 +1077,17 @@ function renderAgent() {
   ]) {
     links.append(h("li", {}, [h("a", { href, target: "_blank", rel: "noreferrer" }, label), h("code", {}, href.replace("./", ""))]));
   }
-  wrap.append(h("section", { class: "panel" }, [h("h2", {}, "Static JSON"), links]));
+  wrap.append(
+    h("section", { class: "panel" }, [
+      h("h2", {}, "Static JSON"),
+      h(
+        "p",
+        { class: "muted" },
+        "Use windows/current.json for the frozen 15-minute payload; open Deep now for live archive slices against this window.",
+      ),
+      links,
+    ]),
+  );
   const pre = h("pre", { class: "digest-preview" }, digest.headline);
   wrap.append(h("section", { class: "panel" }, [h("h2", {}, "Headline in this browser"), pre]));
   return wrap;
@@ -997,13 +1178,13 @@ function bindShell() {
     state.query = input.value;
     state.view = "explore";
     location.hash = "explore";
-    state.pageSize = 60;
+    state.pageSize = 100;
     render();
   });
   const onSearchInput = () => {
     state.query = input.value;
     if (state.view === "explore") {
-      state.pageSize = 60;
+      state.pageSize = 100;
       scheduleRender();
     }
   };
