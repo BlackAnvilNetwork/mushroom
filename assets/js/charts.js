@@ -1,7 +1,27 @@
 /** Statistical charts computed from the same book as the briefing. */
 
-import { esc, fmtPct, fmtUsd } from "./util.js";
+import { esc, fmtPct, fmtUsd, PILLARS } from "./util.js";
 import { analyze } from "./stats.js";
+
+const QUAKE_SOURCE_IDS = new Set([
+  "usgs_all_day",
+  "usgs_all_week",
+  "usgs_sig_month",
+  "usgs_m45_month",
+  "usgs_comcat_m25",
+  "quake_emsc",
+]);
+
+function num(value) {
+  const n = Number(value);
+  return Number.isFinite(n) ? n : null;
+}
+
+function normalizeHealth(health) {
+  if (!health) return [];
+  if (health instanceof Map) return [...health.values()];
+  return Array.isArray(health) ? health : [];
+}
 
 function figure(title, note, body) {
   return `<figure class="chart">
@@ -17,16 +37,187 @@ function empty(message) {
   return `<p class="chart-empty">${esc(message)}</p>`;
 }
 
-export function renderCharts(signals) {
+export function renderCharts(signals, health) {
   const book = analyze(signals);
-  return [
+  const healthRows = normalizeHealth(health);
+  const charts = [
+    deskCoverageChart(signals),
+    sourceVolumeChart(signals),
     returnHistogram(book),
     regimeChart(book),
     tvlChart(book),
     curveChart(book),
     basisChart(book),
     energyChart(book),
-  ].join("");
+    quakeMagnitudeStrip(signals),
+    tagFrequencyChart(signals),
+  ];
+  if (healthRows.length) charts.push(healthMixChart(healthRows));
+  return charts.join("");
+}
+
+function deskCoverageChart(signals) {
+  const counts = Object.fromEntries(PILLARS.map((pillar) => [pillar.id, 0]));
+  for (const signal of signals) {
+    if (counts[signal.categoryId] != null) counts[signal.categoryId] += 1;
+  }
+  const rows = PILLARS.map((pillar) => ({ label: pillar.label, count: counts[pillar.id] }));
+  const max = Math.max(1, ...rows.map((row) => row.count));
+  const total = signals.length;
+  if (!total) return figure("Desk coverage", "All six pillars.", empty("No signals loaded."));
+  const width = 720;
+  const height = 200;
+  const gap = 8;
+  const barW = (width - 20) / rows.length - gap;
+  const bars = rows
+    .map((row, index) => {
+      const h = (row.count / max) * 120;
+      const x = 10 + index * (barW + gap);
+      const y = 146 - h;
+      return `<rect x="${x}" y="${y}" width="${barW}" height="${Math.max(h, 1)}" rx="3" fill="#7eb6ff"></rect>
+        <text x="${x + barW / 2}" y="${Math.max(14, y - 6)}" text-anchor="middle" class="chart-value">${row.count}</text>
+        <text x="${x + barW / 2}" y="176" text-anchor="middle" class="chart-tick">${esc(row.label)}</text>`;
+    })
+    .join("");
+  const note = `${total} signals across ${rows.filter((row) => row.count > 0).length} desks with data.`;
+  return figure("Desk coverage", note, `<svg viewBox="0 0 ${width} ${height}" role="img" aria-label="${esc(note)}">${bars}</svg>`);
+}
+
+function sourceVolumeChart(signals) {
+  const groups = new Map();
+  for (const signal of signals) {
+    const key = signal.sourceId || "unknown";
+    if (!groups.has(key)) groups.set(key, { sourceId: key, label: signal.source || key, count: 0 });
+    groups.get(key).count += 1;
+  }
+  const rows = [...groups.values()].sort((a, b) => b.count - a.count).slice(0, 12);
+  if (!rows.length) return figure("Source volume", "Top feeds by row count.", empty("No sources."));
+  const max = rows[0].count;
+  const width = 720;
+  const rowH = 28;
+  const height = rows.length * rowH + 8;
+  const labelW = 200;
+  const barMax = 420;
+  const bars = rows
+    .map((row, index) => {
+      const y = 6 + index * rowH;
+      const bar = (row.count / max) * barMax;
+      const name = row.label.length > 26 ? `${row.label.slice(0, 25)}…` : row.label;
+      return `<text x="0" y="${y + 16}" class="chart-label">${esc(name)}</text>
+        <rect x="${labelW}" y="${y + 4}" width="${Math.max(bar, 2)}" height="14" rx="3" fill="#c9a86a"></rect>
+        <text x="${labelW + bar + 8}" y="${y + 16}" class="chart-value">${row.count}</text>`;
+    })
+    .join("");
+  const note = `Top ${rows.length} sourceIds of ${groups.size} in memory.`;
+  return figure("Source volume", note, `<svg viewBox="0 0 ${width} ${height}" role="img" aria-label="${esc(note)}">${bars}</svg>`);
+}
+
+function quakeMagnitudeStrip(signals) {
+  const seen = new Set();
+  const quakes = [];
+  for (const signal of signals) {
+    if (!QUAKE_SOURCE_IDS.has(signal.sourceId)) continue;
+    const magnitude = num(signal.metrics?.magnitude);
+    if (magnitude == null) continue;
+    const key = signal.id || `${signal.sourceId}:${signal.title}:${magnitude}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    quakes.push({ magnitude, sourceId: signal.sourceId });
+  }
+  if (!quakes.length) return figure("Quake magnitudes", "USGS and EMSC feeds.", empty("No magnitude metrics."));
+  quakes.sort((a, b) => b.magnitude - a.magnitude);
+  const show = quakes.slice(0, 24);
+  const minMag = Math.min(2.5, ...show.map((row) => row.magnitude));
+  const maxMag = Math.max(4, ...show.map((row) => row.magnitude));
+  const span = Math.max(0.5, maxMag - minMag);
+  const width = 720;
+  const height = 96;
+  const strips = show
+    .map((row, index) => {
+      const x = 10 + ((row.magnitude - minMag) / span) * 660;
+      const y = 18 + (index % 3) * 22;
+      const severe = row.magnitude >= 6.5;
+      return `<circle cx="${x}" cy="${y}" r="5" fill="${severe ? "#ff6d4a" : "#f08a5d"}"></circle>`;
+    })
+    .join("");
+  const peak = quakes[0].magnitude;
+  const note = `n=${quakes.length} events with magnitude (USGS/EMSC). Peak M${peak.toFixed(1)}. Dot position is magnitude on the strip.`;
+  return figure(
+    "Quake magnitudes",
+    note,
+    `<svg viewBox="0 0 ${width} ${height}" role="img" aria-label="${esc(note)}">
+      <line x1="10" y1="76" x2="710" y2="76" class="chart-axis"></line>
+      <text x="10" y="90" class="chart-tick">M${minMag.toFixed(1)}</text>
+      <text x="710" y="90" text-anchor="end" class="chart-tick">M${maxMag.toFixed(1)}</text>
+      ${strips}
+    </svg>`,
+  );
+}
+
+function tagFrequencyChart(signals) {
+  const counts = new Map();
+  for (const signal of signals) {
+    for (const tag of signal.tags || []) {
+      const key = String(tag).trim().toLowerCase();
+      if (!key) continue;
+      counts.set(key, (counts.get(key) || 0) + 1);
+    }
+  }
+  const rows = [...counts.entries()]
+    .map(([tag, count]) => ({ tag, count }))
+    .sort((a, b) => b.count - a.count)
+    .slice(0, 15);
+  if (!rows.length) return figure("Tag frequency", "signal.tags across the book.", empty("No tags on signals."));
+  const max = rows[0].count;
+  const width = 720;
+  const rowH = 26;
+  const height = rows.length * rowH + 8;
+  const bars = rows
+    .map((row, index) => {
+      const y = 6 + index * rowH;
+      const bar = (row.count / max) * 380;
+      const label = row.tag.length > 22 ? `${row.tag.slice(0, 21)}…` : row.tag;
+      return `<text x="0" y="${y + 16}" class="chart-label">#${esc(label)}</text>
+        <rect x="150" y="${y + 4}" width="${Math.max(bar, 2)}" height="14" rx="3" fill="#9b8cff"></rect>
+        <text x="${158 + bar}" y="${y + 16}" class="chart-value">${row.count}</text>`;
+    })
+    .join("");
+  const note = `Top ${rows.length} tags of ${counts.size} distinct values.`;
+  return figure("Tag frequency", note, `<svg viewBox="0 0 ${width} ${height}" role="img" aria-label="${esc(note)}">${bars}</svg>`);
+}
+
+function healthMixChart(healthRows) {
+  const buckets = { ok: 0, snapshot: 0, degraded: 0, error: 0 };
+  for (const row of healthRows) {
+    const status = row.status || "error";
+    if (status === "ok") buckets.ok += 1;
+    else if (status === "snapshot") buckets.snapshot += 1;
+    else if (status === "degraded") buckets.degraded += 1;
+    else buckets.error += 1;
+  }
+  const rows = [
+    { label: "ok", count: buckets.ok, fill: "#7dcea0" },
+    { label: "snapshot", count: buckets.snapshot, fill: "#7eb6ff" },
+    { label: "degraded", count: buckets.degraded, fill: "#e4b15a" },
+    { label: "error", count: buckets.error, fill: "#ff6d4a" },
+  ].filter((row) => row.count > 0);
+  const total = healthRows.length;
+  const max = Math.max(1, ...rows.map((row) => row.count));
+  const width = 720;
+  const rowH = 36;
+  const height = rows.length * rowH + 12;
+  const bars = rows
+    .map((row, index) => {
+      const y = 8 + index * rowH;
+      const bar = (row.count / max) * 480;
+      const pct = Math.round((100 * row.count) / total);
+      return `<text x="0" y="${y + 20}" class="chart-label">${row.label}</text>
+        <rect x="110" y="${y + 6}" width="${bar}" height="16" rx="3" fill="${row.fill}"></rect>
+        <text x="${118 + bar}" y="${y + 20}" class="chart-value">${row.count} (${pct}%)</text>`;
+    })
+    .join("");
+  const note = `${total} adapter health rows in memory.`;
+  return figure("Adapter health mix", note, `<svg viewBox="0 0 ${width} ${height}" role="img" aria-label="${esc(note)}">${bars}</svg>`);
 }
 
 function returnHistogram(book) {
