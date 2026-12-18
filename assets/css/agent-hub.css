@@ -1,0 +1,602 @@
+/* Mushroom v3 — Agent Hub (#agent) Styles
+   Uses native Mushroom design-system tokens for dark & light theme parity. */
+
+.ah-view {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+.ah-hero {
+  background: var(--surface-1, var(--panel));
+  border: 1px solid var(--border-hairline, var(--line));
+  border-radius: 14px;
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.ah-hero-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.ah-hero-title {
+  min-width: 0;
+  flex: 1 1 320px;
+}
+
+.ah-eyebrow {
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  color: var(--accent);
+  margin-bottom: 4px;
+}
+
+.ah-hero h1 {
+  margin: 0 0 6px;
+  font-size: clamp(1.4rem, 2.5vw, 1.85rem);
+  line-height: 1.15;
+  color: var(--text-primary, var(--text));
+}
+
+.ah-subtitle {
+  margin: 0;
+  color: var(--text-secondary, var(--muted));
+  font-size: 0.92rem;
+  line-height: 1.45;
+  max-width: 72ch;
+}
+
+.ah-hero-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.ah-chip-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--border-strong, var(--line));
+  background: var(--surface-2, var(--bg-2));
+  color: var(--text-primary, var(--text));
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 12px;
+  text-decoration: none;
+  transition: border-color 140ms ease, background 140ms ease;
+}
+
+.ah-chip-link:hover {
+  border-color: var(--accent);
+  background: var(--surface-hover);
+}
+
+.ah-chip-link-accent {
+  border-color: var(--border-accent, var(--accent));
+  color: var(--accent);
+}
+
+.ah-telemetry-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.ah-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 11px;
+  border-radius: 999px;
+  border: 1px solid var(--border-hairline, var(--line));
+  background: var(--surface-sunken, var(--bg));
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 11.5px;
+  max-width: 100%;
+}
+
+.ah-pill-k {
+  color: var(--text-tertiary, var(--faint));
+  letter-spacing: 0.05em;
+  font-weight: 500;
+}
+
+.ah-pill-v {
+  color: var(--text-primary, var(--text));
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.ah-pill.is-good {
+  border-color: rgba(125, 206, 160, 0.45);
+  background: var(--status-fresh-bg, rgba(125, 206, 160, 0.12));
+}
+
+.ah-pill.is-good .ah-pill-v {
+  color: var(--status-fresh, var(--good));
+}
+
+.ah-pill.is-warn {
+  border-color: rgba(242, 184, 75, 0.45);
+  background: var(--status-stale-bg, rgba(242, 184, 75, 0.12));
+}
+
+.ah-pill.is-accent {
+  border-color: var(--border-accent, rgba(228, 177, 90, 0.45));
+}
+
+.ah-section {
+  background: var(--surface-1, var(--panel));
+  border: 1px solid var(--border-hairline, var(--line));
+  border-radius: 14px;
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+.ah-section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.ah-section h2 {
+  margin: 0 0 4px;
+  font-size: 1.08rem;
+  color: var(--text-primary, var(--text));
+}
+
+.ah-muted {
+  margin: 0;
+  color: var(--text-secondary, var(--muted));
+  font-size: 0.86rem;
+  line-height: 1.4;
+}
+
+.ah-builder-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.ah-stat-chip {
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 12px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border-hairline, var(--line));
+  background: var(--surface-2, var(--bg-2));
+  color: var(--text-primary, var(--text));
+}
+
+.ah-stat-tokens {
+  border-color: var(--border-accent, var(--accent));
+  color: var(--accent);
+}
+
+.ah-controls-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+  gap: 10px;
+}
+
+.ah-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.ah-field > span {
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-tertiary, var(--faint));
+}
+
+.ah-select,
+.ah-input {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border-hairline, var(--line));
+  background: var(--surface-sunken, var(--bg));
+  color: var(--text-primary, var(--text));
+  font: inherit;
+  font-size: 0.88rem;
+}
+
+.ah-select:focus,
+.ah-input:focus {
+  outline: 2px solid var(--focus-ring, var(--accent));
+  outline-offset: 1px;
+}
+
+.ah-lens-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.ah-lens-label {
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-tertiary, var(--faint));
+}
+
+.ah-seg-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.ah-seg-btn,
+.ah-tab-btn,
+.ah-sample-chip {
+  cursor: pointer;
+  border: 1px solid var(--border-hairline, var(--line));
+  background: var(--surface-2, var(--bg-2));
+  color: var(--text-secondary, var(--muted));
+  border-radius: 8px;
+  padding: 6px 11px;
+  font-size: 12.5px;
+  font-family: inherit;
+  transition: border-color 120ms ease, background 120ms ease, color 120ms ease;
+}
+
+.ah-seg-btn:hover,
+.ah-tab-btn:hover,
+.ah-sample-chip:hover {
+  border-color: var(--border-strong, var(--accent));
+  color: var(--text-primary, var(--text));
+}
+
+.ah-seg-btn.is-active,
+.ah-tab-btn.is-active {
+  background: var(--surface-active, rgba(228, 177, 90, 0.16));
+  border-color: var(--accent);
+  color: var(--accent);
+  font-weight: 500;
+}
+
+.ah-output-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.ah-format-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.ah-output-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.ah-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  cursor: pointer;
+  padding: 7px 13px;
+  border-radius: 8px;
+  border: 1px solid var(--border-strong, var(--line));
+  background: var(--surface-2, var(--bg-2));
+  color: var(--text-primary, var(--text));
+  font-size: 12.5px;
+  font-weight: 500;
+  text-decoration: none;
+  transition: border-color 120ms ease, background 120ms ease, transform 80ms ease;
+}
+
+.ah-btn:hover {
+  border-color: var(--accent);
+  background: var(--surface-hover);
+}
+
+.ah-btn-primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent, #1a1408);
+}
+
+.ah-btn-primary:hover {
+  filter: brightness(1.06);
+  background: var(--accent);
+}
+
+.ah-btn-sm {
+  padding: 5px 9px;
+  font-size: 11.5px;
+}
+
+.ah-btn.is-copied {
+  border-color: var(--good);
+  color: var(--good);
+}
+
+.ah-btn-primary.is-copied {
+  background: var(--good);
+  border-color: var(--good);
+  color: #09120c;
+}
+
+.ah-preview-pre,
+.ah-code-pre {
+  margin: 0;
+  padding: 14px;
+  border-radius: 10px;
+  border: 1px solid var(--border-hairline, var(--line));
+  background: var(--surface-sunken, var(--bg));
+  color: var(--text-primary, var(--text));
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-x: auto;
+  max-height: 360px;
+  white-space: pre;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.ah-tester-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.ah-tester-input {
+  flex: 1 1 240px;
+}
+
+.ah-sample-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.ah-sample-chip {
+  font-size: 11.5px;
+  border-radius: 999px;
+  padding: 4px 10px;
+}
+
+.ah-tester-results {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.ah-venue-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 12px;
+}
+
+.ah-venue-card {
+  background: var(--surface-2, var(--bg-2));
+  border: 1px solid var(--border-hairline, var(--line));
+  border-radius: 10px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.ah-venue-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 11px;
+}
+
+.ah-venue-tag {
+  padding: 2px 7px;
+  border-radius: 6px;
+  font-weight: 600;
+}
+
+.ah-tag-polymarket {
+  background: rgba(140, 192, 255, 0.16);
+  color: var(--info, #8cc0ff);
+}
+
+.ah-tag-kalshi {
+  background: rgba(182, 227, 106, 0.16);
+  color: var(--accent-2, #b6e36a);
+}
+
+.ah-align-pill {
+  padding: 2px 7px;
+  border-radius: 6px;
+  font-weight: 500;
+}
+
+.ah-align-confirming { background: var(--status-fresh-bg); color: var(--status-fresh); }
+.ah-align-divergent { background: var(--status-error-bg); color: var(--status-error); }
+.ah-align-catalyst { background: var(--status-stale-bg); color: var(--status-stale); }
+.ah-align-priced { background: var(--status-info-bg); color: var(--status-info); }
+
+.ah-corr-score {
+  margin-left: auto;
+  color: var(--text-secondary, var(--muted));
+}
+
+.ah-venue-q {
+  color: var(--text-primary, var(--text));
+  text-decoration: none;
+  font-weight: 500;
+  font-size: 0.92rem;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.ah-venue-q:hover {
+  color: var(--accent);
+}
+
+.ah-venue-metrics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: baseline;
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 12px;
+}
+
+.ah-prob {
+  font-size: 0.98rem;
+  font-weight: 600;
+  color: var(--accent);
+}
+
+.ah-delta.is-up { color: var(--good); }
+.ah-delta.is-down { color: var(--danger); }
+
+.ah-meta-item {
+  color: var(--text-secondary, var(--muted));
+}
+
+.ah-rationale {
+  margin: 0;
+  font-size: 0.83rem;
+  color: var(--text-secondary, var(--muted));
+  line-height: 1.4;
+}
+
+.ah-terms {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.ah-term-chip {
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 10.5px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--border-hairline, var(--line));
+  color: var(--text-secondary, var(--muted));
+}
+
+.ah-spread-banner {
+  padding: 9px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--border-accent, var(--accent));
+  background: var(--surface-active, rgba(228, 177, 90, 0.12));
+  font-size: 0.86rem;
+  color: var(--text-primary, var(--text));
+}
+
+.ah-match-json summary {
+  cursor: pointer;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12.5px;
+  color: var(--text-secondary, var(--muted));
+  padding: 6px 0;
+}
+
+.ah-endpoints-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(270px, 1fr));
+  gap: 12px;
+}
+
+.ah-ep-card {
+  background: var(--surface-2, var(--bg-2));
+  border: 1px solid var(--border-hairline, var(--line));
+  border-radius: 10px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 0;
+}
+
+.ah-ep-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ah-ep-title {
+  font-size: 0.92rem;
+  color: var(--text-primary, var(--text));
+}
+
+.ah-ep-meta {
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 11px;
+  color: var(--accent);
+  white-space: nowrap;
+}
+
+.ah-ep-path {
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 11.5px;
+  color: var(--text-secondary, var(--muted));
+  overflow-wrap: anywhere;
+}
+
+.ah-ep-desc {
+  margin: 0;
+  font-size: 0.82rem;
+  color: var(--text-secondary, var(--muted));
+  line-height: 1.4;
+  flex: 1;
+}
+
+.ah-ep-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+@media (max-width: 640px) {
+  .ah-hero,
+  .ah-section {
+    padding: 14px;
+  }
+  .ah-endpoints-grid,
+  .ah-venue-grid {
+    grid-template-columns: 1fr;
+  }
+}

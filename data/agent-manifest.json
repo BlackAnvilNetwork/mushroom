@@ -1,0 +1,405 @@
+{
+  "schema_version": "3.0.0",
+  "name": "Mushroom Global Intelligence Terminal",
+  "description": "Zero-auth static global intelligence observatory with Rust->WASM deterministic ranking, Polymarket + Kalshi contextual odds & article correlation, PR A data hygiene, 16 Universal Intelligence Badge families, Measured Top 100 crypto, and Global Radio Map.",
+  "base_url": "https://blackanvilnetwork.github.io/mushroom/",
+  "agent_hub_url": "https://blackanvilnetwork.github.io/mushroom/#agent",
+  "llms_txt": "https://blackanvilnetwork.github.io/mushroom/llms.txt",
+  "auth": "none",
+  "hosting": "GitHub Pages (pure static, no server, no API keys)",
+  "endpoints": [
+    {
+      "id": "llms_txt",
+      "path": "llms.txt",
+      "url": "https://blackanvilnetwork.github.io/mushroom/llms.txt",
+      "format": "text/markdown",
+      "description": "Standard AI-agent discovery file summarizing endpoints, WASM ABI, and window.MushroomAgent.",
+      "schema_fields": [],
+      "refresh": "static-on-commit",
+      "cors": true
+    },
+    {
+      "id": "agent_manifest",
+      "path": "data/agent-manifest.json",
+      "url": "https://blackanvilnetwork.github.io/mushroom/data/agent-manifest.json",
+      "format": "application/json",
+      "description": "Machine-readable manifest of all Mushroom static endpoints, WASM ABI, browser API methods, and v3 capabilities.",
+      "schema_fields": [
+        "schema_version",
+        "base_url",
+        "endpoints",
+        "wasm",
+        "browser_api",
+        "capabilities"
+      ],
+      "refresh": "static-on-commit",
+      "cors": true
+    },
+    {
+      "id": "seed_snapshot",
+      "path": "data/seed-snapshot.json",
+      "url": "https://blackanvilnetwork.github.io/mushroom/data/seed-snapshot.json",
+      "format": "application/json",
+      "description": "Full multi-source signal snapshot (~5,000 signals across 6 domain desks) plus per-source feed health.",
+      "schema_fields": [
+        "generated_at",
+        "generator",
+        "window_minutes",
+        "gdelt",
+        "signals[].id",
+        "signals[].title",
+        "signals[].summary",
+        "signals[].url",
+        "signals[].sourceId",
+        "signals[].category",
+        "signals[].timestamp",
+        "health[]"
+      ],
+      "refresh": "15m-sweep-plus-static-seed",
+      "cors": true
+    },
+    {
+      "id": "prediction_markets",
+      "path": "data/prediction-markets.json",
+      "url": "https://blackanvilnetwork.github.io/mushroom/data/prediction-markets.json",
+      "format": "application/json",
+      "description": "1,000 normalized high-signal prediction market contracts (top 500 Polymarket + top 500 Kalshi) for contextual article-to-market correlation.",
+      "schema_fields": [
+        "generated_at",
+        "venues",
+        "markets[].id",
+        "markets[].venue",
+        "markets[].ticker",
+        "markets[].question",
+        "markets[].eventTitle",
+        "markets[].yesProb",
+        "markets[].noProb",
+        "markets[].change24h",
+        "markets[].volume24h",
+        "markets[].liquidity",
+        "markets[].closeTime",
+        "markets[].category",
+        "markets[].url"
+      ],
+      "refresh": "static-seed-plus-live-polymarket-cors",
+      "cors": true
+    },
+    {
+      "id": "crypto_top100",
+      "path": "data/crypto-top100.json",
+      "url": "https://blackanvilnetwork.github.io/mushroom/data/crypto-top100.json",
+      "format": "application/json",
+      "description": "Measured Top 100 crypto assets ranked by market cap with 24h/7d performance, volume, sector, and sparklines.",
+      "schema_fields": [
+        "fetched_at",
+        "source",
+        "count",
+        "coins[].rank",
+        "coins[].id",
+        "coins[].symbol",
+        "coins[].name",
+        "coins[].price_usd",
+        "coins[].market_cap",
+        "coins[].change_24h",
+        "coins[].change_7d",
+        "coins[].volume_24h",
+        "coins[].url"
+      ],
+      "refresh": "static-seed",
+      "cors": true
+    },
+    {
+      "id": "publisher_families",
+      "path": "data/publisher-families.json",
+      "url": "https://blackanvilnetwork.github.io/mushroom/data/publisher-families.json",
+      "format": "application/json",
+      "description": "Canonical publisher-family registry used by PR A hygiene and Rust WASM cross-source deduplication.",
+      "schema_fields": [
+        "version",
+        "description",
+        "sourceIdPrefixes",
+        "domainToFamily"
+      ],
+      "refresh": "static-on-commit",
+      "cors": true
+    },
+    {
+      "id": "radio_stations",
+      "path": "data/radio-stations.json",
+      "url": "https://blackanvilnetwork.github.io/mushroom/data/radio-stations.json",
+      "format": "application/json",
+      "description": "210 verified worldwide live radio streams across 19 genres with coordinates, country, bitrate, and stream URLs.",
+      "schema_fields": [
+        "version",
+        "generatedAt",
+        "source",
+        "count",
+        "stations[].id",
+        "stations[].name",
+        "stations[].country",
+        "stations[].genre",
+        "stations[].lat",
+        "stations[].lon",
+        "stations[].url"
+      ],
+      "refresh": "static-seed-plus-live-mirrors",
+      "cors": true
+    },
+    {
+      "id": "digest",
+      "path": "data/digest.json",
+      "url": "https://blackanvilnetwork.github.io/mushroom/data/digest.json",
+      "format": "application/json",
+      "description": "Precomputed observatory digest with executive headline, agent briefing, movers, alerts, opportunities, and stats.",
+      "schema_fields": [
+        "generated_at",
+        "window_minutes",
+        "headline",
+        "briefing",
+        "analysis",
+        "categories",
+        "movers",
+        "alerts",
+        "opportunities",
+        "stats"
+      ],
+      "refresh": "static-seed",
+      "cors": true
+    },
+    {
+      "id": "current_window",
+      "path": "data/windows/current.json",
+      "url": "https://blackanvilnetwork.github.io/mushroom/data/windows/current.json",
+      "format": "application/json",
+      "description": "Compact frozen 15-minute world slice with GDELT pulse, top alerts, movers, and agent instruction.",
+      "schema_fields": [
+        "generated_at",
+        "window_minutes",
+        "gdelt",
+        "briefing",
+        "headline",
+        "alerts",
+        "categories",
+        "movers",
+        "opportunities",
+        "agent_instruction"
+      ],
+      "refresh": "15m-window-slice",
+      "cors": true
+    },
+    {
+      "id": "sources_catalog",
+      "path": "data/sources-catalog.json",
+      "url": "https://blackanvilnetwork.github.io/mushroom/data/sources-catalog.json",
+      "format": "application/json",
+      "description": "Registry of active public feeds, bulk datasets, and endpoint metadata.",
+      "schema_fields": [
+        "generated_at",
+        "sources[]"
+      ],
+      "refresh": "static-on-commit",
+      "cors": true
+    },
+    {
+      "id": "bulk_index",
+      "path": "data/bulk-index.json",
+      "url": "https://blackanvilnetwork.github.io/mushroom/data/bulk-index.json",
+      "format": "application/json",
+      "description": "150 public bulk corpora with record estimates and agent query hints.",
+      "schema_fields": [
+        "generated_at",
+        "datasets[]"
+      ],
+      "refresh": "static-on-commit",
+      "cors": true
+    }
+  ],
+  "wasm": {
+    "engine": "mushroom-wasm-v1",
+    "path": "assets/wasm/mushroom_core.wasm",
+    "url": "https://blackanvilnetwork.github.io/mushroom/assets/wasm/mushroom_core.wasm",
+    "loader_path": "assets/js/mushroom-wasm.js",
+    "loader_url": "https://blackanvilnetwork.github.io/mushroom/assets/js/mushroom-wasm.js",
+    "target": "wasm32-unknown-unknown",
+    "raw_bytes": 213273,
+    "gzip_bytes": 89181,
+    "zero_dependencies": true,
+    "fallback": "pure-js (identical parity-tested math)",
+    "abi_exports": [
+      {
+        "name": "alloc",
+        "signature": "(len: usize) -> *mut u8",
+        "description": "Allocate UTF-8 input buffer inside WASM linear memory."
+      },
+      {
+        "name": "dealloc",
+        "signature": "(ptr: *mut u8, len: usize) -> ()",
+        "description": "Free input or result buffer inside WASM linear memory."
+      },
+      {
+        "name": "last_result_len",
+        "signature": "() -> usize",
+        "description": "Byte length of the UTF-8 JSON buffer returned by the last call."
+      },
+      {
+        "name": "process_signals_json",
+        "signature": "(ptr: *const u8, len: usize, now_ms: f64) -> *mut u8",
+        "description": "Classify, hygiene-check, rank (0-100, S/A/B/C), sort deterministically, and deduplicate a JSON array of signals."
+      },
+      {
+        "name": "process_crypto_json",
+        "signature": "(ptr: *const u8, len: usize) -> *mut u8",
+        "description": "Rank a JSON array of Measured Top 100 crypto coins."
+      }
+    ]
+  },
+  "browser_api": {
+    "global": "window.MushroomAgent",
+    "available_on": "all tabs (initialized on boot)",
+    "read_only": true,
+    "deterministic": true,
+    "methods": [
+      {
+        "name": "status",
+        "params": {},
+        "returns": "{ wasm, signals, markets, crypto, radio, manifestUrl, llmsTxtUrl, generatedAt }",
+        "description": "Returns live WASM engine status (ready, engine, loadMs), signal counts, Polymarket + Kalshi market counts, matched signal count, crypto count, and radio station count."
+      },
+      {
+        "name": "querySignals",
+        "params": {
+          "desk": "all | markets | geopolitics | earth | cyber | culture | opportunities",
+          "tier": "all | S | A+ | B+ | A | B | C",
+          "minScore": "number (0-100)",
+          "marketBackedOnly": "boolean",
+          "dualVenueOnly": "boolean",
+          "divergentOnly": "boolean",
+          "query": "string",
+          "limit": "number (default 25, max 500)"
+        },
+        "returns": "EnrichedSignal[]",
+        "description": "Filter and return deterministically ranked signals enriched with score, tier, breakdown, badges, sanitizedUrl, and matched Polymarket/Kalshi predictionMarkets."
+      },
+      {
+        "name": "getMarkets",
+        "params": {
+          "venue": "all | polymarket | kalshi",
+          "category": "string",
+          "query": "string",
+          "limit": "number (default 25, max 500)"
+        },
+        "returns": "NormalizedMarket[]",
+        "description": "Query normalized Polymarket and Kalshi prediction market contracts."
+      },
+      {
+        "name": "matchMarkets",
+        "params": {
+          "signalOrHeadline": "string | SignalObject"
+        },
+        "returns": "MarketCorrelationSummary | null",
+        "description": "Run Mushroom's contextual Polymarket + Kalshi correlation engine on any signal object or raw headline string."
+      },
+      {
+        "name": "getCrypto",
+        "params": {
+          "sector": "string",
+          "tier": "all | S | A+ | B+ | A | B | C",
+          "query": "string",
+          "sort": "mcap | change_24h | volume_24h | rank",
+          "limit": "number (default 25, max 100)"
+        },
+        "returns": "CryptoCoin[]",
+        "description": "Query ranked Measured Top 100 crypto coins."
+      },
+      {
+        "name": "getRadio",
+        "params": {
+          "genre": "string",
+          "country": "string",
+          "query": "string",
+          "limit": "number (default 25, max 250)"
+        },
+        "returns": "RadioStation[]",
+        "description": "Query Global Radio Map live broadcast stations."
+      },
+      {
+        "name": "buildContextPack",
+        "params": {
+          "format": "json | markdown | jsonl",
+          "desk": "string",
+          "tier": "string",
+          "minScore": "number",
+          "marketBackedOnly": "boolean",
+          "dualVenueOnly": "boolean",
+          "divergentOnly": "boolean",
+          "query": "string",
+          "limit": "number"
+        },
+        "returns": "{ format, count, estimatedTokens, generatedAt, filename, mimeType, text, payload }",
+        "description": "Build a ready-to-consume JSON, Markdown Brief, or JSONL LLM context pack with approximate token count."
+      },
+      {
+        "name": "endpoints",
+        "params": {},
+        "returns": "EndpointDescriptor[]",
+        "description": "Returns the full catalog of live static JSON, llms.txt, and WASM URLs."
+      }
+    ]
+  },
+  "capabilities": {
+    "wasm_core": {
+      "enabled": true,
+      "description": "Phase 1 Rust -> WebAssembly core for deterministic signal classification, timestamp hygiene, 0-100 S/A/B/C ranking, and canonical publisher deduplication with automatic pure-JS fallback.",
+      "parity_verified": true
+    },
+    "prediction_markets": {
+      "enabled": true,
+      "venues": [
+        "polymarket",
+        "kalshi"
+      ],
+      "live_cors_refresh": [
+        "polymarket"
+      ],
+      "static_seed_refresh": [
+        "polymarket",
+        "kalshi"
+      ],
+      "alignments": [
+        "confirming",
+        "divergent",
+        "catalyst",
+        "priced_in"
+      ],
+      "cross_venue_spread": "Same-event comparability guard prevents false spreads across distinct questions."
+    },
+    "data_hygiene_and_cohort_stats": {
+      "enabled": true,
+      "modules": [
+        "assets/js/signal-hygiene.js",
+        "assets/js/cohort-stats.js",
+        "assets/js/entity-registry.js"
+      ],
+      "description": "Strict HTTP(S) URL sanitization, corrupted future-timestamp zeroing with upcoming-event allowlist, per-cohort median/MAD robust z-score baselines, and canonical publisher deduplication."
+    },
+    "intelligence_badges": {
+      "enabled": true,
+      "families_count": 16,
+      "module": "assets/js/intelligence-badges.js",
+      "description": "16 Universal Intelligence Badge families providing source-ID accurate semantic tags across all domain desks."
+    },
+    "measured_top100_crypto": {
+      "enabled": true,
+      "count": 100,
+      "module": "assets/js/measured-top100.js",
+      "data": "data/crypto-top100.json"
+    },
+    "global_radio_map": {
+      "enabled": true,
+      "stations_seed_count": 210,
+      "genres_count": 19,
+      "module": "assets/js/radio-map.js",
+      "data": "data/radio-stations.json"
+    }
+  }
+}
