@@ -8,6 +8,8 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ADAPTERS } from "../assets/js/adapters.js";
 import { buildDigest } from "../assets/js/digest.js";
+import { getWasmStatus, initMushroomWasm, processSignalsWasm } from "../assets/js/mushroom-wasm.js";
+import { primeSignalRanks } from "../assets/js/ranking.js";
 import { sanitizeSignal } from "../assets/js/signal-hygiene.js";
 import { applyClusterBoost, dedupeSignals, mapPool, materialize } from "../assets/js/util.js";
 
@@ -176,6 +178,13 @@ const health = results.map((result) => result.health);
 let signals = applyClusterBoost(dedupeSignals(results.flatMap((result) => result.signals))).map(sanitizeSignal);
 signals.sort((a, b) => b.score - a.score || Date.parse(b.timestamp) - Date.parse(a.timestamp));
 
+const wasmReady = await initMushroomWasm();
+const wasmStatus = getWasmStatus();
+const wasmBatch = wasmReady ? processSignalsWasm(signals, Date.now()) : null;
+if (!wasmBatch) {
+  primeSignalRanks(signals);
+}
+
 for (const signal of signals) {
   for (const field of REQUIRED) {
     if (signal[field] == null) throw new Error(`Signal ${signal.sourceId} missing ${field}`);
@@ -280,7 +289,8 @@ for (const [sourceId, rows] of bySource) {
 }
 
 console.log(
-  `\n${signals.length} signals · ${ok} sources ok · ${failed} failed · adapters ${adapterCount}` +
+  `\n${signals.length} signals · ${ok} sources ok · ${failed} failed · adapters ${adapterCount} · engine ${wasmStatus.engine}` +
+    (wasmBatch ? ` (deduped=${wasmBatch.totals.deduped_count}, corrupted_future=${wasmBatch.totals.corrupted_future_count})` : "") +
     (gdeltMeta ? ` · gdelt window ${gdeltMeta.window} (${gdeltMeta.row_count} rows → ${gdeltMeta.item_count} signals)` : ""),
 );
 if (ok < 25) {

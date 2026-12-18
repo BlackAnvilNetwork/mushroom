@@ -13,7 +13,8 @@ import { closeInspector, isInspectorOpen, openInspector, openSignalInInspector }
 import { closeCommandPalette, initCommandPalette, isCommandPaletteOpen, openCommandPalette } from "./command-palette.js";
 import { renderGdeltPulseSvg } from "./sparklines.js";
 import { renderTop100CryptoPanel } from "./measured-top100.js";
-import { classifyContentDesk, CONTENT_DESKS, matchesTierFilter, rankFeed, rankSignal, renderRankBadge, renderRankingBar } from "./ranking.js";
+import { getWasmStatus, initMushroomWasm } from "./mushroom-wasm.js";
+import { classifyContentDesk, CONTENT_DESKS, matchesTierFilter, primeSignalRanks, rankFeed, rankSignal, renderRankBadge, renderRankingBar } from "./ranking.js";
 import { buildCohortContext, buildIntelligenceProfile, renderBadgeStrip } from "./intelligence-badges.js";
 import { sanitizeSignal, sanitizeSignalUrl } from "./signal-hygiene.js";
 import {
@@ -137,6 +138,7 @@ function rebuild() {
   const merged = [];
   for (const list of state.bySource.values()) merged.push(...list);
   state.signals = applyClusterBoost(dedupeSignals(merged)).map(sanitizeSignal);
+  primeSignalRanks(state.signals);
   state.cohortCtx = buildCohortContext(state.signals);
   state.digest = buildDigest(state.signals, [...state.health.values()], new Date().toISOString(), ADAPTERS.length);
   scheduleRender();
@@ -169,6 +171,7 @@ async function loadJson(path) {
 
 async function boot() {
   bindShell();
+  const wasmPromise = initMushroomWasm();
   try {
     const savedMode = localStorage.getItem("mushroom.worldMode");
     if (savedMode === "map" || savedMode === "cards" || savedMode === "board") state.worldMode = savedMode;
@@ -191,7 +194,12 @@ async function boot() {
   render();
   if (state.selectedWindow) ensureWindowPack(state.selectedWindow);
 
-  const seed = await seedPromise;
+  const [seed] = await Promise.all([seedPromise, wasmPromise]);
+  if (typeof window !== "undefined") {
+    const ws = getWasmStatus();
+    window.__MUSHROOM_WASM_READY__ = ws.ready;
+    window.__MUSHROOM_WASM_STATUS__ = ws;
+  }
   for (const signal of seed.signals || []) {
     if (!state.bySource.has(signal.sourceId)) state.bySource.set(signal.sourceId, []);
     state.bySource.get(signal.sourceId).push(signal);

@@ -2,7 +2,7 @@
 // Loads real 100-coin dataset from ./data/crypto-top100.json with full Data Ranking System,
 // KPI breadth bar, sector/tier filters, instant search, sorting, sparklines & Drawer inspection.
 
-import { matchesTierFilter, rankCrypto, renderRankBadge, renderRankingBar } from "./ranking.js";
+import { matchesTierFilter, rankCrypto, rankCryptoBatch, renderRankBadge, renderRankingBar } from "./ranking.js";
 import { buildIntelligenceProfile, renderBadgeStrip } from "./intelligence-badges.js";
 import { renderDeltaBar, renderSparklineSvg } from "./sparklines.js";
 import { fmtPct, fmtUsd } from "./util.js";
@@ -43,7 +43,8 @@ export function renderTop100CryptoPanel({ data, boardSeries, cohortCtx, uiState,
   }
 
   // Enrich every coin with deterministic Mushroom Rank (0-100)
-  const rankedCoins = coins.map((c) => ({ ...c, _rank: rankCrypto(c) }));
+  const batchRanks = rankCryptoBatch(coins);
+  const rankedCoins = coins.map((c) => ({ ...c, _rank: batchRanks.has(c.id) ? batchRanks.get(c.id) : rankCrypto(c) }));
 
   // KPI aggregates across all 100 coins
   const totalMcap = rankedCoins.reduce((s, c) => s + (Number(c.market_cap) || 0), 0);
