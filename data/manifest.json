@@ -2,7 +2,7 @@
   "generated_at": "2026-12-18T07:04:38.561Z",
   "window_minutes": 15,
   "totals": {
-    "signals": 758,
+    "signals": 841,
     "sources_ok": 83,
     "sources_failed": 0,
     "adapters": 83
@@ -78,11 +78,11 @@
       "sourceId": "coingecko_markets",
       "name": "CoinGecko markets",
       "status": "ok",
-      "fetchedAt": "2026-12-18T07:04:13.332Z",
+      "fetchedAt": "2026-12-18T07:17:34.478Z",
       "ttlMinutes": 15,
       "latencyMs": 19,
       "error": null,
-      "count": 18,
+      "count": 100,
       "delivery": "browser_direct"
     },
     {
@@ -100,11 +100,11 @@
       "sourceId": "frankfurter",
       "name": "Frankfurter FX",
       "status": "ok",
-      "fetchedAt": "2026-12-18T07:04:13.368Z",
+      "fetchedAt": "2026-12-18T07:17:34.419Z",
       "ttlMinutes": 15,
       "latencyMs": 56,
       "error": null,
-      "count": 10,
+      "count": 11,
       "delivery": "browser_direct"
     },
     {

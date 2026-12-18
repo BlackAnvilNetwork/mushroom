@@ -1,12 +1,14 @@
 import { ADAPTERS } from "./adapters.js";
 import { isFresh, SignalCache } from "./cache.js";
-import { moverStrip, renderCharts } from "./charts.js";
+import { renderCharts } from "./charts.js";
 import { buildDigest, digestMarkdown, digestPrompt } from "./digest.js";
+import { analyze, primaryMetric } from "./stats.js";
 import {
   applyClusterBoost,
   dedupeSignals,
   fmtAge,
   fmtClock,
+  fmtPct,
   fmtUsd,
   mapPool,
   materialize,
@@ -295,70 +297,91 @@ function paintChrome() {
 }
 
 function renderDigest() {
-  const digest = state.digest || buildDigest(state.signals, [...state.health.values()]);
+  const book = analyze(state.signals);
   const wrap = h("div", { class: "view" });
-  wrap.append(
-    h("section", { class: "hero" }, [
-      h("p", { class: "kicker" }, "15-minute giga-update"),
-      h("h1", {}, digest.headline),
-      h("p", { class: "hero-note" }, [
-        "Sound bytes from the latest fetch window. The cache refreshes on a 15-minute sweep and keeps slower sources on their own TTL.",
+  const regime = h("div", { class: "regime" }, [
+    h("div", {}, [
+      h("p", { class: "kicker" }, "15-minute book"),
+      h("h1", {}, book.regime.score == null ? "Waiting on the tape" : `${book.regime.score} · ${book.regime.label}`),
+    ]),
+    h("p", { class: "formula" }, regimeFormula(book)),
+  ]);
+  wrap.append(regime);
+  wrap.append(h("p", { class: "brief" }, book.lead || "The seed is still loading."));
+
+  const tape = h("div", { class: "tape" });
+  for (const coin of book.tape) {
+    const change = Number(coin.metrics.change_pct);
+    tape.append(
+      h("a", { href: coin.url, target: "_blank", rel: "noreferrer" }, [
+        h("b", {}, coin.metrics.symbol || coin.title),
+        h("strong", {}, fmtUsd(coin.metrics.price_usd)),
+        h("em", { class: change >= 0 ? "up" : "down" }, fmtPct(change)),
       ]),
+    );
+  }
+  if (tape.childNodes.length) wrap.append(tape);
+
+  wrap.append(
+    h("div", { class: "statbar" }, [
+      statCell("Median 24h", book.cross.median == null ? "—" : fmtPct(book.cross.median), `n=${book.cross.n} liquid`),
+      statCell("Sigma", book.cross.stdev == null ? "—" : `${book.cross.stdev.toFixed(2)} pp`, "sample σ"),
+      statCell("Breadth", book.cross.breadth == null ? "—" : `${Math.round(book.cross.breadth * 100)}%`, `${book.cross.up} up / ${book.cross.down} down`),
+      statCell("USD basket", book.dxy ? book.dxy.value.toFixed(2) : "—", book.dxy ? "ICE weights" : "needs SEK leg"),
+      statCell("Bill − note", book.curve.billNoteBp == null ? "—" : `${book.curve.billNoteBp} bp`, book.curve.bill != null ? `${book.curve.bill.toFixed(2)}% vs ${book.curve.note.toFixed(2)}%` : ""),
+      statCell("Quake peak", book.quakes ? `M${book.quakes.max.toFixed(1)}` : "—", book.quakes ? `day = M${book.quakes.equivalent.toFixed(2)}` : ""),
     ]),
   );
-  const movers = h("div", { class: "mover-row" });
-  movers.innerHTML = moverStrip(digest);
-  if (movers.childNodes.length) wrap.append(h("section", { class: "panel" }, [h("h2", {}, "Market tape"), movers]));
 
-  if (digest.alerts.length) {
-    const list = h("div", { class: "alert-row" });
-    for (const alert of digest.alerts.slice(0, 6)) {
-      const link = h("a", { href: alert.url || "#", target: "_blank", rel: "noreferrer" }, [
-        h("em", {}, alert.kind),
-        alert.title,
-      ]);
-      list.append(link);
-    }
-    wrap.append(h("section", { class: "panel" }, [h("h2", {}, "Alerts"), list]));
-  }
-
-  const grid = h("div", { class: "pillar-grid" });
-  for (const pillar of PILLARS) {
-    const card = h("article", { class: `pillar pillar-${pillar.id}` }, [
-      h("header", {}, [
-        h("h2", {}, pillar.label),
-        h(
-          "button",
-          {
-            type: "button",
-            class: "text-btn",
-            onClick: () => {
-              state.pillar = pillar.id;
-              state.view = "explore";
-              location.hash = "explore";
-              state.pageSize = 60;
-              render();
-            },
-          },
-          "Open desk",
-        ),
+  const impact = h("div", { class: "impact" });
+  if (!book.clusters.length) impact.append(h("p", { class: "muted" }, "No story is repeated across two feeds yet."));
+  for (const cluster of book.clusters) {
+    impact.append(
+      h("article", {}, [
+        h("div", {}, [h("span", { class: "pill" }, cluster.channel), h("small", {}, `${cluster.count} feeds`)]),
+        h("a", { href: cluster.url || "#", target: "_blank", rel: "noreferrer" }, cluster.label),
+        h("p", {}, `${cluster.sources.join(" · ")}. Books that can actually move here: ${cluster.books}.`),
       ]),
-    ]);
-    const items = digest.categories[pillar.id] || [];
-    if (!items.length) card.append(h("p", { class: "muted" }, "Waiting for this desk."));
-    for (const item of items) {
-      card.append(
-        h("a", { class: "byte", href: item.url || "#", target: "_blank", rel: "noreferrer" }, [
-          h("strong", {}, item.title),
-          h("span", {}, item.why_it_matters),
-          h("small", {}, `${item.source} · score ${item.score.toFixed(2)}`),
-        ]),
-      );
-    }
-    grid.append(card);
+    );
   }
-  wrap.append(grid);
+  wrap.append(h("section", { class: "panel tight" }, [h("h2", {}, "Story → channel"), impact]));
+
+  const actions = h("ol", { class: "actions" }, book.actions.map((line) => h("li", {}, line)));
+  wrap.append(h("section", { class: "panel tight" }, [h("h2", {}, "Readings"), actions]));
+
+  const charts = h("div", { class: "chart-grid" });
+  charts.innerHTML = renderCharts(state.signals);
+  wrap.append(charts);
+
+  const table = h("table", { class: "ledger" }, [
+    h("thead", {}, [
+      h("tr", {}, [h("th", {}, "Feed"), h("th", {}, "Desk"), h("th", { class: "num" }, "n"), h("th", {}, "Statistic")]),
+    ]),
+    h(
+      "tbody",
+      {},
+      book.ledger.map((row) =>
+        h("tr", {}, [
+          h("td", {}, row.source),
+          h("td", {}, row.category),
+          h("td", { class: "num" }, String(row.n)),
+          h("td", {}, row.stat),
+        ]),
+      ),
+    ),
+  ]);
+  wrap.append(h("section", { class: "panel tight" }, [h("h2", {}, `Every feed · ${book.ledger.length}`), table]));
   return wrap;
+}
+
+function regimeFormula(book) {
+  if (!book.regime.parts.length) return "Score needs the fear index, a liquid coin book, and a BTC print.";
+  const terms = book.regime.parts.map((part) => `${part.weight}×${part.input.toFixed(2)} (${part.name})`);
+  return terms.join(" + ") + ` = ${book.regime.score}`;
+}
+
+function statCell(label, value, note) {
+  return h("div", { class: "stat" }, [h("span", {}, label), h("b", {}, value), h("small", {}, note)]);
 }
 
 function renderExplore() {
@@ -469,10 +492,10 @@ function signalCard(signal) {
         h("span", { class: "meta" }, `${signal.source} · ${fmtAge(signal.timestamp)}`),
       ]),
       h("h3", {}, signal.title),
+      h("p", { class: "metric-line" }, primaryMetric(signal) || signal.kind),
       h("p", {}, signal.soundByte),
       h("footer", {}, [
-        h("span", {}, `score ${signal.score.toFixed(2)}`),
-        h("span", {}, signal.kind),
+        h("span", {}, signal.source),
         signal.url
           ? h("a", { href: signal.url, target: "_blank", rel: "noreferrer", onClick: (event) => event.stopPropagation() }, "Open")
           : null,
@@ -669,7 +692,7 @@ function renderBulk() {
     const stat = heroNumber(dataset.measured) || heroNumber(dataset.estimate);
     const query = BULK_QUERIES.find(([name]) => dataset.name.startsWith(name));
     const card = h("article", { class: "bulk-card" }, [
-      h("p", { class: "stat" }, stat || "—"),
+      h("p", { class: "bulk-stat" }, stat || "—"),
       h("h2", {}, dataset.name),
       h("p", {}, dataset.estimate || ""),
       h("p", { class: "muted" }, dataset.measured || ""),

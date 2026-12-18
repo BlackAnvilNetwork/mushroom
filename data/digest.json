@@ -1,7 +1,1333 @@
 {
   "generated_at": "2026-12-18T07:04:38.561Z",
   "window_minutes": 15,
-  "headline": "Crypto sentiment is Extreme Fear at 10 on the Fear & Greed index. Bitcoin is $44,817 (-0.6% 24h). Fast Company: Who’s to blame for the Nvidia scandal? According to Howard Lutnick, it’s not Howard Lutnick. Hacker News: Mistral 5 Nano and Flash. Trending: Senators question Howard Lutnick. Largest quake in the USGS day feed is M5.2 — 52 km ENE of Ossora, Russia.",
+  "headline": "Regime 31/100, risk-off. BTC $44,833 (-0.6%). Of 32 liquid coins, 16 are up (breadth 50%, σ 1.72 pp). USD basket 106.15. Total crypto cap -3.1%, 2.5 pp weaker than BTC. Largest repeated story maps to trade / semis.",
+  "analysis": {
+    "lead": "Regime 31/100, risk-off. BTC $44,833 (-0.6%). Of 32 liquid coins, 16 are up (breadth 50%, σ 1.72 pp). USD basket 106.15. Total crypto cap -3.1%, 2.5 pp weaker than BTC. Largest repeated story maps to trade / semis.",
+    "regime": {
+      "score": 31,
+      "label": "Risk-off",
+      "parts": [
+        {
+          "name": "Fear & Greed",
+          "weight": 0.45,
+          "input": 0.1,
+          "detail": "10 / 100"
+        },
+        {
+          "name": "Breadth",
+          "weight": 0.35,
+          "input": 0.5,
+          "detail": "16/32 up"
+        },
+        {
+          "name": "BTC move",
+          "weight": 0.2,
+          "input": 0.4310790530833477,
+          "detail": "tanh(-0.6% / 4)"
+        }
+      ]
+    },
+    "tape": [
+      {
+        "id": "13e11717930c83c71d577d996d019d42181803ee",
+        "title": "Bitcoin",
+        "summary": "BTC $44,833 · -0.6% 24h · mcap $901.98B",
+        "soundByte": "Bitcoin $44,833 (-0.6% 24h), rank 1.",
+        "category": "Markets / Crypto",
+        "categoryId": "markets",
+        "source": "CoinGecko markets",
+        "sourceId": "coingecko_markets",
+        "url": "https://www.coingecko.com/en/coins/bitcoin",
+        "timestamp": "2026-12-18T07:15:56.000Z",
+        "metrics": {
+          "symbol": "BTC",
+          "price_usd": 44833,
+          "change_pct": -0.5549,
+          "market_cap": 901979457626,
+          "volume_usd": 29573516119
+        },
+        "tags": [
+          "BTC",
+          "crypto"
+        ],
+        "kind": "metric",
+        "geo": null,
+        "fetchedAt": "2026-12-18T07:17:34.478Z",
+        "delivery": "browser_direct",
+        "ttlMinutes": 15,
+        "baseScore": 0.661,
+        "score": 0.661
+      },
+      {
+        "id": "3c319bdf82b9d27fc17e15143bd95ed182504cc2",
+        "title": "Ethereum",
+        "summary": "ETH $1,430 · +1.8% 24h · mcap $174.90B",
+        "soundByte": "Ethereum $1,430 (+1.8% 24h), rank 2.",
+        "category": "Markets / Crypto",
+        "categoryId": "markets",
+        "source": "CoinGecko markets",
+        "sourceId": "coingecko_markets",
+        "url": "https://www.coingecko.com/en/coins/ethereum",
+        "timestamp": "2026-12-18T07:15:56.000Z",
+        "metrics": {
+          "symbol": "ETH",
+          "price_usd": 1430.1,
+          "change_pct": 1.78392,
+          "market_cap": 174903428457,
+          "volume_usd": 13224633368
+        },
+        "tags": [
+          "ETH",
+          "crypto"
+        ],
+        "kind": "metric",
+        "geo": null,
+        "fetchedAt": "2026-12-18T07:17:34.478Z",
+        "delivery": "browser_direct",
+        "ttlMinutes": 15,
+        "baseScore": 0.691,
+        "score": 0.691
+      },
+      {
+        "id": "69be264247aa9bd89fc22612178e469db0056ede",
+        "title": "Solana",
+        "summary": "SOL $55.69 · -0.4% 24h · mcap $33.17B",
+        "soundByte": "Solana $55.69 (-0.4% 24h), rank 7.",
+        "category": "Markets / Crypto",
+        "categoryId": "markets",
+        "source": "CoinGecko markets",
+        "sourceId": "coingecko_markets",
+        "url": "https://www.coingecko.com/en/coins/solana",
+        "timestamp": "2026-12-18T07:15:56.000Z",
+        "metrics": {
+          "symbol": "SOL",
+          "price_usd": 55.69,
+          "change_pct": -0.36878,
+          "market_cap": 33168686325,
+          "volume_usd": 2367407214
+        },
+        "tags": [
+          "SOL",
+          "crypto"
+        ],
+        "kind": "metric",
+        "geo": null,
+        "fetchedAt": "2026-12-18T07:17:34.478Z",
+        "delivery": "browser_direct",
+        "ttlMinutes": 15,
+        "baseScore": 0.656,
+        "score": 0.656
+      },
+      {
+        "id": "3b16a68a72c700a52939cb084b285fcede42c7ad",
+        "title": "Hedera",
+        "summary": "HBAR $0.05 · +3.8% 24h · mcap $2.08B",
+        "soundByte": "Hedera $0.05 (+3.8% 24h), rank 39.",
+        "category": "Markets / Crypto",
+        "categoryId": "markets",
+        "source": "CoinGecko markets",
+        "sourceId": "coingecko_markets",
+        "url": "https://www.coingecko.com/en/coins/hedera-hashgraph",
+        "timestamp": "2026-12-18T07:15:56.000Z",
+        "metrics": {
+          "symbol": "HBAR",
+          "price_usd": 0.0468403,
+          "change_pct": 3.83946,
+          "market_cap": 2077042294,
+          "volume_usd": 59726068
+        },
+        "tags": [
+          "HBAR",
+          "crypto"
+        ],
+        "kind": "metric",
+        "geo": null,
+        "fetchedAt": "2026-12-18T07:17:34.478Z",
+        "delivery": "browser_direct",
+        "ttlMinutes": 15,
+        "baseScore": 0.743,
+        "score": 0.743
+      },
+      {
+        "id": "1dbd0ad303b057564f34460ff554a1da559eb7eb",
+        "title": "Monero",
+        "summary": "XMR $360.30 · +3.5% 24h · mcap $6.79B",
+        "soundByte": "Monero $360.30 (+3.5% 24h), rank 15.",
+        "category": "Markets / Crypto",
+        "categoryId": "markets",
+        "source": "CoinGecko markets",
+        "sourceId": "coingecko_markets",
+        "url": "https://www.coingecko.com/en/coins/monero",
+        "timestamp": "2026-12-18T07:15:56.000Z",
+        "metrics": {
+          "symbol": "XMR",
+          "price_usd": 360.3,
+          "change_pct": 3.51826,
+          "market_cap": 6788671127,
+          "volume_usd": 45385949
+        },
+        "tags": [
+          "XMR",
+          "crypto"
+        ],
+        "kind": "metric",
+        "geo": null,
+        "fetchedAt": "2026-12-18T07:17:34.478Z",
+        "delivery": "browser_direct",
+        "ttlMinutes": 15,
+        "baseScore": 0.735,
+        "score": 0.735
+      },
+      {
+        "id": "4a0b3e78beb3c184859b658c4c8ecc855a37b595",
+        "title": "Sui",
+        "summary": "SUI $0.57 · +3.3% 24h · mcap $2.35B",
+        "soundByte": "Sui $0.57 (+3.3% 24h), rank 35.",
+        "category": "Markets / Crypto",
+        "categoryId": "markets",
+        "source": "CoinGecko markets",
+        "sourceId": "coingecko_markets",
+        "url": "https://www.coingecko.com/en/coins/sui",
+        "timestamp": "2026-12-18T07:15:56.000Z",
+        "metrics": {
+          "symbol": "SUI",
+          "price_usd": 0.565444,
+          "change_pct": 3.29608,
+          "market_cap": 2351849898,
+          "volume_usd": 226314970
+        },
+        "tags": [
+          "SUI",
+          "crypto"
+        ],
+        "kind": "metric",
+        "geo": null,
+        "fetchedAt": "2026-12-18T07:17:34.478Z",
+        "delivery": "browser_direct",
+        "ttlMinutes": 15,
+        "baseScore": 0.729,
+        "score": 0.729
+      }
+    ],
+    "cross": {
+      "n": 32,
+      "mean": 0.40919562499999995,
+      "median": 0.002735,
+      "stdev": 1.7181130817076855,
+      "up": 16,
+      "down": 15,
+      "breadth": 0.5,
+      "p10": -2.15177,
+      "p90": 3.17516,
+      "coins": [
+        {
+          "symbol": "BTC",
+          "name": "Bitcoin",
+          "change_pct": -0.5549,
+          "price_usd": 44833,
+          "market_cap": 901979457626,
+          "url": "https://www.coingecko.com/en/coins/bitcoin"
+        },
+        {
+          "symbol": "ETH",
+          "name": "Ethereum",
+          "change_pct": 1.78392,
+          "price_usd": 1430.1,
+          "market_cap": 174903428457,
+          "url": "https://www.coingecko.com/en/coins/ethereum"
+        },
+        {
+          "symbol": "BNB",
+          "name": "BNB",
+          "change_pct": -0.2844,
+          "price_usd": 432.41,
+          "market_cap": 56859136297,
+          "url": "https://www.coingecko.com/en/coins/binancecoin"
+        },
+        {
+          "symbol": "XRP",
+          "name": "XRP",
+          "change_pct": 1.21377,
+          "price_usd": 0.763081,
+          "market_cap": 48637997850,
+          "url": "https://www.coingecko.com/en/coins/ripple"
+        },
+        {
+          "symbol": "SOL",
+          "name": "Solana",
+          "change_pct": -0.36878,
+          "price_usd": 55.69,
+          "market_cap": 33168686325,
+          "url": "https://www.coingecko.com/en/coins/solana"
+        },
+        {
+          "symbol": "TRX",
+          "name": "TRON",
+          "change_pct": 0.06535,
+          "price_usd": 0.279999,
+          "market_cap": 26628061826,
+          "url": "https://www.coingecko.com/en/coins/tron"
+        },
+        {
+          "symbol": "HYPE",
+          "name": "Hyperliquid",
+          "change_pct": -2.82862,
+          "price_usd": 63.77,
+          "market_cap": 15013858013,
+          "url": "https://www.coingecko.com/en/coins/hyperliquid"
+        },
+        {
+          "symbol": "ZEC",
+          "name": "Zcash",
+          "change_pct": -2.15177,
+          "price_usd": 647.93,
+          "market_cap": 11078815813,
+          "url": "https://www.coingecko.com/en/coins/zcash"
+        },
+        {
+          "symbol": "LEO",
+          "name": "LEO Token",
+          "change_pct": -2.25422,
+          "price_usd": 8.97,
+          "market_cap": 8254783777,
+          "url": "https://www.coingecko.com/en/coins/leo-token"
+        },
+        {
+          "symbol": "DOGE",
+          "name": "Dogecoin",
+          "change_pct": 1.31411,
+          "price_usd": 0.04600005,
+          "market_cap": 7231364075,
+          "url": "https://www.coingecko.com/en/coins/dogecoin"
+        },
+        {
+          "symbol": "XMR",
+          "name": "Monero",
+          "change_pct": 3.51826,
+          "price_usd": 360.3,
+          "market_cap": 6788671127,
+          "url": "https://www.coingecko.com/en/coins/monero"
+        },
+        {
+          "symbol": "LINK",
+          "name": "Chainlink",
+          "change_pct": 3.17516,
+          "price_usd": 7.61,
+          "market_cap": 5836239395,
+          "url": "https://www.coingecko.com/en/coins/chainlink"
+        },
+        {
+          "symbol": "WBT",
+          "name": "WhiteBIT Coin",
+          "change_pct": -0.08082,
+          "price_usd": 46.63,
+          "market_cap": 5523853438,
+          "url": "https://www.coingecko.com/en/coins/whitebit"
+        },
+        {
+          "symbol": "ADA",
+          "name": "Cardano",
+          "change_pct": 2.79572,
+          "price_usd": 0.127644,
+          "market_cap": 4800070441,
+          "url": "https://www.coingecko.com/en/coins/cardano"
+        },
+        {
+          "symbol": "XLM",
+          "name": "Stellar",
+          "change_pct": -0.47185,
+          "price_usd": 0.117393,
+          "market_cap": 4185820586,
+          "url": "https://www.coingecko.com/en/coins/stellar"
+        },
+        {
+          "symbol": "BCH",
+          "name": "Bitcoin Cash",
+          "change_pct": -2.68291,
+          "price_usd": 177.82,
+          "market_cap": 3579765782,
+          "url": "https://www.coingecko.com/en/coins/bitcoin-cash"
+        },
+        {
+          "symbol": "LTC",
+          "name": "Litecoin",
+          "change_pct": 1.93029,
+          "price_usd": 40.71,
+          "market_cap": 3173024490,
+          "url": "https://www.coingecko.com/en/coins/litecoin"
+        },
+        {
+          "symbol": "NEAR",
+          "name": "NEAR Protocol",
+          "change_pct": -0.36062,
+          "price_usd": 2.28,
+          "market_cap": 2995395634,
+          "url": "https://www.coingecko.com/en/coins/near"
+        },
+        {
+          "symbol": "CC",
+          "name": "Canton",
+          "change_pct": 0.15287,
+          "price_usd": 0.07409,
+          "market_cap": 2981282092,
+          "url": "https://www.coingecko.com/en/coins/canton-network"
+        },
+        {
+          "symbol": "XAUT",
+          "name": "Tether Gold",
+          "change_pct": -0.2996,
+          "price_usd": 3653.16,
+          "market_cap": 2955227791,
+          "url": "https://www.coingecko.com/en/coins/tether-gold"
+        },
+        {
+          "symbol": "RLUSD",
+          "name": "Ripple USD",
+          "change_pct": -0.01737,
+          "price_usd": 0.999619,
+          "market_cap": 2951994504,
+          "url": "https://www.coingecko.com/en/coins/ripple-usd"
+        },
+        {
+          "symbol": "AVAX",
+          "name": "Avalanche",
+          "change_pct": 0.73206,
+          "price_usd": 5.91,
+          "market_cap": 2641430041,
+          "url": "https://www.coingecko.com/en/coins/avalanche-2"
+        },
+        {
+          "symbol": "BTW",
+          "name": "Bitway",
+          "change_pct": 1.51993,
+          "price_usd": 3.65,
+          "market_cap": 2621884899,
+          "url": "https://www.coingecko.com/en/coins/bitway"
+        },
+        {
+          "symbol": "USDG",
+          "name": "Global Dollar",
+          "change_pct": -0.02347,
+          "price_usd": 0.999863,
+          "market_cap": 2587350352,
+          "url": "https://www.coingecko.com/en/coins/global-dollar"
+        },
+        {
+          "symbol": "USYC",
+          "name": "Circle USYC",
+          "change_pct": 0.00547,
+          "price_usd": 1.15,
+          "market_cap": 2521525752,
+          "url": "https://www.coingecko.com/en/coins/hashnote-usyc"
+        },
+        {
+          "symbol": "UNI",
+          "name": "Uniswap",
+          "change_pct": 0.67346,
+          "price_usd": 4,
+          "market_cap": 2420095252,
+          "url": "https://www.coingecko.com/en/coins/uniswap"
+        },
+        {
+          "symbol": "USDY",
+          "name": "Ondo US Dollar Yield",
+          "change_pct": -0.00306,
+          "price_usd": 1.16,
+          "market_cap": 2380346828,
+          "url": "https://www.coingecko.com/en/coins/ondo-us-dollar-yield"
+        },
+        {
+          "symbol": "SUI",
+          "name": "Sui",
+          "change_pct": 3.29608,
+          "price_usd": 0.565444,
+          "market_cap": 2351849898,
+          "url": "https://www.coingecko.com/en/coins/sui"
+        },
+        {
+          "symbol": "EURSAFO",
+          "name": "Spiko Amundi Overnight Swap Fund (EUR)",
+          "change_pct": 0.60197,
+          "price_usd": 1.095,
+          "market_cap": 2340205275,
+          "url": "https://www.coingecko.com/en/coins/spiko-amundi-overnight-swap-fund-eur"
+        },
+        {
+          "symbol": "BUIDL",
+          "name": "BlackRock USD Institutional Digital Liquidity Fund",
+          "change_pct": 0,
+          "price_usd": 1,
+          "market_cap": 2316736191,
+          "url": "https://www.coingecko.com/en/coins/blackrock-usd-institutional-digital-liquidity-fund"
+        },
+        {
+          "symbol": "GRAM",
+          "name": "Gram (prev. Toncoin)",
+          "change_pct": -1.14123,
+          "price_usd": 0.752787,
+          "market_cap": 2202245448,
+          "url": "https://www.coingecko.com/en/coins/the-open-network"
+        },
+        {
+          "symbol": "HBAR",
+          "name": "Hedera",
+          "change_pct": 3.83946,
+          "price_usd": 0.0468403,
+          "market_cap": 2077042294,
+          "url": "https://www.coingecko.com/en/coins/hedera-hashgraph"
+        }
+      ]
+    },
+    "dxy": {
+      "value": 106.14994100591218,
+      "eurusd": 1.0710995908399563,
+      "usdjpy": 161.19,
+      "gbpusd": 1.2774328709026341,
+      "usdcad": 1.4438,
+      "usdsek": 10.583,
+      "usdchf": 0.86845,
+      "formula": "50.14348112 × EURUSD^−0.576 × USDJPY^0.136 × GBPUSD^−0.119 × USDCAD^0.091 × USDSEK^0.042 × USDCHF^0.036"
+    },
+    "eurusdGapBp": -0.0038199985400430665,
+    "ecb": 1.0711,
+    "fear": 10,
+    "fearLabel": "Extreme Fear",
+    "btc": {
+      "id": "13e11717930c83c71d577d996d019d42181803ee",
+      "title": "Bitcoin",
+      "summary": "BTC $44,833 · -0.6% 24h · mcap $901.98B",
+      "soundByte": "Bitcoin $44,833 (-0.6% 24h), rank 1.",
+      "category": "Markets / Crypto",
+      "categoryId": "markets",
+      "source": "CoinGecko markets",
+      "sourceId": "coingecko_markets",
+      "url": "https://www.coingecko.com/en/coins/bitcoin",
+      "timestamp": "2026-12-18T07:15:56.000Z",
+      "metrics": {
+        "symbol": "BTC",
+        "price_usd": 44833,
+        "change_pct": -0.5549,
+        "market_cap": 901979457626,
+        "volume_usd": 29573516119
+      },
+      "tags": [
+        "BTC",
+        "crypto"
+      ],
+      "kind": "metric",
+      "geo": null,
+      "fetchedAt": "2026-12-18T07:17:34.478Z",
+      "delivery": "browser_direct",
+      "ttlMinutes": 15,
+      "baseScore": 0.661,
+      "score": 0.661
+    },
+    "eth": {
+      "id": "3c319bdf82b9d27fc17e15143bd95ed182504cc2",
+      "title": "Ethereum",
+      "summary": "ETH $1,430 · +1.8% 24h · mcap $174.90B",
+      "soundByte": "Ethereum $1,430 (+1.8% 24h), rank 2.",
+      "category": "Markets / Crypto",
+      "categoryId": "markets",
+      "source": "CoinGecko markets",
+      "sourceId": "coingecko_markets",
+      "url": "https://www.coingecko.com/en/coins/ethereum",
+      "timestamp": "2026-12-18T07:15:56.000Z",
+      "metrics": {
+        "symbol": "ETH",
+        "price_usd": 1430.1,
+        "change_pct": 1.78392,
+        "market_cap": 174903428457,
+        "volume_usd": 13224633368
+      },
+      "tags": [
+        "ETH",
+        "crypto"
+      ],
+      "kind": "metric",
+      "geo": null,
+      "fetchedAt": "2026-12-18T07:17:34.478Z",
+      "delivery": "browser_direct",
+      "ttlMinutes": 15,
+      "baseScore": 0.691,
+      "score": 0.691
+    },
+    "sol": {
+      "id": "69be264247aa9bd89fc22612178e469db0056ede",
+      "title": "Solana",
+      "summary": "SOL $55.69 · -0.4% 24h · mcap $33.17B",
+      "soundByte": "Solana $55.69 (-0.4% 24h), rank 7.",
+      "category": "Markets / Crypto",
+      "categoryId": "markets",
+      "source": "CoinGecko markets",
+      "sourceId": "coingecko_markets",
+      "url": "https://www.coingecko.com/en/coins/solana",
+      "timestamp": "2026-12-18T07:15:56.000Z",
+      "metrics": {
+        "symbol": "SOL",
+        "price_usd": 55.69,
+        "change_pct": -0.36878,
+        "market_cap": 33168686325,
+        "volume_usd": 2367407214
+      },
+      "tags": [
+        "SOL",
+        "crypto"
+      ],
+      "kind": "metric",
+      "geo": null,
+      "fetchedAt": "2026-12-18T07:17:34.478Z",
+      "delivery": "browser_direct",
+      "ttlMinutes": 15,
+      "baseScore": 0.656,
+      "score": 0.656
+    },
+    "btcChange": -0.5549,
+    "globalCap": 1690742050750.334,
+    "globalChange": -3.08429945486098,
+    "dominance": 53.10247075147003,
+    "debt": 40863725428295.45,
+    "hicp": {
+      "value": 2.3,
+      "period": "2025-12"
+    },
+    "curve": {
+      "bill": 4.101,
+      "note": 3.451,
+      "bond": 3.495,
+      "billNoteBp": 65
+    },
+    "quakes": {
+      "n": 30,
+      "max": 5.2,
+      "place": "52 km ENE of Ossora, Russia",
+      "equivalent": 5.644394855930812,
+      "share": 0.21548037173898688,
+      "url": "https://earthquake.usgs.gov/earthquakes/eventpage/us7000u6ya",
+      "transmission": "No market transmission. This book treats M6.5 in a populated region as the first quake that can touch insurance and local risk assets. The day-feed peak is M5.2."
+    },
+    "defi": {
+      "top": {
+        "name": "Ethereum",
+        "tvl": 31539076141.905277,
+        "url": "https://defillama.com/chain/Ethereum"
+      },
+      "topShare": 0.6039730749419501,
+      "hhi": 0.3886594388912976,
+      "nChains": 10,
+      "medianProtocol": 2.14516654505843,
+      "stableNow": 256351839536.46356,
+      "medianStable": 0.07961538205851942,
+      "chains": [
+        {
+          "name": "Ethereum",
+          "tvl": 31539076141.905277,
+          "url": "https://defillama.com/chain/Ethereum"
+        },
+        {
+          "name": "Solana",
+          "tvl": 3913999931.666783,
+          "url": "https://defillama.com/chain/Solana"
+        },
+        {
+          "name": "Tron",
+          "tvl": 3893009192.251882,
+          "url": "https://defillama.com/chain/Tron"
+        },
+        {
+          "name": "Base",
+          "tvl": 3771221012.2591634,
+          "url": "https://defillama.com/chain/Base"
+        },
+        {
+          "name": "BSC",
+          "tvl": 3543569484.754892,
+          "url": "https://defillama.com/chain/BSC"
+        },
+        {
+          "name": "Hyperliquid L1",
+          "tvl": 2224056501.8603153,
+          "url": "https://defillama.com/chain/Hyperliquid%20L1"
+        },
+        {
+          "name": "Arbitrum",
+          "tvl": 1048216412.2453824,
+          "url": "https://defillama.com/chain/Arbitrum"
+        },
+        {
+          "name": "Robinhood Chain",
+          "tvl": 965997881.805905,
+          "url": "https://defillama.com/chain/Robinhood%20Chain"
+        }
+      ]
+    },
+    "venues": [
+      {
+        "name": "Coinbase",
+        "price": 44830.6,
+        "bps": -0.5353199652045268
+      },
+      {
+        "name": "Kraken",
+        "price": 44836.6,
+        "bps": 0.8029799478059788
+      },
+      {
+        "name": "Binance",
+        "price": 44885.44,
+        "bps": 11.696741239712338
+      }
+    ],
+    "clusters": [
+      {
+        "token": "lutnick",
+        "label": "US Commerce chief Howard Lutnick denies criticism over Nvidia scandal",
+        "count": 10,
+        "sources": [
+          "Deutsche Welle",
+          "NYT front",
+          "Fast Company",
+          "WIRED"
+        ],
+        "channel": "Trade / semis",
+        "books": "Risk, USD, crypto beta",
+        "url": "https://www.dw.com/en/us-commerce-chief-howard-lutnick-denies-criticism-over-nvidia-scandal/a-80260301?maca=en-rss-en-all-1573-rdf"
+      },
+      {
+        "token": "nvidia",
+        "label": "Nvidia’s stock books its biggest gain since the day of Jensen Huang’s return as CEO",
+        "count": 2,
+        "sources": [
+          "MarketWatch",
+          "NYT Business"
+        ],
+        "channel": "Trade / semis",
+        "books": "Risk, USD, crypto beta",
+        "url": "https://www.marketwatch.com/story/nvidias-stock-is-on-track-for-its-biggest-gain-since-the-day-of-jensen-huangs-return-759828c6?mod=mw_rss_topstories"
+      },
+      {
+        "token": "epstein",
+        "label": "Epstein Files Bill Becomes Law After Congress Overrides Trump’s Veto",
+        "count": 6,
+        "sources": [
+          "NYT front",
+          "Deutsche Welle",
+          "Fast Company",
+          "NYT Business"
+        ],
+        "channel": "Attention",
+        "books": "No direct price series in this window",
+        "url": "https://www.nytimes.com/2026/12/17/us/politics/epstein-trump-veto-congress-override.html"
+      },
+      {
+        "token": "chinese",
+        "label": "Congress passes bill banning Chinese vehicles in U.S., sends to Trump",
+        "count": 4,
+        "sources": [
+          "CNBC Business",
+          "NYT Business",
+          "WIRED"
+        ],
+        "channel": "Trade / semis",
+        "books": "Risk, USD, crypto beta",
+        "url": "https://www.cnbc.com/2026/12/17/connected-vehicle-security-act-china-us-car-restrictions.html"
+      }
+    ],
+    "actions": [
+      "Fear & Greed is 10 (Extreme Fear) and BTC is only -0.6%. Sentiment is louder than spot. Do not size off the index until breadth, now 50%, moves with it.",
+      "Liquid cross-section n=32: median +0.0%, mean +0.4%, σ 1.72 pp. A name inside ±1σ is noise; outside ±1.7 pp is the only move worth opening.",
+      "Treasury bills yield 4.10% versus notes at 3.45% (bill−note 65 bp, latest fiscal print). Cash still pays more than a flat 24h crypto median of +0.0%.",
+      "USD basket prints 106.15 on the ICE weight formula. EURUSD 1.0711 versus ECB 1.0711 (-0.0 bp). Frankfurter has levels, not a 24h change, so this is a level check.",
+      "No market transmission. This book treats M6.5 in a populated region as the first quake that can touch insurance and local risk assets. The day-feed peak is M5.2.",
+      "Euro area HICP is 2.3% for 2025-12. That series is monthly and already in the level of EURUSD. It is context, not today's impulse.",
+      "DeFi chain book: Ethereum is 60% of tracked TVL (HHI 0.39). Median listed protocol change is +2.1%. A bridge printing +60% on a small base is not the market.",
+      "Largest repeated story is “US Commerce chief Howard Lutnick denies criticism over Nvidia scandal” on 10 feeds (Deutsche Welle, NYT front, Fast Company, WIRED). Channel: Trade / semis. The price series attached to that channel in this window: Risk, USD, crypto beta."
+    ],
+    "ledger": [
+      {
+        "sourceId": "cnbc_business_rss",
+        "source": "CNBC Business",
+        "category": "Business",
+        "n": 12,
+        "stat": "The bipartisan bill, known as the Connected Vehicle Security Act of 2026, marks a significant protectionist step for the country's automotive industry."
+      },
+      {
+        "sourceId": "fastcompany_rss",
+        "source": "Fast Company",
+        "category": "Business",
+        "n": 12,
+        "stat": "Secretary of Commerce Howard Lutnick was all smiles before the start of his congressional testimony Thursday, taking the unusual step of greeting members of the Senate Committee o…"
+      },
+      {
+        "sourceId": "fedreg_docs",
+        "source": "Federal Register",
+        "category": "Business",
+        "n": 16,
+        "stat": "16 documents. Read titles in Explore; they are not priced here."
+      },
+      {
+        "sourceId": "fedreg_public_inspection",
+        "source": "Federal Register inspection",
+        "category": "Business",
+        "n": 12,
+        "stat": "12 documents. Read titles in Explore; they are not priced here."
+      },
+      {
+        "sourceId": "inc_rss",
+        "source": "Inc.",
+        "category": "Business",
+        "n": 12,
+        "stat": "Google Search is introducing a new obstacle for signed-out users. Here’s why."
+      },
+      {
+        "sourceId": "marketwatch_top_rss",
+        "source": "MarketWatch",
+        "category": "Business",
+        "n": 10,
+        "stat": "Revenue drops again, with particular weakness in Greater China."
+      },
+      {
+        "sourceId": "nyt_business_rss",
+        "source": "NYT Business",
+        "category": "Business",
+        "n": 12,
+        "stat": "The legislation would keep cars from Chinese companies out of the United States until at least 2042 in an attempt to protect domestic automakers."
+      },
+      {
+        "sourceId": "openfda_enforcement",
+        "source": "openFDA enforcement",
+        "category": "Business",
+        "n": 15,
+        "stat": "Class III by Pfizer Inc. in New York, NY."
+      },
+      {
+        "sourceId": "sec_submissions_apple",
+        "source": "SEC EDGAR · Apple",
+        "category": "Business",
+        "n": 18,
+        "stat": "Form 4 × 10, Form 144 × 3, Form 25-NSE × 1, Form 8-K × 1, Form 424B2 × 2, Form FWP × 1"
+      },
+      {
+        "sourceId": "yc_companies",
+        "source": "Y Combinator directory",
+        "category": "Business",
+        "n": 14,
+        "stat": "14 most recently launched. Directory, 24h cache."
+      },
+      {
+        "sourceId": "arbeitnow",
+        "source": "Arbeitnow",
+        "category": "Jobs",
+        "n": 12,
+        "stat": "12 listings, 9 with an AI/ML/GPU token (75%)."
+      },
+      {
+        "sourceId": "ashby_openai",
+        "source": "Ashby · OpenAI",
+        "category": "Jobs",
+        "n": 10,
+        "stat": "10 listings, 10 with an AI/ML/GPU token (100%)."
+      },
+      {
+        "sourceId": "greenhouse_stripe",
+        "source": "Greenhouse · Stripe",
+        "category": "Jobs",
+        "n": 12,
+        "stat": "12 listings, 1 with an AI/ML/GPU token (8%)."
+      },
+      {
+        "sourceId": "hn_jobs_algolia",
+        "source": "HN jobs",
+        "category": "Jobs",
+        "n": 12,
+        "stat": "12 listings, 5 with an AI/ML/GPU token (42%)."
+      },
+      {
+        "sourceId": "jobicy",
+        "source": "Jobicy",
+        "category": "Jobs",
+        "n": 12,
+        "stat": "12 listings, 1 with an AI/ML/GPU token (8%)."
+      },
+      {
+        "sourceId": "landing_jobs",
+        "source": "Landing.jobs",
+        "category": "Jobs",
+        "n": 8,
+        "stat": "8 listings, 3 with an AI/ML/GPU token (38%)."
+      },
+      {
+        "sourceId": "lever_palantir",
+        "source": "Lever · Palantir",
+        "category": "Jobs",
+        "n": 10,
+        "stat": "10 listings, 0 with an AI/ML/GPU token (0%)."
+      },
+      {
+        "sourceId": "nsf_awards",
+        "source": "NSF awards",
+        "category": "Jobs",
+        "n": 8,
+        "stat": "8 AI-keyword awards, $7.90M estimated."
+      },
+      {
+        "sourceId": "remoteok",
+        "source": "Remote OK",
+        "category": "Jobs",
+        "n": 12,
+        "stat": "12 listings, 0 with an AI/ML/GPU token (0%)."
+      },
+      {
+        "sourceId": "remotive",
+        "source": "Remotive",
+        "category": "Jobs",
+        "n": 12,
+        "stat": "12 listings, 1 with an AI/ML/GPU token (8%)."
+      },
+      {
+        "sourceId": "wwr_prog_rss",
+        "source": "We Work Remotely",
+        "category": "Jobs",
+        "n": 12,
+        "stat": "12 listings, 3 with an AI/ML/GPU token (25%)."
+      },
+      {
+        "sourceId": "binance_vision_ticker24",
+        "source": "Binance 24h",
+        "category": "Markets / Crypto",
+        "n": 12,
+        "stat": "12 USDT pairs with quote volume above $8M. Percent-leaders are not the briefing tape."
+      },
+      {
+        "sourceId": "coinbase_spot",
+        "source": "Coinbase spot",
+        "category": "Markets / Crypto",
+        "n": 1,
+        "stat": "BTC spot $44,831. Venue basis is measured against CoinGecko."
+      },
+      {
+        "sourceId": "coingecko_categories",
+        "source": "CoinGecko categories",
+        "category": "Markets / Crypto",
+        "n": 8,
+        "stat": "Proof of Stake (PoS) sector is $354.51B (+8.7% 24h)."
+      },
+      {
+        "sourceId": "coingecko_global",
+        "source": "CoinGecko global",
+        "category": "Markets / Crypto",
+        "n": 1,
+        "stat": "Cap $1.69T (-3.1%), BTC dominance 53.1%."
+      },
+      {
+        "sourceId": "coingecko_markets",
+        "source": "CoinGecko markets",
+        "category": "Markets / Crypto",
+        "n": 100,
+        "stat": "n=32 above $2B, ex-stables. Median +0.0%, σ 1.72 pp, breadth 50%."
+      },
+      {
+        "sourceId": "coingecko_trending",
+        "source": "CoinGecko trending",
+        "category": "Markets / Crypto",
+        "n": 8,
+        "stat": "EigenCloud (prev. EigenLayer) (EIGEN) is trending on CoinGecko, +11.1% 24h."
+      },
+      {
+        "sourceId": "coinpaprika_tickers",
+        "source": "CoinPaprika",
+        "category": "Markets / Crypto",
+        "n": 10,
+        "stat": "MemeCore $0.55 (+8.8% 24h) via CoinPaprika."
+      },
+      {
+        "sourceId": "defillama_chains",
+        "source": "DefiLlama chains",
+        "category": "Markets / Crypto",
+        "n": 10,
+        "stat": "Ethereum $31.54B is 60% of the chain book. HHI 0.39 (1.00 = one chain)."
+      },
+      {
+        "sourceId": "defillama_protocols",
+        "source": "DefiLlama protocols",
+        "category": "Markets / Crypto",
+        "n": 12,
+        "stat": "Median 1d change +2.1% across the listed set. Ignore single-protocol spikes below the cross-section σ."
+      },
+      {
+        "sourceId": "defillama_stables",
+        "source": "DefiLlama stablecoins",
+        "category": "Markets / Crypto",
+        "n": 6,
+        "stat": "Listed float $256.35B. Median 1d supply change +0.1%."
+      },
+      {
+        "sourceId": "ecb_data_api",
+        "source": "ECB EUR/USD",
+        "category": "Markets / Crypto",
+        "n": 1,
+        "stat": "EURUSD reference 1.0711. Cross-check against 1 ÷ Frankfurter USD/EUR."
+      },
+      {
+        "sourceId": "eurostat_hicp",
+        "source": "Eurostat HICP",
+        "category": "Markets / Crypto",
+        "n": 1,
+        "stat": "HICP all-items 2.3% in 2025-12. Lagged print, background not a catalyst."
+      },
+      {
+        "sourceId": "alternative_fng",
+        "source": "Fear & Greed",
+        "category": "Markets / Crypto",
+        "n": 1,
+        "stat": "Index 10 (Extreme Fear). 0 is max fear, 100 is max greed."
+      },
+      {
+        "sourceId": "frankfurter",
+        "source": "Frankfurter FX",
+        "category": "Markets / Crypto",
+        "n": 11,
+        "stat": "11 USD crosses. Used as the DXY-style basket, not as a headline list."
+      },
+      {
+        "sourceId": "kraken_ticker",
+        "source": "Kraken",
+        "category": "Markets / Crypto",
+        "n": 3,
+        "stat": "SOL $55.74 -0.5% · ETH $1,431 -0.3% · BTC $44,837 +0.1%"
+      },
+      {
+        "sourceId": "mempool_blocks",
+        "source": "mempool.space blocks",
+        "category": "Markets / Crypto",
+        "n": 1,
+        "stat": "Height 980,637, 3,004 txs."
+      },
+      {
+        "sourceId": "mempool_fees",
+        "source": "mempool.space fees",
+        "category": "Markets / Crypto",
+        "n": 1,
+        "stat": "Fastest 2 sat/vB, hour 1. On-chain cost, not a price signal."
+      },
+      {
+        "sourceId": "treasury_debt_to_penny",
+        "source": "US Treasury debt",
+        "category": "Markets / Crypto",
+        "n": 1,
+        "stat": "Debt outstanding $40.86T. Stock, not a flow."
+      },
+      {
+        "sourceId": "treasury_avg_rates",
+        "source": "US Treasury rates",
+        "category": "Markets / Crypto",
+        "n": 5,
+        "stat": "Bills 4.101%, notes 3.451%, bonds 3.495%. Bill−note 65 bp."
+      },
+      {
+        "sourceId": "crates_new",
+        "source": "crates.io",
+        "category": "Tech / AI",
+        "n": 10,
+        "stat": "New crate naiad-core 0.1.0: DOM-free core of naiad, a Rust port of Mermaid v13: preprocessing, text measurement, SVG writer and theme."
+      },
+      {
+        "sourceId": "crossref_recent",
+        "source": "Crossref",
+        "category": "Tech / AI",
+        "n": 12,
+        "stat": "Long Term Effect of Chemical Fertilizers and Organic Manures on Maize Yield Stability in an Acid Alfisol"
+      },
+      {
+        "sourceId": "devto",
+        "source": "DEV",
+        "category": "Tech / AI",
+        "n": 12,
+        "stat": "A couple of years ago you could catch AI images by counting fingers. Models got better, and people..."
+      },
+      {
+        "sourceId": "doaj_articles",
+        "source": "DOAJ",
+        "category": "Tech / AI",
+        "n": 10,
+        "stat": "Evaluating Model Resilience to Data Poisoning Attacks: A Comparative Study"
+      },
+      {
+        "sourceId": "github_search_new",
+        "source": "GitHub new repos",
+        "category": "Tech / AI",
+        "n": 15,
+        "stat": "Top new repo walidboulanouar/freefall with 31602 stars."
+      },
+      {
+        "sourceId": "github_events",
+        "source": "GitHub public events",
+        "category": "Tech / AI",
+        "n": 12,
+        "stat": "Public firehose, mostly bot pushes. Excluded from the briefing."
+      },
+      {
+        "sourceId": "hn_algolia_front",
+        "source": "Hacker News",
+        "category": "Tech / AI",
+        "n": 20,
+        "stat": "Top 2487 pts · median 445 · n=20."
+      },
+      {
+        "sourceId": "hf_models_trending",
+        "source": "Hugging Face models",
+        "category": "Tech / AI",
+        "n": 12,
+        "stat": "mistralai/NemoChonk-Nano-95B-A7B-Preview · 1.0k likes."
+      },
+      {
+        "sourceId": "hf_daily_papers",
+        "source": "Hugging Face papers",
+        "category": "Tech / AI",
+        "n": 10,
+        "stat": "10 papers. Top upvotes 11."
+      },
+      {
+        "sourceId": "lobsters",
+        "source": "Lobsters",
+        "category": "Tech / AI",
+        "n": 15,
+        "stat": "Top 630 pts · median 39 · n=15."
+      },
+      {
+        "sourceId": "npm_search",
+        "source": "npm · AI packages",
+        "category": "Tech / AI",
+        "n": 10,
+        "stat": "ai · 51.37M weekly downloads."
+      },
+      {
+        "sourceId": "openalex_recent",
+        "source": "OpenAlex",
+        "category": "Tech / AI",
+        "n": 12,
+        "stat": "Illusio in Transition: Beliefs in Creative Work as expressed by Western Nationals' experiences of working in the People's Republic of China"
+      },
+      {
+        "sourceId": "pypi_updates_rss",
+        "source": "PyPI updates",
+        "category": "Tech / AI",
+        "n": 10,
+        "stat": "A Python-compatible programming language for AI agents with compile-time protection against prompt injection."
+      },
+      {
+        "sourceId": "hn_algolia_show",
+        "source": "Show HN",
+        "category": "Tech / AI",
+        "n": 12,
+        "stat": "Top 6 pts · median 1 · n=12."
+      },
+      {
+        "sourceId": "stackoverflow_active",
+        "source": "Stack Overflow",
+        "category": "Tech / AI",
+        "n": 15,
+        "stat": "How to reload fragment when button clicked is active on Stack Overflow."
+      },
+      {
+        "sourceId": "bsky_trends",
+        "source": "Bluesky trends",
+        "category": "Trending",
+        "n": 8,
+        "stat": "Senators question Howard Lutnick (511) · Antisemitism royal commission report tabled (164) · Dune: Part Three hits theaters (388)"
+      },
+      {
+        "sourceId": "bsky_whats_hot",
+        "source": "Bluesky What's Hot",
+        "category": "Trending",
+        "n": 10,
+        "stat": "Median likes 4921."
+      },
+      {
+        "sourceId": "dw_rss",
+        "source": "Deutsche Welle",
+        "category": "Trending",
+        "n": 12,
+        "stat": "In a bad-tempered Senate hearing, Howard Lutnick denied he was \"soft\" on national security and rejected calls to resign for a failure of oversight of Nvidia chip sales to China."
+      },
+      {
+        "sourceId": "gdelt_lastupdate",
+        "source": "GDELT last update",
+        "category": "Trending",
+        "n": 3,
+        "stat": "Three new 15-minute files (events, mentions, GKG). The files are the product; rows are not parsed in the browser."
+      },
+      {
+        "sourceId": "lemmy_world",
+        "source": "Lemmy World",
+        "category": "Trending",
+        "n": 10,
+        "stat": "Epstein records bill becomes law as a united Congress swiftly overrides Trump’s veto"
+      },
+      {
+        "sourceId": "mastodon_trending_tags",
+        "source": "Mastodon tags",
+        "category": "Trending",
+        "n": 8,
+        "stat": "#SlowAndSteadyASong 315 · #2026毛象年度总结 8 · #musiquinta 14"
+      },
+      {
+        "sourceId": "nyt_home_rss",
+        "source": "NYT front",
+        "category": "Trending",
+        "n": 12,
+        "stat": "Commerce Secretary Howard Lutnick faced a grilling from the Senate on Thursday over his treatment of Nvidia and technology sales his department oversees."
+      },
+      {
+        "sourceId": "openlibrary_trending",
+        "source": "Open Library",
+        "category": "Trending",
+        "n": 8,
+        "stat": "Atomic Habits is trending on Open Library."
+      },
+      {
+        "sourceId": "wiki_featured",
+        "source": "Wikipedia featured",
+        "category": "Trending",
+        "n": 7,
+        "stat": "Peak 1.50M views. Attention, not flow."
+      },
+      {
+        "sourceId": "wiki_top_pageviews",
+        "source": "Wikipedia top",
+        "category": "Trending",
+        "n": 12,
+        "stat": "Peak 1.37M views. Attention, not flow."
+      },
+      {
+        "sourceId": "wired_rss",
+        "source": "WIRED",
+        "category": "Trending",
+        "n": 12,
+        "stat": "The embattled commerce secretary tried to deflect blame to others in the Trump administration—but senators weren’t buying it."
+      },
+      {
+        "sourceId": "celestrak_starlink",
+        "source": "CelesTrak Starlink",
+        "category": "World / Earth",
+        "n": 1,
+        "stat": "11,141 objects. Catalog size, slow-moving."
+      },
+      {
+        "sourceId": "celestrak_stations",
+        "source": "CelesTrak stations",
+        "category": "World / Earth",
+        "n": 1,
+        "stat": "17 objects. Catalog size, slow-moving."
+      },
+      {
+        "sourceId": "gdacs_api",
+        "source": "GDACS",
+        "category": "World / Earth",
+        "n": 8,
+        "stat": "Red Tropical Cyclone MURASU-26; Red Tropical Cyclone ARNAB-26; Red Tropical Cyclone CHAMPI-26"
+      },
+      {
+        "sourceId": "iss_wheretheiss",
+        "source": "ISS position",
+        "category": "World / Earth",
+        "n": 1,
+        "stat": "Alt 419 km, 27586 km/h. Not a market input."
+      },
+      {
+        "sourceId": "metno",
+        "source": "MET Norway Oslo",
+        "category": "World / Earth",
+        "n": 1,
+        "stat": "Oslo is -0.1°C with wind 0.6 m/s."
+      },
+      {
+        "sourceId": "nasa_eonet",
+        "source": "NASA EONET",
+        "category": "World / Earth",
+        "n": 12,
+        "stat": "12 open events. Weather and fire context, not a price series."
+      },
+      {
+        "sourceId": "nasa_neo",
+        "source": "NASA NEO",
+        "category": "World / Earth",
+        "n": 5,
+        "stat": "Closest miss 6.41M km. Hazardous flags: 1."
+      },
+      {
+        "sourceId": "swpc_scales",
+        "source": "NOAA space scales",
+        "category": "World / Earth",
+        "n": 1,
+        "stat": "R0 S0 G0. G1+ is the first scale with a power-grid footnote."
+      },
+      {
+        "sourceId": "nws_alerts",
+        "source": "NWS alerts",
+        "category": "World / Earth",
+        "n": 16,
+        "stat": "16 severe/extreme of 16. 4 distinct event types. Zones are not separate catalysts."
+      },
+      {
+        "sourceId": "open_meteo_aq",
+        "source": "Open-Meteo air quality",
+        "category": "World / Earth",
+        "n": 1,
+        "stat": "Phoenix air quality is US AQI 60 (PM2.5 null)."
+      },
+      {
+        "sourceId": "open_meteo",
+        "source": "Open-Meteo Phoenix",
+        "category": "World / Earth",
+        "n": 1,
+        "stat": "Phoenix is 9.5°C with wind 6.1 km/h (Open-Meteo)."
+      },
+      {
+        "sourceId": "sfn_articles",
+        "source": "Spaceflight News",
+        "category": "World / Earth",
+        "n": 12,
+        "stat": "Written by Alex Jones, Ph.D. student at Imperial College London Dec. 18, 2026 Ever since landing in 2021, Perseverance has used its trusty abrasion tool to expose fresh rock surfa…"
+      },
+      {
+        "sourceId": "swpc_alerts",
+        "source": "SWPC alerts",
+        "category": "World / Earth",
+        "n": 4,
+        "stat": "WATCH: Geomagnetic Storm Category G1 Predicted"
+      },
+      {
+        "sourceId": "uk_carbon",
+        "source": "UK carbon intensity",
+        "category": "World / Earth",
+        "n": 1,
+        "stat": "94 gCO₂/kWh (moderate). Power-market color, not in the regime score."
+      },
+      {
+        "sourceId": "ll2_upcoming",
+        "source": "Upcoming launches",
+        "category": "World / Earth",
+        "n": 8,
+        "stat": "Electron | LOXSAT 1 · Go for Launch · NET 2026-12-22 01:45:00 UTC."
+      },
+      {
+        "sourceId": "usgs_all_day",
+        "source": "USGS earthquakes",
+        "category": "World / Earth",
+        "n": 30,
+        "stat": "n=30 at M2.5+. Peak M5.2. Energy-equivalent single event M5.64. Largest quake holds 22% of the day's energy."
+      },
+      {
+        "sourceId": "volcano_usgs",
+        "source": "USGS volcanoes",
+        "category": "World / Earth",
+        "n": 3,
+        "stat": "Ahyi Seamount · ADVISORY; Kilauea · ADVISORY; Great Sitkin · WATCH"
+      }
+    ]
+  },
   "categories": {
     "business": [
       {
@@ -82,12 +1408,12 @@
     "markets": [
       {
         "title": "Bitcoin",
-        "why_it_matters": "Bitcoin $44,817 (-0.6% 24h), rank 1.",
+        "why_it_matters": "Bitcoin $44,833 (-0.6% 24h), rank 1.",
         "url": "https://www.coingecko.com/en/coins/bitcoin",
         "score": 0.661,
         "source": "CoinGecko markets",
         "source_id": "coingecko_markets",
-        "timestamp": "2026-12-18T07:02:57.000Z"
+        "timestamp": "2026-12-18T07:15:56.000Z"
       },
       {
         "title": "Crypto Extreme Fear",
@@ -108,13 +1434,13 @@
         "timestamp": "2026-02-06T22:00:00.000Z"
       },
       {
-        "title": "Optimism Bridge",
-        "why_it_matters": "Optimism Bridge TVL $691.69M (+63.7% 1d).",
-        "url": "https://app.optimism.io/bridge/deposit",
-        "score": 0.934,
-        "source": "DefiLlama protocols",
-        "source_id": "defillama_protocols",
-        "timestamp": "2026-12-18T07:04:17.753Z"
+        "title": "Worldcoin",
+        "why_it_matters": "Worldcoin $0.23 (+13.3% 24h), rank 69.",
+        "url": "https://www.coingecko.com/en/coins/worldcoin-wld",
+        "score": 0.947,
+        "source": "CoinGecko markets",
+        "source_id": "coingecko_markets",
+        "timestamp": "2026-12-18T07:15:56.000Z"
       }
     ],
     "trending": [
@@ -237,58 +1563,58 @@
       {
         "name": "Bitcoin",
         "symbol": "BTC",
-        "change_pct": -0.55798,
-        "price_usd": 44817,
+        "change_pct": -0.5549,
+        "price_usd": 44833,
         "url": "https://www.coingecko.com/en/coins/bitcoin"
       },
       {
-        "name": "Hedera",
-        "symbol": "HBAR",
-        "change_pct": 4.3313,
-        "price_usd": 0.04693203,
-        "url": "https://www.coingecko.com/en/coins/hedera-hashgraph"
+        "name": "Worldcoin",
+        "symbol": "WLD",
+        "change_pct": 13.34828,
+        "price_usd": 0.225402,
+        "url": "https://www.coingecko.com/en/coins/worldcoin-wld"
       },
       {
-        "name": "Sui",
-        "symbol": "SUI",
-        "change_pct": 3.38769,
-        "price_usd": 0.564334,
-        "url": "https://www.coingecko.com/en/coins/sui"
+        "name": "Pieverse",
+        "symbol": "PIEVERSE",
+        "change_pct": -9.90843,
+        "price_usd": 3.98,
+        "url": "https://www.coingecko.com/en/coins/pieverse"
       },
       {
-        "name": "Figure Heloc",
-        "symbol": "FIGR_HELOC",
-        "change_pct": -3.12823,
-        "price_usd": 1.014,
-        "url": "https://www.coingecko.com/en/coins/figure-heloc"
+        "name": "MemeCore",
+        "symbol": "M",
+        "change_pct": 8.88704,
+        "price_usd": 0.553602,
+        "url": "https://www.coingecko.com/en/coins/memecore"
       },
       {
-        "name": "Chainlink",
-        "symbol": "LINK",
-        "change_pct": 3.02887,
-        "price_usd": 7.6,
-        "url": "https://www.coingecko.com/en/coins/chainlink"
+        "name": "Ethena",
+        "symbol": "ENA",
+        "change_pct": 8.34906,
+        "price_usd": 0.116444,
+        "url": "https://www.coingecko.com/en/coins/ethena"
       },
       {
-        "name": "Bitcoin Cash",
-        "symbol": "BCH",
-        "change_pct": -2.51193,
-        "price_usd": 177.95,
-        "url": "https://www.coingecko.com/en/coins/bitcoin-cash"
+        "name": "Sky",
+        "symbol": "SKY",
+        "change_pct": 6.48156,
+        "price_usd": 0.04579674,
+        "url": "https://www.coingecko.com/en/coins/sky"
       },
       {
-        "name": "Hyperliquid",
-        "symbol": "HYPE",
-        "change_pct": -2.28606,
-        "price_usd": 63.82,
-        "url": "https://www.coingecko.com/en/coins/hyperliquid"
+        "name": "Midnight",
+        "symbol": "NIGHT",
+        "change_pct": 5.48931,
+        "price_usd": 0.03547784,
+        "url": "https://www.coingecko.com/en/coins/midnight-3"
       },
       {
-        "name": "LEO Token",
-        "symbol": "LEO",
-        "change_pct": -2.22592,
-        "price_usd": 8.97,
-        "url": "https://www.coingecko.com/en/coins/leo-token"
+        "name": "Arbitrum",
+        "symbol": "ARB",
+        "change_pct": 5.40814,
+        "price_usd": 0.105941,
+        "url": "https://www.coingecko.com/en/coins/arbitrum"
       }
     ],
     "fx": [
@@ -318,6 +1644,11 @@
         "url": "https://www.frankfurter.app/"
       },
       {
+        "pair": "USD/SEK",
+        "rate": 10.583,
+        "url": "https://www.frankfurter.app/"
+      },
+      {
         "pair": "USD/AUD",
         "rate": 1.5527,
         "url": "https://www.frankfurter.app/"
@@ -325,11 +1656,6 @@
       {
         "pair": "USD/CNY",
         "rate": 6.7051,
-        "url": "https://www.frankfurter.app/"
-      },
-      {
-        "pair": "USD/INR",
-        "rate": 92.3,
         "url": "https://www.frankfurter.app/"
       }
     ],
@@ -479,7 +1805,7 @@
     }
   ],
   "stats": {
-    "signals": 758,
+    "signals": 841,
     "sources_reporting": 83,
     "sources_degraded": 0
   }
