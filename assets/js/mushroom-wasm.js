@@ -8,6 +8,8 @@
  *   callers fall back to pure JS seamlessly.
  */
 
+import { WASM_STATE, WASM_TRANSITIONS, transitionState } from "./state-machines.js";
+
 const encoder = new TextEncoder();
 const decoder = new TextDecoder("utf-8");
 
@@ -15,18 +17,25 @@ let wasmExports = null;
 let initPromise = null;
 
 const status = {
-  ready: false,
-  loading: false,
+  phase: WASM_STATE.IDLE,
   engine: "js-fallback",
   loadMs: null,
   error: null,
 };
 
+function transitionWasm(event) {
+  const transition = transitionState(status.phase, event, WASM_TRANSITIONS);
+  if (!transition.accepted) return false;
+  status.phase = transition.state;
+  return true;
+}
+
 function publishGlobalStatus() {
   try {
     if (typeof globalThis !== "undefined") {
-      globalThis.__MUSHROOM_WASM_READY__ = status.ready;
-      globalThis.__MUSHROOM_WASM_STATUS__ = { ...status };
+      const snapshot = getWasmStatus();
+      globalThis.__MUSHROOM_WASM_READY__ = snapshot.ready;
+      globalThis.__MUSHROOM_WASM_STATUS__ = snapshot;
     }
   } catch {
     /* ignore */
@@ -83,10 +92,10 @@ async function instantiateWasm(wasmUrlOrPath) {
  * @returns {Promise<boolean>} true if WASM is ready, false if running in JS fallback mode
  */
 export function initMushroomWasm(wasmUrlOrPath) {
-  if (status.ready && wasmExports) return Promise.resolve(true);
+  if (status.phase === WASM_STATE.READY && wasmExports) return Promise.resolve(true);
   if (initPromise) return initPromise;
+  if (!transitionWasm("START")) return Promise.resolve(false);
 
-  status.loading = true;
   status.error = null;
   publishGlobalStatus();
 
@@ -106,8 +115,7 @@ export function initMushroomWasm(wasmUrlOrPath) {
         throw new Error("mushroom_core.wasm missing required exports");
       }
       wasmExports = exp;
-      status.ready = true;
-      status.loading = false;
+      transitionWasm("SUCCESS");
       status.engine = "mushroom-wasm-v1";
       status.loadMs = Number(((typeof performance !== "undefined" ? performance.now() : Date.now()) - started).toFixed(2));
       status.error = null;
@@ -116,8 +124,7 @@ export function initMushroomWasm(wasmUrlOrPath) {
     })
     .catch((err) => {
       wasmExports = null;
-      status.ready = false;
-      status.loading = false;
+      transitionWasm("FAILURE");
       status.engine = "js-fallback";
       status.loadMs = Number(((typeof performance !== "undefined" ? performance.now() : Date.now()) - started).toFixed(2));
       status.error = err instanceof Error ? err.message : String(err);
@@ -130,11 +137,15 @@ export function initMushroomWasm(wasmUrlOrPath) {
 }
 
 export function isWasmReady() {
-  return status.ready === true && wasmExports !== null;
+  return status.phase === WASM_STATE.READY && wasmExports !== null;
 }
 
 export function getWasmStatus() {
-  return { ...status };
+  return {
+    ...status,
+    ready: status.phase === WASM_STATE.READY,
+    loading: status.phase === WASM_STATE.LOADING,
+  };
 }
 
 function callWasmJson(fnName, payload, extraArgs = []) {
