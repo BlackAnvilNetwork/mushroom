@@ -2681,3 +2681,16 @@ html[data-theme="light"] #theme:hover {
     width: 100% !important;
   }
 }
+
+
+@media (max-width: 680px) {
+  .vi-arena-current-lead {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.18rem;
+  }
+
+  .vi-arena-current-lead-meta,
+  .vi-arena-current-lead-summary {
+    grid-column: 1;
+  }
+}

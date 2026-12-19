@@ -307,7 +307,7 @@ export function renderAttentionArenaSection({
     type: "button",
     class: "vi-arena-current-lead-title",
     onClick: () => {
-      if (currentLeadSignal) onInspectSignal?.(currentLeadSignal.signal);
+      if (currentLeadSignal?.signal) onInspectSignal?.(currentLeadSignal.signal);
     },
   }, "Waiting for ranked updates…");
   const currentLeadMeta = el("span", { class: "vi-arena-current-lead-meta" }, "No active contender in this view.");
@@ -337,15 +337,15 @@ export function renderAttentionArenaSection({
       return;
     }
 
-    const title = String(contender.title || contender.shortTitle || "Untitled update").replace(/\\s+/g, " ").trim();
+    const title = String(contender.title || contender.shortTitle || "Untitled update").replace(/\s+/g, " ").trim();
     const source = String(contender.sourceLabel || contender.source || "Live source").trim();
     const desk = String(contender.deskLabel || contender.desk || "Live").trim();
     const power = Number.isFinite(Number(contender.effectivePower))
       ? Math.round(Number(contender.effectivePower)) + " REL"
       : "LIVE";
-    const summary = String(contender.summary || "").replace(/\\s+/g, " ").trim();
+    const summary = String(contender.summary || "").replace(/\s+/g, " ").trim();
     const meta = [source, desk, power].filter(Boolean).join(" · ");
-    const renderKey = [contender.id, title, meta, summary].join("\\u0000");
+    const renderKey = JSON.stringify([contender.id, title, meta, summary]);
     if (renderKey === currentLeadRenderKey) return;
 
     currentLeadRenderKey = renderKey;
