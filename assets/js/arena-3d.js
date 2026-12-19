@@ -365,6 +365,10 @@ export function renderAttentionArenaSection({
   // =========================================================================
   const ctx = canvas.getContext("2d", { alpha: false, desynchronized: true }) || canvas.getContext("2d");
   const fighters = new Map(); // contenderId -> Fighter
+  // Reuse hot-path buffers; the arena has a small bounded active roster.
+  const fighterStepScratch = [];
+  const fighterRenderScratch = [];
+  const compareFightersByY = (a, b) => a.y - b.y;
   const cardEls = new Map();  // contenderId -> DOM Card entry
   const hudSlotEls = new Map(); // contenderId -> pooled HUD slot entry
   let lastHudOrderKey = "";
@@ -1275,7 +1279,9 @@ export function renderAttentionArenaSection({
       return;
     }
 
-    const list = [...fighters.values()];
+    const list = fighterStepScratch;
+    list.length = 0;
+    for (const fighter of fighters.values()) list.push(fighter);
 
     // Advance active deterministic Relevancy Clash / Challenger KO
     if (activeClash) {
@@ -1376,83 +1382,99 @@ export function renderAttentionArenaSection({
       const isLocked = activeClash && !activeClash.koTriggered && (f.id === activeClash.winnerId || f.id === activeClash.loserId);
       if (f.hitstun <= 0 && !isLocked) {
         f.aiTimer -= dt;
-        const rivals = list.filter((o) => o.id !== f.id && !o.koState);
-        if (rivals.length) {
-          if (f.aiTimer <= 0 || !f.targetId || !fighters.has(f.targetId)) {
-            f.aiTimer = 0.5 + Math.random() * 0.65;
-            rivals.sort((a, b) => Math.hypot(a.x - f.x, a.y - f.y) - Math.hypot(b.x - f.x, b.y - f.y));
-            f.targetId = rivals[0].id;
-          }
-          const target = fighters.get(f.targetId) || rivals[0];
-          const dx = target.x - f.x;
-          const dy = target.y - f.y;
-          const dist = Math.hypot(dx, dy);
+        // Refresh the nearest target only when its timer expires; compute spacing in the same pass.
+        let target = fighters.get(f.targetId);
+        const refreshTarget = f.aiTimer <= 0 || !target || Boolean(target.koState);
+        if (refreshTarget) f.aiTimer = 0.5 + Math.random() * 0.65;
 
-          // Higher-relevancy stories defend upper tiers (#1 Summit, #2-#3 Mids); #4-#10 fight across main & jump up to challenge!
-          let goalX = target.x;
-          let goalY = target.y;
-          if (f.rank === 1 && dist > 180) {
-            goalX = 480 + Math.sin(clock * 0.9) * 55;
-            goalY = 204;
-          } else if ((f.rank === 2 || f.rank === 3) && dist > 200) {
-            goalX = f.rank === 2 ? 215 : 745;
-            goalY = 310;
-          }
+        let nearest = null;
+        let nearestDistanceSq = Infinity;
+        let rivalCount = 0;
+        let sepVx = 0;
+        for (const other of list) {
+          if (other.id === f.id || other.koState) continue;
+          rivalCount += 1;
 
-          // Gentle personal-space repulsion so 10 warriors spread across the stage rather than piling into one spot
-          let sepVx = 0;
-          for (const other of rivals) {
-            const odx = f.x - other.x;
-            const ody = Math.abs(f.y - other.y);
-            if (ody < 42 && Math.abs(odx) < 58 && Math.abs(odx) > 0.1) {
-              sepVx += Math.sign(odx) * (58 - Math.abs(odx)) * 2.6;
+          const odx = f.x - other.x;
+          const ody = Math.abs(f.y - other.y);
+          if (refreshTarget) {
+            const distanceSq = odx * odx + ody * ody;
+            if (distanceSq < nearestDistanceSq) {
+              nearestDistanceSq = distanceSq;
+              nearest = other;
             }
           }
-
-          const gdx = goalX - f.x;
-          const gdy = goalY - f.y;
-          f.facing = dx >= 0 ? 1 : -1;
-
-          if (f.x < 116 && f.vx < 0) {
-            f.vx += 950 * dt;
-          } else if (f.x > STAGE_W - 116 && f.vx > 0) {
-            f.vx -= 950 * dt;
-          } else {
-            const desiredVx = (Math.abs(gdx) > 58 ? Math.sign(gdx) * f.stats.spd * 0.85 : 0) + sepVx;
-            f.vx += (clamp(desiredVx, -260, 260) - f.vx) * Math.min(1, dt * 6.5);
+          if (ody < 42 && Math.abs(odx) < 58 && Math.abs(odx) > 0.1) {
+            sepVx += Math.sign(odx) * (58 - Math.abs(odx)) * 2.6;
           }
+        }
 
-          if (gdy < -55 && f.onGround && Math.random() < 0.065) {
-            f.vy = -560 - Math.random() * 45;
-            f.onGround = false;
-            f.jumpsLeft = 1;
-            spawnParticles(f.x, f.y - 4, "#e2e8f0", 4, 80);
-          } else if (gdy > 75 && f.onGround && f.y < 410 && Math.random() < 0.025) {
-            f.dropThroughTimer = 0.28;
-            f.onGround = false;
-            f.y += 4;
+        if (rivalCount) {
+          if (refreshTarget) {
+            target = nearest;
+            if (target) f.targetId = target.id;
           }
+          if (target) {
+            const dx = target.x - f.x;
+            const dy = target.y - f.y;
+            const distSq = dx * dx + dy * dy;
 
-          if (f.attackCd <= 0 && !target.koState) {
-            if (dist < 76) {
-              f.attackCd = 1.05 + Math.random() * 0.7;
-              f.attackAnim = 0.24;
-              const isCrit = Math.random() * 100 < f.stats.critPct;
-              const dmg = Math.max(7, Math.round((f.stats.atk * 0.4) * (isCrit ? 1.45 : 1)));
-              applyHit(f, target, dmg, isCrit, false);
-            } else if (dist > 150 && dist < 370 && Math.abs(dy) < 60 && (f.contender.marketBacked || f.stats.critPct >= 24) && Math.random() < 0.025) {
-              f.attackCd = 1.7 + Math.random() * 0.7;
-              f.attackAnim = 0.22;
-              projectiles.push({
-                ownerId: f.id,
-                x: f.x + f.facing * 26,
-                y: f.y - 36,
-                vx: f.facing * 420,
-                vy: (target.y - f.y) * 0.4,
-                color: f.contender.marketBacked ? "#34d399" : f.tint,
-                dmg: Math.max(9, Math.round(f.stats.atk * 0.38)),
-                life: 1.05,
-              });
+            // Higher-relevancy stories defend upper tiers (#1 Summit, #2-#3 Mids); #4-#10 fight across main & jump up to challenge!
+            let goalX = target.x;
+            let goalY = target.y;
+            if (f.rank === 1 && distSq > 32400) {
+              goalX = 480 + Math.sin(clock * 0.9) * 55;
+              goalY = 204;
+            } else if ((f.rank === 2 || f.rank === 3) && distSq > 40000) {
+              goalX = f.rank === 2 ? 215 : 745;
+              goalY = 310;
+            }
+
+            const gdx = goalX - f.x;
+            const gdy = goalY - f.y;
+            f.facing = dx >= 0 ? 1 : -1;
+
+            if (f.x < 116 && f.vx < 0) {
+              f.vx += 950 * dt;
+            } else if (f.x > STAGE_W - 116 && f.vx > 0) {
+              f.vx -= 950 * dt;
+            } else {
+              const desiredVx = (Math.abs(gdx) > 58 ? Math.sign(gdx) * f.stats.spd * 0.85 : 0) + sepVx;
+              f.vx += (clamp(desiredVx, -260, 260) - f.vx) * Math.min(1, dt * 6.5);
+            }
+
+            if (gdy < -55 && f.onGround && Math.random() < 0.065) {
+              f.vy = -560 - Math.random() * 45;
+              f.onGround = false;
+              f.jumpsLeft = 1;
+              spawnParticles(f.x, f.y - 4, "#e2e8f0", 4, 80);
+            } else if (gdy > 75 && f.onGround && f.y < 410 && Math.random() < 0.025) {
+              f.dropThroughTimer = 0.28;
+              f.onGround = false;
+              f.y += 4;
+            }
+
+            if (f.attackCd <= 0 && !target.koState) {
+              if (distSq < 5776) {
+                f.attackCd = 1.05 + Math.random() * 0.7;
+                f.attackAnim = 0.24;
+                const isCrit = Math.random() * 100 < f.stats.critPct;
+                const dmg = Math.max(7, Math.round((f.stats.atk * 0.4) * (isCrit ? 1.45 : 1)));
+                applyHit(f, target, dmg, isCrit, false);
+              } else if (distSq > 22500 && distSq < 136900 && Math.abs(dy) < 60 && (f.contender.marketBacked || f.stats.critPct >= 24) && Math.random() < 0.025) {
+                f.attackCd = 1.7 + Math.random() * 0.7;
+                f.attackAnim = 0.22;
+                projectiles.push({
+                  ownerId: f.id,
+                  x: f.x + f.facing * 26,
+                  y: f.y - 36,
+                  vx: f.facing * 420,
+                  vy: (target.y - f.y) * 0.4,
+                  color: f.contender.marketBacked ? "#34d399" : f.tint,
+                  dmg: Math.max(9, Math.round(f.stats.atk * 0.38)),
+                  life: 1.05,
+                });
+              }
             }
           }
         }
@@ -1780,7 +1802,10 @@ export function renderAttentionArenaSection({
     }
 
     // LAYER 3: All 10 Depth-Sorted Individual Mushroom Warriors!
-    const sortedFighters = [...fighters.values()].sort((a, b) => a.y - b.y);
+    const sortedFighters = fighterRenderScratch;
+    sortedFighters.length = 0;
+    for (const fighter of fighters.values()) sortedFighters.push(fighter);
+    sortedFighters.sort(compareFightersByY);
     ctx.font = "800 9px ui-monospace, SFMono-Regular, Menlo, monospace";
     ctx.textAlign = "center";
 
@@ -2164,6 +2189,15 @@ export function renderAttentionArenaSection({
     rafId = requestAnimationFrame(tick);
   }
 
+  // Simulation and expensive canvas/DOM work are capped at 60 Hz even on high-refresh displays.
+  const FIXED_STEP_SECONDS = 1 / 60;
+  const FRAME_INTERVAL_MS = 1000 / 60;
+  const MAX_FRAME_DELTA_SECONDS = 0.05;
+  const MAX_CATCH_UP_STEPS = 3;
+  let simulationAccumulator = 0;
+  // Preserve fractional render time so high-refresh displays average 60 Hz rather than quantizing below it.
+  let renderAccumulatorMs = FRAME_INTERVAL_MS;
+
   function tick(ts) {
     rafId = 0;
     if (disposed) return;
@@ -2176,14 +2210,33 @@ export function renderAttentionArenaSection({
     }
     if (!isStageVisible || document.hidden) return;
 
-    if (!lastTs) lastTs = ts;
-    const dt = Math.min(0.05, Math.max(0.004, (ts - lastTs) / 1000));
+    if (!lastTs) {
+      lastTs = ts;
+      renderAccumulatorMs = FRAME_INTERVAL_MS;
+    }
+    const elapsedMs = Math.min(MAX_FRAME_DELTA_SECONDS * 1000, Math.max(0, ts - lastTs));
+    const elapsed = elapsedMs / 1000;
     lastTs = ts;
-    clock += dt;
+    renderAccumulatorMs += elapsedMs;
+    simulationAccumulator = Math.min(
+      simulationAccumulator + elapsed,
+      FIXED_STEP_SECONDS * MAX_CATCH_UP_STEPS,
+    );
 
-    if (!reduced) stepPhysicsAndAI(dt);
-    updateFollowingCards(dt);
-    drawScene();
+    let steps = 0;
+    while (simulationAccumulator >= FIXED_STEP_SECONDS && steps < MAX_CATCH_UP_STEPS) {
+      clock += FIXED_STEP_SECONDS;
+      if (!reduced) stepPhysicsAndAI(FIXED_STEP_SECONDS);
+      simulationAccumulator -= FIXED_STEP_SECONDS;
+      steps += 1;
+    }
+
+    if (renderAccumulatorMs >= FRAME_INTERVAL_MS) {
+      updateFollowingCards(FIXED_STEP_SECONDS);
+      drawScene();
+      // Keep the fractional remainder instead of snapping the cadence to this RAF timestamp.
+      renderAccumulatorMs %= FRAME_INTERVAL_MS;
+    }
 
     if (ts - hudDirtyAt > 420) {
       hudDirtyAt = ts;
@@ -2208,6 +2261,8 @@ export function renderAttentionArenaSection({
     isStageVisible = entries.some((e) => e.isIntersecting);
     if (isStageVisible && !document.hidden) {
       lastTs = 0;
+      renderAccumulatorMs = FRAME_INTERVAL_MS;
+      simulationAccumulator = 0;
       scheduleNextFrame();
     } else if (!isStageVisible && rafId) {
       cancelAnimationFrame(rafId);
@@ -2219,6 +2274,8 @@ export function renderAttentionArenaSection({
   const onVisibilityChange = () => {
     if (!document.hidden && isStageVisible) {
       lastTs = 0;
+      renderAccumulatorMs = FRAME_INTERVAL_MS;
+      simulationAccumulator = 0;
       scheduleNextFrame();
     } else if (document.hidden && rafId) {
       cancelAnimationFrame(rafId);
