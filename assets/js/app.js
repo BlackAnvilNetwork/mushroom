@@ -689,14 +689,15 @@ async function runSweep(forceLive) {
   state.sweepState = started.state;
   const sweepStartMs = Date.now();
   state.nextSweep = sweepStartMs + SWEEP_MS;
-  beginSweep(forceLive ? "Recalculating live feeds…" : "Pulsing due live feeds…");
-  const countdown = document.querySelector("#countdown");
-  if (countdown) countdown.textContent = "Sweeping…";
-  // Release the header on the next frame so a slow live source cannot pin "Sweeping…"
-  requestAnimationFrame(showCountdown);
   const updatedSources = [];
   const updatedTiers = new Set();
   try {
+    beginSweep(forceLive ? "Recalculating live feeds…" : "Pulsing due live feeds…");
+    const countdown = document.querySelector("#countdown");
+    if (countdown) countdown.textContent = "Sweeping…";
+    // Release the header on the next frame so a slow live source cannot pin "Sweeping…"
+    requestAnimationFrame(showCountdown);
+
     // Ensure snapshot-only sources have health metadata recorded once
     for (const adapter of ADAPTERS) {
       if (adapterIsSnapshotOnly(adapter) && !state.health.has(adapter.id)) {
