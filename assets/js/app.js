@@ -722,7 +722,7 @@ async function runSweep(forceLive) {
       }
     }
 
-    // Fast-tier Polymarket live CORS odds refresh (1-minute cadence, backoff-protected)
+    // Polymarket live CORS odds refresh once per 5-minute sweep (backoff-protected)
     if (state.marketIndex) {
       try {
         const pmRes = await refreshPolymarketIfDue({ force: Boolean(forceLive) });
