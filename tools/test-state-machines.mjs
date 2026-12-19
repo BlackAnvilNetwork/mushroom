@@ -2,6 +2,12 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 import {
+  BOOT_STATE,
+  BOOT_TRANSITIONS,
+  RESOURCE_STATE,
+  RESOURCE_TRANSITIONS,
+  WASM_STATE,
+  WASM_TRANSITIONS,
   ARENA_LIFECYCLE,
   ARENA_LIFECYCLE_TRANSITIONS,
   CLASH_PHASE,
@@ -108,6 +114,49 @@ test("arena and Three.js scene lifecycle share explicit visibility/disposal sema
     assert.equal(resumeDisposed.accepted, false);
     assert.equal(resumeDisposed.state, states.DISPOSED);
   }
+});
+
+test("application boot advances through snapshot and cache readiness", () => {
+  let state = BOOT_STATE.SNAPSHOT_LOADING;
+  state = step(state, "SNAPSHOT_READY", BOOT_TRANSITIONS);
+  assert.equal(state, BOOT_STATE.CACHE_LOADING);
+  state = step(state, "READY", BOOT_TRANSITIONS);
+  assert.equal(state, BOOT_STATE.READY);
+
+  const duplicate = transitionState(state, "READY", BOOT_TRANSITIONS);
+  assert.equal(duplicate.accepted, false);
+});
+
+test("async resources distinguish idle, loading, ready, degraded and retry", () => {
+  let state = RESOURCE_STATE.IDLE;
+  state = step(state, "START", RESOURCE_TRANSITIONS);
+  assert.equal(state, RESOURCE_STATE.LOADING);
+  state = step(state, "DEGRADED", RESOURCE_TRANSITIONS);
+  assert.equal(state, RESOURCE_STATE.DEGRADED);
+  state = step(state, "START", RESOURCE_TRANSITIONS);
+  assert.equal(state, RESOURCE_STATE.LOADING);
+  state = step(state, "READY", RESOURCE_TRANSITIONS);
+  assert.equal(state, RESOURCE_STATE.READY);
+  state = step(state, "START", RESOURCE_TRANSITIONS);
+  state = step(state, "FAIL", RESOURCE_TRANSITIONS);
+  assert.equal(state, RESOURCE_STATE.ERROR);
+  state = step(state, "START", RESOURCE_TRANSITIONS);
+  assert.equal(state, RESOURCE_STATE.LOADING);
+});
+
+test("WASM initialization has one explicit ready/fallback lifecycle and supports retry", () => {
+  let state = WASM_STATE.IDLE;
+  state = step(state, "START", WASM_TRANSITIONS);
+  assert.equal(state, WASM_STATE.LOADING);
+  state = step(state, "FAILURE", WASM_TRANSITIONS);
+  assert.equal(state, WASM_STATE.FALLBACK);
+  state = step(state, "START", WASM_TRANSITIONS);
+  assert.equal(state, WASM_STATE.LOADING);
+  state = step(state, "SUCCESS", WASM_TRANSITIONS);
+  assert.equal(state, WASM_STATE.READY);
+
+  const duplicateInit = transitionState(state, "START", WASM_TRANSITIONS);
+  assert.equal(duplicateInit.accepted, false);
 });
 
 test("invalid events leave the current state unchanged", () => {
