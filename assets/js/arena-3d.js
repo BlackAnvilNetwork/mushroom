@@ -2195,7 +2195,8 @@ export function renderAttentionArenaSection({
   const MAX_FRAME_DELTA_SECONDS = 0.05;
   const MAX_CATCH_UP_STEPS = 3;
   let simulationAccumulator = 0;
-  let lastRenderTs = 0;
+  // Preserve fractional render time so high-refresh displays average 60 Hz rather than quantizing below it.
+  let renderAccumulatorMs = FRAME_INTERVAL_MS;
 
   function tick(ts) {
     rafId = 0;
@@ -2211,10 +2212,12 @@ export function renderAttentionArenaSection({
 
     if (!lastTs) {
       lastTs = ts;
-      lastRenderTs = ts - FRAME_INTERVAL_MS;
+      renderAccumulatorMs = FRAME_INTERVAL_MS;
     }
-    const elapsed = Math.min(MAX_FRAME_DELTA_SECONDS, Math.max(0, (ts - lastTs) / 1000));
+    const elapsedMs = Math.min(MAX_FRAME_DELTA_SECONDS * 1000, Math.max(0, ts - lastTs));
+    const elapsed = elapsedMs / 1000;
     lastTs = ts;
+    renderAccumulatorMs += elapsedMs;
     simulationAccumulator = Math.min(
       simulationAccumulator + elapsed,
       FIXED_STEP_SECONDS * MAX_CATCH_UP_STEPS,
@@ -2228,10 +2231,11 @@ export function renderAttentionArenaSection({
       steps += 1;
     }
 
-    if (ts - lastRenderTs >= FRAME_INTERVAL_MS) {
+    if (renderAccumulatorMs >= FRAME_INTERVAL_MS) {
       updateFollowingCards(FIXED_STEP_SECONDS);
       drawScene();
-      lastRenderTs = ts;
+      // Keep the fractional remainder instead of snapping the cadence to this RAF timestamp.
+      renderAccumulatorMs %= FRAME_INTERVAL_MS;
     }
 
     if (ts - hudDirtyAt > 420) {
@@ -2257,7 +2261,7 @@ export function renderAttentionArenaSection({
     isStageVisible = entries.some((e) => e.isIntersecting);
     if (isStageVisible && !document.hidden) {
       lastTs = 0;
-      lastRenderTs = 0;
+      renderAccumulatorMs = FRAME_INTERVAL_MS;
       simulationAccumulator = 0;
       scheduleNextFrame();
     } else if (!isStageVisible && rafId) {
@@ -2270,7 +2274,7 @@ export function renderAttentionArenaSection({
   const onVisibilityChange = () => {
     if (!document.hidden && isStageVisible) {
       lastTs = 0;
-      lastRenderTs = 0;
+      renderAccumulatorMs = FRAME_INTERVAL_MS;
       simulationAccumulator = 0;
       scheduleNextFrame();
     } else if (document.hidden && rafId) {
