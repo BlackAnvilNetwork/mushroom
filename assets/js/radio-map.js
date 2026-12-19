@@ -295,13 +295,13 @@ export async function ensureRadioSeed() {
     const data = await res.json();
     const list = Array.isArray(data.stations) ? data.stations : [];
     mergeStations(list);
-    radioState.seedStatus = transitionResourceStatus(radioState.seedStatus, "READY");
     radioState.seedError = "";
     applyHashParams(false);
     if (!radioState.activeStation && radioState.stations.length) {
       // Pre-select a featured station without auto-blasting audio until user clicks Play or Teleport
       radioState.activeStation = radioState.stations[0];
     }
+    radioState.seedStatus = transitionResourceStatus(radioState.seedStatus, "READY");
   } catch (err) {
     radioState.seedError = `Could not load radio seed (${err.message})`;
     radioState.seedStatus = transitionResourceStatus(radioState.seedStatus, "FAIL");
@@ -526,11 +526,10 @@ export async function runLiveWorldwideSearch(overrideTag = "") {
   const q = radioState.search.trim();
   const genreObj = RADIO_GENRES.find((g) => g.id === radioState.genre);
   const tag = overrideTag || (!q && genreObj?.apiTag ? genreObj.apiTag : "");
-  radioState.liveNote = q ? `Querying worldwide mirrors for "${q}"…` : tag ? `Fetching more ${radioState.genre} streams…` : "Querying worldwide Radio Browser mirrors…";
-  renderRadioHost();
-
   let terminalEvent = "DEGRADED";
   try {
+    radioState.liveNote = q ? `Querying worldwide mirrors for "${q}"…` : tag ? `Fetching more ${radioState.genre} streams…` : "Querying worldwide Radio Browser mirrors…";
+    renderRadioHost();
     const params = new URLSearchParams({
     has_geo_info: "true",
     hidebroken: "true",
