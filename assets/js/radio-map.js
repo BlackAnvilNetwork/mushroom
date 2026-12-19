@@ -9,6 +9,7 @@
 import { loadAtlas, landPaths, projectPoint } from "./atlas-map.js";
 import { emitEvent, triggerRecalc } from "./live-motion.js";
 import { mountRadioGlobeScene } from "./three-visuals.js";
+import { RADIO_PLAYBACK_TRANSITIONS, transitionState } from "./state-machines.js";
 
 const SEED_URL = "./data/radio-stations.json";
 const RB_MIRRORS = [
@@ -85,6 +86,13 @@ const radioState = {
   onNavigateRadio: null,
   shareCopiedAt: 0,
 };
+
+function transitionRadioPlayback(event) {
+  const transition = transitionState(radioState.playState, event, RADIO_PLAYBACK_TRANSITIONS);
+  if (!transition.accepted) return false;
+  radioState.playState = transition.state;
+  return true;
+}
 
 let globalAudio = null;
 let audioAnalyser = null;
@@ -178,7 +186,7 @@ function ensureGlobalAudio() {
 
   globalAudio.addEventListener("loadstart", () => {
     if (!radioState.activeStation) return;
-    radioState.playState = "connecting";
+    transitionRadioPlayback("CONNECT");
     radioState.errorMsg = "";
     armStallTimer();
     syncPlayerUI();
@@ -186,7 +194,7 @@ function ensureGlobalAudio() {
 
   globalAudio.addEventListener("playing", () => {
     clearStallTimer();
-    radioState.playState = "playing";
+    transitionRadioPlayback("PLAY");
     radioState.errorMsg = "";
     updateMediaSession();
     syncPlayerUI();
@@ -195,7 +203,7 @@ function ensureGlobalAudio() {
   globalAudio.addEventListener("pause", () => {
     clearStallTimer();
     if (radioState.playState !== "error" && radioState.activeStation) {
-      radioState.playState = "paused";
+      transitionRadioPlayback("PAUSE");
     }
     updateMediaSession();
     syncPlayerUI();
@@ -203,7 +211,7 @@ function ensureGlobalAudio() {
 
   globalAudio.addEventListener("waiting", () => {
     if (radioState.activeStation && !globalAudio.paused) {
-      radioState.playState = "connecting";
+      transitionRadioPlayback("CONNECT");
       armStallTimer();
       syncPlayerUI();
     }
@@ -212,7 +220,7 @@ function ensureGlobalAudio() {
   globalAudio.addEventListener("error", () => {
     clearStallTimer();
     if (!radioState.activeStation) return;
-    radioState.playState = "error";
+    transitionRadioPlayback("FAIL");
     radioState.errorMsg = "Stream blocked or offline";
     syncPlayerUI();
   });
@@ -231,7 +239,7 @@ function armStallTimer() {
   clearStallTimer();
   radioState.stallTimer = window.setTimeout(() => {
     if (radioState.playState === "connecting" && radioState.activeStation) {
-      radioState.playState = "error";
+      transitionRadioPlayback("FAIL");
       radioState.errorMsg = "Stream timed out";
       syncPlayerUI();
     }
@@ -350,7 +358,7 @@ export function tuneStation(st, autoplay = true) {
     audio.src = st.url;
   }
   if (autoplay) {
-    radioState.playState = "connecting";
+    transitionRadioPlayback("CONNECT");
     armStallTimer();
     const p = audio.play();
     if (p && typeof p.catch === "function") {
@@ -358,13 +366,13 @@ export function tuneStation(st, autoplay = true) {
         // Browser autoplay policy or stream block; keep station selected and show paused/ready
         clearStallTimer();
         if (radioState.playState === "connecting") {
-          radioState.playState = "paused";
+          transitionRadioPlayback("PAUSE");
           syncPlayerUI();
         }
       });
     }
   } else {
-    radioState.playState = "paused";
+    transitionRadioPlayback("PAUSE");
   }
 
   updateHashIfOnRadio();
@@ -388,7 +396,7 @@ export function togglePlayPause(forcePlay) {
     if (!audio.src || audio.src !== radioState.activeStation.url || radioState.playState === "error") {
       audio.src = radioState.activeStation.url;
     }
-    radioState.playState = "connecting";
+    transitionRadioPlayback("CONNECT");
     radioState.errorMsg = "";
     armStallTimer();
     syncPlayerUI();
@@ -396,14 +404,14 @@ export function togglePlayPause(forcePlay) {
     if (p && typeof p.catch === "function") {
       p.catch(() => {
         clearStallTimer();
-        radioState.playState = "error";
+        transitionRadioPlayback("FAIL");
         radioState.errorMsg = "Playback blocked or offline";
         syncPlayerUI();
       });
     }
   } else {
     audio.pause();
-    radioState.playState = "paused";
+    transitionRadioPlayback("PAUSE");
     syncPlayerUI();
   }
 }
@@ -416,7 +424,7 @@ export function stopPlayback() {
     globalAudio.load();
   }
   radioState.activeStation = null;
-  radioState.playState = "idle";
+  transitionRadioPlayback("STOP");
   radioState.errorMsg = "";
   syncPlayerUI();
   renderMapSvg();
