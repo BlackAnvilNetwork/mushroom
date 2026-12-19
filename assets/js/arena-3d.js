@@ -301,6 +301,63 @@ export function renderAttentionArenaSection({
     filterRow.append(b);
   }
 
+  let currentLeadSignal = null;
+  let currentLeadRenderKey = "";
+  const currentLeadTitle = el("button", {
+    type: "button",
+    class: "vi-arena-current-lead-title",
+    onClick: () => {
+      if (currentLeadSignal?.signal) onInspectSignal?.(currentLeadSignal.signal);
+    },
+  }, "Waiting for ranked updates…");
+  const currentLeadMeta = el("span", { class: "vi-arena-current-lead-meta" }, "No active contender in this view.");
+  const currentLeadSummary = el("p", { class: "vi-arena-current-lead-summary" });
+  const currentLead = el("div", {
+    class: "vi-arena-current-lead",
+    role: "group",
+    "aria-label": "Current number one ranked update",
+    "aria-live": "polite",
+  }, [
+    el("span", { class: "vi-arena-current-lead-label" }, "CURRENT #1 UPDATE"),
+    currentLeadTitle,
+    currentLeadMeta,
+    currentLeadSummary,
+  ]);
+
+  function renderCurrentLead(contender) {
+    if (!contender) {
+      if (currentLeadRenderKey === "empty") return;
+      currentLeadRenderKey = "empty";
+      currentLeadSignal = null;
+      currentLeadTitle.disabled = true;
+      currentLeadTitle.textContent = "Waiting for ranked updates…";
+      currentLeadTitle.removeAttribute("aria-label");
+      currentLeadMeta.textContent = "No active contender in this view.";
+      currentLeadSummary.textContent = "";
+      return;
+    }
+
+    const title = String(contender.title || contender.shortTitle || "Untitled update").replace(/\s+/g, " ").trim();
+    const source = String(contender.sourceLabel || contender.source || "Live source").trim();
+    const desk = String(contender.deskLabel || contender.desk || "Live").trim();
+    const power = Number.isFinite(Number(contender.effectivePower))
+      ? Math.round(Number(contender.effectivePower)) + " REL"
+      : "LIVE";
+    const summary = String(contender.summary || "").replace(/\s+/g, " ").trim();
+    const meta = [source, desk, power].filter(Boolean).join(" · ");
+    const renderKey = JSON.stringify([contender.id, title, meta, summary]);
+    if (renderKey === currentLeadRenderKey) return;
+
+    currentLeadRenderKey = renderKey;
+    currentLeadSignal = contender;
+    currentLeadTitle.disabled = false;
+    currentLeadTitle.textContent = title;
+    currentLeadTitle.setAttribute("aria-label", "Inspect current #1 update: " + title);
+    currentLeadTitle.title = "Inspect current #1 update";
+    currentLeadMeta.textContent = meta;
+    currentLeadSummary.textContent = summary;
+  }
+
   const head = el("header", { class: "vi-arena-head" }, [
     el("div", { class: "vi-arena-title-group" }, [
       el("div", { class: "vi-arena-kicker" }, [
@@ -309,6 +366,7 @@ export function renderAttentionArenaSection({
       ]),
       el("h2", { class: "vi-arena-title" }, "Mushroom Warrior Arena"),
       el("p", { class: "vi-arena-sub" }, "Each of the Top 10 live updates spawns as its own Mushroom Warrior fighting for relevancy across Mycelium Battlefield. When a story falls out of the Top 10, it is launched off the platform or slain — and the rising #11 challenger drops in from above."),
+      currentLead,
     ]),
     el("div", { class: "vi-arena-controls" }, [
       statusPill,
@@ -758,7 +816,9 @@ export function renderAttentionArenaSection({
   function renderSmashHud() {
     const alive = session.getAlive().sort((a, b) => b.effectivePower - a.effectivePower);
     const top10 = alive.slice(0, TOP_N);
-    const champId = top10[0]?.id;
+    const currentLeader = top10[0] || null;
+    renderCurrentLead(currentLeader);
+    const champId = currentLeader?.id;
     const orderKey = top10.map((c) => c.id).join(",");
     const orderChanged = orderKey !== lastHudOrderKey;
 

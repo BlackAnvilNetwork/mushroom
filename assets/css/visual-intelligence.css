@@ -92,6 +92,77 @@
   line-height: 1.4;
 }
 
+.vi-arena-current-lead {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: baseline;
+  gap: 0.16rem 0.62rem;
+  max-width: 760px;
+  min-width: 0;
+  margin-top: 0.55rem;
+  padding: 0.35rem 0 0.05rem 0.65rem;
+  border-left: 2px solid var(--vi-accent);
+}
+
+.vi-arena-current-lead-label {
+  color: var(--vi-accent);
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  white-space: nowrap;
+}
+
+.vi-arena-current-lead-title {
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 650;
+  line-height: 1.32;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.vi-arena-current-lead-title:hover:not(:disabled) {
+  color: var(--vi-accent);
+}
+
+.vi-arena-current-lead-title:focus-visible {
+  outline: 2px solid var(--vi-accent);
+  outline-offset: 3px;
+}
+
+.vi-arena-current-lead-title:disabled {
+  color: var(--muted);
+  cursor: default;
+}
+
+.vi-arena-current-lead-meta,
+.vi-arena-current-lead-summary {
+  grid-column: 2;
+  min-width: 0;
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.72rem;
+  line-height: 1.35;
+}
+
+.vi-arena-current-lead-summary {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.vi-arena-current-lead-summary:empty {
+  display: none;
+}
+
 .vi-arena-controls {
   display: flex;
   flex-direction: column;
@@ -2608,5 +2679,18 @@ html[data-theme="light"] #theme:hover {
   #rm-globe-host canvas {
     max-width: 100% !important;
     width: 100% !important;
+  }
+}
+
+
+@media (max-width: 680px) {
+  .vi-arena-current-lead {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.18rem;
+  }
+
+  .vi-arena-current-lead-meta,
+  .vi-arena-current-lead-summary {
+    grid-column: 1;
   }
 }
