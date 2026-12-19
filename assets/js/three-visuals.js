@@ -15,6 +15,7 @@
  */
 
 import * as THREE from "../vendor/three.module.min.js";
+import { SCENE_LOOP_STATE, SCENE_LOOP_TRANSITIONS, transitionState } from "./state-machines.js";
 
 const activeDisposers = new Set();
 const activeScenesByRole = new Map(); // role -> { role, container, dispose }
@@ -186,45 +187,57 @@ function createWebGLRenderer(width, height) {
 /* ---------- Visibility-aware 60 FPS RAF loop ---------- */
 function createVisibilityLoop(container, onFrame, onDetached) {
   let rafId = 0;
-  let disposed = false;
-  let isVisible = true;
-  let seenConnected = Boolean(container?.isConnected);
+  let lifecycleState = document.hidden ? SCENE_LOOP_STATE.BACKGROUND : SCENE_LOOP_STATE.RUNNING;
+  let stageIntersecting = true;
+  let hasBeenConnected = Boolean(container?.isConnected);
   let prevMs = performance.now();
 
-  const shouldRun = () => !disposed && isVisible && !document.hidden;
+  const isRunning = () => lifecycleState === SCENE_LOOP_STATE.RUNNING;
+  const isDisposed = () => lifecycleState === SCENE_LOOP_STATE.DISPOSED;
+
+  const transitionLifecycle = (event) => {
+    const transition = transitionState(lifecycleState, event, SCENE_LOOP_TRANSITIONS);
+    if (!transition.accepted) return false;
+    lifecycleState = transition.state;
+
+    if (!isRunning()) {
+      if (rafId) cancelAnimationFrame(rafId);
+      rafId = 0;
+    } else {
+      kick();
+    }
+    return true;
+  };
 
   const tick = (now) => {
     rafId = 0;
-    if (disposed) return;
+    if (isDisposed()) return;
     if (container) {
       if (container.isConnected) {
-        seenConnected = true;
-      } else if (seenConnected) {
+        hasBeenConnected = true;
+      } else if (hasBeenConnected) {
         if (typeof onDetached === "function") onDetached();
-        else disposed = true;
+        else transitionLifecycle("DISPOSE");
         return;
       }
     }
-    if (!shouldRun()) return;
+    if (!isRunning()) return;
     const dt = Math.min(0.05, Math.max(0.001, (now - prevMs) / 1000));
     prevMs = now;
     onFrame(dt, now * 0.001);
-    if (shouldRun()) rafId = requestAnimationFrame(tick);
+    if (isRunning()) rafId = requestAnimationFrame(tick);
   };
 
   const kick = () => {
-    if (!rafId && shouldRun()) {
+    if (!rafId && isRunning()) {
       prevMs = performance.now();
       rafId = requestAnimationFrame(tick);
     }
   };
 
   const onVis = () => {
-    if (document.hidden) {
-      if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
-    } else {
-      kick();
-    }
+    if (document.hidden) transitionLifecycle("HIDE");
+    else transitionLifecycle(stageIntersecting ? "SHOW" : "OFFSCREEN");
   };
   document.addEventListener("visibilitychange", onVis);
 
@@ -232,9 +245,9 @@ function createVisibilityLoop(container, onFrame, onDetached) {
   if (typeof IntersectionObserver !== "undefined" && container) {
     io = new IntersectionObserver(
       (entries) => {
-        isVisible = entries.some((e) => e.isIntersecting);
-        if (isVisible) kick();
-        else if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
+        stageIntersecting = entries.some((e) => e.isIntersecting);
+        if (document.hidden) transitionLifecycle("HIDE");
+        else transitionLifecycle(stageIntersecting ? "SHOW" : "OFFSCREEN");
       },
       { threshold: 0.01 }
     );
@@ -247,11 +260,11 @@ function createVisibilityLoop(container, onFrame, onDetached) {
     setOnDetached(fn) { onDetached = fn; },
     kick,
     renderOnce() {
-      if (!disposed) onFrame(0.016, performance.now() * 0.001);
+      if (!isDisposed()) onFrame(0.016, performance.now() * 0.001);
     },
     dispose() {
-      disposed = true;
-      if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
+      if (isDisposed()) return;
+      transitionLifecycle("DISPOSE");
       document.removeEventListener("visibilitychange", onVis);
       io?.disconnect();
     },
