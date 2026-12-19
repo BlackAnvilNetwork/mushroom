@@ -109,7 +109,9 @@ function attachContenderLifecycle(contender) {
 
 export function transitionContenderState(contender, event) {
   if (!contender) return false;
-  const currentState = contender.status || (contender.alive === false ? CONTENDER_STATE.ELIMINATED : CONTENDER_STATE.ACTIVE);
+  const aliveDescriptor = Object.getOwnPropertyDescriptor(contender, "alive");
+  if (!aliveDescriptor?.get) attachContenderLifecycle(contender);
+  const currentState = contender.status;
   const transition = transitionState(currentState, event, CONTENDER_TRANSITIONS);
   if (!transition.accepted) return false;
   contender.status = transition.state;
