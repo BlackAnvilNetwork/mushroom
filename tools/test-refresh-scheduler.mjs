@@ -14,6 +14,7 @@ import {
   isSourceDue,
   isStrictSlowSource,
   parseRetryAfterMs,
+  POLYMARKET_LIVE_TTL_MINUTES,
   randomJitterMs,
   selectDueAdapters,
   summarizeRefreshTiers,
@@ -22,8 +23,8 @@ import {
 
 const MINUTE = 60 * 1000;
 
-test("SWEEP_MS is 60,000 ms (1 minute)", () => {
-  assert.equal(SWEEP_MS, 60_000);
+test("SWEEP_MS is 300,000 ms (5 minutes)", () => {
+  assert.equal(SWEEP_MS, 5 * MINUTE);
 });
 
 test("isFresh() in cache.js respects 1-minute TTLs without clamping to 15 minutes", () => {
@@ -39,7 +40,7 @@ test("isFresh() in cache.js respects 1-minute TTLs without clamping to 15 minute
   assert.equal(isFresh({ fetchedAt: "not-a-date", ttlMinutes: 1 }, now), false);
 });
 
-test("Fast-tier sources (HN, USGS, NOAA/SWPC, NWS, Polymarket, public crypto spot) are due after 1 minute", () => {
+test("Fast-tier sources retain 1-minute source TTLs under the five-minute global sweep", () => {
   const now = Date.parse("2026-12-18T12:00:00.000Z");
   const fastSamples = [
     { id: "hn", ttlMinutes: 15, url: "https://hacker-news.firebaseio.com/v0/topstories.json", delivery: "browser_direct" },
@@ -47,7 +48,6 @@ test("Fast-tier sources (HN, USGS, NOAA/SWPC, NWS, Polymarket, public crypto spo
     { id: "usgs_all_day", ttlMinutes: 15, url: "https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/all_day.geojson", delivery: "browser_direct" },
     { id: "swpc_alerts", ttlMinutes: 15, url: "https://services.swpc.noaa.gov/products/alerts.json", delivery: "browser_direct" },
     { id: "nws_alerts", ttlMinutes: 15, url: "https://api.weather.gov/alerts/active", delivery: "browser_direct" },
-    { id: "polymarket_live", ttlMinutes: 1, url: "https://gamma-api.polymarket.com/markets", delivery: "browser_direct" },
     { id: "binance_prices", ttlMinutes: 5, url: "https://data-api.binance.vision/api/v3/ticker/price", delivery: "browser_direct" },
     { id: "coinbase_spot", ttlMinutes: 15, url: "https://api.coinbase.com/v2/prices/BTC-USD/spot", delivery: "browser_direct" },
   ];
@@ -66,6 +66,21 @@ test("Fast-tier sources (HN, USGS, NOAA/SWPC, NWS, Polymarket, public crypto spo
       adapter.id + " MUST be due at 60s",
     );
   }
+});
+
+test("Polymarket refresh uses the same five-minute interval as the global sweep", () => {
+  const now = Date.parse("2026-12-18T12:00:00.000Z");
+  const adapter = {
+    id: "polymarket_live",
+    ttlMinutes: POLYMARKET_LIVE_TTL_MINUTES,
+    url: "https://gamma-api.polymarket.com/markets",
+    delivery: "browser_direct",
+  };
+
+  assert.equal(POLYMARKET_LIVE_TTL_MINUTES, 5);
+  assert.equal(getEffectiveTtlMinutes(adapter), 5);
+  assert.equal(isSourceDue(adapter, { fetchedAt: new Date(now - 4 * MINUTE - 59_000).toISOString() }, now), false);
+  assert.equal(isSourceDue(adapter, { fetchedAt: new Date(now - 5 * MINUTE).toISOString() }, now), true);
 });
 
 test("Strict sources (GitHub unauth, Reddit, GDELT, CISA KEV, NVD, OSV, CoinGecko) are NEVER accelerated below safe TTLs", () => {
@@ -175,34 +190,32 @@ test("429 & 503+Retry-After trigger exponential backoff (5m -> 15m -> 30m -> 60m
   assert.equal(isInBackoff(reset, now), false);
 });
 
-test("Typical 1-minute tick selects ONLY due fast-tier sources (does NOT blast all 130+ sources)", () => {
+test("Five-minute sweep selects due fast and 5-minute sources without forcing slower feeds", () => {
   const now = Date.parse("2026-12-18T12:00:00.000Z");
-  const fetched61sAgo = new Date(now - 61_000).toISOString();
+  const fetched5m1sAgo = new Date(now - (5 * MINUTE + 1000)).toISOString();
 
-  // All sources were fetched 61s ago; one fast source (hn_top) is in 429 backoff
-  const due1m = selectDueAdapters(
+  // Model a normal scheduled sweep: every source was last fetched just over 5m ago,
+  // while hn_top is protected by an active rate-limit cooldown.
+  const due = selectDueAdapters(
     ADAPTERS,
     (id) =>
       id === "hn_top"
-        ? { sourceId: id, fetchedAt: fetched61sAgo, backoffCount: 1, backoffUntil: now + 5 * MINUTE }
-        : { sourceId: id, fetchedAt: fetched61sAgo },
+        ? { sourceId: id, fetchedAt: fetched5m1sAgo, backoffCount: 1, backoffUntil: now + 5 * MINUTE }
+        : { sourceId: id, fetchedAt: fetched5m1sAgo },
     now,
   );
 
-  assert.ok(due1m.length >= 10 && due1m.length <= 25, "Expected 10-25 due fast sources at 61s, got " + due1m.length);
-  for (const a of due1m) {
-    assert.equal(getEffectiveTtlMinutes(a), 1, "Only 1m fast-tier sources should be due at 61s: " + a.id);
-    assert.notEqual(a.id, "hn_top", "Backed-off hn_top must be skipped");
+  assert.ok(due.length > 10 && due.length < 100, "Expected only due fast/5m sources, got " + due.length);
+  for (const adapter of due) {
+    assert.ok(
+      getEffectiveTtlMinutes(adapter) <= 5,
+      adapter.id + " must not bypass its source TTL during the 5m sweep",
+    );
+    assert.notEqual(adapter.id, "hn_top", "Backed-off hn_top must be skipped");
   }
-
-  // After 5m 1s: fast + 5m medium sources (including CoinGecko) become due, still far below all 307 live sources
-  const fetched5m1sAgo = new Date(now - (5 * MINUTE + 1000)).toISOString();
-  const due5m = selectDueAdapters(ADAPTERS, (id) => ({ sourceId: id, fetchedAt: fetched5m1sAgo }), now);
-  assert.ok(due5m.length > due1m.length, "5m tick should include medium 5m sources");
-  assert.ok(due5m.length < 100, "5m tick must NOT blast standard/slow sources (got " + due5m.length + ")");
-  assert.ok(due5m.some((a) => a.id === "coingecko_markets"), "coingecko_markets should be due at 5m1s");
-  assert.ok(!due5m.some((a) => a.id === "github_events"), "github_events must NOT be due at 5m1s");
-  assert.ok(!due5m.some((a) => a.id === "gdelt_lastupdate"), "gdelt_lastupdate must NOT be due at 5m1s");
+  assert.ok(due.some((adapter) => adapter.id === "coingecko_markets"), "5m CoinGecko feeds should be due");
+  assert.ok(!due.some((adapter) => adapter.id === "github_events"), "github_events must retain its >=15m safety TTL");
+  assert.ok(!due.some((adapter) => adapter.id === "gdelt_lastupdate"), "GDELT must retain its >=15m publish cadence");
 });
 
 test("summarizeRefreshTiers & randomJitterMs return valid telemetry and bounded jitter", () => {
