@@ -123,6 +123,16 @@ export const SCENE_LOOP_TRANSITIONS = Object.freeze({
   disposed: Object.freeze({}),
 });
 
+export const CONTENDER_STATE = Object.freeze({
+  ACTIVE: "active",
+  ELIMINATED: "eliminated",
+});
+
+export const CONTENDER_TRANSITIONS = Object.freeze({
+  active: Object.freeze({ ELIMINATE: "eliminated" }),
+  eliminated: Object.freeze({}),
+});
+
 export const FIGHTER_STATE = Object.freeze({
   ACTIVE: "active",
   RING_OUT: "ring-out",
