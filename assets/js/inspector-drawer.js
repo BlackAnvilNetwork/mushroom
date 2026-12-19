@@ -7,9 +7,18 @@ import { emitEvent } from "./live-motion.js";
 import { mountSignalMarketStrip } from "./prediction-markets-ui.js";
 import { buildIntelligenceProfile, renderInspectorBadgesSection } from "./intelligence-badges.js";
 import { fmtAge, fmtUsd } from "./util.js";
+import { MODAL_STATE, MODAL_TRANSITIONS, transitionState } from "./state-machines.js";
 
 let drawerEl = null;
+let drawerState = MODAL_STATE.CLOSED;
 let lastFocus = null;
+
+function transitionDrawer(event) {
+  const transition = transitionState(drawerState, event, MODAL_TRANSITIONS);
+  if (!transition.accepted) return false;
+  drawerState = transition.state;
+  return true;
+}
 let currentContext = null;
 
 function el(tag, attrs = {}, children = []) {
@@ -87,11 +96,11 @@ function ensureDrawer() {
 }
 
 export function isInspectorOpen() {
-  return Boolean(drawerEl && !drawerEl.backdrop.hidden);
+  return drawerState === MODAL_STATE.OPEN;
 }
 
 export function closeInspector() {
-  if (!drawerEl || drawerEl.backdrop.hidden) return;
+  if (!drawerEl || !transitionDrawer("CLOSE")) return;
   drawerEl.backdrop.classList.remove("is-open");
   drawerEl.backdrop.hidden = true;
   document.documentElement.classList.remove("v2-drawer-open");
@@ -186,7 +195,10 @@ export function openInspector(item, ctx = {}) {
   if (!item) return;
   currentContext = ctx;
   const { backdrop, panel } = ensureDrawer();
-  if (!isInspectorOpen()) lastFocus = document.activeElement;
+  if (!isInspectorOpen()) {
+    lastFocus = document.activeElement;
+    transitionDrawer("OPEN");
+  }
   emitEvent(`Inspect · ${String(item.title || "Signal").slice(0, 34)}`, { tone: "live", meta: item.category || item.source || "", durationMs: 3500 });
 
   const toneClass =
@@ -387,7 +399,9 @@ export function openInspector(item, ctx = {}) {
 
   backdrop.hidden = false;
   document.documentElement.classList.add("v2-drawer-open");
-  requestAnimationFrame(() => backdrop.classList.add("is-open"));
+  requestAnimationFrame(() => {
+    if (drawerState === MODAL_STATE.OPEN && drawerEl?.backdrop === backdrop) backdrop.classList.add("is-open");
+  });
   panel.focus();
 }
 
