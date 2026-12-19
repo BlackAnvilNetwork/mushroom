@@ -17,6 +17,7 @@
  */
 
 import { createArenaSession, injectWave } from "./arena-engine.js";
+import { selectAttackVfxStyle, selectMagicImpactVfxStyle, selectMagicVfxStyle } from "./arena-vfx.js";
 import { mountSignalMarketStrip } from "./prediction-markets-ui.js";
 import { emitEvent, triggerRecalc } from "./live-motion.js";
 import { registerThreeDisposer, unregisterThreeDisposer } from "./three-visuals.js";
@@ -432,6 +433,7 @@ export function renderAttentionArenaSection({
   let lastHudOrderKey = "";
   const projectiles = [];
   const slashes = [];
+  const magicEffects = [];
   const particles = [];
   const popups = [];
   const blastEffects = [];
@@ -558,6 +560,8 @@ export function renderAttentionArenaSection({
       respawnHalo: fromRespawn ? 1.6 : 0,
       attackCd: 0.45 + (rankIdx * 0.16),
       attackAnim: 0,
+      vfxSequence: 0,
+      magicVfxSequence: 0,
       hitstun: 0,
       hitFlash: 0,
       walkPhase: rankIdx * 1.15,
@@ -664,16 +668,28 @@ export function renderAttentionArenaSection({
     });
   }
 
-  function spawnSlash(x, y, facing, color, crit = false) {
+  function spawnSlash(x, y, facing, color, crit = false, style = "crescent") {
     slashes.push({
       x: x + facing * 24,
       y: y - 36,
       facing,
       color,
       crit,
-      life: crit ? 0.34 : 0.22,
-      maxLife: crit ? 0.34 : 0.22,
+      style,
+      life: crit ? 0.38 : 0.26,
+      maxLife: crit ? 0.38 : 0.26,
     });
+  }
+
+  function spawnMagicImpact(x, y, color, style = "nova", critical = false) {
+    magicEffects.push({
+      x, y, color, style, critical,
+      rotation: Math.random() * Math.PI * 2,
+      life: critical ? 0.48 : 0.38,
+      maxLife: critical ? 0.48 : 0.38,
+    });
+    if (magicEffects.length > 32) magicEffects.splice(0, magicEffects.length - 32);
+    spawnParticles(x, y, color, critical ? 10 : 6, critical ? 155 : 110);
   }
 
   function spawnBlastPillar(x, y, color) {
@@ -710,13 +726,16 @@ export function renderAttentionArenaSection({
     defender.hp = Math.max(isFinishingKo ? 0 : 12, defender.hp - dmg);
 
     const kbScale = (0.72 + defender.dmgPct / 170) * attacker.stats.knockback;
+    const attackSequence = Number.isInteger(attacker.vfxSequence) ? attacker.vfxSequence++ : 0;
+    const attackStyle = selectAttackVfxStyle(attacker.id, attackSequence, isCrit || isFinishingKo);
+
     if (isFinishingKo) {
       // Alternate between dramatic Smash Ring-Out Launch KO and Slain-on-Stage Spore Defeat!
       const useRingOut = (session.state.round % 2 === 1) || defender.x < 280 || defender.x > STAGE_W - 280;
       hitFreeze = 0.085;
       shakeTime = 0.28;
       shakeAmp = 9.5;
-      spawnSlash(attacker.x, attacker.y, dir, "#fde047", true);
+      spawnSlash(attacker.x, attacker.y, dir, "#fde047", true, attackStyle);
       spawnLootOrbs(defender.x, defender.y - 28, attacker.id, attacker.desk.css, 7);
 
       if (useRingOut) {
@@ -740,7 +759,7 @@ export function renderAttentionArenaSection({
       defender.vx = dir * (155 + 125 * kbScale);
       defender.vy = -(135 + 88 * kbScale);
       defender.onGround = false;
-      spawnSlash(attacker.x, attacker.y, dir, isCrit ? "#fde047" : attacker.desk.css, isCrit);
+      spawnSlash(attacker.x, attacker.y, dir, isCrit ? "#fde047" : attacker.desk.css, isCrit, attackStyle);
       spawnParticles(defender.x, defender.y - 32, isCrit ? "#fde047" : attacker.desk.css, isCrit ? 12 : 7, 195);
       if (isCrit) {
         shakeTime = Math.max(shakeTime, 0.1);
@@ -1534,13 +1553,21 @@ export function renderAttentionArenaSection({
               } else if (distSq > 22500 && distSq < 136900 && Math.abs(dy) < 60 && (f.contender.marketBacked || f.stats.critPct >= 24) && Math.random() < 0.025) {
                 f.attackCd = 1.7 + Math.random() * 0.7;
                 f.attackAnim = 0.22;
+                const spellSequence = f.magicVfxSequence++;
+                const spellColor = f.contender.marketBacked ? "#34d399" : f.tint;
+                const spellVx = f.facing * 420;
+                const spellVy = (target.y - f.y) * 0.4;
                 projectiles.push({
                   ownerId: f.id,
                   x: f.x + f.facing * 26,
                   y: f.y - 36,
-                  vx: f.facing * 420,
-                  vy: (target.y - f.y) * 0.4,
-                  color: f.contender.marketBacked ? "#34d399" : f.tint,
+                  vx: spellVx,
+                  vy: spellVy,
+                  rotation: Math.atan2(spellVy, spellVx),
+                  color: spellColor,
+                  style: selectMagicVfxStyle(f.id, spellSequence),
+                  impactStyle: selectMagicImpactVfxStyle(f.id, spellSequence),
+                  trailTimer: 0,
                   dmg: Math.max(9, Math.round(f.stats.atk * 0.38)),
                   life: 1.05,
                 });
@@ -1598,13 +1625,20 @@ export function renderAttentionArenaSection({
       const pr = projectiles[i];
       pr.x += pr.vx * dt;
       pr.y += pr.vy * dt;
+      pr.rotation = Math.atan2(pr.vy, pr.vx);
       pr.life -= dt;
+      pr.trailTimer -= dt;
+      if (pr.trailTimer <= 0) {
+        spawnParticles(pr.x - Math.cos(pr.rotation) * 9, pr.y - Math.sin(pr.rotation) * 9, pr.color, 1, 42);
+        pr.trailTimer = 0.065;
+      }
       let hit = false;
       for (const f of fighters.values()) {
         if (f.id === pr.ownerId || f.koState) continue;
         if (Math.abs(f.x - pr.x) < 30 && Math.abs((f.y - 34) - pr.y) < 34) {
           const owner = fighters.get(pr.ownerId);
           if (owner) applyHit(owner, f, pr.dmg, true, false);
+          spawnMagicImpact(pr.x, pr.y, pr.color, pr.impactStyle, true);
           hit = true;
           break;
         }
@@ -1615,6 +1649,12 @@ export function renderAttentionArenaSection({
     for (let i = slashes.length - 1; i >= 0; i -= 1) {
       slashes[i].life -= dt;
       if (slashes[i].life <= 0) slashes.splice(i, 1);
+    }
+    for (let i = magicEffects.length - 1; i >= 0; i -= 1) {
+      const effect = magicEffects[i];
+      effect.life -= dt;
+      effect.rotation += dt * (effect.style === "sigil" ? 1.45 : 0.8);
+      if (effect.life <= 0) magicEffects.splice(i, 1);
     }
     for (let i = particles.length - 1; i >= 0; i -= 1) {
       const p = particles[i];
@@ -1997,29 +2037,252 @@ export function renderAttentionArenaSection({
       }
     }
 
-    // LAYER 4: Projectiles (pre-baked glow sprites!), Slashes, Loot Orbs, Particles, Blast Pillars, Popups
-    for (const pr of projectiles) {
-      const boltSpr = getGlowSprite("#ffffff", pr.color);
-      ctx.drawImage(boltSpr, pr.x - 16, pr.y - 16, 32, 32);
+    // LAYER 4: Varied melee silhouettes, spell shapes, impact glyphs, and particles.
+    for (const projectile of projectiles) {
+      const fade = clamp(projectile.life / 1.05, 0, 1);
+      const glow = getGlowSprite("#ffffff", projectile.color);
+      ctx.save();
+      ctx.translate(projectile.x, projectile.y);
+      ctx.rotate(projectile.rotation || 0);
+      ctx.globalCompositeOperation = "lighter";
+      ctx.globalAlpha = 0.68 + fade * 0.28;
+      ctx.drawImage(glow, -19, -19, 38, 38);
+      ctx.strokeStyle = projectile.color;
+      ctx.fillStyle = projectile.color;
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+
+      switch (projectile.style) {
+        case "ember-bolt":
+          ctx.lineWidth = 5;
+          ctx.beginPath();
+          ctx.moveTo(-29, 0);
+          ctx.quadraticCurveTo(-12, -7, 5, 0);
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.moveTo(11, 0);
+          ctx.lineTo(-1, -7);
+          ctx.lineTo(2, 0);
+          ctx.lineTo(-1, 7);
+          ctx.closePath();
+          ctx.fill();
+          break;
+        case "rune-shard":
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(0, -14);
+          ctx.lineTo(10, 0);
+          ctx.lineTo(0, 14);
+          ctx.lineTo(-10, 0);
+          ctx.closePath();
+          ctx.fill();
+          ctx.strokeStyle = "#ffffff";
+          ctx.stroke();
+          break;
+        case "spore-wisp":
+          for (let i = 0; i < 3; i += 1) {
+            const orbit = projectile.life * 8 + i * (Math.PI * 2 / 3);
+            ctx.beginPath();
+            ctx.arc(Math.cos(orbit) * 10, Math.sin(orbit) * 7, 3.2, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.beginPath();
+          ctx.arc(0, 0, 5.5, 0, Math.PI * 2);
+          ctx.fillStyle = "#ffffff";
+          ctx.fill();
+          break;
+        case "sun-lance":
+          ctx.lineWidth = 4;
+          ctx.beginPath();
+          ctx.moveTo(-33, 0);
+          ctx.lineTo(13, 0);
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.moveTo(15, 0);
+          ctx.lineTo(4, -5);
+          ctx.lineTo(7, 0);
+          ctx.lineTo(4, 5);
+          ctx.closePath();
+          ctx.fill();
+          break;
+        case "arc-orb":
+        default:
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.ellipse(0, 0, 12, 8, 0, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.fillStyle = "#ffffff";
+          ctx.beginPath();
+          ctx.arc(0, 0, 4.5, 0, Math.PI * 2);
+          ctx.fill();
+          break;
+      }
+      ctx.restore();
     }
 
-    for (const sl of slashes) {
-      const t = sl.life / sl.maxLife;
+    for (const effect of magicEffects) {
+      const progress = 1 - effect.life / effect.maxLife;
+      const fade = clamp(effect.life / effect.maxLife, 0, 1);
+      const radius = 8 + progress * (effect.critical ? 34 : 25);
       ctx.save();
-      ctx.translate(sl.x, sl.y);
-      ctx.scale(sl.facing, 1);
-      ctx.globalAlpha = t;
-      ctx.strokeStyle = sl.color;
-      ctx.lineWidth = sl.crit ? 5.5 : 3.2;
+      ctx.translate(effect.x, effect.y);
+      ctx.rotate(effect.rotation);
+      ctx.globalCompositeOperation = "lighter";
+      ctx.globalAlpha = fade;
+      ctx.strokeStyle = effect.color;
+      ctx.fillStyle = effect.color;
       ctx.lineCap = "round";
-      ctx.beginPath();
-      ctx.arc(0, 0, sl.crit ? 34 : 23, -1.1, 1.05);
-      ctx.stroke();
-      if (sl.crit) {
+      ctx.lineJoin = "round";
+
+      switch (effect.style) {
+        case "sigil":
+          for (let ring = 0; ring < 2; ring += 1) {
+            ctx.lineWidth = ring === 0 ? 2.4 : 1.2;
+            ctx.beginPath();
+            ctx.arc(0, 0, radius * (ring === 0 ? 0.72 : 1), ring ? -0.75 : 0, ring ? 2.35 : Math.PI * 2);
+            ctx.stroke();
+          }
+          for (let i = 0; i < 6; i += 1) {
+            ctx.save();
+            ctx.rotate(i * Math.PI / 3);
+            ctx.strokeRect(radius * 0.78, -3, 6, 6);
+            ctx.restore();
+          }
+          break;
+        case "shardburst":
+          for (let i = 0; i < 6; i += 1) {
+            ctx.save();
+            ctx.rotate(i * Math.PI / 3);
+            ctx.translate(radius * 0.72, 0);
+            ctx.beginPath();
+            ctx.moveTo(0, -5);
+            ctx.lineTo(10, 0);
+            ctx.lineTo(0, 5);
+            ctx.lineTo(-2, 0);
+            ctx.closePath();
+            ctx.fill();
+            ctx.restore();
+          }
+          break;
+        case "bloom":
+          for (let i = 0; i < 6; i += 1) {
+            ctx.save();
+            ctx.rotate(i * Math.PI / 3);
+            ctx.globalAlpha = fade * 0.72;
+            ctx.beginPath();
+            ctx.ellipse(0, -radius * 0.58, 5.5, radius * 0.48, 0, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.restore();
+          }
+          ctx.beginPath();
+          ctx.arc(0, 0, 4 + progress * 4, 0, Math.PI * 2);
+          ctx.fill();
+          break;
+        case "thunder":
+          ctx.lineWidth = 2.6;
+          for (let side = -1; side <= 1; side += 2) {
+            ctx.beginPath();
+            ctx.moveTo(side * 5, -radius);
+            ctx.lineTo(side * -2, -radius * 0.28);
+            ctx.lineTo(side * 5, radius * 0.05);
+            ctx.lineTo(side * -4, radius);
+            ctx.stroke();
+          }
+          break;
+        case "nova":
+        default:
+          ctx.lineWidth = effect.critical ? 3 : 2;
+          ctx.beginPath();
+          ctx.arc(0, 0, radius * 0.55, 0, Math.PI * 2);
+          ctx.stroke();
+          for (let i = 0; i < 8; i += 1) {
+            const angle = i * Math.PI / 4;
+            ctx.beginPath();
+            ctx.moveTo(Math.cos(angle) * radius * 0.48, Math.sin(angle) * radius * 0.48);
+            ctx.lineTo(Math.cos(angle) * radius, Math.sin(angle) * radius);
+            ctx.stroke();
+          }
+          break;
+      }
+      ctx.restore();
+    }
+
+    for (const slash of slashes) {
+      const fade = slash.life / slash.maxLife;
+      const progress = 1 - fade;
+      const radius = (slash.crit ? 34 : 23) * (0.84 + progress * 0.24);
+      ctx.save();
+      ctx.translate(slash.x, slash.y);
+      ctx.scale(slash.facing, 1);
+      ctx.globalCompositeOperation = "lighter";
+      ctx.globalAlpha = fade;
+      ctx.strokeStyle = slash.color;
+      ctx.fillStyle = slash.color;
+      ctx.lineWidth = slash.crit ? 5.5 : 3.2;
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+
+      switch (slash.style) {
+        case "crosscut":
+          ctx.beginPath();
+          ctx.moveTo(-radius * 0.72, -radius * 0.72);
+          ctx.lineTo(radius * 0.72, radius * 0.72);
+          ctx.moveTo(-radius * 0.55, radius * 0.55);
+          ctx.lineTo(radius * 0.55, -radius * 0.55);
+          ctx.stroke();
+          break;
+        case "thrust":
+          ctx.beginPath();
+          ctx.moveTo(-radius * 0.85, -radius * 0.34);
+          ctx.lineTo(radius * 1.12, 0);
+          ctx.lineTo(-radius * 0.85, radius * 0.34);
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.moveTo(-radius * 0.6, 0);
+          ctx.lineTo(radius * 0.92, 0);
+          ctx.stroke();
+          break;
+        case "spin":
+        case "ringburst":
+          ctx.beginPath();
+          ctx.ellipse(0, 0, radius * 1.12, radius * 0.68, progress * 0.8, -0.2, Math.PI * 1.65);
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.ellipse(0, 0, radius * 0.74, radius * 0.45, -progress * 0.6, 0.2, Math.PI * 1.38);
+          ctx.stroke();
+          break;
+        case "shatter":
+          ctx.beginPath();
+          ctx.moveTo(-radius, radius * 0.35);
+          ctx.lineTo(-radius * 0.35, -radius * 0.48);
+          ctx.lineTo(0, radius * 0.1);
+          ctx.lineTo(radius * 0.38, -radius * 0.72);
+          ctx.lineTo(radius, radius * 0.22);
+          ctx.stroke();
+          break;
+        case "starbreak":
+          ctx.beginPath();
+          ctx.moveTo(-radius, 0);
+          ctx.lineTo(radius, 0);
+          ctx.moveTo(-radius * 0.62, -radius * 0.62);
+          ctx.lineTo(radius * 0.62, radius * 0.62);
+          ctx.moveTo(-radius * 0.62, radius * 0.62);
+          ctx.lineTo(radius * 0.62, -radius * 0.62);
+          ctx.stroke();
+          break;
+        case "crescent":
+        default:
+          ctx.beginPath();
+          ctx.arc(0, 0, radius, -1.1, 1.05);
+          ctx.stroke();
+          break;
+      }
+
+      if (slash.crit) {
         ctx.strokeStyle = "#ffffff";
-        ctx.lineWidth = 2.2;
+        ctx.lineWidth = 2.1;
         ctx.beginPath();
-        ctx.arc(2, 0, 28, -0.9, 0.85);
+        ctx.arc(2, 0, radius * 0.76, -0.9, 0.85);
         ctx.stroke();
       }
       ctx.restore();
