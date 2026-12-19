@@ -1,9 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import { CONTENDER_STATE } from "../assets/js/state-machines.js";
 import {
   ARENA_DESKS,
-  CONTENDER_STATE,
   buildContenders,
   isContenderActive,
   transitionContenderState,
