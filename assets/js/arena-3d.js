@@ -16,7 +16,7 @@
  * in from above on a glowing respawn halo!
  */
 
-import { createArenaSession, injectWave, transitionContenderState } from "./arena-engine.js";
+import { createArenaSession, injectWave, isContenderActive, transitionContenderState } from "./arena-engine.js";
 import { mountSignalMarketStrip } from "./prediction-markets-ui.js";
 import { emitEvent, triggerRecalc } from "./live-motion.js";
 import { registerThreeDisposer, unregisterThreeDisposer } from "./three-visuals.js";
@@ -2172,7 +2172,7 @@ export function renderAttentionArenaSection({
       }
       if (freshById.size >= TOP_N) {
         for (const c of session.state.contenders) {
-          if (!c.alive) continue;
+          if (!isContenderActive(c)) continue;
           const sid = String(c.signal?.id || c.id);
           if (!freshById.has(sid) && !freshById.has(String(c.id))) {
             transitionContenderState(c, "ELIMINATE");
