@@ -2,6 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 import {
+  MODAL_STATE,
+  MODAL_TRANSITIONS,
   BOOT_STATE,
   BOOT_TRANSITIONS,
   RESOURCE_STATE,
@@ -157,6 +159,18 @@ test("WASM initialization has one explicit ready/fallback lifecycle and supports
 
   const duplicateInit = transitionState(state, "START", WASM_TRANSITIONS);
   assert.equal(duplicateInit.accepted, false);
+});
+
+test("modal visibility only transitions between closed and open", () => {
+  let state = MODAL_STATE.CLOSED;
+  state = step(state, "OPEN", MODAL_TRANSITIONS);
+  assert.equal(state, MODAL_STATE.OPEN);
+  const duplicateOpen = transitionState(state, "OPEN", MODAL_TRANSITIONS);
+  assert.equal(duplicateOpen.accepted, false);
+  state = step(state, "CLOSE", MODAL_TRANSITIONS);
+  assert.equal(state, MODAL_STATE.CLOSED);
+  const duplicateClose = transitionState(state, "CLOSE", MODAL_TRANSITIONS);
+  assert.equal(duplicateClose.accepted, false);
 });
 
 test("invalid events leave the current state unchanged", () => {
