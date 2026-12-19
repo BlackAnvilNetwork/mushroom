@@ -782,7 +782,7 @@ export function renderAttentionArenaSection({
       const isSel = c.id === selectedId;
       const isDueling = Boolean(activeClash && (c.id === activeClash.winnerId || c.id === activeClash.loserId));
       const hpPct = f ? clamp(Math.round((f.hp / Math.max(1, f.maxHp)) * 100), 6, 100) : 100;
-      const dmgPct = f ? f.dmgPct : 0;
+      const dmgPct = f ? Math.round(f.dmgPct) : 0;
       const tint = RANK_TINTS[idx % RANK_TINTS.length];
       const accent = isChamp ? "#fbbf24" : tint;
 
@@ -977,7 +977,7 @@ export function renderAttentionArenaSection({
       entry.hpFill.style.width = hpPct + "%";
       entry.lastHpPct = hpPct;
     }
-    const nextFoot = featured ? (f.dmgPct + "% DMG · " + truncate(extractLiveMetricText(c), 20)) : "";
+    const nextFoot = featured ? (Math.round(f.dmgPct) + "% DMG · " + truncate(extractLiveMetricText(c), 20)) : "";
     if (entry.lastFoot !== nextFoot) {
       entry.footEl.textContent = nextFoot;
       entry.lastFoot = nextFoot;
@@ -1378,6 +1378,16 @@ export function renderAttentionArenaSection({
         }
         continue;
       }
+
+      // Living fighters recover between hits. Higher Observatory ranks regenerate faster.
+      // Damage percentage also decays, preventing knockback and the HUD meter from
+      // accumulating indefinitely. KO/removal state is handled above and is untouched.
+      const rankProgress = clamp((TOP_N - f.rank) / (TOP_N - 1), 0, 1);
+      const healthRegenPerSecond = f.maxHp * (0.025 + rankProgress * 0.025);
+      const damageRecoveryRate = 0.08 + rankProgress * 0.12;
+      const damageRecoveryPerSecond = Math.max(2, f.dmgPct * damageRecoveryRate);
+      f.hp = Math.min(f.maxHp, f.hp + healthRegenPerSecond * dt);
+      f.dmgPct = Math.max(0, f.dmgPct - damageRecoveryPerSecond * dt);
 
       const isLocked = activeClash && !activeClash.koTriggered && (f.id === activeClash.winnerId || f.id === activeClash.loserId);
       if (f.hitstun <= 0 && !isLocked) {
