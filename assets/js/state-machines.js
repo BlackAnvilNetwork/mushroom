@@ -17,6 +17,48 @@ export function transitionState(currentState, event, graph) {
   };
 }
 
+export const RESOURCE_STATE = Object.freeze({
+  IDLE: "idle",
+  LOADING: "loading",
+  READY: "ready",
+  DEGRADED: "degraded",
+  ERROR: "error",
+});
+
+export const RESOURCE_TRANSITIONS = Object.freeze({
+  idle: Object.freeze({ START: "loading" }),
+  loading: Object.freeze({ READY: "ready", DEGRADED: "degraded", FAIL: "error" }),
+  ready: Object.freeze({ START: "loading" }),
+  degraded: Object.freeze({ START: "loading" }),
+  error: Object.freeze({ START: "loading" }),
+});
+
+export const BOOT_STATE = Object.freeze({
+  SNAPSHOT_LOADING: "snapshot-loading",
+  CACHE_LOADING: "cache-loading",
+  READY: "ready",
+});
+
+export const BOOT_TRANSITIONS = Object.freeze({
+  "snapshot-loading": Object.freeze({ SNAPSHOT_READY: "cache-loading" }),
+  "cache-loading": Object.freeze({ READY: "ready" }),
+  ready: Object.freeze({}),
+});
+
+export const WASM_STATE = Object.freeze({
+  IDLE: "idle",
+  LOADING: "loading",
+  READY: "ready",
+  FALLBACK: "fallback",
+});
+
+export const WASM_TRANSITIONS = Object.freeze({
+  idle: Object.freeze({ START: "loading" }),
+  loading: Object.freeze({ SUCCESS: "ready", FAILURE: "fallback" }),
+  ready: Object.freeze({}),
+  fallback: Object.freeze({ START: "loading" }),
+});
+
 export const SWEEP_STATE = Object.freeze({
   IDLE: "idle",
   RUNNING: "running",
