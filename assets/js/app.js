@@ -3222,6 +3222,39 @@ function formatMetric(key, value) {
 }
 
 function bindShell() {
+  const arenaLeadTitle = document.querySelector("#global-current-lead-title");
+  const arenaLeadMeta = document.querySelector("#global-current-lead-meta");
+  let currentArenaLeadSignal = null;
+
+  arenaLeadTitle?.addEventListener("click", () => {
+    if (currentArenaLeadSignal) openSignalInInspector(currentArenaLeadSignal, inspectorCtx());
+  });
+
+  window.addEventListener("mushroom:arena-leader-updated", (event) => {
+    const contender = event.detail?.contender || null;
+    currentArenaLeadSignal = contender?.signal || null;
+    if (!arenaLeadTitle || !arenaLeadMeta) return;
+
+    if (!contender) {
+      arenaLeadTitle.disabled = true;
+      arenaLeadTitle.textContent = "Waiting for the live arena ranking…";
+      arenaLeadTitle.removeAttribute("aria-label");
+      arenaLeadMeta.textContent = "The current arena leader will appear here.";
+      return;
+    }
+
+    const title = String(contender.title || contender.shortTitle || "Untitled update").replace(/\s+/g, " ").trim();
+    const source = String(contender.sourceLabel || contender.source || "Live source").trim();
+    const desk = String(contender.deskLabel || contender.desk || "Live").trim();
+    const power = Number.isFinite(Number(contender.effectivePower))
+      ? Math.round(Number(contender.effectivePower)) + " REL"
+      : "LIVE";
+    arenaLeadTitle.disabled = !currentArenaLeadSignal;
+    arenaLeadTitle.textContent = title;
+    arenaLeadTitle.setAttribute("aria-label", "Inspect current number one update: " + title);
+    arenaLeadMeta.textContent = [source, desk, power].filter(Boolean).join(" · ");
+  });
+
   document.querySelectorAll("[data-view]").forEach((button) => {
     button.addEventListener("click", () => {
       state.view = button.dataset.view;
