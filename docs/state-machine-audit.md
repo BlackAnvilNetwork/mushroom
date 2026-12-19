@@ -16,6 +16,22 @@ This audit records the main stateful lifecycles found in the Mushroom browser ru
 
 The transition graphs live in `assets/js/state-machines.js`; the pure `transitionState` helper rejects invalid events without mutating the current state.
 
+### Application boot
+
+`snapshot-loading --SNAPSHOT_READY--> cache-loading --READY--> ready`
+
+Boot readiness is no longer represented by two booleans. The snapshot-ready milestone and the fully initialized cache/runtime milestone are distinct states.
+
+### Async resources
+
+Resources use `idle`, `loading`, `ready`, `degraded`, and `error`. A resource can enter loading from idle or a terminal state, but duplicate starts while loading are rejected. Board series, the observatory live panel, bulk-live data, and per-window archive packs now use this model. Window packs own their individual status; one window's request no longer toggles a global loading flag for every window.
+
+### WebAssembly initialization
+
+`idle --START--> loading --SUCCESS--> ready`
+
+`loading --FAILURE--> fallback --START--> loading` supports retries while retaining the JS fallback. The public `ready` and `loading` values are derived from the single phase, not independently mutated booleans.
+
 ### Refresh sweep
 
 `idle --START--> running --FINISH--> idle`
@@ -53,11 +69,10 @@ The observer and document events send explicit SHOW, OFFSCREEN, HIDE, and DISPOS
 
 ## Remaining audit queue
 
-These areas still have asynchronous lifecycle flags or combined booleans and should be migrated in follow-up, separately testable changes:
+These areas still have asynchronous lifecycle flags or implicit UI/domain state and should be migrated in follow-up, separately testable changes:
 
-1. **Application boot and data loaders:** `seedReady/booted`, `windowLoading`, the `windowPacks` `loading/ready` pair, `boardSeriesLoading`, `observatoryLoading`, and `bulkLiveLoading`. Prefer explicit `idle/loading/ready/degraded/error` states per resource, with request identity where stale responses can race.
-2. **WASM initialization:** `ready` and `loading` are separate booleans and do not distinguish never-started from failed fallback. Use `idle/loading/ready/fallback` as the single source of truth.
-3. **Modal UI:** inspector and command-palette visibility is partly inferred from DOM `hidden` / CSS classes while focus ownership is stored separately. These should become `closed/opening/open/closing` lifecycles if their transitions or animations need coordination.
-4. **Contender session model:** `alive` is a binary field paired with elimination metadata. An explicit `active/eliminated` status would make the domain invariant clearer, but should be changed within the deterministic engine and its golden tests—not coupled to the visual fighter state.
+1. **Radio catalogue and atlas loading:** `seedLoaded/seedLoading`, `liveBusy`, and `atlasLoading` are still independent flags. These should become resource states, with request identity for overlapping searches.
+2. **Modal UI:** inspector and command-palette visibility is partly inferred from DOM `hidden` / CSS classes while focus ownership is stored separately. These should become `closed/opening/open/closing` lifecycles if their transitions or animations need coordination.
+3. **Contender session model:** `alive` is a binary field paired with elimination metadata. An explicit `active/eliminated` status would make the domain invariant clearer, but should be changed within the deterministic engine and its golden tests—not coupled to the visual fighter state.
 
-These were deliberately not folded into this change: each has its own async, persistence, or UI compatibility contract. This PR establishes the transition-graph convention and migrates the high-frequency runtime lifecycles first.
+The remaining items were deliberately kept out of this PR because they have independent UI, persistence, or deterministic-engine contracts. The transition-graph convention is now applied to the refresh, boot/resource, WASM, radio playback, fighter combat, clash, arena visibility, and scene visibility lifecycles.
