@@ -59,6 +59,16 @@ export const WASM_TRANSITIONS = Object.freeze({
   fallback: Object.freeze({ START: "loading" }),
 });
 
+export const MODAL_STATE = Object.freeze({
+  CLOSED: "closed",
+  OPEN: "open",
+});
+
+export const MODAL_TRANSITIONS = Object.freeze({
+  closed: Object.freeze({ OPEN: "open" }),
+  open: Object.freeze({ CLOSE: "closed" }),
+});
+
 export const SWEEP_STATE = Object.freeze({
   IDLE: "idle",
   RUNNING: "running",
