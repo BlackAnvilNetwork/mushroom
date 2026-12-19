@@ -529,7 +529,9 @@ export async function runLiveWorldwideSearch(overrideTag = "") {
   radioState.liveNote = q ? `Querying worldwide mirrors for "${q}"…` : tag ? `Fetching more ${radioState.genre} streams…` : "Querying worldwide Radio Browser mirrors…";
   renderRadioHost();
 
-  const params = new URLSearchParams({
+  let terminalEvent = "DEGRADED";
+  try {
+    const params = new URLSearchParams({
     has_geo_info: "true",
     hidebroken: "true",
     is_https: "true",
@@ -555,6 +557,7 @@ export async function runLiveWorldwideSearch(overrideTag = "") {
   }
 
   if (Array.isArray(raw)) {
+    terminalEvent = "READY";
     const validCodecs = new Set(["MP3", "AAC", "AAC+", "OGG", "OPUS"]);
     const mapped = [];
     for (const st of raw) {
@@ -594,12 +597,13 @@ export async function runLiveWorldwideSearch(overrideTag = "") {
     radioState.liveNote = "Mirrors unreachable — showing verified local seed stations.";
   }
 
-  radioState.liveSearchStatus = transitionResourceStatus(
-    radioState.liveSearchStatus,
-    Array.isArray(raw) ? "READY" : "DEGRADED",
-  );
-  renderRadioHost();
-  syncMiniPlayer();
+  } catch (error) {
+    radioState.liveNote = error.message || "Worldwide station search failed.";
+  } finally {
+    radioState.liveSearchStatus = transitionResourceStatus(radioState.liveSearchStatus, terminalEvent);
+    renderRadioHost();
+    syncMiniPlayer();
+  }
 }
 
 function updateHashIfOnRadio() {
