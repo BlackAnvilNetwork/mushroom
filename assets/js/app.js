@@ -1,4 +1,4 @@
-import { SWEEP_STATE, SWEEP_TRANSITIONS, transitionState } from "./state-machines.js";
+import { BOOT_STATE, BOOT_TRANSITIONS, RESOURCE_STATE, RESOURCE_TRANSITIONS, SWEEP_STATE, SWEEP_TRANSITIONS, transitionState } from "./state-machines.js";
 import { ADAPTERS } from "./adapters.js";
 import { extractBulkContext, loadAllBulkDesks } from "./bulk-live.js";
 import { isFresh, SignalCache } from "./cache.js";
@@ -64,7 +64,7 @@ const state = {
   catalog: null,
   bulkIndex: null,
   bulkLive: null,
-  bulkLiveLoading: false,
+  bulkLiveStatus: RESOURCE_STATE.IDLE,
   bulkLiveError: null,
   windowIndex: null,
   dayRollup: null,
@@ -100,7 +100,7 @@ const state = {
   badgeFilter: null,
   windowLoading: false,
   observatoryLive: null,
-  observatoryLoading: false,
+  observatoryStatus: RESOURCE_STATE.IDLE,
   selectedWindow: null,
   mapKind: "all",
   worldMode: "board",
@@ -109,13 +109,13 @@ const state = {
   boardDomain: "all",
   boardPick: null,
   boardSeries: null,
-  boardSeriesLoading: false,
+  boardSeriesStatus: RESOURCE_STATE.IDLE,
   mapLayer: "all",
   selectedEventId: null,
   selectedPinId: null,
   mapView: null,
   leafletMap: null,
-  seedReady: false,
+  bootState: BOOT_STATE.SNAPSHOT_LOADING,
   query: "",
   pillar: "all",
   source: "all",
@@ -134,10 +134,26 @@ const state = {
   polymarketLastFetchedAt: null,
   polymarketBackoff: null,
   sweepState: SWEEP_STATE.IDLE,
-  booted: false,
+
 };
 
 const cache = new SignalCache();
+
+function transitionResourceStatus(currentStatus, event) {
+  return transitionState(currentStatus, event, RESOURCE_TRANSITIONS);
+}
+
+function isResourceLoading(status) {
+  return status === RESOURCE_STATE.LOADING;
+}
+
+function isSeedReady() {
+  return state.bootState !== BOOT_STATE.SNAPSHOT_LOADING;
+}
+
+function isBootReady() {
+  return state.bootState === BOOT_STATE.READY;
+}
 
 function isSweepRunning() {
   return state.sweepState === SWEEP_STATE.RUNNING;
@@ -358,7 +374,8 @@ async function boot() {
   }
   for (const row of seed.health || []) setHealth(row);
   state.seedGeneratedAt = seed.generated_at || null;
-  state.seedReady = true;
+  const snapshotReady = transitionState(state.bootState, "SNAPSHOT_READY", BOOT_TRANSITIONS);
+  if (snapshotReady.accepted) state.bootState = snapshotReady.state;
   rebuild();
   ensureBoardSeries();
   state.cacheMode = await cache.open();
@@ -374,7 +391,8 @@ async function boot() {
     }
   }
   if (cacheHits) rebuild();
-  state.booted = true;
+  const cacheReady = transitionState(state.bootState, "READY", BOOT_TRANSITIONS);
+  if (cacheReady.accepted) state.bootState = cacheReady.state;
   refreshObservatoryLive();
   const stored = Number(localStorage.getItem(LS_SWEEP) || 0);
   const nowBoot = Date.now();
@@ -391,15 +409,18 @@ async function boot() {
 }
 
 async function ensureBoardSeries() {
-  if (state.boardSeriesLoading) return;
-  state.boardSeriesLoading = true;
+  if (isResourceLoading(state.boardSeriesStatus)) return;
+  const started = transitionResourceStatus(state.boardSeriesStatus, "START");
+  if (!started.accepted) return;
+  state.boardSeriesStatus = started.state;
   scheduleRender();
   try {
     state.boardSeries = await loadBoardSeries(state.signals);
+    state.boardSeriesStatus = transitionResourceStatus(state.boardSeriesStatus, "READY").state;
   } catch (error) {
     state.boardSeries = { series: [], error: error.message || "Series refresh failed." };
+    state.boardSeriesStatus = transitionResourceStatus(state.boardSeriesStatus, "FAIL").state;
   }
-  state.boardSeriesLoading = false;
   scheduleRender();
 }
 
@@ -479,7 +500,7 @@ function tick() {
     return;
   }
   if (
-    state.booted &&
+    isBootReady() &&
     !isSweepRunning() &&
     document.visibilityState === "visible" &&
     (state.view === "digest" || state.view === "explore") &&
@@ -961,14 +982,17 @@ function paintChrome() {
 }
 
 async function refreshObservatoryLive() {
-  if (state.observatoryLoading) return;
-  state.observatoryLoading = true;
+  if (isResourceLoading(state.observatoryStatus)) return;
+  const started = transitionResourceStatus(state.observatoryStatus, "START");
+  if (!started.accepted) return;
+  state.observatoryStatus = started.state;
   try {
     state.observatoryLive = await loadObservatoryLive();
+    state.observatoryStatus = transitionResourceStatus(state.observatoryStatus, "READY").state;
   } catch {
     state.observatoryLive = state.observatoryLive || { liveTopics: [], starlink: [], github: [] };
+    state.observatoryStatus = transitionResourceStatus(state.observatoryStatus, "DEGRADED").state;
   } finally {
-    state.observatoryLoading = false;
     if (!isBattleArenaVisibleOnScreen()) scheduleRender();
   }
 }
@@ -1527,7 +1551,7 @@ function renderWorldStage(world) {
     if (selected) stage.append(storyCard(selected, { selected: true }));
   } else {
     const grid = h("div", { class: "story-grid" });
-    if (!events.length) grid.append(h("p", { class: "muted" }, state.seedReady ? "No events in this window." : "Loading world events…"));
+    if (!events.length) grid.append(h("p", { class: "muted" }, isSeedReady() ? "No events in this window." : "Loading world events…"));
     for (const event of groupStories(events).slice(0, 16)) grid.append(storyCard(event));
     stage.append(grid);
   }
@@ -1805,7 +1829,7 @@ function renderDigest() {
         },
       }),
     );
-    if (!state.seedReady) wrap.append(h("p", { class: "muted" }, "Loading the rest of this pull…"));
+    if (!isSeedReady()) wrap.append(h("p", { class: "muted" }, "Loading the rest of this pull…"));
     return wrap;
   }
 
@@ -2024,7 +2048,7 @@ function renderDigest() {
     if (slider) wrap.append(slider);
   }
 
-  if (!state.seedReady) wrap.append(h("p", { class: "muted" }, "Loading the rest of this pull…"));
+  if (!isSeedReady()) wrap.append(h("p", { class: "muted" }, "Loading the rest of this pull…"));
   return wrap;
 }
 
@@ -3055,23 +3079,26 @@ function renderSources() {
 }
 
 function ensureBulkLive(force = false) {
-  if (state.bulkLiveLoading) return;
+  if (isResourceLoading(state.bulkLiveStatus)) return;
   if (!force && state.bulkLive?.desks?.length) return;
   refreshBulkLive();
 }
 
 async function refreshBulkLive() {
-  if (state.bulkLiveLoading) return;
-  state.bulkLiveLoading = true;
+  if (isResourceLoading(state.bulkLiveStatus)) return;
+  const started = transitionResourceStatus(state.bulkLiveStatus, "START");
+  if (!started.accepted) return;
+  state.bulkLiveStatus = started.state;
   state.bulkLiveError = null;
   scheduleRender();
   try {
     const digest = digestNow();
     state.bulkLive = await loadAllBulkDesks(digest, state.signals);
+    state.bulkLiveStatus = transitionResourceStatus(state.bulkLiveStatus, "READY").state;
   } catch (error) {
     state.bulkLiveError = error.message || String(error);
+    state.bulkLiveStatus = transitionResourceStatus(state.bulkLiveStatus, "FAIL").state;
   } finally {
-    state.bulkLiveLoading = false;
     scheduleRender();
   }
 }
@@ -3103,10 +3130,10 @@ function renderBulk() {
           "button",
           {
             type: "button",
-            disabled: state.bulkLiveLoading ? "disabled" : null,
+            disabled: isResourceLoading(state.bulkLiveStatus) ? "disabled" : null,
             onClick: () => refreshBulkLive(),
           },
-          state.bulkLiveLoading ? "Querying corpora…" : "Refresh live slices",
+          isResourceLoading(state.bulkLiveStatus) ? "Querying corpora…" : "Refresh live slices",
         ),
         state.bulkLive?.fetchedAt
           ? h("span", { class: "muted" }, `Fetched ${state.bulkLive.fetchedAt.slice(0, 19).replace("T", " ")}Z`)
@@ -3116,7 +3143,7 @@ function renderBulk() {
     ]),
   );
 
-  if (!desks.length && state.bulkLiveLoading) {
+  if (!desks.length && isResourceLoading(state.bulkLiveStatus)) {
     wrap.append(h("p", { class: "muted" }, "Pulling OpenAlex, Crossref, Wikipedia attention, SEC filings, GDELT, and the rest against this window…"));
   }
 
