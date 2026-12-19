@@ -23,7 +23,7 @@ Do not add a GitHub Actions workflow. Nothing here needs to be compiled, and sna
 - **Deep now.** Live slices from bulk corpora (GDELT, OpenAlex, Crossref, Wikipedia attention, GitHub, SEC, GLEIF, arXiv, ClinicalTrials, CelesTrak, macro) keyed to the current Digest window — what to read or check next. The static `bulk-index.json` dump catalog stays folded under the desks for agents that need URLs/sizes.
 - **Agents.** Copy the current digest as JSON, Markdown, or an LLM prompt. Static files are linked below.
 
-The sweep countdown is 15 minutes. CelesTrak Starlink stays cached for 2 hours, Remotive for 6 hours, and the YC directory for 24 hours, matching `suggested_cache_minutes` in the catalog. A failed live fetch keeps the previous copy and marks that source degraded.
+The automatic live-source sweep runs every 5 minutes. Individual sources still honor their configured safe TTLs and any upstream rate-limit backoff. CelesTrak Starlink stays cached for 2 hours, Remotive for 6 hours, and the YC directory for 24 hours, matching `suggested_cache_minutes` in the catalog. A failed live fetch keeps the previous copy and marks that source degraded.
 
 Lobsters does not send an open CORS header, so it is loaded from the committed snapshot and labeled as such. The page does not use a CORS proxy.
 
