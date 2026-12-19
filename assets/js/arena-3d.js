@@ -2160,7 +2160,7 @@ export function renderAttentionArenaSection({
   // Live 1-minute pulse: NEVER reload the game — keep surviving warriors on stage,
   // launch/slay departed warriors that fell out of Top 10, and drop in new challengers!
   function syncPulseSignals(newSignals) {
-    if (disposed || !Array.isArray(newSignals) || !newSignals.length) return;
+    if (arenaLifecycleState === ARENA_LIFECYCLE.DISPOSED || !Array.isArray(newSignals) || !newSignals.length) return;
     const nowMs = Date.now();
 
     // 1. When receiving a full pulse snapshot (>= TOP_N signals), retire contenders
@@ -2220,13 +2220,30 @@ export function renderAttentionArenaSection({
   renderDeck();
   renderSmashHud();
 
-  let disposed = false;
+  let arenaLifecycleState = document.hidden ? ARENA_LIFECYCLE.BACKGROUND : ARENA_LIFECYCLE.RUNNING;
   const reduced = prefersReducedMotion();
-
   let wasConnected = section.isConnected;
 
+  function transitionArenaLifecycle(event) {
+    const transition = transitionState(arenaLifecycleState, event, ARENA_LIFECYCLE_TRANSITIONS);
+    if (!transition.accepted) return false;
+    arenaLifecycleState = transition.state;
+
+    if (arenaLifecycleState !== ARENA_LIFECYCLE.RUNNING) {
+      if (rafId) cancelAnimationFrame(rafId);
+      rafId = 0;
+      return true;
+    }
+
+    lastTs = 0;
+    renderAccumulatorMs = FRAME_INTERVAL_MS;
+    simulationAccumulator = 0;
+    scheduleNextFrame();
+    return true;
+  }
+
   function scheduleNextFrame() {
-    if (disposed || rafId || !isStageVisible || document.hidden) return;
+    if (arenaLifecycleState !== ARENA_LIFECYCLE.RUNNING || rafId) return;
     rafId = requestAnimationFrame(tick);
   }
 
@@ -2241,7 +2258,7 @@ export function renderAttentionArenaSection({
 
   function tick(ts) {
     rafId = 0;
-    if (disposed) return;
+    if (arenaLifecycleState === ARENA_LIFECYCLE.DISPOSED) return;
     if (section.isConnected) {
       wasConnected = true;
     } else if (wasConnected) {
@@ -2249,7 +2266,7 @@ export function renderAttentionArenaSection({
       disposer();
       return;
     }
-    if (!isStageVisible || document.hidden) return;
+    if (arenaLifecycleState !== ARENA_LIFECYCLE.RUNNING) return;
 
     if (!lastTs) {
       lastTs = ts;
@@ -2291,7 +2308,7 @@ export function renderAttentionArenaSection({
   drawScene();
 
   const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(() => {
-    if (disposed) return;
+    if (arenaLifecycleState === ARENA_LIFECYCLE.DISPOSED) return;
     syncCanvasSize();
     updateFollowingCards(0.016);
     drawScene();
@@ -2299,34 +2316,20 @@ export function renderAttentionArenaSection({
   ro?.observe(stageWrap);
 
   const io = typeof IntersectionObserver !== "undefined" ? new IntersectionObserver((entries) => {
-    isStageVisible = entries.some((e) => e.isIntersecting);
-    if (isStageVisible && !document.hidden) {
-      lastTs = 0;
-      renderAccumulatorMs = FRAME_INTERVAL_MS;
-      simulationAccumulator = 0;
-      scheduleNextFrame();
-    } else if (!isStageVisible && rafId) {
-      cancelAnimationFrame(rafId);
-      rafId = 0;
-    }
+    stageIntersecting = entries.some((e) => e.isIntersecting);
+    if (document.hidden) transitionArenaLifecycle("HIDE");
+    else transitionArenaLifecycle(stageIntersecting ? "SHOW" : "OFFSCREEN");
   }, { threshold: 0.01, rootMargin: "120px" }) : null;
   io?.observe(stageWrap);
 
   const onVisibilityChange = () => {
-    if (!document.hidden && isStageVisible) {
-      lastTs = 0;
-      renderAccumulatorMs = FRAME_INTERVAL_MS;
-      simulationAccumulator = 0;
-      scheduleNextFrame();
-    } else if (document.hidden && rafId) {
-      cancelAnimationFrame(rafId);
-      rafId = 0;
-    }
+    if (document.hidden) transitionArenaLifecycle("HIDE");
+    else transitionArenaLifecycle(stageIntersecting ? "SHOW" : "OFFSCREEN");
   };
   document.addEventListener("visibilitychange", onVisibilityChange);
 
   const themeObs = typeof MutationObserver !== "undefined" ? new MutationObserver(() => {
-    if (!disposed) {
+    if (arenaLifecycleState !== ARENA_LIFECYCLE.DISPOSED) {
       stageCacheLight = null;
       drawScene();
     }
@@ -2336,18 +2339,16 @@ export function renderAttentionArenaSection({
   scheduleNextFrame();
 
   const openingTimer = setTimeout(() => {
-    if (!disposed && session.state.round === 0 && autoBattle && isStageVisible && !document.hidden) triggerClash();
+    if (arenaLifecycleState === ARENA_LIFECYCLE.RUNNING && session.state.round === 0 && autoBattle) triggerClash();
   }, 700);
 
   const autoTimer = setInterval(() => {
-    if (!disposed && autoBattle && !activeClash && isStageVisible && !document.hidden) triggerClash();
+    if (arenaLifecycleState === ARENA_LIFECYCLE.RUNNING && autoBattle && !activeClash) triggerClash();
   }, 6500);
 
   const disposer = () => {
-    if (disposed) return;
-    disposed = true;
-    if (rafId) cancelAnimationFrame(rafId);
-    rafId = 0;
+    if (arenaLifecycleState === ARENA_LIFECYCLE.DISPOSED) return;
+    transitionArenaLifecycle("DISPOSE");
     clearTimeout(openingTimer);
     clearInterval(autoTimer);
     ro?.disconnect();
