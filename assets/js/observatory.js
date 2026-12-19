@@ -1,7 +1,6 @@
 /** Observatory intelligence: actual events, research, finance, knowledge, software, space. */
 
 import { attachArticles, dedupeGdeltEvents, headlineFromUrl, isNoisyGdeltUrl, normalizeArchiveEvent, readableEvent } from "./gdelt-live.js";
-import { upgradeAtlasMap } from "./atlas-map.js";
 
 const CAMEO = {
   "01": "diplomacy",
@@ -676,7 +675,6 @@ export function buildObservatory(signals, windowIndex, selectedWindow, live, win
       keptQuakes.push({ lat, lon, mag, ts });
       return true;
     });
-  cachePinMetadata(signals, world.events);
   const detections = detectIntelligence({
     world,
     research,
@@ -692,27 +690,7 @@ export function buildObservatory(signals, windowIndex, selectedWindow, live, win
 }
 
 
-/* === Observatory Track 2 DOM Enhancer (Cards grouping/dedupe/collapse + World Map unmount & upgrade) === */
-
-const latestPinMeta = new Map();
-
-function cachePinMetadata(signals, worldEvents) {
-  latestPinMeta.clear();
-  for (const event of worldEvents || []) {
-    const id = `event:${event.id || event.url}`;
-    latestPinMeta.set(id, {
-      mentions: num(event.mentions) || num(event.articlesCount) || 1,
-      goldstein: num(event.goldstein),
-    });
-  }
-  for (const signal of signals || []) {
-    if (!signal?.id) continue;
-    const mag = num(signal.metrics?.magnitude);
-    if (mag != null) {
-      latestPinMeta.set(`sig:${signal.id}`, { mag });
-    }
-  }
-}
+/* === Observatory DOM Enhancer (Cards grouping/dedupe/collapse) === */
 
 const CARD_GROUPS = [
   { id: "all", label: "All" },
@@ -919,20 +897,9 @@ function runObservatoryEnhancements() {
   if (!view) return;
   enhancing = true;
   try {
-    const mapWorkspace = view.querySelector(".map-workspace");
-    if (mapWorkspace) {
-      // World Map active: unmount Cards DOM completely so 0 card nodes bloat DOM or page height
-      view.querySelectorAll(".dense-board").forEach((node) => node.remove());
-      const atlasHost = mapWorkspace.querySelector("#world-atlas");
-      if (atlasHost && atlasHost.querySelector("svg") && atlasHost.dataset.atlasUpgraded !== "1") {
-        upgradeAtlasMap(atlasHost, latestPinMeta);
-      }
-    } else {
-      // Cards view active
-      const denseBoard = view.querySelector(".dense-board");
-      if (denseBoard && denseBoard.dataset.cardsEnhanced !== "1") {
-        enhanceCardsBoard(denseBoard);
-      }
+    const denseBoard = view.querySelector(".dense-board");
+    if (denseBoard && denseBoard.dataset.cardsEnhanced !== "1") {
+      enhanceCardsBoard(denseBoard);
     }
   } finally {
     enhancing = false;
