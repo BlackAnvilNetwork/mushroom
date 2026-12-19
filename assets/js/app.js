@@ -1,3 +1,4 @@
+import { BOOT_STATE, BOOT_TRANSITIONS, RESOURCE_STATE, RESOURCE_TRANSITIONS, SWEEP_STATE, SWEEP_TRANSITIONS, transitionState } from "./state-machines.js";
 import { ADAPTERS } from "./adapters.js";
 import { extractBulkContext, loadAllBulkDesks } from "./bulk-live.js";
 import { isFresh, SignalCache } from "./cache.js";
@@ -63,7 +64,7 @@ const state = {
   catalog: null,
   bulkIndex: null,
   bulkLive: null,
-  bulkLiveLoading: false,
+  bulkLiveStatus: RESOURCE_STATE.IDLE,
   bulkLiveError: null,
   windowIndex: null,
   dayRollup: null,
@@ -97,9 +98,8 @@ const state = {
   mapSelection: null,
   cohortCtx: null,
   badgeFilter: null,
-  windowLoading: false,
   observatoryLive: null,
-  observatoryLoading: false,
+  observatoryStatus: RESOURCE_STATE.IDLE,
   selectedWindow: null,
   mapKind: "all",
   worldMode: "board",
@@ -108,13 +108,13 @@ const state = {
   boardDomain: "all",
   boardPick: null,
   boardSeries: null,
-  boardSeriesLoading: false,
+  boardSeriesStatus: RESOURCE_STATE.IDLE,
   mapLayer: "all",
   selectedEventId: null,
   selectedPinId: null,
   mapView: null,
   leafletMap: null,
-  seedReady: false,
+  bootState: BOOT_STATE.SNAPSHOT_LOADING,
   query: "",
   pillar: "all",
   source: "all",
@@ -132,11 +132,31 @@ const state = {
   lastSweepTier: null,
   polymarketLastFetchedAt: null,
   polymarketBackoff: null,
-  sweeping: false,
-  booted: false,
+  sweepState: SWEEP_STATE.IDLE,
+
 };
 
 const cache = new SignalCache();
+
+function transitionResourceStatus(currentStatus, event) {
+  return transitionState(currentStatus, event, RESOURCE_TRANSITIONS);
+}
+
+function isResourceLoading(status) {
+  return status === RESOURCE_STATE.LOADING;
+}
+
+function isSeedReady() {
+  return state.bootState !== BOOT_STATE.SNAPSHOT_LOADING;
+}
+
+function isBootReady() {
+  return state.bootState === BOOT_STATE.READY;
+}
+
+function isSweepRunning() {
+  return state.sweepState === SWEEP_STATE.RUNNING;
+}
 const main = () => document.querySelector("#main");
 let renderQueued = false;
 
@@ -353,7 +373,8 @@ async function boot() {
   }
   for (const row of seed.health || []) setHealth(row);
   state.seedGeneratedAt = seed.generated_at || null;
-  state.seedReady = true;
+  const snapshotReady = transitionState(state.bootState, "SNAPSHOT_READY", BOOT_TRANSITIONS);
+  if (snapshotReady.accepted) state.bootState = snapshotReady.state;
   rebuild();
   ensureBoardSeries();
   state.cacheMode = await cache.open();
@@ -369,7 +390,8 @@ async function boot() {
     }
   }
   if (cacheHits) rebuild();
-  state.booted = true;
+  const cacheReady = transitionState(state.bootState, "READY", BOOT_TRANSITIONS);
+  if (cacheReady.accepted) state.bootState = cacheReady.state;
   refreshObservatoryLive();
   const stored = Number(localStorage.getItem(LS_SWEEP) || 0);
   const nowBoot = Date.now();
@@ -379,22 +401,25 @@ async function boot() {
   }
   setInterval(tick, 1000);
   document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "visible" && !state.sweeping && Date.now() >= state.nextSweep) {
+    if (document.visibilityState === "visible" && !isSweepRunning() && Date.now() >= state.nextSweep) {
       refreshStale();
     }
   });
 }
 
 async function ensureBoardSeries() {
-  if (state.boardSeriesLoading) return;
-  state.boardSeriesLoading = true;
+  if (isResourceLoading(state.boardSeriesStatus)) return;
+  const started = transitionResourceStatus(state.boardSeriesStatus, "START");
+  if (!started.accepted) return;
+  state.boardSeriesStatus = started.state;
   scheduleRender();
   try {
     state.boardSeries = await loadBoardSeries(state.signals);
+    state.boardSeriesStatus = transitionResourceStatus(state.boardSeriesStatus, "READY").state;
   } catch (error) {
     state.boardSeries = { series: [], error: error.message || "Series refresh failed." };
+    state.boardSeriesStatus = transitionResourceStatus(state.boardSeriesStatus, "FAIL").state;
   }
-  state.boardSeriesLoading = false;
   scheduleRender();
 }
 
@@ -413,13 +438,28 @@ function currentWindowPack() {
   return state.windowPacks.get(state.selectedWindow) || null;
 }
 
+function isCurrentWindowPackLoading() {
+  const pack = currentWindowPack();
+  return !state.selectedWindow || !pack || isResourceLoading(pack.status);
+}
+
 async function ensureWindowPack(stamp) {
-  if (!stamp || state.windowPacks.get(stamp)?.ready) return state.windowPacks.get(stamp);
-  if (state.windowPacks.get(stamp)?.loading) return state.windowPacks.get(stamp);
-  state.windowPacks.set(stamp, { loading: true, events: [], mentions: null, ready: false });
-  state.windowLoading = true;
+  if (!stamp) return null;
+  const existing = state.windowPacks.get(stamp);
+  if (existing?.status === RESOURCE_STATE.READY || existing?.status === RESOURCE_STATE.DEGRADED) return existing;
+  if (isResourceLoading(existing?.status)) return existing;
+
+  const started = transitionResourceStatus(existing?.status || RESOURCE_STATE.IDLE, "START");
+  if (!started.accepted) return existing || null;
+  state.windowPacks.set(stamp, {
+    status: started.state,
+    events: existing?.events || [],
+    mentions: existing?.mentions || null,
+  });
   if (!isBattleArenaVisibleOnScreen()) scheduleRender();
+
   let events = [];
+  let degraded = false;
   try {
     const local = await loadJson(`./data/windows/${stamp}.json`).catch(() => null);
     if (Array.isArray(local?.events) && local.events.length) {
@@ -429,16 +469,31 @@ async function ensureWindowPack(stamp) {
     }
   } catch {
     events = [];
+    degraded = true;
   }
-  state.windowPacks.set(stamp, { loading: true, events, mentions: null, ready: false });
-  state.windowLoading = false;
+
+  state.windowPacks.set(stamp, {
+    status: RESOURCE_STATE.LOADING,
+    events,
+    mentions: existing?.mentions || null,
+  });
   if (!isBattleArenaVisibleOnScreen()) scheduleRender();
+
+  let mentions = null;
   try {
-    const mentions = await loadGdeltMentions(stamp);
-    state.windowPacks.set(stamp, { loading: false, events, mentions, ready: true });
+    mentions = await loadGdeltMentions(stamp);
   } catch {
-    state.windowPacks.set(stamp, { loading: false, events, mentions: null, ready: true });
+    degraded = true;
   }
+
+  const current = state.windowPacks.get(stamp);
+  const terminalEvent = degraded ? "DEGRADED" : "READY";
+  const terminal = transitionResourceStatus(current?.status || RESOURCE_STATE.LOADING, terminalEvent);
+  state.windowPacks.set(stamp, {
+    status: terminal.accepted ? terminal.state : RESOURCE_STATE.DEGRADED,
+    events,
+    mentions,
+  });
   if (!isBattleArenaVisibleOnScreen()) scheduleRender();
   return state.windowPacks.get(stamp);
 }
@@ -467,15 +522,15 @@ function tick() {
   if (!node) return;
   const nowMs = Date.now();
   const remain = Math.max(0, state.nextSweep - nowMs);
-  node.textContent = state.sweeping ? "Sweeping…" : `Next pulse ${fmtClock(remain)}`;
+  node.textContent = isSweepRunning() ? "Sweeping…" : `Next pulse ${fmtClock(remain)}`;
   updateSweepProgress(remain, SWEEP_MS);
-  if (!state.sweeping && remain <= 0 && document.visibilityState === "visible") {
+  if (!isSweepRunning() && remain <= 0 && document.visibilityState === "visible") {
     refreshStale();
     return;
   }
   if (
-    state.booted &&
-    !state.sweeping &&
+    isBootReady() &&
+    !isSweepRunning() &&
     document.visibilityState === "visible" &&
     (state.view === "digest" || state.view === "explore") &&
     nowMs - state.lastDecayRerankMs >= DECAY_RERANK_MS
@@ -668,10 +723,7 @@ function sortSweepQueue(adapters) {
   });
 }
 
-let sweepLock = false;
-
 function showCountdown() {
-  state.sweeping = false;
   const node = document.querySelector("#countdown");
   if (!node) return;
   const remain = Math.max(0, state.nextSweep - Date.now());
@@ -679,22 +731,23 @@ function showCountdown() {
 }
 
 async function runSweep(forceLive) {
-  if (sweepLock) return;
   if (!forceLive && typeof document !== "undefined" && document.visibilityState !== "visible") {
     return;
   }
-  sweepLock = true;
-  state.sweeping = true;
+  const started = transitionState(state.sweepState, "START", SWEEP_TRANSITIONS);
+  if (!started.accepted) return;
+  state.sweepState = started.state;
   const sweepStartMs = Date.now();
   state.nextSweep = sweepStartMs + SWEEP_MS;
-  beginSweep(forceLive ? "Recalculating live feeds…" : "Pulsing due live feeds…");
-  const countdown = document.querySelector("#countdown");
-  if (countdown) countdown.textContent = "Sweeping…";
-  // Release the header on the next frame so a slow live source cannot pin "Sweeping…"
-  requestAnimationFrame(showCountdown);
   const updatedSources = [];
   const updatedTiers = new Set();
   try {
+    beginSweep(forceLive ? "Recalculating live feeds…" : "Pulsing due live feeds…");
+    const countdown = document.querySelector("#countdown");
+    if (countdown) countdown.textContent = "Sweeping…";
+    // Release the header on the next frame so a slow live source cannot pin "Sweeping…"
+    requestAnimationFrame(showCountdown);
+
     // Ensure snapshot-only sources have health metadata recorded once
     for (const adapter of ADAPTERS) {
       if (adapterIsSnapshotOnly(adapter) && !state.health.has(adapter.id)) {
@@ -758,7 +811,8 @@ async function runSweep(forceLive) {
       dispatchSignalsUpdated(updatedSources, sweepTier);
     }
   } finally {
-    sweepLock = false;
+    const finished = transitionState(state.sweepState, "FINISH", SWEEP_TRANSITIONS);
+    if (finished.accepted) state.sweepState = finished.state;
     showCountdown();
     rerankLiveSignals();
     endSweep("Synced");
@@ -957,14 +1011,17 @@ function paintChrome() {
 }
 
 async function refreshObservatoryLive() {
-  if (state.observatoryLoading) return;
-  state.observatoryLoading = true;
+  if (isResourceLoading(state.observatoryStatus)) return;
+  const started = transitionResourceStatus(state.observatoryStatus, "START");
+  if (!started.accepted) return;
+  state.observatoryStatus = started.state;
   try {
     state.observatoryLive = await loadObservatoryLive();
+    state.observatoryStatus = transitionResourceStatus(state.observatoryStatus, "READY").state;
   } catch {
     state.observatoryLive = state.observatoryLive || { liveTopics: [], starlink: [], github: [] };
+    state.observatoryStatus = transitionResourceStatus(state.observatoryStatus, "DEGRADED").state;
   } finally {
-    state.observatoryLoading = false;
     if (!isBattleArenaVisibleOnScreen()) scheduleRender();
   }
 }
@@ -1505,7 +1562,7 @@ function renderWorldStage(world) {
     ),
   ]);
 
-  if (state.windowLoading && !events.length) {
+  if (isCurrentWindowPackLoading() && !events.length) {
     stage.append(h("p", { class: "muted" }, "Loading this window’s events…"));
   }
 
@@ -1523,7 +1580,7 @@ function renderWorldStage(world) {
     if (selected) stage.append(storyCard(selected, { selected: true }));
   } else {
     const grid = h("div", { class: "story-grid" });
-    if (!events.length) grid.append(h("p", { class: "muted" }, state.seedReady ? "No events in this window." : "Loading world events…"));
+    if (!events.length) grid.append(h("p", { class: "muted" }, isSeedReady() ? "No events in this window." : "Loading world events…"));
     for (const event of groupStories(events).slice(0, 16)) grid.append(storyCard(event));
     stage.append(grid);
   }
@@ -1801,7 +1858,7 @@ function renderDigest() {
         },
       }),
     );
-    if (!state.seedReady) wrap.append(h("p", { class: "muted" }, "Loading the rest of this pull…"));
+    if (!isSeedReady()) wrap.append(h("p", { class: "muted" }, "Loading the rest of this pull…"));
     return wrap;
   }
 
@@ -1821,7 +1878,7 @@ function renderDigest() {
       ])
     : h("section", { class: "dense-panel dense-world" }, [
         h("h2", {}, "World stories"),
-        h("p", { class: "muted" }, state.windowLoading || !state.selectedWindow ? "Loading world events…" : "No events in this window."),
+        h("p", { class: "muted" }, isCurrentWindowPackLoading() || !state.selectedWindow ? "Loading world events…" : "No events in this window."),
       ]);
   const board = h("div", { class: "dense-board" }, [worldPanel, ...boards]);
 
@@ -2020,7 +2077,7 @@ function renderDigest() {
     if (slider) wrap.append(slider);
   }
 
-  if (!state.seedReady) wrap.append(h("p", { class: "muted" }, "Loading the rest of this pull…"));
+  if (!isSeedReady()) wrap.append(h("p", { class: "muted" }, "Loading the rest of this pull…"));
   return wrap;
 }
 
@@ -3051,23 +3108,26 @@ function renderSources() {
 }
 
 function ensureBulkLive(force = false) {
-  if (state.bulkLiveLoading) return;
+  if (isResourceLoading(state.bulkLiveStatus)) return;
   if (!force && state.bulkLive?.desks?.length) return;
   refreshBulkLive();
 }
 
 async function refreshBulkLive() {
-  if (state.bulkLiveLoading) return;
-  state.bulkLiveLoading = true;
+  if (isResourceLoading(state.bulkLiveStatus)) return;
+  const started = transitionResourceStatus(state.bulkLiveStatus, "START");
+  if (!started.accepted) return;
+  state.bulkLiveStatus = started.state;
   state.bulkLiveError = null;
   scheduleRender();
   try {
     const digest = digestNow();
     state.bulkLive = await loadAllBulkDesks(digest, state.signals);
+    state.bulkLiveStatus = transitionResourceStatus(state.bulkLiveStatus, "READY").state;
   } catch (error) {
     state.bulkLiveError = error.message || String(error);
+    state.bulkLiveStatus = transitionResourceStatus(state.bulkLiveStatus, "FAIL").state;
   } finally {
-    state.bulkLiveLoading = false;
     scheduleRender();
   }
 }
@@ -3099,10 +3159,10 @@ function renderBulk() {
           "button",
           {
             type: "button",
-            disabled: state.bulkLiveLoading ? "disabled" : null,
+            disabled: isResourceLoading(state.bulkLiveStatus) ? "disabled" : null,
             onClick: () => refreshBulkLive(),
           },
-          state.bulkLiveLoading ? "Querying corpora…" : "Refresh live slices",
+          isResourceLoading(state.bulkLiveStatus) ? "Querying corpora…" : "Refresh live slices",
         ),
         state.bulkLive?.fetchedAt
           ? h("span", { class: "muted" }, `Fetched ${state.bulkLive.fetchedAt.slice(0, 19).replace("T", " ")}Z`)
@@ -3112,7 +3172,7 @@ function renderBulk() {
     ]),
   );
 
-  if (!desks.length && state.bulkLiveLoading) {
+  if (!desks.length && isResourceLoading(state.bulkLiveStatus)) {
     wrap.append(h("p", { class: "muted" }, "Pulling OpenAlex, Crossref, Wikipedia attention, SEC filings, GDELT, and the rest against this window…"));
   }
 

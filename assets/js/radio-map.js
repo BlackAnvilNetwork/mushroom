@@ -9,6 +9,7 @@
 import { loadAtlas, landPaths, projectPoint } from "./atlas-map.js";
 import { emitEvent, triggerRecalc } from "./live-motion.js";
 import { mountRadioGlobeScene } from "./three-visuals.js";
+import { RADIO_PLAYBACK_STATE, RADIO_PLAYBACK_TRANSITIONS, RESOURCE_STATE, RESOURCE_TRANSITIONS, transitionState } from "./state-machines.js";
 
 const SEED_URL = "./data/radio-stations.json";
 const RB_MIRRORS = [
@@ -48,20 +49,19 @@ const MAP_H = 500;
 const SVG_NS = "http://www.w3.org/2000/svg";
 
 const radioState = {
-  seedLoaded: false,
-  seedLoading: false,
+  seedStatus: RESOURCE_STATE.IDLE,
   seedError: "",
   stations: [],
   stationMap: new Map(),
   activeStation: null,
-  playState: "idle", // idle | connecting | playing | paused | error
+  playState: RADIO_PLAYBACK_STATE.IDLE,
   errorMsg: "",
   volume: 0.8,
   muted: false,
   genre: "All",
   region: "All",
   search: "",
-  liveBusy: false,
+  liveSearchStatus: RESOURCE_STATE.IDLE,
   liveNote: "",
   selectedClusterKey: null,
   selectedClusterStations: [],
@@ -74,7 +74,7 @@ const radioState = {
   mapMode: "globe",
   atlasPaths: null,
   atlasCountries: null,
-  atlasLoading: false,
+  atlasStatus: RESOURCE_STATE.IDLE,
   globeCtrl: null,
   hostEl: null,
   vizRaf: 0,
@@ -85,6 +85,22 @@ const radioState = {
   onNavigateRadio: null,
   shareCopiedAt: 0,
 };
+
+function transitionResourceStatus(currentStatus, event) {
+  const transition = transitionState(currentStatus, event, RESOURCE_TRANSITIONS);
+  return transition.accepted ? transition.state : currentStatus;
+}
+
+function isResourceLoading(status) {
+  return status === RESOURCE_STATE.LOADING;
+}
+
+function transitionRadioPlayback(event) {
+  const transition = transitionState(radioState.playState, event, RADIO_PLAYBACK_TRANSITIONS);
+  if (!transition.accepted) return false;
+  radioState.playState = transition.state;
+  return true;
+}
 
 let globalAudio = null;
 let audioAnalyser = null;
@@ -178,7 +194,7 @@ function ensureGlobalAudio() {
 
   globalAudio.addEventListener("loadstart", () => {
     if (!radioState.activeStation) return;
-    radioState.playState = "connecting";
+    transitionRadioPlayback("CONNECT");
     radioState.errorMsg = "";
     armStallTimer();
     syncPlayerUI();
@@ -186,7 +202,7 @@ function ensureGlobalAudio() {
 
   globalAudio.addEventListener("playing", () => {
     clearStallTimer();
-    radioState.playState = "playing";
+    transitionRadioPlayback("PLAY");
     radioState.errorMsg = "";
     updateMediaSession();
     syncPlayerUI();
@@ -195,7 +211,7 @@ function ensureGlobalAudio() {
   globalAudio.addEventListener("pause", () => {
     clearStallTimer();
     if (radioState.playState !== "error" && radioState.activeStation) {
-      radioState.playState = "paused";
+      transitionRadioPlayback("PAUSE");
     }
     updateMediaSession();
     syncPlayerUI();
@@ -203,7 +219,7 @@ function ensureGlobalAudio() {
 
   globalAudio.addEventListener("waiting", () => {
     if (radioState.activeStation && !globalAudio.paused) {
-      radioState.playState = "connecting";
+      transitionRadioPlayback("CONNECT");
       armStallTimer();
       syncPlayerUI();
     }
@@ -212,7 +228,7 @@ function ensureGlobalAudio() {
   globalAudio.addEventListener("error", () => {
     clearStallTimer();
     if (!radioState.activeStation) return;
-    radioState.playState = "error";
+    transitionRadioPlayback("FAIL");
     radioState.errorMsg = "Stream blocked or offline";
     syncPlayerUI();
   });
@@ -231,7 +247,7 @@ function armStallTimer() {
   clearStallTimer();
   radioState.stallTimer = window.setTimeout(() => {
     if (radioState.playState === "connecting" && radioState.activeStation) {
-      radioState.playState = "error";
+      transitionRadioPlayback("FAIL");
       radioState.errorMsg = "Stream timed out";
       syncPlayerUI();
     }
@@ -271,41 +287,42 @@ function mergeStations(list, prepend = false) {
 }
 
 export async function ensureRadioSeed() {
-  if (radioState.seedLoaded || radioState.seedLoading) return;
-  radioState.seedLoading = true;
+  if (radioState.seedStatus === RESOURCE_STATE.READY || isResourceLoading(radioState.seedStatus)) return;
+  radioState.seedStatus = transitionResourceStatus(radioState.seedStatus, "START");
   try {
     const res = await fetch(SEED_URL);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = await res.json();
     const list = Array.isArray(data.stations) ? data.stations : [];
     mergeStations(list);
-    radioState.seedLoaded = true;
     radioState.seedError = "";
     applyHashParams(false);
     if (!radioState.activeStation && radioState.stations.length) {
       // Pre-select a featured station without auto-blasting audio until user clicks Play or Teleport
       radioState.activeStation = radioState.stations[0];
     }
+    radioState.seedStatus = transitionResourceStatus(radioState.seedStatus, "READY");
   } catch (err) {
     radioState.seedError = `Could not load radio seed (${err.message})`;
+    radioState.seedStatus = transitionResourceStatus(radioState.seedStatus, "FAIL");
   } finally {
-    radioState.seedLoading = false;
     renderRadioHost();
     syncMiniPlayer();
   }
 }
 
 async function ensureAtlas() {
-  if (radioState.atlasPaths || radioState.atlasLoading) return;
-  radioState.atlasLoading = true;
+  if (radioState.atlasStatus === RESOURCE_STATE.READY || isResourceLoading(radioState.atlasStatus)) return;
+  radioState.atlasStatus = transitionResourceStatus(radioState.atlasStatus, "START");
   try {
     const countries = await loadAtlas();
     radioState.atlasCountries = countries;
     radioState.atlasPaths = landPaths(countries, MAP_W, MAP_H);
+    radioState.atlasStatus = transitionResourceStatus(radioState.atlasStatus, "READY");
   } catch {
     radioState.atlasPaths = [];
+    radioState.atlasStatus = transitionResourceStatus(radioState.atlasStatus, "DEGRADED");
   } finally {
-    radioState.atlasLoading = false;
     renderMapSvg();
   }
 }
@@ -350,7 +367,7 @@ export function tuneStation(st, autoplay = true) {
     audio.src = st.url;
   }
   if (autoplay) {
-    radioState.playState = "connecting";
+    transitionRadioPlayback("CONNECT");
     armStallTimer();
     const p = audio.play();
     if (p && typeof p.catch === "function") {
@@ -358,13 +375,13 @@ export function tuneStation(st, autoplay = true) {
         // Browser autoplay policy or stream block; keep station selected and show paused/ready
         clearStallTimer();
         if (radioState.playState === "connecting") {
-          radioState.playState = "paused";
+          transitionRadioPlayback("PAUSE");
           syncPlayerUI();
         }
       });
     }
   } else {
-    radioState.playState = "paused";
+    transitionRadioPlayback("PAUSE");
   }
 
   updateHashIfOnRadio();
@@ -388,7 +405,7 @@ export function togglePlayPause(forcePlay) {
     if (!audio.src || audio.src !== radioState.activeStation.url || radioState.playState === "error") {
       audio.src = radioState.activeStation.url;
     }
-    radioState.playState = "connecting";
+    transitionRadioPlayback("CONNECT");
     radioState.errorMsg = "";
     armStallTimer();
     syncPlayerUI();
@@ -396,14 +413,14 @@ export function togglePlayPause(forcePlay) {
     if (p && typeof p.catch === "function") {
       p.catch(() => {
         clearStallTimer();
-        radioState.playState = "error";
+        transitionRadioPlayback("FAIL");
         radioState.errorMsg = "Playback blocked or offline";
         syncPlayerUI();
       });
     }
   } else {
     audio.pause();
-    radioState.playState = "paused";
+    transitionRadioPlayback("PAUSE");
     syncPlayerUI();
   }
 }
@@ -416,7 +433,7 @@ export function stopPlayback() {
     globalAudio.load();
   }
   radioState.activeStation = null;
-  radioState.playState = "idle";
+  transitionRadioPlayback("STOP");
   radioState.errorMsg = "";
   syncPlayerUI();
   renderMapSvg();
@@ -504,15 +521,16 @@ function classifyGenreClient(tagsStr, name) {
 }
 
 export async function runLiveWorldwideSearch(overrideTag = "") {
-  if (radioState.liveBusy) return;
+  if (isResourceLoading(radioState.liveSearchStatus)) return;
+  radioState.liveSearchStatus = transitionResourceStatus(radioState.liveSearchStatus, "START");
   const q = radioState.search.trim();
   const genreObj = RADIO_GENRES.find((g) => g.id === radioState.genre);
   const tag = overrideTag || (!q && genreObj?.apiTag ? genreObj.apiTag : "");
-  radioState.liveBusy = true;
-  radioState.liveNote = q ? `Querying worldwide mirrors for "${q}"…` : tag ? `Fetching more ${radioState.genre} streams…` : "Querying worldwide Radio Browser mirrors…";
-  renderRadioHost();
-
-  const params = new URLSearchParams({
+  let terminalEvent = "DEGRADED";
+  try {
+    radioState.liveNote = q ? `Querying worldwide mirrors for "${q}"…` : tag ? `Fetching more ${radioState.genre} streams…` : "Querying worldwide Radio Browser mirrors…";
+    renderRadioHost();
+    const params = new URLSearchParams({
     has_geo_info: "true",
     hidebroken: "true",
     is_https: "true",
@@ -573,13 +591,18 @@ export async function runLiveWorldwideSearch(overrideTag = "") {
     radioState.liveNote = added > 0
       ? `Added ${added} live HTTPS stations to the map (${radioState.stations.length} total).`
       : `Worldwide mirrors checked — showing ${getFilteredStations().length} matching stations.`;
+    terminalEvent = "READY";
   } else {
     radioState.liveNote = "Mirrors unreachable — showing verified local seed stations.";
   }
 
-  radioState.liveBusy = false;
-  renderRadioHost();
-  syncMiniPlayer();
+  } catch (error) {
+    radioState.liveNote = error.message || "Worldwide station search failed.";
+  } finally {
+    radioState.liveSearchStatus = transitionResourceStatus(radioState.liveSearchStatus, terminalEvent);
+    renderRadioHost();
+    syncMiniPlayer();
+  }
 }
 
 function updateHashIfOnRadio() {
@@ -1446,8 +1469,8 @@ function renderRadioHost() {
           el("button", {
             type: "submit",
             class: "rm-btn rm-btn-accent",
-            disabled: radioState.liveBusy,
-          }, radioState.liveBusy ? "Searching…" : "Live Worldwide Search"),
+            disabled: isResourceLoading(radioState.liveSearchStatus),
+          }, isResourceLoading(radioState.liveSearchStatus) ? "Searching…" : "Live Worldwide Search"),
         ]),
         el("div", { class: "rm-region-pills", role: "group", "aria-label": "Region filter" },
           REGIONS.map((r) =>

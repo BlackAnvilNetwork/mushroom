@@ -16,10 +16,19 @@
  * in from above on a glowing respawn halo!
  */
 
-import { createArenaSession, injectWave } from "./arena-engine.js";
+import { createArenaSession, injectWave, isContenderActive, transitionContenderState } from "./arena-engine.js";
 import { mountSignalMarketStrip } from "./prediction-markets-ui.js";
 import { emitEvent, triggerRecalc } from "./live-motion.js";
 import { registerThreeDisposer, unregisterThreeDisposer } from "./three-visuals.js";
+import {
+  CLASH_TRANSITIONS as ARENA_CLASH_TRANSITIONS,
+  ARENA_LIFECYCLE,
+  ARENA_LIFECYCLE_TRANSITIONS,
+  CLASH_PHASE,
+  FIGHTER_STATE,
+  FIGHTER_TRANSITIONS,
+  transitionState,
+} from "./state-machines.js";
 
 function el(tag, attrs = {}, children = []) {
   const node = document.createElement(tag);
@@ -44,6 +53,13 @@ function prefersReducedMotion() {
 
 function clamp(v, lo, hi) {
   return Math.max(lo, Math.min(hi, v));
+}
+
+function transitionFighterState(fighter, event) {
+  const transition = transitionState(fighter.combatState, event, FIGHTER_TRANSITIONS);
+  if (!transition.accepted) return false;
+  fighter.combatState = transition.state;
+  return true;
 }
 
 function truncate(str, max) {
@@ -448,6 +464,19 @@ export function renderAttentionArenaSection({
   let selectedId = persistedSelectedId;
   let hoveredId = null;
   let activeClash = null;
+  let clashPhase = CLASH_PHASE.IDLE;
+
+  function transitionClash(event) {
+    const transition = transitionState(clashPhase, event, ARENA_CLASH_TRANSITIONS);
+    if (!transition.accepted) return false;
+    clashPhase = transition.state;
+    return true;
+  }
+
+  function cancelClash() {
+    if (clashPhase !== CLASH_PHASE.IDLE) transitionClash("CANCEL");
+    activeClash = null;
+  }
   let lastShownDuel = session.state.combatLog[0] || null;
   let shakeTime = 0;
   let shakeAmp = 0;
@@ -458,7 +487,7 @@ export function renderAttentionArenaSection({
   let lastTs = 0;
   let clock = 0;
   let hudDirtyAt = 0;
-  let isStageVisible = true;
+  let stageIntersecting = true;
 
   function isLightTheme() {
     return document.documentElement.dataset.theme === "light";
@@ -495,7 +524,7 @@ export function renderAttentionArenaSection({
       hp: stats.maxHp,
       maxHp: stats.maxHp,
       dmgPct: 0,
-      koState: null, // null | "launched" | "slain" | "gone"
+      combatState: FIGHTER_STATE.ACTIVE,
       koTimer: 0,
       respawnHalo: fromRespawn ? 1.6 : 0,
       attackCd: 0.45 + (rankIdx * 0.16),
@@ -513,7 +542,7 @@ export function renderAttentionArenaSection({
     const nearEdge = f.x < 260 || f.x > STAGE_W - 260;
     const useRingOut = nearEdge || (f.rank % 2 === 0);
     if (useRingOut) {
-      f.koState = "launched";
+      transitionFighterState(f, "RING_OUT");
       f.koTimer = 0;
       f.onGround = false;
       const dir = f.x < STAGE_W / 2 ? -1 : 1;
@@ -522,7 +551,7 @@ export function renderAttentionArenaSection({
       spawnParticles(f.x, f.y - 32, "#fde047", 18, 300);
       spawnPopup(f.x, f.y - 76, label, "#fde047", true);
     } else {
-      f.koState = "slain";
+      transitionFighterState(f, "SLAY");
       f.koTimer = 0;
       f.hp = 0;
       f.vx = 0;
@@ -541,7 +570,7 @@ export function renderAttentionArenaSection({
 
     // Any warrior that fell out of Top 10 gets launched off the platform or slain!
     for (const [id, f] of fighters.entries()) {
-      if (!top10Ids.has(id) && !f.koState) {
+      if (!top10Ids.has(id) && f.combatState === FIGHTER_STATE.ACTIVE) {
         launchOrSlayDeparting(f, "FELL FROM TOP 10!");
       }
     }
@@ -662,7 +691,7 @@ export function renderAttentionArenaSection({
       spawnLootOrbs(defender.x, defender.y - 28, attacker.id, attacker.desk.css, 7);
 
       if (useRingOut) {
-        defender.koState = "launched";
+        transitionFighterState(defender, "RING_OUT");
         defender.koTimer = 0;
         defender.onGround = false;
         defender.vx = dir * (690 + Math.random() * 110);
@@ -670,7 +699,7 @@ export function renderAttentionArenaSection({
         spawnParticles(defender.x, defender.y - 34, "#fde047", 22, 330);
         spawnPopup(defender.x, defender.y - 78, "RING-OUT KO!", "#fde047", true);
       } else {
-        defender.koState = "slain";
+        transitionFighterState(defender, "SLAY");
         defender.koTimer = 0;
         defender.vx = dir * 80;
         defender.vy = -130;
@@ -740,7 +769,7 @@ export function renderAttentionArenaSection({
     );
 
     const phaseLabel = activeClash
-      ? (activeClash.koTriggered ? "💥 FELL FROM TOP 10 · R" + entry.round : "⚔ CLASHING · R" + entry.round)
+      ? (clashPhase === CLASH_PHASE.RESOLVING ? "💥 FELL FROM TOP 10 · R" + entry.round : "⚔ CLASHING · R" + entry.round)
       : "★ R" + entry.round + " RELEVANCY KO";
 
     vsCenter.append(
@@ -993,7 +1022,7 @@ export function renderAttentionArenaSection({
 
     const activeFighters = [];
     for (const f of fighters.values()) {
-      if (!f.koState) activeFighters.push(f);
+      if (f.combatState === FIGHTER_STATE.ACTIVE) activeFighters.push(f);
     }
 
     let visibleList = activeFighters;
@@ -1288,7 +1317,7 @@ export function renderAttentionArenaSection({
       activeClash.elapsed += dt;
       const wF = fighters.get(activeClash.winnerId);
       const lF = fighters.get(activeClash.loserId);
-      if (wF && lF && !activeClash.koTriggered) {
+      if (wF && lF && clashPhase === CLASH_PHASE.APPROACH) {
         const dx = lF.x - wF.x;
         const dy = lF.y - wF.y;
         wF.facing = dx >= 0 ? 1 : -1;
@@ -1306,7 +1335,7 @@ export function renderAttentionArenaSection({
             wF.x = lF.x - Math.sign(dx || 1) * 62;
             wF.y = lF.y;
           }
-          activeClash.koTriggered = true;
+          transitionClash("IMPACT");
           wF.attackAnim = 0.36;
           applyHit(wF, lF, Math.max(30, wF.stats.atk), true, true);
           if (activeClash.entry.leveledUp) {
@@ -1317,6 +1346,7 @@ export function renderAttentionArenaSection({
           renderSmashHud();
         }
       } else if (activeClash.elapsed > 1.7) {
+        transitionClash(clashPhase === CLASH_PHASE.APPROACH ? "CANCEL" : "FINISH");
         activeClash = null;
         syncFightersFromSession();
         renderVsBar();
@@ -1333,7 +1363,7 @@ export function renderAttentionArenaSection({
       if (f.dropThroughTimer > 0) f.dropThroughTimer = Math.max(0, f.dropThroughTimer - dt);
 
       // Ring-Out Launch KO trajectory into blast zone!
-      if (f.koState === "launched") {
+      if (f.combatState === FIGHTER_STATE.RING_OUT) {
         f.koTimer += dt;
         f.x += f.vx * dt;
         f.y += f.vy * dt;
@@ -1351,7 +1381,7 @@ export function renderAttentionArenaSection({
         }
         if (f.x < 24 || f.x > STAGE_W - 24 || f.y < 14 || f.y > STAGE_H - 10 || f.koTimer > 0.8) {
           spawnBlastPillar(f.x, f.y, f.tint);
-          f.koState = "gone";
+          transitionFighterState(f, "REMOVE");
           fighters.delete(f.id);
           const card = cardEls.get(f.id);
           if (card) { card.root.remove(); cardEls.delete(f.id); }
@@ -1362,14 +1392,14 @@ export function renderAttentionArenaSection({
       }
 
       // Slain-on-stage spore dissolve!
-      if (f.koState === "slain") {
+      if (f.combatState === FIGHTER_STATE.SLAIN) {
         f.koTimer += dt;
         f.x += f.vx * dt;
         f.y += f.vy * dt;
         f.vy += GRAVITY * 0.55 * dt;
         if (f.koTimer > 0.65) {
           spawnParticles(f.x, f.y - 24, "#f87171", 16, 200);
-          f.koState = "gone";
+          transitionFighterState(f, "REMOVE");
           fighters.delete(f.id);
           const card = cardEls.get(f.id);
           if (card) { card.root.remove(); cardEls.delete(f.id); }
@@ -1389,12 +1419,12 @@ export function renderAttentionArenaSection({
       f.hp = Math.min(f.maxHp, f.hp + healthRegenPerSecond * dt);
       f.dmgPct = Math.max(0, f.dmgPct - damageRecoveryPerSecond * dt);
 
-      const isLocked = activeClash && !activeClash.koTriggered && (f.id === activeClash.winnerId || f.id === activeClash.loserId);
+      const isLocked = activeClash && clashPhase === CLASH_PHASE.APPROACH && (f.id === activeClash.winnerId || f.id === activeClash.loserId);
       if (f.hitstun <= 0 && !isLocked) {
         f.aiTimer -= dt;
         // Refresh the nearest target only when its timer expires; compute spacing in the same pass.
         let target = fighters.get(f.targetId);
-        const refreshTarget = f.aiTimer <= 0 || !target || Boolean(target.koState);
+        const refreshTarget = f.aiTimer <= 0 || !target || target.combatState !== FIGHTER_STATE.ACTIVE;
         if (refreshTarget) f.aiTimer = 0.5 + Math.random() * 0.65;
 
         let nearest = null;
@@ -1402,7 +1432,7 @@ export function renderAttentionArenaSection({
         let rivalCount = 0;
         let sepVx = 0;
         for (const other of list) {
-          if (other.id === f.id || other.koState) continue;
+          if (other.id === f.id || other.combatState !== FIGHTER_STATE.ACTIVE) continue;
           rivalCount += 1;
 
           const odx = f.x - other.x;
@@ -1464,7 +1494,7 @@ export function renderAttentionArenaSection({
               f.y += 4;
             }
 
-            if (f.attackCd <= 0 && !target.koState) {
+            if (f.attackCd <= 0 && target.combatState === FIGHTER_STATE.ACTIVE) {
               if (distSq < 5776) {
                 f.attackCd = 1.05 + Math.random() * 0.7;
                 f.attackAnim = 0.24;
@@ -1515,7 +1545,7 @@ export function renderAttentionArenaSection({
       }
 
       // Active Top-10 fighters double-jump recover back onto the ledge if knocked off!
-      if (!f.onGround && f.y > 448 && !f.koState) {
+      if (!f.onGround && f.y > 448 && f.combatState === FIGHTER_STATE.ACTIVE) {
         if (f.jumpsLeft > 0) {
           f.vy = -595;
           f.vx = (f.x < STAGE_W / 2 ? 1 : -1) * 265;
@@ -1541,7 +1571,7 @@ export function renderAttentionArenaSection({
       pr.life -= dt;
       let hit = false;
       for (const f of fighters.values()) {
-        if (f.id === pr.ownerId || f.koState) continue;
+        if (f.id === pr.ownerId || f.combatState !== FIGHTER_STATE.ACTIVE) continue;
         if (Math.abs(f.x - pr.x) < 30 && Math.abs((f.y - 34) - pr.y) < 34) {
           const owner = fighters.get(pr.ownerId);
           if (owner) applyHit(owner, f, pr.dmg, true, false);
@@ -1827,7 +1857,7 @@ export function renderAttentionArenaSection({
       const size = Math.round(78 * rankScale);
       const ringColor = isChamp ? "#fbbf24" : f.tint;
 
-      if (f.onGround && !f.koState) {
+      if (f.onGround && f.combatState === FIGHTER_STATE.ACTIVE) {
         ctx.fillStyle = light ? "rgba(40, 35, 25, 0.24)" : "rgba(2, 6, 14, 0.58)";
         ctx.beginPath();
         ctx.ellipse(f.x, f.y + 1, size * 0.30, 6, 0, 0, Math.PI * 2);
@@ -1851,14 +1881,14 @@ export function renderAttentionArenaSection({
       }
 
       ctx.save();
-      if (f.koState === "slain") {
+      if (f.combatState === FIGHTER_STATE.SLAIN) {
         ctx.globalAlpha = clamp(1 - f.koTimer / 0.65, 0.1, 1);
       }
       const bob = f.onGround ? Math.abs(Math.sin(f.walkPhase)) * 4.2 : 0;
       const lunge = f.attackAnim > 0 ? f.facing * Math.sin((f.attackAnim / 0.24) * Math.PI) * 12 : 0;
-      const tilt = f.koState === "launched"
+      const tilt = f.combatState === FIGHTER_STATE.RING_OUT
         ? f.koTimer * 15
-        : f.koState === "slain"
+        : f.combatState === FIGHTER_STATE.SLAIN
           ? f.koTimer * 4
           : (f.onGround ? Math.sin(f.walkPhase) * 0.05 : clamp(f.vx * 0.00045, -0.16, 0.16));
 
@@ -1896,7 +1926,7 @@ export function renderAttentionArenaSection({
       ctx.restore();
 
       // Individual #1-#10 Rank Crest pill right at the warrior's feet (cached text width!)
-      if (!f.koState) {
+      if (f.combatState === FIGHTER_STATE.ACTIVE) {
         const badgeText = "#" + f.rank;
         let tw = badgeWidthCache.get(badgeText);
         if (!tw) {
@@ -1915,7 +1945,7 @@ export function renderAttentionArenaSection({
       }
 
       // Floating Golden Crown above #1 Summit Leader
-      if (isChamp && !f.koState) {
+      if (isChamp && f.combatState === FIGHTER_STATE.ACTIVE) {
         const cy = f.y - size - 5 + Math.sin(clock * 4) * 2.8;
         ctx.save();
         ctx.translate(f.x, cy);
@@ -2016,6 +2046,7 @@ export function renderAttentionArenaSection({
   // TRIGGER RELEVANCY CLASH / CHALLENGER KO ROUND
   // =========================================================================
   function triggerClash() {
+    if (clashPhase !== CLASH_PHASE.IDLE) return;
     if (session.state.finished || session.getAlive().length < 2) {
       session = getOrCreateSession(deskFilter, true);
       fighters.clear();
@@ -2028,6 +2059,7 @@ export function renderAttentionArenaSection({
     const entry = session.stepClash();
     if (!entry) return;
     lastShownDuel = entry;
+    if (!transitionClash("START")) return;
 
     if (!fighters.has(entry.winnerId)) fighters.set(entry.winnerId, createFighter(entry.winner, 0, false));
     if (!fighters.has(entry.loserId)) fighters.set(entry.loserId, createFighter(entry.loser, 9, false));
@@ -2037,12 +2069,11 @@ export function renderAttentionArenaSection({
     wF.contender = entry.winner;
     wF.stats = computeFighterStats(entry.winner);
     lF.contender = entry.loser;
-    lF.koState = null;
+    transitionFighterState(lF, "REENTER");
 
     activeClash = {
       entry,
       elapsed: 0,
-      koTriggered: false,
       winnerId: entry.winnerId,
       loserId: entry.loserId,
     };
@@ -2068,7 +2099,7 @@ export function renderAttentionArenaSection({
 
   btnReset.addEventListener("click", () => {
     const t0 = performance.now();
-    activeClash = null;
+    cancelClash();
     lastShownDuel = null;
     session = getOrCreateSession(deskFilter, true);
     fighters.clear();
@@ -2087,7 +2118,7 @@ export function renderAttentionArenaSection({
       deskFilter = id;
       persistedDeskFilter = id;
       for (const [fid, fb] of filterBtns.entries()) fb.classList.toggle("is-active", fid === id);
-      activeClash = null;
+      cancelClash();
       session = getOrCreateSession(deskFilter, false);
       lastShownDuel = session.state.combatLog[0] || null;
       fighters.clear();
@@ -2129,7 +2160,7 @@ export function renderAttentionArenaSection({
   // Live 1-minute pulse: NEVER reload the game — keep surviving warriors on stage,
   // launch/slay departed warriors that fell out of Top 10, and drop in new challengers!
   function syncPulseSignals(newSignals) {
-    if (disposed || !Array.isArray(newSignals) || !newSignals.length) return;
+    if (arenaLifecycleState === ARENA_LIFECYCLE.DISPOSED || !Array.isArray(newSignals) || !newSignals.length) return;
     const nowMs = Date.now();
 
     // 1. When receiving a full pulse snapshot (>= TOP_N signals), retire contenders
@@ -2141,10 +2172,10 @@ export function renderAttentionArenaSection({
       }
       if (freshById.size >= TOP_N) {
         for (const c of session.state.contenders) {
-          if (!c.alive) continue;
+          if (!isContenderActive(c)) continue;
           const sid = String(c.signal?.id || c.id);
           if (!freshById.has(sid) && !freshById.has(String(c.id))) {
-            c.alive = false;
+            transitionContenderState(c, "ELIMINATE");
             c.eliminatedAt = nowMs;
           } else {
             const updatedSig = freshById.get(sid) || freshById.get(String(c.id));
@@ -2189,13 +2220,30 @@ export function renderAttentionArenaSection({
   renderDeck();
   renderSmashHud();
 
-  let disposed = false;
+  let arenaLifecycleState = document.hidden ? ARENA_LIFECYCLE.BACKGROUND : ARENA_LIFECYCLE.RUNNING;
   const reduced = prefersReducedMotion();
-
   let wasConnected = section.isConnected;
 
+  function transitionArenaLifecycle(event) {
+    const transition = transitionState(arenaLifecycleState, event, ARENA_LIFECYCLE_TRANSITIONS);
+    if (!transition.accepted) return false;
+    arenaLifecycleState = transition.state;
+
+    if (arenaLifecycleState !== ARENA_LIFECYCLE.RUNNING) {
+      if (rafId) cancelAnimationFrame(rafId);
+      rafId = 0;
+      return true;
+    }
+
+    lastTs = 0;
+    renderAccumulatorMs = FRAME_INTERVAL_MS;
+    simulationAccumulator = 0;
+    scheduleNextFrame();
+    return true;
+  }
+
   function scheduleNextFrame() {
-    if (disposed || rafId || !isStageVisible || document.hidden) return;
+    if (arenaLifecycleState !== ARENA_LIFECYCLE.RUNNING || rafId) return;
     rafId = requestAnimationFrame(tick);
   }
 
@@ -2210,7 +2258,7 @@ export function renderAttentionArenaSection({
 
   function tick(ts) {
     rafId = 0;
-    if (disposed) return;
+    if (arenaLifecycleState === ARENA_LIFECYCLE.DISPOSED) return;
     if (section.isConnected) {
       wasConnected = true;
     } else if (wasConnected) {
@@ -2218,7 +2266,7 @@ export function renderAttentionArenaSection({
       disposer();
       return;
     }
-    if (!isStageVisible || document.hidden) return;
+    if (arenaLifecycleState !== ARENA_LIFECYCLE.RUNNING) return;
 
     if (!lastTs) {
       lastTs = ts;
@@ -2260,7 +2308,7 @@ export function renderAttentionArenaSection({
   drawScene();
 
   const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(() => {
-    if (disposed) return;
+    if (arenaLifecycleState === ARENA_LIFECYCLE.DISPOSED) return;
     syncCanvasSize();
     updateFollowingCards(0.016);
     drawScene();
@@ -2268,34 +2316,20 @@ export function renderAttentionArenaSection({
   ro?.observe(stageWrap);
 
   const io = typeof IntersectionObserver !== "undefined" ? new IntersectionObserver((entries) => {
-    isStageVisible = entries.some((e) => e.isIntersecting);
-    if (isStageVisible && !document.hidden) {
-      lastTs = 0;
-      renderAccumulatorMs = FRAME_INTERVAL_MS;
-      simulationAccumulator = 0;
-      scheduleNextFrame();
-    } else if (!isStageVisible && rafId) {
-      cancelAnimationFrame(rafId);
-      rafId = 0;
-    }
+    stageIntersecting = entries.some((e) => e.isIntersecting);
+    if (document.hidden) transitionArenaLifecycle("HIDE");
+    else transitionArenaLifecycle(stageIntersecting ? "SHOW" : "OFFSCREEN");
   }, { threshold: 0.01, rootMargin: "120px" }) : null;
   io?.observe(stageWrap);
 
   const onVisibilityChange = () => {
-    if (!document.hidden && isStageVisible) {
-      lastTs = 0;
-      renderAccumulatorMs = FRAME_INTERVAL_MS;
-      simulationAccumulator = 0;
-      scheduleNextFrame();
-    } else if (document.hidden && rafId) {
-      cancelAnimationFrame(rafId);
-      rafId = 0;
-    }
+    if (document.hidden) transitionArenaLifecycle("HIDE");
+    else transitionArenaLifecycle(stageIntersecting ? "SHOW" : "OFFSCREEN");
   };
   document.addEventListener("visibilitychange", onVisibilityChange);
 
   const themeObs = typeof MutationObserver !== "undefined" ? new MutationObserver(() => {
-    if (!disposed) {
+    if (arenaLifecycleState !== ARENA_LIFECYCLE.DISPOSED) {
       stageCacheLight = null;
       drawScene();
     }
@@ -2305,18 +2339,16 @@ export function renderAttentionArenaSection({
   scheduleNextFrame();
 
   const openingTimer = setTimeout(() => {
-    if (!disposed && session.state.round === 0 && autoBattle && isStageVisible && !document.hidden) triggerClash();
+    if (arenaLifecycleState === ARENA_LIFECYCLE.RUNNING && session.state.round === 0 && autoBattle) triggerClash();
   }, 700);
 
   const autoTimer = setInterval(() => {
-    if (!disposed && autoBattle && !activeClash && isStageVisible && !document.hidden) triggerClash();
+    if (arenaLifecycleState === ARENA_LIFECYCLE.RUNNING && autoBattle && !activeClash) triggerClash();
   }, 6500);
 
   const disposer = () => {
-    if (disposed) return;
-    disposed = true;
-    if (rafId) cancelAnimationFrame(rafId);
-    rafId = 0;
+    if (arenaLifecycleState === ARENA_LIFECYCLE.DISPOSED) return;
+    transitionArenaLifecycle("DISPOSE");
     clearTimeout(openingTimer);
     clearInterval(autoTimer);
     ro?.disconnect();

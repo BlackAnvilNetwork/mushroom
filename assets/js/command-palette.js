@@ -2,14 +2,23 @@
 // Instant fuzzy search across views, actions, live alerts, clusters, 4,997 signals, and 486 feeds.
 
 import { fmtAge } from "./util.js";
+import { MODAL_STATE, MODAL_TRANSITIONS, transitionState } from "./state-machines.js";
 
 let modalEl = null;
+let modalState = MODAL_STATE.CLOSED;
 let inputEl = null;
 let listEl = null;
 let activeIdx = 0;
 let currentResults = [];
 let paletteProvider = null;
 let lastFocus = null;
+
+function transitionPalette(event) {
+  const transition = transitionState(modalState, event, MODAL_TRANSITIONS);
+  if (!transition.accepted) return false;
+  modalState = transition.state;
+  return true;
+}
 
 function el(tag, attrs = {}, children = []) {
   const node = document.createElement(tag);
@@ -290,18 +299,22 @@ function ensureModal() {
 }
 
 export function isCommandPaletteOpen() {
-  return Boolean(modalEl && !modalEl.hidden);
+  return modalState === MODAL_STATE.OPEN;
 }
 
 export function openCommandPalette(initialQuery = "") {
   const modal = ensureModal();
-  if (!isCommandPaletteOpen()) lastFocus = document.activeElement;
+  if (!isCommandPaletteOpen()) {
+    lastFocus = document.activeElement;
+    transitionPalette("OPEN");
+  }
   inputEl.value = initialQuery;
   activeIdx = 0;
   currentResults = buildResults(initialQuery);
   renderList();
   modal.hidden = false;
   requestAnimationFrame(() => {
+    if (modalState !== MODAL_STATE.OPEN || modalEl !== modal) return;
     modal.classList.add("is-open");
     inputEl.focus();
     inputEl.select();
@@ -309,7 +322,7 @@ export function openCommandPalette(initialQuery = "") {
 }
 
 export function closeCommandPalette() {
-  if (!modalEl || modalEl.hidden) return;
+  if (!modalEl || !transitionPalette("CLOSE")) return;
   modalEl.classList.remove("is-open");
   modalEl.hidden = true;
   if (lastFocus && typeof lastFocus.focus === "function") {

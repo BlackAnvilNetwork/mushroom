@@ -1,9 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import { CONTENDER_STATE } from "../assets/js/state-machines.js";
 import {
   ARENA_DESKS,
   buildContenders,
+  isContenderActive,
+  transitionContenderState,
   canInjectWave,
   classifyArenaDesk,
   createArenaSession,
@@ -204,6 +207,32 @@ test("evidence bonuses push elite contenders legitimately beyond 100 PWR with ri
   assert.equal(levelMetaForPower(130).level, 4);
   assert.equal(levelMetaForPower(155).level, 5);
   assert.equal(levelMetaForPower(185).level, 6);
+});
+
+test("contender eligibility uses status as the source of truth with read-only alive compatibility", () => {
+  const signals = [
+    { id: "status-a", title: "Federal Reserve announces emergency liquidity facility expansion for regional banks", source: "Reuters", sourceId: "reuters_macro", category: "Markets / Crypto", kind: "article", timestamp: "2026-12-18T14:50:00.000Z" },
+    { id: "status-b", title: "CISA warns of actively exploited security flaw in enterprise networking appliances", source: "CISA", sourceId: "cisa_kev", category: "Tech / AI", kind: "alert", timestamp: "2026-12-18T14:40:00.000Z" },
+  ];
+  const state = createArenaState(signals, { nowMs: NOW_MS });
+  const contender = state.contenders[0];
+
+  assert.equal(contender.status, CONTENDER_STATE.ACTIVE);
+  assert.equal(isContenderActive(contender), true);
+  assert.equal(contender.alive, true, "Legacy read access remains derived from status");
+  assert.equal(typeof Object.getOwnPropertyDescriptor(contender, "alive").get, "function");
+  assert.equal(Object.getOwnPropertyDescriptor(contender, "alive").set, undefined);
+
+  assert.equal(transitionContenderState(contender, "ELIMINATE"), true);
+  assert.equal(contender.status, CONTENDER_STATE.ELIMINATED);
+  assert.equal(isContenderActive(contender), false);
+  assert.equal(contender.alive, false);
+  assert.equal(transitionContenderState(contender, "ELIMINATE"), false, "Repeated elimination is rejected");
+
+  const legacyInput = { ...state.contenders[1], status: undefined, alive: false };
+  const legacyState = createArenaState([legacyInput], { nowMs: NOW_MS });
+  assert.equal(legacyState.contenders[0].status, CONTENDER_STATE.ELIMINATED);
+  assert.equal(legacyState.contenders[0].alive, false);
 });
 
 // ---------------------------------------------------------------------------

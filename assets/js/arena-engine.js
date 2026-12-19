@@ -23,6 +23,8 @@
  *    rankArenaStandings, injectWave, and canInjectWave.
  */
 
+import { CONTENDER_STATE, CONTENDER_TRANSITIONS, transitionState } from "./state-machines.js";
+
 export const ARENA_DESKS = Object.freeze([
   { id: "markets",       label: "Markets & Crypto",     short: "Markets" },
   { id: "geopolitics",   label: "Geopolitics & News",   short: "Geopolitics" },
@@ -78,6 +80,42 @@ export function stableHash(input) {
 function clamp(val, lo, hi) {
   if (!Number.isFinite(val)) return lo;
   return Math.max(lo, Math.min(hi, val));
+}
+
+export function isContenderActive(contender) {
+  if (!contender) return false;
+  if (contender.status === CONTENDER_STATE.ACTIVE || contender.status === CONTENDER_STATE.ELIMINATED) {
+    return contender.status === CONTENDER_STATE.ACTIVE;
+  }
+  // Backward compatibility for callers passing legacy prebuilt contenders.
+  return contender.alive === true;
+}
+
+function attachContenderLifecycle(contender) {
+  const initialStatus = contender.status === CONTENDER_STATE.ELIMINATED || contender.alive === false
+    ? CONTENDER_STATE.ELIMINATED
+    : CONTENDER_STATE.ACTIVE;
+  contender.status = initialStatus;
+  if (Object.prototype.hasOwnProperty.call(contender, "alive")) delete contender.alive;
+  Object.defineProperty(contender, "alive", {
+    enumerable: true,
+    configurable: true,
+    get() {
+      return isContenderActive(this);
+    },
+  });
+  return contender;
+}
+
+export function transitionContenderState(contender, event) {
+  if (!contender) return false;
+  const aliveDescriptor = Object.getOwnPropertyDescriptor(contender, "alive");
+  if (!aliveDescriptor?.get) attachContenderLifecycle(contender);
+  const currentState = contender.status;
+  const transition = transitionState(currentState, event, CONTENDER_TRANSITIONS);
+  if (!transition.accepted) return false;
+  contender.status = transition.state;
+  return true;
 }
 
 function round1(n) {
@@ -739,9 +777,9 @@ function computeSupportingEvidence(sig, ctx) {
 // ---------------------------------------------------------------------------
 
 function normalizeTerritories(contenders) {
-  const alive = contenders.filter((c) => c.alive);
+  const alive = contenders.filter(isContenderActive);
   for (const c of contenders) {
-    if (!c.alive) {
+    if (!isContenderActive(c)) {
       c.territoryPct = 0;
       c.territory = 0;
     }
@@ -967,7 +1005,7 @@ export function buildContenders(signals = [], opts = {}) {
     return {
       ...rest,
       slotIndex: idx,
-      alive: true,
+      status: CONTENDER_STATE.ACTIVE,
       eliminatedRound: null,
       conqueredBy: null,
       kills: 0,
@@ -980,6 +1018,7 @@ export function buildContenders(signals = [], opts = {}) {
     };
   });
 
+  for (const contender of contenders) attachContenderLifecycle(contender);
   normalizeTerritories(contenders);
   return contenders;
 }
@@ -989,7 +1028,7 @@ export function buildContenders(signals = [], opts = {}) {
 // ---------------------------------------------------------------------------
 
 function isPrebuiltContender(item) {
-  return Boolean(item && typeof item === "object" && typeof item.basePower === "number" && typeof item.alive === "boolean");
+  return Boolean(item && typeof item === "object" && typeof item.basePower === "number" && (typeof item.alive === "boolean" || item.status === CONTENDER_STATE.ACTIVE || item.status === CONTENDER_STATE.ELIMINATED));
 }
 
 export function createArenaState(signalsOrContenders = [], opts = {}) {
@@ -1037,6 +1076,7 @@ export function createArenaState(signalsOrContenders = [], opts = {}) {
           maxContenders,
         });
 
+  for (const contender of contenders) attachContenderLifecycle(contender);
   normalizeTerritories(contenders);
 
   const seenIds = new Set();
@@ -1059,7 +1099,7 @@ export function createArenaState(signalsOrContenders = [], opts = {}) {
     waveLog: [],
     lastEvent: null,
     championId: null,
-    finished: contenders.filter((c) => c.alive).length < 2,
+    finished: contenders.filter(isContenderActive).length < 2,
     _seenIds: seenIds,
     _seenTitles: seenTitles,
     _eliminatedIds: new Set(),
@@ -1078,7 +1118,7 @@ export function createArenaState(signalsOrContenders = [], opts = {}) {
 }
 
 function syncChampion(state) {
-  const alive = state.contenders.filter((c) => c.alive);
+  const alive = state.contenders.filter(isContenderActive);
   if (!alive.length) {
     state.championId = null;
     return null;
@@ -1123,7 +1163,7 @@ function computeZoneRadius(remaining, initialCount) {
 
 export function stepArenaRound(state) {
   if (!state || !Array.isArray(state.contenders)) return null;
-  const alive = state.contenders.filter((c) => c.alive);
+  const alive = state.contenders.filter(isContenderActive);
   if (alive.length < 2) {
     state.finished = true;
     return null;
@@ -1195,7 +1235,7 @@ export function stepArenaRound(state) {
   const margin = Math.max(0, winner.power - loser.power);
   const territoryAbsorbedPct = round1(loser.territoryPct);
 
-  loser.alive = false;
+  transitionContenderState(loser, "ELIMINATE");
   loser.eliminatedRound = state.round;
   loser.conqueredBy = winner.id;
   loser.territoryPct = 0;
@@ -1237,7 +1277,7 @@ export function stepArenaRound(state) {
     keyChip: loser.evidenceChips?.[0] || loser.deskLabel,
   });
 
-  const remaining = state.contenders.filter((c) => c.alive).length;
+  const remaining = state.contenders.filter(isContenderActive).length;
   state.zoneRadius = computeZoneRadius(remaining, state.initialCount);
   state.finished = remaining < 2;
 
@@ -1303,8 +1343,10 @@ export function rankArenaStandings(stateOrContenders) {
       : [];
 
   const sorted = [...list].sort((a, b) => {
-    if (a.alive !== b.alive) return a.alive ? -1 : 1;
-    if (a.alive) {
+    const aActive = isContenderActive(a);
+    const bActive = isContenderActive(b);
+    if (aActive !== bActive) return aActive ? -1 : 1;
+    if (aActive) {
       return (
         b.power - a.power ||
         b.kills - a.kills ||
@@ -1323,7 +1365,7 @@ export function rankArenaStandings(stateOrContenders) {
   return sorted.map((c, idx) => ({
     ...c,
     standingRank: idx + 1,
-    isChampion: idx === 0 && Boolean(c.alive),
+    isChampion: idx === 0 && isContenderActive(c),
   }));
 }
 
@@ -1357,7 +1399,7 @@ export function canInjectWave(state, newSignals = [], opts = {}) {
   if (!state || !Array.isArray(state.contenders) || !Array.isArray(newSignals) || !newSignals.length) {
     return { canInject: false, candidateCount: 0, reinforceCount: 0, freshCount: 0 };
   }
-  const active = state.contenders.filter((c) => c.alive);
+  const active = state.contenders.filter(isContenderActive);
   const maxActive = opts.maxActive ?? state.maxActive ?? 14;
   const openSlots = Math.max(0, maxActive - active.length);
   const seenIds = state._seenIds || new Set(state.contenders.map((c) => c.id));
@@ -1411,7 +1453,7 @@ export function injectWave(state, newSignals = [], opts = {}) {
   if (!state._seenIds) state._seenIds = new Set(state.contenders.map((c) => c.id));
   if (!state._seenTitles) state._seenTitles = new Set(state.contenders.map((c) => normalizeTitleKey(c.title)));
 
-  const active = state.contenders.filter((c) => c.alive);
+  const active = state.contenders.filter(isContenderActive);
   const tokenDeskMap = new Map();
   for (const c of active) {
     for (const tk of extractTokens(c.title)) {
@@ -1580,7 +1622,7 @@ export function injectWave(state, newSignals = [], opts = {}) {
       const contender = {
         ...rest,
         slotIndex: state.contenders.length,
-        alive: true,
+        status: CONTENDER_STATE.ACTIVE,
         eliminatedRound: null,
         conqueredBy: null,
         kills: 0,
@@ -1592,6 +1634,7 @@ export function injectWave(state, newSignals = [], opts = {}) {
         territory: entrantShare,
         waveNumber: nextWaveNumber,
       };
+      attachContenderLifecycle(contender);
       state.contenders.push(contender);
       state._seenIds.add(contender.id);
       state._seenTitles.add(normTitle);
@@ -1600,7 +1643,7 @@ export function injectWave(state, newSignals = [], opts = {}) {
 
     normalizeTerritories(state.contenders);
     state.zoneRadius = Math.round(clamp(state.zoneRadius + added.length * 0.04, 0.28, 1.0) * 1000) / 1000;
-    if (state.contenders.filter((c) => c.alive).length >= 2) {
+    if (state.contenders.filter(isContenderActive).length >= 2) {
       state.finished = false;
     }
   }
@@ -1641,7 +1684,7 @@ export function createArenaSession(opts = {}) {
   const state = createArenaState(opts.signals || [], opts);
 
   function getAlive() {
-    return state.contenders.filter((c) => c.alive);
+    return state.contenders.filter(isContenderActive);
   }
 
   function getChampion() {
