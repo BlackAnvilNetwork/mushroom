@@ -332,7 +332,6 @@ export function renderAttentionArenaSection({
       ]),
       el("h2", { class: "vi-arena-title" }, "Mushroom Warrior Arena"),
       el("p", { class: "vi-arena-sub" }, "Each of the Top 10 live updates spawns as its own Mushroom Warrior fighting for relevancy across Mycelium Battlefield. When a story falls out of the Top 10, it is launched off the platform or slain — and the rising #11 challenger drops in from above."),
-      currentLead,
     ]),
     el("div", { class: "vi-arena-controls" }, [
       statusPill,
