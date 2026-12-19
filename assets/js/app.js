@@ -977,17 +977,6 @@ function intelCard(title, rows) {
   return h("section", { class: "panel tight" }, [h("h2", {}, title), list]);
 }
 
-function kindColor(kind) {
-  if (kind === "conflict") return "#ff6d4a";
-  if (kind === "protest") return "#e4b15a";
-  if (kind === "cooperation") return "#7dcea0";
-  return "#7eb6ff";
-}
-
-function filteredWorldEvents(world) {
-  return (world.events || []).filter((event) => state.mapKind === "all" || event.kind === state.mapKind);
-}
-
 function articleCards(event) {
   const seen = new Set();
   const articles = [];
@@ -1479,8 +1468,6 @@ function renderDigest() {
             const next = windows[Number(event.target.value)];
             if (!next) return;
             state.selectedWindow = next.window;
-            state.selectedEventId = null;
-            state.selectedPinId = null;
             ensureWindowPack(next.window);
             render();
           },
@@ -1552,7 +1539,7 @@ function renderDigest() {
   }
 
   const obs = buildObservatory(state.signals, state.windowIndex, state.selectedWindow, state.observatoryLive, currentWindowPack());
-  const worldStories = groupStories(filteredWorldEvents(obs.world)).filter((story) =>
+  const worldStories = groupStories(obs.world.events || []).filter((story) =>
     queryHit(story.readable?.headline, story.readable?.place, story.readable?.sentence, story.title),
   );
   const boards = pullBoards(obs);
