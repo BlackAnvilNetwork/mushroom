@@ -557,7 +557,6 @@ export async function runLiveWorldwideSearch(overrideTag = "") {
   }
 
   if (Array.isArray(raw)) {
-    terminalEvent = "READY";
     const validCodecs = new Set(["MP3", "AAC", "AAC+", "OGG", "OPUS"]);
     const mapped = [];
     for (const st of raw) {
@@ -593,6 +592,7 @@ export async function runLiveWorldwideSearch(overrideTag = "") {
     radioState.liveNote = added > 0
       ? `Added ${added} live HTTPS stations to the map (${radioState.stations.length} total).`
       : `Worldwide mirrors checked — showing ${getFilteredStations().length} matching stations.`;
+    terminalEvent = "READY";
   } else {
     radioState.liveNote = "Mirrors unreachable — showing verified local seed stations.";
   }
