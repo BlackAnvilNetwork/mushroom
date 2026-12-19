@@ -1634,6 +1634,7 @@ export function injectWave(state, newSignals = [], opts = {}) {
         territory: entrantShare,
         waveNumber: nextWaveNumber,
       };
+      attachContenderLifecycle(contender);
       state.contenders.push(contender);
       state._seenIds.add(contender.id);
       state._seenTitles.add(normTitle);
