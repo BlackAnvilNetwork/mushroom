@@ -2,6 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 import {
+  CONTENDER_STATE,
+  CONTENDER_TRANSITIONS,
   MODAL_STATE,
   MODAL_TRANSITIONS,
   BOOT_STATE,
@@ -171,6 +173,15 @@ test("modal visibility only transitions between closed and open", () => {
   assert.equal(state, MODAL_STATE.CLOSED);
   const duplicateClose = transitionState(state, "CLOSE", MODAL_TRANSITIONS);
   assert.equal(duplicateClose.accepted, false);
+});
+
+test("contender eligibility is explicit and eliminated contenders cannot reactivate", () => {
+  let state = CONTENDER_STATE.ACTIVE;
+  state = step(state, "ELIMINATE", CONTENDER_TRANSITIONS);
+  assert.equal(state, CONTENDER_STATE.ELIMINATED);
+  const duplicateElimination = transitionState(state, "ELIMINATE", CONTENDER_TRANSITIONS);
+  assert.equal(duplicateElimination.accepted, false);
+  assert.equal(duplicateElimination.state, CONTENDER_STATE.ELIMINATED);
 });
 
 test("invalid events leave the current state unchanged", () => {
