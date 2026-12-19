@@ -312,7 +312,7 @@ export async function ensureRadioSeed() {
 }
 
 async function ensureAtlas() {
-  if (radioState.atlasPaths || isResourceLoading(radioState.atlasStatus)) return;
+  if (radioState.atlasStatus === RESOURCE_STATE.READY || isResourceLoading(radioState.atlasStatus)) return;
   radioState.atlasStatus = transitionResourceStatus(radioState.atlasStatus, "START");
   try {
     const countries = await loadAtlas();
