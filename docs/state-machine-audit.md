@@ -11,6 +11,9 @@ This audit records the main stateful lifecycles found in the Mushroom browser ru
 | Arena clash | `activeClash` presence plus `koTriggered` | Whether a clash was approaching, had landed its KO, or was settling was hidden in a boolean and object presence. |
 | Arena / WebGL scene loops | Separate `disposed`, visibility, document-hidden, and connection flags | The runnable state was derived from several flags in multiple callbacks; teardown and resume rules were duplicated. |
 | Radio playback | A status string was assigned directly from media events and promise callbacks | Asynchronous media events could overwrite status without a defined transition policy. |
+| Radio resources | `seedLoaded/seedLoading`, `atlasLoading`, and `liveBusy` | Independent flags could disagree and some failed resources could not retry. |
+| Modal visibility | DOM `hidden` and `is-open` classes | Delayed animation callbacks could add an open class after a close operation. |
+| Contender eligibility | `alive` boolean plus elimination metadata | Active membership and elimination history were separate mutable facts. |
 
 ## Explicit models added
 
@@ -67,12 +70,23 @@ The observer and document events send explicit SHOW, OFFSCREEN, HIDE, and DISPOS
 
 `idle`, `connecting`, `playing`, `paused`, and `error` are retained as display states, but all changes now pass through the playback transition graph. Media events and promise failures no longer write the status field directly.
 
+### Radio resources
+
+The radio seed, atlas, and live worldwide search use the shared resource lifecycle. Failed or degraded resources can retry; duplicate starts while loading are rejected. Live search always reaches a terminal status in `finally`.
+
+### Modal visibility
+
+The inspector drawer and command palette each use `closed <-> open`. Their public `isOpen` checks read the explicit state, and delayed animation callbacks verify that the modal is still open before applying CSS classes or moving focus.
+
+### Contender eligibility
+
+`active --ELIMINATE--> eliminated` is now the deterministic engine's explicit domain transition. Clash elimination and live pulse removals use this transition. The legacy `alive` property remains as a read-only derived getter for consumers that still read it; it is no longer the state source and direct writes are removed. This status controls data eligibility, while the separate visual fighter lifecycle controls KO animation.
+
 ## Remaining audit queue
 
-These areas still have asynchronous lifecycle flags or implicit UI/domain state and should be migrated in follow-up, separately testable changes:
+The major boolean/nullable lifecycle flags in the browser runtime have explicit states and guarded transitions. Two follow-up hardening areas remain:
 
-1. **Radio catalogue and atlas loading:** `seedLoaded/seedLoading`, `liveBusy`, and `atlasLoading` are still independent flags. These should become resource states, with request identity for overlapping searches.
-2. **Modal UI:** inspector and command-palette visibility is partly inferred from DOM `hidden` / CSS classes while focus ownership is stored separately. These should become `closed/opening/open/closing` lifecycles if their transitions or animations need coordination.
-3. **Contender session model:** `alive` is a binary field paired with elimination metadata. An explicit `active/eliminated` status would make the domain invariant clearer, but should be changed within the deterministic engine and its golden tests—not coupled to the visual fighter state.
+1. **Async request identity and stale responses:** resource states prevent duplicate concurrent loads per resource, but do not yet attach generation IDs or cancellation tokens. Where a user can change the requested window, query, or station while an earlier request is still in flight, a late response may still need to be ignored.
+2. **Secondary view/UI lifecycles:** some smaller panels and visual controls still use direct DOM visibility or local booleans. They should only receive additional state machines where there are meaningful asynchronous transitions, races, or invariants—not merely to replace every UI boolean with an enum.
 
-The remaining items were deliberately kept out of this PR because they have independent UI, persistence, or deterministic-engine contracts. The transition-graph convention is now applied to the refresh, boot/resource, WASM, radio playback, fighter combat, clash, arena visibility, and scene visibility lifecycles.
+The transition-graph convention is now applied to refresh sweeps, application boot, async resources, WASM startup/fallback, radio playback and radio data loads, contender eligibility, fighter combat, clash phases, modal visibility, arena visibility, and Three.js scene visibility.
