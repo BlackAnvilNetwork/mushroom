@@ -98,7 +98,6 @@ const state = {
   mapSelection: null,
   cohortCtx: null,
   badgeFilter: null,
-  windowLoading: false,
   observatoryLive: null,
   observatoryStatus: RESOURCE_STATE.IDLE,
   selectedWindow: null,
@@ -440,12 +439,22 @@ function currentWindowPack() {
 }
 
 async function ensureWindowPack(stamp) {
-  if (!stamp || state.windowPacks.get(stamp)?.ready) return state.windowPacks.get(stamp);
-  if (state.windowPacks.get(stamp)?.loading) return state.windowPacks.get(stamp);
-  state.windowPacks.set(stamp, { loading: true, events: [], mentions: null, ready: false });
-  state.windowLoading = true;
+  if (!stamp) return null;
+  const existing = state.windowPacks.get(stamp);
+  if (existing?.status === RESOURCE_STATE.READY || existing?.status === RESOURCE_STATE.DEGRADED) return existing;
+  if (isResourceLoading(existing?.status)) return existing;
+
+  const started = transitionResourceStatus(existing?.status || RESOURCE_STATE.IDLE, "START");
+  if (!started.accepted) return existing || null;
+  state.windowPacks.set(stamp, {
+    status: started.state,
+    events: existing?.events || [],
+    mentions: existing?.mentions || null,
+  });
   if (!isBattleArenaVisibleOnScreen()) scheduleRender();
+
   let events = [];
+  let degraded = false;
   try {
     const local = await loadJson(`./data/windows/${stamp}.json`).catch(() => null);
     if (Array.isArray(local?.events) && local.events.length) {
@@ -455,16 +464,31 @@ async function ensureWindowPack(stamp) {
     }
   } catch {
     events = [];
+    degraded = true;
   }
-  state.windowPacks.set(stamp, { loading: true, events, mentions: null, ready: false });
-  state.windowLoading = false;
+
+  state.windowPacks.set(stamp, {
+    status: RESOURCE_STATE.LOADING,
+    events,
+    mentions: existing?.mentions || null,
+  });
   if (!isBattleArenaVisibleOnScreen()) scheduleRender();
+
+  let mentions = null;
   try {
-    const mentions = await loadGdeltMentions(stamp);
-    state.windowPacks.set(stamp, { loading: false, events, mentions, ready: true });
+    mentions = await loadGdeltMentions(stamp);
   } catch {
-    state.windowPacks.set(stamp, { loading: false, events, mentions: null, ready: true });
+    degraded = true;
   }
+
+  const current = state.windowPacks.get(stamp);
+  const terminalEvent = degraded ? "DEGRADED" : "READY";
+  const terminal = transitionResourceStatus(current?.status || RESOURCE_STATE.LOADING, terminalEvent);
+  state.windowPacks.set(stamp, {
+    status: terminal.accepted ? terminal.state : RESOURCE_STATE.DEGRADED,
+    events,
+    mentions,
+  });
   if (!isBattleArenaVisibleOnScreen()) scheduleRender();
   return state.windowPacks.get(stamp);
 }
@@ -1533,7 +1557,7 @@ function renderWorldStage(world) {
     ),
   ]);
 
-  if (state.windowLoading && !events.length) {
+  if (isResourceLoading(currentWindowPack()?.status) && !events.length) {
     stage.append(h("p", { class: "muted" }, "Loading this window’s events…"));
   }
 
@@ -1849,7 +1873,7 @@ function renderDigest() {
       ])
     : h("section", { class: "dense-panel dense-world" }, [
         h("h2", {}, "World stories"),
-        h("p", { class: "muted" }, state.windowLoading || !state.selectedWindow ? "Loading world events…" : "No events in this window."),
+        h("p", { class: "muted" }, isResourceLoading(currentWindowPack()?.status) || !state.selectedWindow ? "Loading world events…" : "No events in this window."),
       ]);
   const board = h("div", { class: "dense-board" }, [worldPanel, ...boards]);
 
