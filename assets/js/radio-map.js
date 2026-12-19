@@ -9,7 +9,7 @@
 import { loadAtlas, landPaths, projectPoint } from "./atlas-map.js";
 import { emitEvent, triggerRecalc } from "./live-motion.js";
 import { mountRadioGlobeScene } from "./three-visuals.js";
-import { RADIO_PLAYBACK_TRANSITIONS, transitionState } from "./state-machines.js";
+import { RADIO_PLAYBACK_STATE, RADIO_PLAYBACK_TRANSITIONS, transitionState } from "./state-machines.js";
 
 const SEED_URL = "./data/radio-stations.json";
 const RB_MIRRORS = [
@@ -55,7 +55,7 @@ const radioState = {
   stations: [],
   stationMap: new Map(),
   activeStation: null,
-  playState: "idle", // idle | connecting | playing | paused | error
+  playState: RADIO_PLAYBACK_STATE.IDLE,
   errorMsg: "",
   volume: 0.8,
   muted: false,
