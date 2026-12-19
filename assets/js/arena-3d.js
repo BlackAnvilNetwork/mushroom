@@ -21,7 +21,7 @@ import { mountSignalMarketStrip } from "./prediction-markets-ui.js";
 import { emitEvent, triggerRecalc } from "./live-motion.js";
 import { registerThreeDisposer, unregisterThreeDisposer } from "./three-visuals.js";
 import {
-  ARENA_CLASH_TRANSITIONS,
+  CLASH_TRANSITIONS as ARENA_CLASH_TRANSITIONS,
   ARENA_LIFECYCLE,
   ARENA_LIFECYCLE_TRANSITIONS,
   CLASH_PHASE,
