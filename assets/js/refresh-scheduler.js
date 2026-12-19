@@ -1,5 +1,5 @@
 /**
- * Tiered 1-minute live source refresh scheduler with per-source 429 / Retry-After backoff.
+ * Tiered 5-minute live source refresh scheduler with per-source 429 / Retry-After backoff.
  *
  * Pure module (zero DOM dependencies) so both the browser runtime and Node tests
  * share the exact same tier classification, due-selection, and exponential backoff logic.
@@ -8,11 +8,11 @@
 import { isFresh } from "./cache.js";
 import { isBrowserBlocked } from "./util.js";
 
-/** Global lightweight scheduler tick: 1 minute. */
-export const SWEEP_MS = 60 * 1000;
+/** Global automatic data refresh sweep: once every 5 minutes. */
+export const SWEEP_MS = 5 * 60 * 1000;
 
 /** Live Polymarket Gamma CORS odds refresh cadence (minutes). */
-export const POLYMARKET_LIVE_TTL_MINUTES = 1;
+export const POLYMARKET_LIVE_TTL_MINUTES = 5;
 
 /** Consecutive 429 / rate-limit cooldown ladder (minutes), capped at 60m. */
 export const BACKOFF_STEPS_MINUTES = Object.freeze([5, 15, 30, 60]);
@@ -29,9 +29,6 @@ const MAX_RETRY_AFTER_MS = 24 * 60 * 60 * 1000;
  * with no strict unauthenticated rate limits.
  */
 const FAST_1M_IDS = new Set([
-  // Polymarket live odds (when passed as a synthetic source)
-  "polymarket",
-  "polymarket_live",
   // Hacker News Firebase CDN (no rate limit)
   "hn",
   "hn_top",
@@ -90,6 +87,9 @@ const FAST_3M_IDS = new Set([
  * Bluesky, secondary HN/USGS/NOAA/NWS feeds, and Wikipedia live feeds.
  */
 const MEDIUM_5M_IDS = new Set([
+  // Polymarket Gamma live odds are refreshed with the global 5-minute sweep.
+  "polymarket",
+  "polymarket_live",
   "coingecko_markets",
   "coingecko_global",
   "coingecko_trending",
@@ -274,7 +274,7 @@ export function getEffectiveTtlMinutes(adapter) {
   if (MEDIUM_10M_IDS.has(id)) return 10;
 
   // 5. Safe host-based fallback for synthetic/new fast-tier endpoints
-  if (host === "gamma-api.polymarket.com") return 1;
+  if (host === "gamma-api.polymarket.com") return 5;
   if (host === "hacker-news.firebaseio.com") return 1;
   if (host === "earthquake.usgs.gov") return 1;
   if (host === "services.swpc.noaa.gov") return 1;
