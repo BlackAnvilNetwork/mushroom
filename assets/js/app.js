@@ -438,6 +438,11 @@ function currentWindowPack() {
   return state.windowPacks.get(state.selectedWindow) || null;
 }
 
+function isCurrentWindowPackLoading() {
+  const pack = currentWindowPack();
+  return !state.selectedWindow || !pack || isResourceLoading(pack.status);
+}
+
 async function ensureWindowPack(stamp) {
   if (!stamp) return null;
   const existing = state.windowPacks.get(stamp);
@@ -1557,7 +1562,7 @@ function renderWorldStage(world) {
     ),
   ]);
 
-  if (isResourceLoading(currentWindowPack()?.status) && !events.length) {
+  if (isCurrentWindowPackLoading() && !events.length) {
     stage.append(h("p", { class: "muted" }, "Loading this window’s events…"));
   }
 
@@ -1873,7 +1878,7 @@ function renderDigest() {
       ])
     : h("section", { class: "dense-panel dense-world" }, [
         h("h2", {}, "World stories"),
-        h("p", { class: "muted" }, isResourceLoading(currentWindowPack()?.status) || !state.selectedWindow ? "Loading world events…" : "No events in this window."),
+        h("p", { class: "muted" }, isCurrentWindowPackLoading() || !state.selectedWindow ? "Loading world events…" : "No events in this window."),
       ]);
   const board = h("div", { class: "dense-board" }, [worldPanel, ...boards]);
 
