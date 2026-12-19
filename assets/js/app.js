@@ -681,12 +681,12 @@ function showCountdown() {
 }
 
 async function runSweep(forceLive) {
-  const started = transitionState(state.sweepState, "START", SWEEP_TRANSITIONS);
-  if (!started.accepted) return;
-  state.sweepState = started.state;
   if (!forceLive && typeof document !== "undefined" && document.visibilityState !== "visible") {
     return;
   }
+  const started = transitionState(state.sweepState, "START", SWEEP_TRANSITIONS);
+  if (!started.accepted) return;
+  state.sweepState = started.state;
   const sweepStartMs = Date.now();
   state.nextSweep = sweepStartMs + SWEEP_MS;
   beginSweep(forceLive ? "Recalculating live feeds…" : "Pulsing due live feeds…");
