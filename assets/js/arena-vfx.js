@@ -1,0 +1,18 @@
+/** Deterministic, presentation-only visual variation for Mushroom Warrior combat. */
+export const ATTACK_VFX_STYLES=Object.freeze(["crescent","crosscut","thrust","spin","shatter"]);
+export const CRITICAL_ATTACK_VFX_STYLES=Object.freeze(["starbreak","ringburst","crosscut","shatter"]);
+export const MAGIC_VFX_STYLES=Object.freeze(["arc-orb","ember-bolt","rune-shard","spore-wisp","sun-lance"]);
+export const MAGIC_IMPACT_VFX_STYLES=Object.freeze(["nova","sigil","shardburst","bloom","thunder"]);
+function gcd(a,b){let x=Math.abs(a),y=Math.abs(b);while(y){const n=x%y;x=y;y=n;}return x||1;}
+function hashSeed(seed){const value=String(seed??"mushroom");let hash=2166136261;for(let i=0;i<value.length;i+=1){hash^=value.charCodeAt(i);hash=Math.imul(hash,16777619);}return hash>>>0;}
+/** Walk all styles before repeating; seeds offset the order per fighter. */
+export function selectVfxStyle(styles,seed,sequence=0){
+ if(!Array.isArray(styles)||!styles.length)return null;
+ const count=styles.length,hash=hashSeed(seed),offset=hash%count;
+ let stride=((hash>>>8)%count)||1;while(gcd(stride,count)!==1)stride=(stride+1)%count||1;
+ const step=Math.max(0,Math.floor(Number(sequence)||0));
+ return styles[(offset+(step*stride)%count)%count];
+}
+export function selectAttackVfxStyle(seed,sequence=0,critical=false){return selectVfxStyle(critical?CRITICAL_ATTACK_VFX_STYLES:ATTACK_VFX_STYLES,seed,sequence);}
+export function selectMagicVfxStyle(seed,sequence=0){return selectVfxStyle(MAGIC_VFX_STYLES,seed,sequence);}
+export function selectMagicImpactVfxStyle(seed,sequence=0){return selectVfxStyle(MAGIC_IMPACT_VFX_STYLES,seed,sequence);}
