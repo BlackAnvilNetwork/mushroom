@@ -769,7 +769,7 @@ export function renderAttentionArenaSection({
     );
 
     const phaseLabel = activeClash
-      ? (activeClash.koTriggered ? "💥 FELL FROM TOP 10 · R" + entry.round : "⚔ CLASHING · R" + entry.round)
+      ? (clashPhase === CLASH_PHASE.RESOLVING ? "💥 FELL FROM TOP 10 · R" + entry.round : "⚔ CLASHING · R" + entry.round)
       : "★ R" + entry.round + " RELEVANCY KO";
 
     vsCenter.append(
@@ -1317,7 +1317,7 @@ export function renderAttentionArenaSection({
       activeClash.elapsed += dt;
       const wF = fighters.get(activeClash.winnerId);
       const lF = fighters.get(activeClash.loserId);
-      if (wF && lF && !activeClash.koTriggered) {
+      if (wF && lF && clashPhase === CLASH_PHASE.APPROACH) {
         const dx = lF.x - wF.x;
         const dy = lF.y - wF.y;
         wF.facing = dx >= 0 ? 1 : -1;
@@ -1335,7 +1335,7 @@ export function renderAttentionArenaSection({
             wF.x = lF.x - Math.sign(dx || 1) * 62;
             wF.y = lF.y;
           }
-          activeClash.koTriggered = true;
+          transitionClash("IMPACT");
           wF.attackAnim = 0.36;
           applyHit(wF, lF, Math.max(30, wF.stats.atk), true, true);
           if (activeClash.entry.leveledUp) {
@@ -1346,6 +1346,7 @@ export function renderAttentionArenaSection({
           renderSmashHud();
         }
       } else if (activeClash.elapsed > 1.7) {
+        transitionClash(clashPhase === CLASH_PHASE.APPROACH ? "CANCEL" : "FINISH");
         activeClash = null;
         syncFightersFromSession();
         renderVsBar();
@@ -1418,7 +1419,7 @@ export function renderAttentionArenaSection({
       f.hp = Math.min(f.maxHp, f.hp + healthRegenPerSecond * dt);
       f.dmgPct = Math.max(0, f.dmgPct - damageRecoveryPerSecond * dt);
 
-      const isLocked = activeClash && !activeClash.koTriggered && (f.id === activeClash.winnerId || f.id === activeClash.loserId);
+      const isLocked = activeClash && clashPhase === CLASH_PHASE.APPROACH && (f.id === activeClash.winnerId || f.id === activeClash.loserId);
       if (f.hitstun <= 0 && !isLocked) {
         f.aiTimer -= dt;
         // Refresh the nearest target only when its timer expires; compute spacing in the same pass.
@@ -2045,6 +2046,7 @@ export function renderAttentionArenaSection({
   // TRIGGER RELEVANCY CLASH / CHALLENGER KO ROUND
   // =========================================================================
   function triggerClash() {
+    if (clashPhase !== CLASH_PHASE.IDLE) return;
     if (session.state.finished || session.getAlive().length < 2) {
       session = getOrCreateSession(deskFilter, true);
       fighters.clear();
@@ -2057,6 +2059,7 @@ export function renderAttentionArenaSection({
     const entry = session.stepClash();
     if (!entry) return;
     lastShownDuel = entry;
+    if (!transitionClash("START")) return;
 
     if (!fighters.has(entry.winnerId)) fighters.set(entry.winnerId, createFighter(entry.winner, 0, false));
     if (!fighters.has(entry.loserId)) fighters.set(entry.loserId, createFighter(entry.loser, 9, false));
@@ -2071,7 +2074,6 @@ export function renderAttentionArenaSection({
     activeClash = {
       entry,
       elapsed: 0,
-      koTriggered: false,
       winnerId: entry.winnerId,
       loserId: entry.loserId,
     };
@@ -2097,7 +2099,7 @@ export function renderAttentionArenaSection({
 
   btnReset.addEventListener("click", () => {
     const t0 = performance.now();
-    activeClash = null;
+    cancelClash();
     lastShownDuel = null;
     session = getOrCreateSession(deskFilter, true);
     fighters.clear();
@@ -2116,7 +2118,7 @@ export function renderAttentionArenaSection({
       deskFilter = id;
       persistedDeskFilter = id;
       for (const [fid, fb] of filterBtns.entries()) fb.classList.toggle("is-active", fid === id);
-      activeClash = null;
+      cancelClash();
       session = getOrCreateSession(deskFilter, false);
       lastShownDuel = session.state.combatLog[0] || null;
       fighters.clear();
