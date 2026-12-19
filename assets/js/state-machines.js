@@ -36,7 +36,7 @@ export const RADIO_PLAYBACK_STATE = Object.freeze({
 });
 
 export const RADIO_PLAYBACK_TRANSITIONS = Object.freeze({
-  idle: Object.freeze({ CONNECT: "connecting", PLAY: "playing", STOP: "idle" }),
+  idle: Object.freeze({ CONNECT: "connecting", PLAY: "playing", PAUSE: "paused", STOP: "idle" }),
   connecting: Object.freeze({ CONNECT: "connecting", PLAY: "playing", PAUSE: "paused", FAIL: "error", STOP: "idle" }),
   playing: Object.freeze({ CONNECT: "connecting", PLAY: "playing", PAUSE: "paused", FAIL: "error", STOP: "idle" }),
   paused: Object.freeze({ CONNECT: "connecting", PLAY: "playing", PAUSE: "paused", FAIL: "error", STOP: "idle" }),
