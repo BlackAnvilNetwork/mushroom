@@ -110,7 +110,6 @@ export function renderObservatoryHero({
   onAlertFilter,
   onInspect,
   onInspectSignal,
-  onJumpView,
   onOpenTop100,
   onOpenMarketBacked = null,
   cohortCtx = null,
@@ -523,7 +522,7 @@ export function renderObservatoryHero({
     const totalGdelt = dayRollup?.total_events || windowIndex?.total_events || null;
     const avgTone = dayRollup?.tone_avg;
     const windows = windowIndex?.windows || [];
-    const miniPulse = windows.length ? renderGdeltPulseSvg(windows.slice(-48), null, () => onJumpView?.("map")) : null;
+    const miniPulse = windows.length ? renderGdeltPulseSvg(windows.slice(-48), null) : null;
 
     const geoDesk = el("section", { class: "v3-desk v3-desk-geo", "data-desk": "geopolitics" }, [
       el("header", { class: "v3-desk-head" }, [
@@ -532,7 +531,6 @@ export function renderObservatoryHero({
           el("h2", {}, "Geopolitics, News & Narratives"),
           el("span", { class: "v2-pill is-info" }, `${liveGeoItems.length} live · ${clusters.length} clusters`),
         ]),
-        el("button", { type: "button", class: "v2-link-btn", onClick: () => onJumpView?.("map") }, "Open World Map Cockpit →"),
       ]),
       el("div", { class: "v3-geo-grid" }, [
         el("article", { class: "v2-bento-card" }, [
@@ -613,7 +611,7 @@ export function renderObservatoryHero({
               el("small", { class: Number.isFinite(avgTone) && avgTone < -1.5 ? "down" : "" }, Number.isFinite(avgTone) && avgTone < -1.5 ? "Elevated tension" : "Baseline"),
             ]),
           ]),
-          miniPulse ? el("div", { class: "v3-mini-pulse" }, [el("span", { class: "v2-sub-kicker" }, "Last 12h activity (click to open map)"), miniPulse]) : null,
+          miniPulse ? el("div", { class: "v3-mini-pulse" }, [el("span", { class: "v2-sub-kicker" }, "Last 12h activity"), miniPulse]) : null,
         ]),
       ]),
     ]);
@@ -673,7 +671,6 @@ export function renderObservatoryHero({
           el("h2", {}, "Earth, Seismic & Physical Hazards"),
           el("span", { class: "v2-pill is-danger" }, `${allAlerts.length} active alerts`),
         ]),
-        el("button", { type: "button", class: "v2-link-btn", onClick: () => onJumpView?.("map") }, "Inspect Hazards on World Map →"),
       ]),
       el("article", { class: "v2-bento-card" }, [
         filterPills,

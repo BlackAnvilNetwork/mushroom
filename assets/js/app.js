@@ -3,7 +3,6 @@ import { extractBulkContext, loadAllBulkDesks } from "./bulk-live.js";
 import { isFresh, SignalCache } from "./cache.js";
 import { mountMeasured, renderCharts } from "./charts.js";
 import { buildDigest, digestMarkdown, digestPrompt } from "./digest.js";
-import { landPaths, loadAtlas, projectPoint } from "./atlas-map.js";
 import { loadGdeltMentions, loadGdeltWindow, normalizeArchiveEvent } from "./gdelt-live.js";
 import { buildObservatory, httpUrl, loadObservatoryLive } from "./observatory.js";
 import { analyze, primaryMetric } from "./stats.js";
@@ -12,7 +11,6 @@ import { renderObservatoryHero } from "./observatory-hero.js";
 import { countMarketBackedSignals } from "./observatory-live-select.js";
 import { closeInspector, isInspectorOpen, openInspector, openSignalInInspector } from "./inspector-drawer.js";
 import { closeCommandPalette, initCommandPalette, isCommandPaletteOpen, openCommandPalette } from "./command-palette.js";
-import { renderGdeltPulseSvg } from "./sparklines.js";
 import { renderTop100CryptoPanel } from "./measured-top100.js";
 import { disposeAllThreeScenes } from "./three-visuals.js";
 import { getWasmStatus, initMushroomWasm } from "./mushroom-wasm.js";
@@ -93,15 +91,12 @@ const state = {
   bulkRankTier: "all",
   bulkRankSort: "rank",
   bulkQuery: "",
-  mapSideTab: "events",
-  mapSelection: null,
   cohortCtx: null,
   badgeFilter: null,
   windowLoading: false,
   observatoryLive: null,
   observatoryLoading: false,
   selectedWindow: null,
-  mapKind: "all",
   worldMode: "board",
   boardSide: "both",
   boardRole: "general",
@@ -109,11 +104,6 @@ const state = {
   boardPick: null,
   boardSeries: null,
   boardSeriesLoading: false,
-  mapLayer: "all",
-  selectedEventId: null,
-  selectedPinId: null,
-  mapView: null,
-  leafletMap: null,
   seedReady: false,
   query: "",
   pillar: "all",
@@ -310,7 +300,7 @@ async function boot() {
   const wasmPromise = initMushroomWasm();
   try {
     const savedMode = localStorage.getItem("mushroom.worldMode");
-    if (savedMode === "map" || savedMode === "cards" || savedMode === "board") state.worldMode = savedMode;
+    if (savedMode === "cards" || savedMode === "board") state.worldMode = savedMode;
   } catch {
     /* ignore */
   }
@@ -399,6 +389,7 @@ async function ensureBoardSeries() {
 }
 
 function setWorldMode(mode) {
+  if (mode !== "board" && mode !== "cards") return;
   state.worldMode = mode;
   try {
     localStorage.setItem("mushroom.worldMode", mode);
@@ -916,7 +907,6 @@ function render() {
   } else if (state.view === "agent") root.append(renderAgent());
   else if (state.view === "radio") root.append(renderRadioView());
   else root.append(renderDigest());
-  if (state.view === "digest" && state.worldMode === "map") mountAtlasMap();
   setRadioHostView(state.view, () => {
     state.view = "radio";
     location.hash = "radio";
@@ -985,17 +975,6 @@ function intelCard(title, rows) {
     );
   }
   return h("section", { class: "panel tight" }, [h("h2", {}, title), list]);
-}
-
-function kindColor(kind) {
-  if (kind === "conflict") return "#ff6d4a";
-  if (kind === "protest") return "#e4b15a";
-  if (kind === "cooperation") return "#7dcea0";
-  return "#7eb6ff";
-}
-
-function filteredWorldEvents(world) {
-  return (world.events || []).filter((event) => state.mapKind === "all" || event.kind === state.mapKind);
 }
 
 function articleCards(event) {
@@ -1382,246 +1361,6 @@ function pullBoards(obs) {
   return boards;
 }
 
-function pinLayer(signal) {
-  if (/usgs_|quake_emsc/.test(signal.sourceId)) return "quakes";
-  if (/eonet|gdacs|nws_|volcano|swpc|open_meteo|noaa_|usgs_water|epic_earth|waqi|metno|sunrise_/.test(signal.sourceId)) return "earth";
-  if (/inat_|gbif_/.test(signal.sourceId)) return "science";
-  if (signal.sourceId === "gdelt_events_15m") return "events";
-  return "other";
-}
-
-function systemPins(obs) {
-  const pins = [];
-  const seen = new Set();
-  const add = (pin) => {
-    if (pin.lat == null || pin.lon == null || !httpUrl(pin.url)) return;
-    if (!queryHit(pin.title, pin.detail, pin.kind)) return;
-    const key = `${pin.url}|${Number(pin.lat).toFixed(3)}|${Number(pin.lon).toFixed(3)}`;
-    if (seen.has(key)) return;
-    seen.add(key);
-    pins.push(pin);
-  };
-  for (const story of groupStories(obs.world.events || [])) {
-    add({
-      id: `event:${story.id || story.url}`,
-      layer: "events",
-      kind: story.kind || "event",
-      title: story.readable?.headline || story.title,
-      detail: story.readable?.place || story.readable?.sentence || "",
-      url: storyHref(story),
-      lat: story.lat,
-      lon: story.lon,
-      event: story,
-    });
-  }
-  for (const signal of state.signals) {
-    if (signal.sourceId === "gdelt_events_15m" || !keepSignal(signal)) continue;
-    const lat = Number(signal.geo?.lat);
-    const lon = Number(signal.geo?.lon);
-    if (!Number.isFinite(lat) || !Number.isFinite(lon)) continue;
-    const layer = pinLayer(signal);
-    add({
-      id: `sig:${signal.id}`,
-      layer,
-      kind: layer === "quakes" ? "quake" : signal.categoryId || "other",
-      title: signalTitle(signal),
-      detail: [signal.source, readingValue(signal)].filter(Boolean).join(" · "),
-      url: signalHref(signal),
-      lat,
-      lon,
-    });
-  }
-  return pins;
-}
-
-function filteredPins(obs) {
-  const pins = systemPins(obs);
-  if (state.mapLayer === "all") return pins;
-  return pins.filter((pin) => pin.layer === state.mapLayer);
-}
-
-function renderWorldStage(world) {
-  const kinds = ["all", "conflict", "cooperation", "protest", "diplomacy"];
-  const windows = state.windowIndex?.windows || [];
-  const idx = Math.max(0, windows.findIndex((row) => row.window === state.selectedWindow));
-  const events = filteredWorldEvents(world);
-  const stage = h("section", { class: "panel world-stage" }, [
-    h("div", { class: "world-toolbar" }, [
-      h("div", {}, [h("h2", {}, "World events"), h("p", { class: "muted" }, "Readable stories from this 15-minute window. Pins and cards open the articles.")]),
-      h("div", { class: "mode-toggle", role: "tablist", "aria-label": "World view" }, [
-        h(
-          "button",
-          {
-            type: "button",
-            class: state.worldMode === "cards" ? "chip on" : "chip",
-            onClick: () => {
-              state.worldMode = "cards";
-              try {
-                localStorage.setItem("mushroom.worldMode", "cards");
-              } catch {
-                /* ignore */
-              }
-              render();
-            },
-          },
-          "Cards",
-        ),
-        h(
-          "button",
-          {
-            type: "button",
-            class: state.worldMode === "map" ? "chip on" : "chip",
-            onClick: () => {
-              state.worldMode = "map";
-              try {
-                localStorage.setItem("mushroom.worldMode", "map");
-              } catch {
-                /* ignore */
-              }
-              render();
-            },
-          },
-          "World map",
-        ),
-      ]),
-    ]),
-    h(
-      "div",
-      { class: "map-filters" },
-      kinds.map((kind) =>
-        h(
-          "button",
-          {
-            type: "button",
-            class: state.mapKind === kind ? "chip on" : "chip",
-            onClick: () => {
-              state.mapKind = kind;
-              render();
-            },
-          },
-          kind,
-        ),
-      ),
-    ),
-  ]);
-
-  if (state.windowLoading && !events.length) {
-    stage.append(h("p", { class: "muted" }, "Loading this window’s events…"));
-  }
-
-  if (state.worldMode === "map") {
-    stage.append(h("div", { id: "world-leaflet", class: "world-leaflet", role: "img", "aria-label": "World event map" }));
-    stage.append(
-      h("div", { class: "map-legend" }, [
-        h("span", {}, [h("i", { class: "dot conflict" }), "Conflict"]),
-        h("span", {}, [h("i", { class: "dot protest" }), "Protest"]),
-        h("span", {}, [h("i", { class: "dot cooperation" }), "Cooperation"]),
-        h("span", {}, [h("i", { class: "dot diplomacy" }), "Diplomacy"]),
-      ]),
-    );
-    const selected = events.find((event) => String(event.id) === String(state.selectedEventId)) || events.find((event) => event.lat != null);
-    if (selected) stage.append(storyCard(selected, { selected: true }));
-  } else {
-    const grid = h("div", { class: "story-grid" });
-    if (!events.length) grid.append(h("p", { class: "muted" }, state.seedReady ? "No events in this window." : "Loading world events…"));
-    for (const event of groupStories(events).slice(0, 16)) grid.append(storyCard(event));
-    stage.append(grid);
-  }
-
-  if (windows.length) {
-    stage.append(
-      h("label", { class: "map-slider" }, [
-        `Window ${windows[idx]?.window_iso || ""}`,
-        h("input", {
-          type: "range",
-          min: "0",
-          max: String(windows.length - 1),
-          value: String(idx),
-          onChange: (event) => {
-            const next = windows[Number(event.target.value)];
-            if (!next) return;
-            state.selectedWindow = next.window;
-            state.selectedEventId = null;
-            ensureWindowPack(next.window);
-            render();
-          },
-        }),
-      ]),
-    );
-  }
-  return stage;
-}
-
-let leafletLoader = null;
-async function ensureLeaflet() {
-  if (window.L) return window.L;
-  if (!leafletLoader) {
-    leafletLoader = new Promise((resolve, reject) => {
-      if (!document.querySelector("link[data-leaflet]")) {
-        const link = document.createElement("link");
-        link.rel = "stylesheet";
-        link.href = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.css";
-        link.dataset.leaflet = "1";
-        document.head.append(link);
-      }
-      const script = document.createElement("script");
-      script.src = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.js";
-      script.onload = () => resolve(window.L);
-      script.onerror = () => reject(new Error("Leaflet failed to load"));
-      document.head.append(script);
-    });
-  }
-  return leafletLoader;
-}
-
-function pinColor(pin) {
-  if (pin.layer === "quakes") return "#ffb020";
-  if (pin.layer === "earth") return "#7dcea0";
-  if (pin.layer === "science") return "#c4a1ff";
-  if (pin.kind === "conflict") return "#ff6d4a";
-  if (pin.kind === "protest") return "#e4b15a";
-  if (pin.kind === "cooperation") return "#7dcea0";
-  if (pin.layer === "events") return "#7eb6ff";
-  return "#9ad0ff";
-}
-
-async function mountAtlasMap() {
-  const host = document.querySelector("#world-atlas");
-  if (!host) return;
-  const width = 960;
-  const height = 480;
-  host.textContent = "Loading world map…";
-  try {
-    const countries = await loadAtlas();
-    if (!document.querySelector("#world-atlas")) return;
-    const obs = buildObservatory(state.signals, state.windowIndex, state.selectedWindow, state.observatoryLive, currentWindowPack());
-    const pins = filteredPins(obs);
-    const land = landPaths(countries, width, height)
-      .map((d) => `<path d="${d}" fill="#1d3a2a" stroke="#3f6b52" stroke-width="0.6"></path>`)
-      .join("");
-    const dots = pins
-      .map((pin) => {
-        const { x, y } = projectPoint(pin.lat, pin.lon, width, height);
-        const selected = pin.id === state.selectedPinId ? ' stroke="#f4efe4" stroke-width="1.5"' : "";
-        return `<circle class="atlas-pin" data-pin="${esc(pin.id)}" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${pin.layer === "events" ? 4.2 : 3.2}" fill="${pinColor(pin)}"${selected}><title>${esc(pin.title)}</title></circle>`;
-      })
-      .join("");
-    host.innerHTML = `<svg viewBox="0 0 ${width} ${height}" role="img" aria-label="World map of this pull">
-      <rect width="${width}" height="${height}" fill="#0b1720"></rect>
-      ${land}
-      ${dots}
-    </svg>`;
-    host.querySelectorAll(".atlas-pin").forEach((node) => {
-      node.addEventListener("click", () => {
-        state.selectedPinId = node.getAttribute("data-pin");
-        render();
-      });
-    });
-  } catch (error) {
-    host.textContent = error.message || "Map failed to load";
-  }
-}
-
 function applyBadgeFilter(badge) {
   if (!badge) return;
   state.badgeFilter = {
@@ -1678,7 +1417,6 @@ function renderDigest() {
       cohortCtx: state.cohortCtx,
       onBadgeFilter: applyBadgeFilter,
       onInspectSignal: (sig) => openSignalInInspector(sig, inspectorCtx()),
-      onJumpView: (mode) => setWorldMode(mode),
       onOpenMarketBacked: () => {
         state.view = "explore";
         state.exploreDesk = "all";
@@ -1704,17 +1442,14 @@ function renderDigest() {
   wrap.append(
     h("div", { class: "view-head dense-head v2-mode-bar" }, [
       h("div", {}, [
-        h("h1", {}, state.worldMode === "map" ? "World Map Cockpit" : state.worldMode === "cards" ? "Cross-Domain Cards" : "World Board"),
-        h("p", {}, state.worldMode === "map"
-          ? "Geo-located events, 24-hour GDELT activity pulse, and 120-country intensity heatmap."
-          : state.worldMode === "cards"
-            ? "High-density cross-domain stories and alerts from this 15-minute sweep."
-            : "Signed directional readings, active hazards, and multi-day statistical trends."),
+        h("h1", {}, state.worldMode === "cards" ? "Cross-Domain Cards" : "World Board"),
+        h("p", {}, state.worldMode === "cards"
+          ? "High-density cross-domain stories and alerts from this 15-minute sweep."
+          : "Signed directional readings, active hazards, and multi-day statistical trends."),
       ]),
       h("div", { class: "mode-toggle v2-segmented", role: "tablist", "aria-label": "Observatory view" }, [
         h("button", { type: "button", class: state.worldMode === "board" ? "chip on" : "chip", onClick: () => setWorldMode("board") }, "Board"),
         h("button", { type: "button", class: state.worldMode === "cards" ? "chip on" : "chip", onClick: () => setWorldMode("cards") }, "Cards"),
-        h("button", { type: "button", class: state.worldMode === "map" ? "chip on" : "chip", onClick: () => setWorldMode("map") }, "World map"),
       ]),
     ]),
   );
@@ -1733,8 +1468,6 @@ function renderDigest() {
             const next = windows[Number(event.target.value)];
             if (!next) return;
             state.selectedWindow = next.window;
-            state.selectedEventId = null;
-            state.selectedPinId = null;
             ensureWindowPack(next.window);
             render();
           },
@@ -1806,7 +1539,7 @@ function renderDigest() {
   }
 
   const obs = buildObservatory(state.signals, state.windowIndex, state.selectedWindow, state.observatoryLive, currentWindowPack());
-  const worldStories = groupStories(filteredWorldEvents(obs.world)).filter((story) =>
+  const worldStories = groupStories(obs.world.events || []).filter((story) =>
     queryHit(story.readable?.headline, story.readable?.place, story.readable?.sentence, story.title),
   );
   const boards = pullBoards(obs);
@@ -1825,200 +1558,8 @@ function renderDigest() {
       ]);
   const board = h("div", { class: "dense-board" }, [worldPanel, ...boards]);
 
-  if (state.worldMode === "map") {
-    const layers = ["all", "events", "quakes", "earth", "science", "other"];
-    const pins = filteredPins(obs);
-    const selected = pins.find((pin) => pin.id === state.selectedPinId) || pins[0] || null;
-    wrap.append(
-      h("div", { class: "map-filters" }, [
-        ...layers.map((layer) =>
-          h(
-            "button",
-            {
-              type: "button",
-              class: state.mapLayer === layer ? "chip on" : "chip",
-              onClick: () => {
-                state.mapLayer = layer;
-                render();
-              },
-            },
-            layer,
-          ),
-        ),
-        h("span", { class: "muted" }, `${pins.length} pins`),
-      ]),
-    );
-    const pulseBar = renderGdeltPulseSvg(windows, state.selectedWindow, (win) => {
-      state.selectedWindow = win;
-      state.selectedEventId = null;
-      state.selectedPinId = null;
-      ensureWindowPack(win);
-      render();
-    });
-    const countryEntries = Object.entries(state.dayRollup?.country_heatmap || {})
-      .sort((a, b) => b[1] - a[1])
-      .slice(0, 12);
-    const maxCountryVal = Math.max(1, countryEntries[0]?.[1] || 1);
-
-    const pinById = new Map(pins.map((p) => [p.id, p]));
-    const sidePanel = h("aside", { class: "v2-map-side", "aria-label": "Map intelligence panel" });
-
-    const renderPinRow = (pin) => {
-      const pinTs = pin.timestamp || pin.ts || pin.event?.timestamp || pin.event?.ts || state.dayRollup?.generated_at || state.seedGeneratedAt || null;
-      const r = rankSignal({
-        title: pin.title,
-        source: pin.layer,
-        kind: pin.layer === "quakes" ? "earthquake" : "event",
-        url: pin.url,
-        timestamp: pinTs,
-        score: pin.event?.score ? Math.min(1, pin.event.score / 500) : 0.55,
-      });
-      return h("li", {}, [
-        h(
-          "button",
-          {
-            type: "button",
-            class: `v2-map-event-btn${selected && pin.id === selected.id ? " is-selected" : ""}`,
-            onClick: () => {
-              state.selectedPinId = pin.id;
-              openInspector(
-                {
-                  id: pin.id,
-                  title: pin.title,
-                  category: `World Map · ${pin.layer}`,
-                  kind: pin.layer,
-                  url: pin.url,
-                  timestamp: pinTs,
-                  tone: pin.layer === "quakes" ? "danger" : "info",
-                  rank: r,
-                  summary: pin.detail || pin.event?.readable?.sentence || "",
-                  metrics: {
-                    layer: pin.layer,
-                    lat: Number(pin.lat).toFixed(2),
-                    lon: Number(pin.lon).toFixed(2),
-                    ...(pin.event?.mentions ? { mentions: pin.event.mentions } : {}),
-                    ...(pin.event?.tone != null ? { tone: Number(pin.event.tone).toFixed(2) } : {}),
-                  },
-                  raw: pin,
-                },
-                inspectorCtx(),
-              );
-            },
-          },
-          [
-            h("span", { class: `v2-pin-dot layer-${pin.layer}` }),
-            h("div", { class: "v3-map-row-body" }, [
-              h("div", { class: "v3-map-row-top" }, [
-                renderRankBadge(r),
-                renderBadgeStrip(buildIntelligenceProfile(pin, state.cohortCtx), { maxPrimary: 1, maxSecondary: 1 }),
-                h("span", { class: "v3-map-row-layer" }, pin.layer),
-              ]),
-              h("span", { class: "v2-map-event-title" }, pin.title),
-            ]),
-          ],
-        ),
-      ]);
-    };
-
-    const paintSidePanel = () => {
-      const sel = state.mapSelection;
-      const selPins = sel?.pinIds?.length
-        ? sel.pinIds.map((id) => pinById.get(id)).filter(Boolean)
-        : null;
-
-      sidePanel.replaceChildren(
-        h("div", { class: "v2-map-side-tabs" }, [
-          h(
-            "button",
-            {
-              type: "button",
-              class: state.mapSideTab === "events" ? "chip on" : "chip",
-              onClick: () => {
-                state.mapSideTab = "events";
-                paintSidePanel();
-              },
-            },
-            `Events (${pins.length})`,
-          ),
-          h(
-            "button",
-            {
-              type: "button",
-              class: state.mapSideTab === "countries" ? "chip on" : "chip",
-              onClick: () => {
-                state.mapSideTab = "countries";
-                paintSidePanel();
-              },
-            },
-            `Countries (${Object.keys(state.dayRollup?.country_heatmap || {}).length})`,
-          ),
-        ]),
-        selPins && state.mapSideTab === "events"
-          ? h("div", { class: "v3-map-sel-bar", role: "status" }, [
-              h("strong", {}, sel.label || `Selected · ${selPins.length} items`),
-              h(
-                "button",
-                {
-                  type: "button",
-                  class: "v3-map-clear-btn",
-                  onClick: () => {
-                    state.mapSelection = null;
-                    paintSidePanel();
-                  },
-                },
-                `Show all (${pins.length})`,
-              ),
-            ])
-          : null,
-        state.mapSideTab === "countries"
-          ? h(
-              "div",
-              { class: "v2-country-list" },
-              countryEntries.length
-                ? countryEntries.map(([code, count]) =>
-                    h("div", { class: "v2-country-row" }, [
-                      h("div", { class: "v2-country-meta" }, [
-                        h("strong", {}, code),
-                        h("span", {}, Number(count).toLocaleString("en-US")),
-                      ]),
-                      h("div", { class: "v2-bar-track" }, [
-                        h("span", { style: `width:${Math.max(4, Math.round((count / maxCountryVal) * 100))}%` }),
-                      ]),
-                    ]),
-                  )
-                : [h("p", { class: "muted" }, "Country heatmap loading…")],
-            )
-          : h(
-              "ul",
-              { class: "v2-map-event-list" },
-              (selPins || pins.slice(0, 20)).map(renderPinRow),
-            ),
-      );
-    };
-    paintSidePanel();
-
-    const mapWorkspace = h("div", { class: "map-workspace v2-map-cockpit" }, [
-      h("div", { class: "map-main" }, [
-        h("div", { id: "world-atlas", class: "world-atlas" }),
-        pulseBar ? h("div", { class: "v2-pulse-wrap" }, [h("span", { class: "v2-pulse-label" }, "24h GDELT 15-min pulse (click any bar)"), pulseBar]) : null,
-        slider,
-      ]),
-      sidePanel,
-    ]);
-
-    // Listen for non-zooming cluster/pin clicks from atlas-map.js and update right panel IN-PLACE!
-    mapWorkspace.addEventListener("mushroom:map-select", (event) => {
-      state.mapSelection = event.detail || null;
-      state.mapSideTab = "events";
-      paintSidePanel();
-    });
-
-    wrap.append(mapWorkspace);
-    wrap.append(board);
-  } else {
-    wrap.append(board);
-    if (slider) wrap.append(slider);
-  }
+  wrap.append(board);
+  if (slider) wrap.append(slider);
 
   if (!state.seedReady) wrap.append(h("p", { class: "muted" }, "Loading the rest of this pull…"));
   return wrap;
