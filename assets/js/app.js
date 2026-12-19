@@ -3243,7 +3243,7 @@ function bindShell() {
       return;
     }
 
-    const title = String(contender.title || contender.shortTitle || "Untitled update").replace(/\\s+/g, " ").trim();
+    const title = String(contender.title || contender.shortTitle || "Untitled update").replace(/\s+/g, " ").trim();
     const source = String(contender.sourceLabel || contender.source || "Live source").trim();
     const desk = String(contender.deskLabel || contender.desk || "Live").trim();
     const power = Number.isFinite(Number(contender.effectivePower))
