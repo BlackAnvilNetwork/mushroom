@@ -2038,49 +2038,253 @@ export function renderAttentionArenaSection({
     }
 
     // LAYER 4: Varied melee silhouettes, spell shapes, impact glyphs, and particles.
-    for (const pr of projectiles) {
-      const t=clamp(pr.life/1.05,0,1), glow=getGlowSprite("#ffffff",pr.color);
-      ctx.save();ctx.translate(pr.x,pr.y);ctx.rotate(pr.rotation||0);ctx.globalCompositeOperation="lighter";ctx.globalAlpha=0.68+t*0.28;ctx.drawImage(glow,-19,-19,38,38);
-      ctx.strokeStyle=pr.color;ctx.fillStyle=pr.color;ctx.lineCap="round";ctx.lineJoin="round";
-      switch(pr.style){
-        case "ember-bolt":ctx.lineWidth=5;ctx.beginPath();ctx.moveTo(-29,0);ctx.quadraticCurveTo(-12,-7,5,0);ctx.stroke();ctx.beginPath();ctx.moveTo(11,0);ctx.lineTo(-1,-7);ctx.lineTo(2,0);ctx.lineTo(-1,7);ctx.closePath();ctx.fill();break;
-        case "rune-shard":ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(0,-14);ctx.lineTo(10,0);ctx.lineTo(0,14);ctx.lineTo(-10,0);ctx.closePath();ctx.fill();ctx.strokeStyle="#ffffff";ctx.stroke();break;
-        case "spore-wisp":for(let i=0;i<3;i+=1){const o=pr.life*8+i*Math.PI*2/3;ctx.beginPath();ctx.arc(Math.cos(o)*10,Math.sin(o)*7,3.2,0,Math.PI*2);ctx.fill();}ctx.beginPath();ctx.arc(0,0,5.5,0,Math.PI*2);ctx.fillStyle="#ffffff";ctx.fill();break;
-        case "sun-lance":ctx.lineWidth=4;ctx.beginPath();ctx.moveTo(-33,0);ctx.lineTo(13,0);ctx.stroke();ctx.beginPath();ctx.moveTo(15,0);ctx.lineTo(4,-5);ctx.lineTo(7,0);ctx.lineTo(4,5);ctx.closePath();ctx.fill();break;
-        case "arc-orb":default:ctx.lineWidth=2;ctx.beginPath();ctx.ellipse(0,0,12,8,0,0,Math.PI*2);ctx.stroke();ctx.fillStyle="#ffffff";ctx.beginPath();ctx.arc(0,0,4.5,0,Math.PI*2);ctx.fill();break;
-      }ctx.restore();
-    }
-    for(const effect of magicEffects){
-      const progress=1-effect.life/effect.maxLife,fade=clamp(effect.life/effect.maxLife,0,1),radius=8+progress*(effect.critical?34:25);
-      ctx.save();ctx.translate(effect.x,effect.y);ctx.rotate(effect.rotation);ctx.globalCompositeOperation="lighter";ctx.globalAlpha=fade;ctx.strokeStyle=effect.color;ctx.fillStyle=effect.color;ctx.lineCap="round";ctx.lineJoin="round";
-      switch(effect.style){
-        case "sigil":
-          for(let ring=0;ring<2;ring+=1){ctx.lineWidth=ring===0?2.4:1.2;ctx.beginPath();ctx.arc(0,0,radius*(ring===0?0.72:1),ring?-0.75:0,ring?2.35:Math.PI*2);ctx.stroke();}
-          for(let i=0;i<6;i+=1){ctx.save();ctx.rotate(i*Math.PI/3);ctx.strokeRect(radius*0.78,-3,6,6);ctx.restore();}break;
-        case "shardburst":
-          for(let i=0;i<6;i+=1){ctx.save();ctx.rotate(i*Math.PI/3);ctx.translate(radius*0.72,0);ctx.beginPath();ctx.moveTo(0,-5);ctx.lineTo(10,0);ctx.lineTo(0,5);ctx.lineTo(-2,0);ctx.closePath();ctx.fill();ctx.restore();}break;
-        case "bloom":
-          for(let i=0;i<6;i+=1){ctx.save();ctx.rotate(i*Math.PI/3);ctx.globalAlpha=fade*0.72;ctx.beginPath();ctx.ellipse(0,-radius*0.58,5.5,radius*0.48,0,0,Math.PI*2);ctx.stroke();ctx.restore();}
-          ctx.beginPath();ctx.arc(0,0,4+progress*4,0,Math.PI*2);ctx.fill();break;
-        case "thunder":
-          ctx.lineWidth=2.6;for(let side=-1;side<=1;side+=2){ctx.beginPath();ctx.moveTo(side*5,-radius);ctx.lineTo(side*-2,-radius*0.28);ctx.lineTo(side*5,radius*0.05);ctx.lineTo(side*-4,radius);ctx.stroke();}break;
-        case "nova":default:
-          ctx.lineWidth=effect.critical?3:2;ctx.beginPath();ctx.arc(0,0,radius*0.55,0,Math.PI*2);ctx.stroke();
-          for(let i=0;i<8;i+=1){const a=i*Math.PI/4;ctx.beginPath();ctx.moveTo(Math.cos(a)*radius*0.48,Math.sin(a)*radius*0.48);ctx.lineTo(Math.cos(a)*radius,Math.sin(a)*radius);ctx.stroke();}break;
-      }ctx.restore();
-    }
-    for(const sl of slashes){
-      const t=sl.life/sl.maxLife,progress=1-t,radius=(sl.crit?34:23)*(0.84+progress*0.24);
-      ctx.save();ctx.translate(sl.x,sl.y);ctx.scale(sl.facing,1);ctx.globalCompositeOperation="lighter";ctx.globalAlpha=t;ctx.strokeStyle=sl.color;ctx.fillStyle=sl.color;ctx.lineWidth=sl.crit?5.5:3.2;ctx.lineCap="round";ctx.lineJoin="round";
-      switch(sl.style){
-        case "crosscut":ctx.beginPath();ctx.moveTo(-radius*.72,-radius*.72);ctx.lineTo(radius*.72,radius*.72);ctx.moveTo(-radius*.55,radius*.55);ctx.lineTo(radius*.55,-radius*.55);ctx.stroke();break;
-        case "thrust":ctx.beginPath();ctx.moveTo(-radius*.85,-radius*.34);ctx.lineTo(radius*1.12,0);ctx.lineTo(-radius*.85,radius*.34);ctx.stroke();ctx.beginPath();ctx.moveTo(-radius*.6,0);ctx.lineTo(radius*.92,0);ctx.stroke();break;
-        case "spin":case "ringburst":ctx.beginPath();ctx.ellipse(0,0,radius*1.12,radius*.68,progress*.8,-.2,Math.PI*1.65);ctx.stroke();ctx.beginPath();ctx.ellipse(0,0,radius*.74,radius*.45,-progress*.6,.2,Math.PI*1.38);ctx.stroke();break;
-        case "shatter":ctx.beginPath();ctx.moveTo(-radius,radius*.35);ctx.lineTo(-radius*.35,-radius*.48);ctx.lineTo(0,radius*.1);ctx.lineTo(radius*.38,-radius*.72);ctx.lineTo(radius,radius*.22);ctx.stroke();break;
-        case "starbreak":ctx.beginPath();ctx.moveTo(-radius,0);ctx.lineTo(radius,0);ctx.moveTo(-radius*.62,-radius*.62);ctx.lineTo(radius*.62,radius*.62);ctx.moveTo(-radius*.62,radius*.62);ctx.lineTo(radius*.62,-radius*.62);ctx.stroke();break;
-        case "crescent":default:ctx.beginPath();ctx.arc(0,0,radius,-1.1,1.05);ctx.stroke();break;
+    for (const projectile of projectiles) {
+      const fade = clamp(projectile.life / 1.05, 0, 1);
+      const glow = getGlowSprite("#ffffff", projectile.color);
+      ctx.save();
+      ctx.translate(projectile.x, projectile.y);
+      ctx.rotate(projectile.rotation || 0);
+      ctx.globalCompositeOperation = "lighter";
+      ctx.globalAlpha = 0.68 + fade * 0.28;
+      ctx.drawImage(glow, -19, -19, 38, 38);
+      ctx.strokeStyle = projectile.color;
+      ctx.fillStyle = projectile.color;
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+
+      switch (projectile.style) {
+        case "ember-bolt":
+          ctx.lineWidth = 5;
+          ctx.beginPath();
+          ctx.moveTo(-29, 0);
+          ctx.quadraticCurveTo(-12, -7, 5, 0);
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.moveTo(11, 0);
+          ctx.lineTo(-1, -7);
+          ctx.lineTo(2, 0);
+          ctx.lineTo(-1, 7);
+          ctx.closePath();
+          ctx.fill();
+          break;
+        case "rune-shard":
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(0, -14);
+          ctx.lineTo(10, 0);
+          ctx.lineTo(0, 14);
+          ctx.lineTo(-10, 0);
+          ctx.closePath();
+          ctx.fill();
+          ctx.strokeStyle = "#ffffff";
+          ctx.stroke();
+          break;
+        case "spore-wisp":
+          for (let i = 0; i < 3; i += 1) {
+            const orbit = projectile.life * 8 + i * (Math.PI * 2 / 3);
+            ctx.beginPath();
+            ctx.arc(Math.cos(orbit) * 10, Math.sin(orbit) * 7, 3.2, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.beginPath();
+          ctx.arc(0, 0, 5.5, 0, Math.PI * 2);
+          ctx.fillStyle = "#ffffff";
+          ctx.fill();
+          break;
+        case "sun-lance":
+          ctx.lineWidth = 4;
+          ctx.beginPath();
+          ctx.moveTo(-33, 0);
+          ctx.lineTo(13, 0);
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.moveTo(15, 0);
+          ctx.lineTo(4, -5);
+          ctx.lineTo(7, 0);
+          ctx.lineTo(4, 5);
+          ctx.closePath();
+          ctx.fill();
+          break;
+        case "arc-orb":
+        default:
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.ellipse(0, 0, 12, 8, 0, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.fillStyle = "#ffffff";
+          ctx.beginPath();
+          ctx.arc(0, 0, 4.5, 0, Math.PI * 2);
+          ctx.fill();
+          break;
       }
-      if(sl.crit){ctx.strokeStyle="#ffffff";ctx.lineWidth=2.1;ctx.beginPath();ctx.arc(2,0,radius*.76,-.9,.85);ctx.stroke();}
+      ctx.restore();
+    }
+
+    for (const effect of magicEffects) {
+      const progress = 1 - effect.life / effect.maxLife;
+      const fade = clamp(effect.life / effect.maxLife, 0, 1);
+      const radius = 8 + progress * (effect.critical ? 34 : 25);
+      ctx.save();
+      ctx.translate(effect.x, effect.y);
+      ctx.rotate(effect.rotation);
+      ctx.globalCompositeOperation = "lighter";
+      ctx.globalAlpha = fade;
+      ctx.strokeStyle = effect.color;
+      ctx.fillStyle = effect.color;
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+
+      switch (effect.style) {
+        case "sigil":
+          for (let ring = 0; ring < 2; ring += 1) {
+            ctx.lineWidth = ring === 0 ? 2.4 : 1.2;
+            ctx.beginPath();
+            ctx.arc(0, 0, radius * (ring === 0 ? 0.72 : 1), ring ? -0.75 : 0, ring ? 2.35 : Math.PI * 2);
+            ctx.stroke();
+          }
+          for (let i = 0; i < 6; i += 1) {
+            ctx.save();
+            ctx.rotate(i * Math.PI / 3);
+            ctx.strokeRect(radius * 0.78, -3, 6, 6);
+            ctx.restore();
+          }
+          break;
+        case "shardburst":
+          for (let i = 0; i < 6; i += 1) {
+            ctx.save();
+            ctx.rotate(i * Math.PI / 3);
+            ctx.translate(radius * 0.72, 0);
+            ctx.beginPath();
+            ctx.moveTo(0, -5);
+            ctx.lineTo(10, 0);
+            ctx.lineTo(0, 5);
+            ctx.lineTo(-2, 0);
+            ctx.closePath();
+            ctx.fill();
+            ctx.restore();
+          }
+          break;
+        case "bloom":
+          for (let i = 0; i < 6; i += 1) {
+            ctx.save();
+            ctx.rotate(i * Math.PI / 3);
+            ctx.globalAlpha = fade * 0.72;
+            ctx.beginPath();
+            ctx.ellipse(0, -radius * 0.58, 5.5, radius * 0.48, 0, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.restore();
+          }
+          ctx.beginPath();
+          ctx.arc(0, 0, 4 + progress * 4, 0, Math.PI * 2);
+          ctx.fill();
+          break;
+        case "thunder":
+          ctx.lineWidth = 2.6;
+          for (let side = -1; side <= 1; side += 2) {
+            ctx.beginPath();
+            ctx.moveTo(side * 5, -radius);
+            ctx.lineTo(side * -2, -radius * 0.28);
+            ctx.lineTo(side * 5, radius * 0.05);
+            ctx.lineTo(side * -4, radius);
+            ctx.stroke();
+          }
+          break;
+        case "nova":
+        default:
+          ctx.lineWidth = effect.critical ? 3 : 2;
+          ctx.beginPath();
+          ctx.arc(0, 0, radius * 0.55, 0, Math.PI * 2);
+          ctx.stroke();
+          for (let i = 0; i < 8; i += 1) {
+            const angle = i * Math.PI / 4;
+            ctx.beginPath();
+            ctx.moveTo(Math.cos(angle) * radius * 0.48, Math.sin(angle) * radius * 0.48);
+            ctx.lineTo(Math.cos(angle) * radius, Math.sin(angle) * radius);
+            ctx.stroke();
+          }
+          break;
+      }
+      ctx.restore();
+    }
+
+    for (const slash of slashes) {
+      const fade = slash.life / slash.maxLife;
+      const progress = 1 - fade;
+      const radius = (slash.crit ? 34 : 23) * (0.84 + progress * 0.24);
+      ctx.save();
+      ctx.translate(slash.x, slash.y);
+      ctx.scale(slash.facing, 1);
+      ctx.globalCompositeOperation = "lighter";
+      ctx.globalAlpha = fade;
+      ctx.strokeStyle = slash.color;
+      ctx.fillStyle = slash.color;
+      ctx.lineWidth = slash.crit ? 5.5 : 3.2;
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+
+      switch (slash.style) {
+        case "crosscut":
+          ctx.beginPath();
+          ctx.moveTo(-radius * 0.72, -radius * 0.72);
+          ctx.lineTo(radius * 0.72, radius * 0.72);
+          ctx.moveTo(-radius * 0.55, radius * 0.55);
+          ctx.lineTo(radius * 0.55, -radius * 0.55);
+          ctx.stroke();
+          break;
+        case "thrust":
+          ctx.beginPath();
+          ctx.moveTo(-radius * 0.85, -radius * 0.34);
+          ctx.lineTo(radius * 1.12, 0);
+          ctx.lineTo(-radius * 0.85, radius * 0.34);
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.moveTo(-radius * 0.6, 0);
+          ctx.lineTo(radius * 0.92, 0);
+          ctx.stroke();
+          break;
+        case "spin":
+        case "ringburst":
+          ctx.beginPath();
+          ctx.ellipse(0, 0, radius * 1.12, radius * 0.68, progress * 0.8, -0.2, Math.PI * 1.65);
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.ellipse(0, 0, radius * 0.74, radius * 0.45, -progress * 0.6, 0.2, Math.PI * 1.38);
+          ctx.stroke();
+          break;
+        case "shatter":
+          ctx.beginPath();
+          ctx.moveTo(-radius, radius * 0.35);
+          ctx.lineTo(-radius * 0.35, -radius * 0.48);
+          ctx.lineTo(0, radius * 0.1);
+          ctx.lineTo(radius * 0.38, -radius * 0.72);
+          ctx.lineTo(radius, radius * 0.22);
+          ctx.stroke();
+          break;
+        case "starbreak":
+          ctx.beginPath();
+          ctx.moveTo(-radius, 0);
+          ctx.lineTo(radius, 0);
+          ctx.moveTo(-radius * 0.62, -radius * 0.62);
+          ctx.lineTo(radius * 0.62, radius * 0.62);
+          ctx.moveTo(-radius * 0.62, radius * 0.62);
+          ctx.lineTo(radius * 0.62, -radius * 0.62);
+          ctx.stroke();
+          break;
+        case "crescent":
+        default:
+          ctx.beginPath();
+          ctx.arc(0, 0, radius, -1.1, 1.05);
+          ctx.stroke();
+          break;
+      }
+
+      if (slash.crit) {
+        ctx.strokeStyle = "#ffffff";
+        ctx.lineWidth = 2.1;
+        ctx.beginPath();
+        ctx.arc(2, 0, radius * 0.76, -0.9, 0.85);
+        ctx.stroke();
+      }
       ctx.restore();
     }
 
