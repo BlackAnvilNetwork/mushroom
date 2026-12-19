@@ -1,3 +1,4 @@
+import { SWEEP_STATE, SWEEP_TRANSITIONS, transitionState } from "./state-machines.js";
 import { ADAPTERS } from "./adapters.js";
 import { extractBulkContext, loadAllBulkDesks } from "./bulk-live.js";
 import { isFresh, SignalCache } from "./cache.js";
@@ -132,11 +133,15 @@ const state = {
   lastSweepTier: null,
   polymarketLastFetchedAt: null,
   polymarketBackoff: null,
-  sweeping: false,
+  sweepState: SWEEP_STATE.IDLE,
   booted: false,
 };
 
 const cache = new SignalCache();
+
+function isSweepRunning() {
+  return state.sweepState === SWEEP_STATE.RUNNING;
+}
 const main = () => document.querySelector("#main");
 let renderQueued = false;
 
@@ -379,7 +384,7 @@ async function boot() {
   }
   setInterval(tick, 1000);
   document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "visible" && !state.sweeping && Date.now() >= state.nextSweep) {
+    if (document.visibilityState === "visible" && !isSweepRunning() && Date.now() >= state.nextSweep) {
       refreshStale();
     }
   });
@@ -467,15 +472,15 @@ function tick() {
   if (!node) return;
   const nowMs = Date.now();
   const remain = Math.max(0, state.nextSweep - nowMs);
-  node.textContent = state.sweeping ? "Sweeping…" : `Next pulse ${fmtClock(remain)}`;
+  node.textContent = isSweepRunning() ? "Sweeping…" : `Next pulse ${fmtClock(remain)}`;
   updateSweepProgress(remain, SWEEP_MS);
-  if (!state.sweeping && remain <= 0 && document.visibilityState === "visible") {
+  if (!isSweepRunning() && remain <= 0 && document.visibilityState === "visible") {
     refreshStale();
     return;
   }
   if (
     state.booted &&
-    !state.sweeping &&
+    !isSweepRunning() &&
     document.visibilityState === "visible" &&
     (state.view === "digest" || state.view === "explore") &&
     nowMs - state.lastDecayRerankMs >= DECAY_RERANK_MS
@@ -668,10 +673,7 @@ function sortSweepQueue(adapters) {
   });
 }
 
-let sweepLock = false;
-
 function showCountdown() {
-  state.sweeping = false;
   const node = document.querySelector("#countdown");
   if (!node) return;
   const remain = Math.max(0, state.nextSweep - Date.now());
@@ -679,12 +681,12 @@ function showCountdown() {
 }
 
 async function runSweep(forceLive) {
-  if (sweepLock) return;
+  const started = transitionState(state.sweepState, "START", SWEEP_TRANSITIONS);
+  if (!started.accepted) return;
+  state.sweepState = started.state;
   if (!forceLive && typeof document !== "undefined" && document.visibilityState !== "visible") {
     return;
   }
-  sweepLock = true;
-  state.sweeping = true;
   const sweepStartMs = Date.now();
   state.nextSweep = sweepStartMs + SWEEP_MS;
   beginSweep(forceLive ? "Recalculating live feeds…" : "Pulsing due live feeds…");
@@ -758,7 +760,8 @@ async function runSweep(forceLive) {
       dispatchSignalsUpdated(updatedSources, sweepTier);
     }
   } finally {
-    sweepLock = false;
+    const finished = transitionState(state.sweepState, "FINISH", SWEEP_TRANSITIONS);
+    if (finished.accepted) state.sweepState = finished.state;
     showCountdown();
     rerankLiveSignals();
     endSweep("Synced");
