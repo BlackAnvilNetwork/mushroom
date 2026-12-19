@@ -40,7 +40,7 @@ test("isFresh() in cache.js respects 1-minute TTLs without clamping to 15 minute
   assert.equal(isFresh({ fetchedAt: "not-a-date", ttlMinutes: 1 }, now), false);
 });
 
-test("Fast-tier sources (HN, USGS, NOAA/SWPC, NWS, Polymarket, public crypto spot) are due after 1 minute", () => {
+test("Fast-tier sources retain 1-minute source TTLs under the five-minute global sweep", () => {
   const now = Date.parse("2026-12-18T12:00:00.000Z");
   const fastSamples = [
     { id: "hn", ttlMinutes: 15, url: "https://hacker-news.firebaseio.com/v0/topstories.json", delivery: "browser_direct" },
