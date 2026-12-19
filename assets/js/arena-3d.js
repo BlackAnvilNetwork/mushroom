@@ -302,61 +302,26 @@ export function renderAttentionArenaSection({
     filterRow.append(b);
   }
 
-  let currentLeadSignal = null;
-  let currentLeadRenderKey = "";
-  const currentLeadTitle = el("button", {
-    type: "button",
-    class: "vi-arena-current-lead-title",
-    onClick: () => {
-      if (currentLeadSignal?.signal) onInspectSignal?.(currentLeadSignal.signal);
-    },
-  }, "Waiting for ranked updates…");
-  const currentLeadMeta = el("span", { class: "vi-arena-current-lead-meta" }, "No active contender in this view.");
-  const currentLeadSummary = el("p", { class: "vi-arena-current-lead-summary" });
-  const currentLead = el("div", {
-    class: "vi-arena-current-lead",
-    role: "group",
-    "aria-label": "Current number one ranked update",
-    "aria-live": "polite",
-  }, [
-    el("span", { class: "vi-arena-current-lead-label" }, "CURRENT #1 UPDATE"),
-    currentLeadTitle,
-    currentLeadMeta,
-    currentLeadSummary,
-  ]);
+  // Publish the same ranked contender used to crown the arena's #1 fighter.
+  // The application shell owns the visible news header.
+  let lastPublishedLeaderKey = "";
+  function publishArenaLeader(contender) {
+    const renderKey = contender
+      ? JSON.stringify([
+          contender.id,
+          contender.title || contender.shortTitle || "",
+          contender.sourceLabel || contender.source || "",
+          contender.deskLabel || contender.desk || "",
+          contender.effectivePower,
+          contender.summary || "",
+        ])
+      : "empty";
 
-  function renderCurrentLead(contender) {
-    if (!contender) {
-      if (currentLeadRenderKey === "empty") return;
-      currentLeadRenderKey = "empty";
-      currentLeadSignal = null;
-      currentLeadTitle.disabled = true;
-      currentLeadTitle.textContent = "Waiting for ranked updates…";
-      currentLeadTitle.removeAttribute("aria-label");
-      currentLeadMeta.textContent = "No active contender in this view.";
-      currentLeadSummary.textContent = "";
-      return;
-    }
-
-    const title = String(contender.title || contender.shortTitle || "Untitled update").replace(/\s+/g, " ").trim();
-    const source = String(contender.sourceLabel || contender.source || "Live source").trim();
-    const desk = String(contender.deskLabel || contender.desk || "Live").trim();
-    const power = Number.isFinite(Number(contender.effectivePower))
-      ? Math.round(Number(contender.effectivePower)) + " REL"
-      : "LIVE";
-    const summary = String(contender.summary || "").replace(/\s+/g, " ").trim();
-    const meta = [source, desk, power].filter(Boolean).join(" · ");
-    const renderKey = JSON.stringify([contender.id, title, meta, summary]);
-    if (renderKey === currentLeadRenderKey) return;
-
-    currentLeadRenderKey = renderKey;
-    currentLeadSignal = contender;
-    currentLeadTitle.disabled = false;
-    currentLeadTitle.textContent = title;
-    currentLeadTitle.setAttribute("aria-label", "Inspect current #1 update: " + title);
-    currentLeadTitle.title = "Inspect current #1 update";
-    currentLeadMeta.textContent = meta;
-    currentLeadSummary.textContent = summary;
+    if (renderKey === lastPublishedLeaderKey) return;
+    lastPublishedLeaderKey = renderKey;
+    window.dispatchEvent(new CustomEvent("mushroom:arena-leader-updated", {
+      detail: { contender: contender || null },
+    }));
   }
 
   const head = el("header", { class: "vi-arena-head" }, [
@@ -836,7 +801,7 @@ export function renderAttentionArenaSection({
     const alive = session.getAlive().sort((a, b) => b.effectivePower - a.effectivePower);
     const top10 = alive.slice(0, TOP_N);
     const currentLeader = top10[0] || null;
-    renderCurrentLead(currentLeader);
+    publishArenaLeader(currentLeader);
     const champId = currentLeader?.id;
     const orderKey = top10.map((c) => c.id).join(",");
     const orderChanged = orderKey !== lastHudOrderKey;
