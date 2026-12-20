@@ -69,6 +69,9 @@ export function createMaterialLibrary(THREE, paletteOverrides = {}) {
       emissive: cfg.emissive ?? 0x000000,
       emissiveIntensity: cfg.emissiveIntensity ?? 0,
       side: cfg.doubleSide ? THREE.DoubleSide : THREE.FrontSide,
+      transparent: false,
+      opacity: 1.0,
+      depthWrite: true,
     });
     cache.set(key, mat);
     return mat;

@@ -667,6 +667,7 @@ export function buildRibbonMesh(THREE, ribbonDef, materialLibrary) {
   const att = ribbonDef.attachment;
   if (att) {
     if (att.position) mesh.position.set(att.position[0] || 0, att.position[1] || 0, att.position[2] || 0);
+    if (att.order) mesh.rotation.order = att.order;
     if (att.rotation) mesh.rotation.set(att.rotation[0] || 0, att.rotation[1] || 0, att.rotation[2] || 0);
     if (att.scale) {
       if (typeof att.scale === "number") mesh.scale.setScalar(att.scale);
