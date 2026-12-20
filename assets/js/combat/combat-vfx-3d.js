@@ -68,7 +68,15 @@ export const ARENA_ELEMENT_TINTS = Object.freeze({
   lightning: [0.26, 0.58, 1.0],
 });
 
+// Battle Arena cast palette override (set only while an arena-mode CombatVFX3D
+// handles an event; JS is single-threaded so Combat Lab is never affected).
+let ACTIVE_ARENA_PALETTE = null;
+let ACTIVE_ARENA_ELEMENT = null;
 function getPalette(element) {
+  if (ACTIVE_ARENA_PALETTE) {
+    if (element === "gravity" || element === "divine") return ARENA_SIGNATURE_PALETTES[element];
+    return ACTIVE_ARENA_PALETTE;
+  }
   return ELEMENT_HDR_PALETTES[element] || ELEMENT_HDR_PALETTES.physical;
 }
 
@@ -586,6 +594,298 @@ function createStarFlareMaterial(THREE, pal, boost = 4.2) {
   });
 }
 
+
+// ============================================================================
+// BATTLE ARENA CRISP VFX REBUILD (arenaMode only)
+// ============================================================================
+// Curated, high-contrast arcade/anime colour themes. Each has a saturated
+// primary, a contrasting secondary, a bright (tinted, never flat white) core,
+// a rim highlight and a dark edge. Combat Lab keeps ELEMENT_HDR_PALETTES.
+const hexToRgb = (hex) => [((hex >> 16) & 255) / 255, ((hex >> 8) & 255) / 255, (hex & 255) / 255];
+const arenaTheme = (name, primary, secondary, core, rim, darkEdge) => Object.freeze({
+  name,
+  primary: hexToRgb(primary),
+  secondary: hexToRgb(secondary),
+  core: hexToRgb(core),
+  rim: hexToRgb(rim),
+  darkEdge: hexToRgb(darkEdge),
+  glow: primary,
+  boost: 1.7,
+});
+export const ARENA_VFX_PALETTES = Object.freeze([
+  arenaTheme("solar_crimson_gold", 0xff2e4c, 0xffaa1d, 0xffe07a, 0xff7a59, 0x5a0a1c),
+  arenaTheme("electric_cyan_cobalt", 0x00e5ff, 0x2962ff, 0x99f6ff, 0x4fc3ff, 0x071a5c),
+  arenaTheme("arcane_magenta_violet", 0xff2bd6, 0x7c3aed, 0xffb8f2, 0xc05cff, 0x2a0a4a),
+  arenaTheme("blaze_orange_ember", 0xff5a00, 0xffd000, 0xffd98a, 0xff9e2c, 0x5c1a00),
+  arenaTheme("royal_indigo_rose", 0x6366f1, 0xf43f5e, 0xc4b5fd, 0xa78bfa, 0x1e1b4b),
+  arenaTheme("plasma_teal_mint", 0x06b6d4, 0x14b8a6, 0x9ff3fb, 0x67e8f9, 0x053b45),
+  arenaTheme("storm_blue_gold", 0x38bdf8, 0xfacc15, 0xbae6fd, 0x7dd3fc, 0x0c2d5a),
+  arenaTheme("crimson_violet_ruby", 0xe11d48, 0xa855f7, 0xfda4af, 0xf472b6, 0x3b0764),
+  arenaTheme("lime_gold_sunburst", 0xa3e635, 0xf59e0b, 0xfef08a, 0xd9f99d, 0x365314),
+]);
+// Iconic signatures keep their authored identity (rich, cohesive), never re-rolled.
+const ARENA_SIGNATURE_PALETTES = Object.freeze({
+  gravity: arenaTheme("gravity_violet", 0x8b3dff, 0xd946ef, 0xe9d5ff, 0xa855f7, 0x1e0a3c),
+  divine: arenaTheme("divine_gold", 0xffb000, 0xffe066, 0xfff1b0, 0xffd54f, 0x6b3d00),
+});
+
+// Semi-random palette picker: shuffled bag so every theme appears before any
+// repeats, and the first draw of a new bag never equals the previous cast.
+export function createArenaPalettePicker(rng = Math.random) {
+  let bag = [];
+  let last = -1;
+  return function next() {
+    if (!bag.length) {
+      bag = ARENA_VFX_PALETTES.map((_, i) => i);
+      for (let i = bag.length - 1; i > 0; i--) {
+        const j = Math.floor(rng() * (i + 1));
+        [bag[i], bag[j]] = [bag[j], bag[i]];
+      }
+      if (bag.length > 1 && bag[bag.length - 1] === last) {
+        [bag[0], bag[bag.length - 1]] = [bag[bag.length - 1], bag[0]];
+      }
+    }
+    last = bag.pop();
+    return ARENA_VFX_PALETTES[last];
+  };
+}
+
+function crispMaterial(THREE, uniforms, fragmentBody, extra = {}) {
+  return new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    blending: extra.blending ?? THREE.AdditiveBlending,
+    uniforms,
+    vertexShader: /* glsl */ `
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      varying vec2 vUv;
+      ${fragmentBody}
+    `,
+  });
+}
+
+const col3 = (THREE, c) => new THREE.Color(c[0], c[1], c[2]);
+
+// Razor shockwave ring: thin primary outer edge + bright tinted inner rim.
+function createCrispRingMaterial(THREE, pal) {
+  return crispMaterial(THREE, {
+    uProgress: { value: 0 },
+    uOpacity: { value: 1 },
+    uPrimary: { value: col3(THREE, pal.primary) },
+    uSecondary: { value: col3(THREE, pal.secondary) },
+    uCore: { value: col3(THREE, pal.core) },
+  }, /* glsl */ `
+    uniform float uProgress;
+    uniform float uOpacity;
+    uniform vec3 uPrimary;
+    uniform vec3 uSecondary;
+    uniform vec3 uCore;
+    void main() {
+      vec2 p = vUv * 2.0 - 1.0;
+      float r = length(p);
+      float ang = atan(p.y, p.x);
+      float R = mix(0.08, 0.92, 1.0 - pow(1.0 - uProgress, 2.2));
+      float spikes = 1.0 + 0.035 * cos(ang * 12.0);
+      float outer = smoothstep(0.035, 0.0, abs(r - R * spikes));
+      float inner = smoothstep(0.018, 0.0, abs(r - (R * spikes - 0.07)));
+      float trail = smoothstep(R - 0.22, R, r) * step(r, R) * 0.22;
+      float a = (outer + inner * 0.9 + trail) * uOpacity * smoothstep(1.0, 0.94, r);
+      if (a < 0.01) discard;
+      vec3 col = uPrimary * outer * 1.5 + uCore * inner * 1.35 + uSecondary * trail * 2.0;
+      gl_FragColor = vec4(col, clamp(a, 0.0, 1.0));
+    }
+  `);
+}
+
+// Concentric thin rune rings with tick glyphs (ground sigils / columns).
+function createCrispRuneMaterial(THREE, pal) {
+  return crispMaterial(THREE, {
+    uTime: { value: 0 },
+    uOpacity: { value: 1 },
+    uPrimary: { value: col3(THREE, pal.primary) },
+    uSecondary: { value: col3(THREE, pal.secondary) },
+    uCore: { value: col3(THREE, pal.core) },
+  }, /* glsl */ `
+    uniform float uTime;
+    uniform float uOpacity;
+    uniform vec3 uPrimary;
+    uniform vec3 uSecondary;
+    uniform vec3 uCore;
+    void main() {
+      vec2 p = vUv * 2.0 - 1.0;
+      float r = length(p);
+      if (r > 1.0) discard;
+      float ang = atan(p.y, p.x);
+      float o = smoothstep(0.022, 0.004, abs(r - 0.92));
+      float m = smoothstep(0.016, 0.003, abs(r - 0.70));
+      float i = smoothstep(0.014, 0.003, abs(r - 0.40));
+      float band = step(0.73, r) * step(r, 0.89);
+      float seg = step(0.55, fract(ang / 6.2831853 * 16.0 + uTime * 0.25));
+      float ticks = band * seg;
+      float spokes = smoothstep(0.985, 0.998, abs(cos(ang * 4.0 - uTime * 0.6))) * step(0.40, r) * step(r, 0.92) * 0.7;
+      float a = (o + m + i + ticks * 0.9 + spokes) * uOpacity;
+      if (a < 0.012) discard;
+      vec3 col = uPrimary * o * 1.6 + uSecondary * (m + ticks) * 1.4 + uCore * (i + spokes) * 1.2;
+      gl_FragColor = vec4(col, clamp(a, 0.0, 1.0));
+    }
+  `);
+}
+
+// Sharp tapered N-point impact star flash (camera facing).
+function createCrispStarMaterial(THREE, pal, points = 4) {
+  return crispMaterial(THREE, {
+    uOpacity: { value: 1 },
+    uSharp: { value: points >= 8 ? 0.10 : 0.16 },
+    uPoints: { value: points },
+    uPrimary: { value: col3(THREE, pal.primary) },
+    uSecondary: { value: col3(THREE, pal.secondary) },
+    uCore: { value: col3(THREE, pal.core) },
+  }, /* glsl */ `
+    uniform float uOpacity;
+    uniform float uSharp;
+    uniform float uPoints;
+    uniform vec3 uPrimary;
+    uniform vec3 uSecondary;
+    uniform vec3 uCore;
+    void main() {
+      vec2 p = vUv * 2.0 - 1.0;
+      float r = length(p);
+      float ang = atan(p.y, p.x);
+      // Tapered diamond spikes: |sin| shaped angular profile raised to a power.
+      float spikes = pow(abs(cos(ang * uPoints * 0.5)), 10.0);
+      float diag = pow(abs(cos(ang * 2.0 + 0.7853981)), 14.0) * 0.55;
+      float reach = max(spikes, uPoints >= 8.0 ? diag : 0.0);
+      float body = smoothstep(reach, reach - 0.12, r) * step(0.001, reach);
+      float rimLine = smoothstep(0.05, 0.0, abs(r - reach * 0.92)) * step(0.05, reach);
+      float core = exp(-r * r * 40.0);
+      float a = (body + rimLine * 0.6 + core) * uOpacity * smoothstep(1.0, 0.9, r);
+      if (a < 0.01) discard;
+      vec3 col = mix(uPrimary * 1.45, uSecondary * 1.35, smoothstep(0.15, 0.85, r));
+      col = mix(col, uCore * 1.5, core);
+      gl_FragColor = vec4(col, clamp(a, 0.0, 1.0));
+    }
+  `);
+}
+
+// Crescent wind-blade: thin tapered arc, saturated body, bright leading edge.
+function createCrispBladeMaterial(THREE, pal) {
+  return crispMaterial(THREE, {
+    uOpacity: { value: 1 },
+    uPrimary: { value: col3(THREE, pal.primary) },
+    uSecondary: { value: col3(THREE, pal.secondary) },
+    uCore: { value: col3(THREE, pal.core) },
+  }, /* glsl */ `
+    uniform float uOpacity;
+    uniform vec3 uPrimary;
+    uniform vec3 uSecondary;
+    uniform vec3 uCore;
+    void main() {
+      float u = vUv.x;
+      float v = vUv.y;
+      float taper = pow(sin(u * 3.14159265), 0.7);
+      float across = abs(v - 0.5) * 2.0;
+      float inside = smoothstep(taper, taper - 0.18, across);
+      float lead = smoothstep(0.22, 0.0, abs(across - taper * 0.82)) * taper;
+      float tailFade = smoothstep(0.0, 0.25, u);
+      float a = (inside * 0.85 + lead) * tailFade * uOpacity;
+      if (a < 0.012) discard;
+      vec3 col = mix(uPrimary * 1.35, uSecondary * 1.3, u);
+      col = mix(col, uCore * 1.45, lead);
+      gl_FragColor = vec4(col, clamp(a, 0.0, 1.0));
+    }
+  `);
+}
+
+function buildCrescentGeometry(THREE, radius, arc, width, segments = 28) {
+  const positions = [];
+  const uvs = [];
+  const indices = [];
+  for (let i = 0; i <= segments; i++) {
+    const u = i / segments;
+    const a = (u - 0.5) * arc;
+    const taper = Math.pow(Math.sin(u * Math.PI), 0.7);
+    const w = width * taper;
+    const cx = Math.cos(a) * radius;
+    const cz = Math.sin(a) * radius;
+    positions.push(cx - Math.cos(a) * w, 0, cz - Math.sin(a) * w);
+    positions.push(cx + Math.cos(a) * w, 0, cz + Math.sin(a) * w);
+    uvs.push(u, 0, u, 1);
+    if (i < segments) {
+      const k = i * 2;
+      indices.push(k, k + 1, k + 2, k + 1, k + 3, k + 2);
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
+  geo.setIndex(indices);
+  return geo;
+}
+
+// Energy beam strip: saturated edges, tinted bright core, scrolling energy flow.
+function createCrispBeamMaterial(THREE, pal) {
+  return crispMaterial(THREE, {
+    uTime: { value: 0 },
+    uOpacity: { value: 1 },
+    uPrimary: { value: col3(THREE, pal.primary) },
+    uSecondary: { value: col3(THREE, pal.secondary) },
+    uCore: { value: col3(THREE, pal.core) },
+  }, /* glsl */ `
+    uniform float uTime;
+    uniform float uOpacity;
+    uniform vec3 uPrimary;
+    uniform vec3 uSecondary;
+    uniform vec3 uCore;
+    void main() {
+      float across = abs(vUv.y - 0.5) * 2.0;
+      float body = smoothstep(1.0, 0.55, across);
+      float core = smoothstep(0.42, 0.05, across);
+      float flow = 0.8 + 0.2 * sin(vUv.x * 40.0 - uTime * 30.0);
+      float ends = smoothstep(0.0, 0.04, vUv.x) * smoothstep(1.0, 0.96, vUv.x);
+      float a = (body * 0.9 + core * 0.4) * ends * uOpacity;
+      if (a < 0.012) discard;
+      vec3 col = mix(uPrimary * 1.5, uSecondary * 1.35, smoothstep(0.2, 1.0, across));
+      col = mix(col, uCore * 1.45, core * 0.8);
+      gl_FragColor = vec4(col * flow, clamp(a, 0.0, 1.0));
+    }
+  `);
+}
+
+// Jagged plasma filament helix wrapped around a beam axis (built along +X).
+function buildHelixFilamentGeometry(THREE, length, radius, turns, phase, thickness = 0.025, segments = 90) {
+  const pts = [];
+  for (let i = 0; i <= segments; i++) {
+    const t = i / segments;
+    const a = t * Math.PI * 2 * turns + phase;
+    const jag = 1.0 + 0.18 * Math.sin(t * 57.0 + phase * 3.0);
+    pts.push(new THREE.Vector3(t * length, Math.cos(a) * radius * jag, Math.sin(a) * radius * jag));
+  }
+  const curve = new THREE.CatmullRomCurve3(pts);
+  return new THREE.TubeGeometry(curve, segments, thickness, 5, false);
+}
+
+// Vertical lance: tapered spear along +Y (tip at top), uv.y along length.
+function buildLanceGeometry(THREE, height, radius, segments = 18) {
+  const geo = new THREE.CylinderGeometry(radius * 0.15, radius, height, segments, 1, true);
+  return geo;
+}
+
+// Flat diamond (rhombus) for rising sparks / arrow heads.
+function buildDiamondGeometry(THREE, w, h) {
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.Float32BufferAttribute([0, h / 2, 0, w / 2, 0, 0, 0, -h / 2, 0, -w / 2, 0, 0], 3));
+  geo.setAttribute("uv", new THREE.Float32BufferAttribute([0.5, 1, 1, 0.5, 0.5, 0, 0, 0.5], 2));
+  geo.setIndex([0, 3, 1, 3, 2, 1]);
+  return geo;
+}
+
 // ============================================================================
 // 3D TAPERED RIBBON TRAIL BUILDER
 // ============================================================================
@@ -842,6 +1142,9 @@ export class CombatVFX3D {
   emitParticles(kind, origin, count, opts = {}) {
     if (!this.vfxEnabled) return;
     const pal = getPalette(opts.element || "physical");
+    // Arena: round glowing orbs pile up into soft cloudy blobs, so they become
+    // crisp stretched spark streaks instead.
+    if (this.arenaMode && kind === "orb") kind = "spark";
     const cA = opts.color || pal.primary;
     const cB = opts.colorB || pal.secondary;
     const boost = (opts.boost ?? pal.boost) * (this.arenaMode ? 0.7 : 1.0);
@@ -1048,7 +1351,135 @@ ${fs}`;
   // BESPOKE 3D SHADER & GEOMETRY VFX FOR ALL 20 MOVES
   // ============================================================================
 
+  // ==========================================================================
+  // BATTLE ARENA CRISP REBUILD HELPERS (arenaMode only)
+  // ==========================================================================
+  _arenaPaletteFor(element) {
+    if (element === "gravity" || element === "divine") return ARENA_SIGNATURE_PALETTES[element];
+    return this._arenaCastPalette || ARENA_VFX_PALETTES[0];
+  }
+
+  _rollArenaCastPalette() {
+    if (!this._arenaPalettePicker) this._arenaPalettePicker = createArenaPalettePicker();
+    this._arenaCastPalette = this._arenaPalettePicker();
+    return this._arenaCastPalette;
+  }
+
+  _withArenaPalette(fn) {
+    if (!this.arenaMode) return fn();
+    const prevP = ACTIVE_ARENA_PALETTE;
+    const prevE = ACTIVE_ARENA_ELEMENT;
+    if (!this._arenaCastPalette) this._rollArenaCastPalette();
+    ACTIVE_ARENA_PALETTE = this._arenaCastPalette;
+    try {
+      return fn();
+    } finally {
+      ACTIVE_ARENA_PALETTE = prevP;
+      ACTIVE_ARENA_ELEMENT = prevE;
+    }
+  }
+
+  // Crisp dual-tone expanding shockwave ring (ground plane).
+  _arenaRing(pos, pal, maxRadius = 2.8, duration = 0.45, yOffset = 0.04, vertical = false) {
+    const THREE = this.THREE;
+    const mat = createCrispRingMaterial(THREE, pal);
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(maxRadius * 2, maxRadius * 2), mat);
+    if (!vertical) mesh.rotation.x = -Math.PI / 2 + this.groundPlaneTilt;
+    mesh.position.set(pos.x, pos.y + (vertical ? 0 : yOffset), pos.z);
+    this._addEffect(mesh, duration, (age, dur) => {
+      const p = age / dur;
+      mat.uniforms.uProgress.value = p;
+      mat.uniforms.uOpacity.value = Math.pow(1 - p, 1.1);
+    });
+    return mesh;
+  }
+
+  _arenaRune(pos, pal, size = 3.2, duration = 1.2) {
+    const THREE = this.THREE;
+    const mat = createCrispRuneMaterial(THREE, pal);
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(size, size), mat);
+    mesh.rotation.x = -Math.PI / 2 + this.groundPlaneTilt;
+    mesh.position.set(pos.x, pos.y + 0.035, pos.z);
+    this._addEffect(mesh, duration, (age, dur) => {
+      const p = age / dur;
+      mat.uniforms.uTime.value = this.time;
+      const grow = Math.min(1, p / 0.15);
+      mesh.scale.setScalar(0.4 + 0.6 * grow);
+      mesh.rotation.z = age * 0.8;
+      mat.uniforms.uOpacity.value = p < 0.12 ? p / 0.12 : Math.pow(1 - (p - 0.12) / 0.88, 1.3);
+    });
+    return mesh;
+  }
+
+  // Sharp 4/8-point impact star-flash that pops and snaps out quickly.
+  _arenaStar(pos, pal, size = 1.8, duration = 0.22, points = 4, spin = 0) {
+    const THREE = this.THREE;
+    const mat = createCrispStarMaterial(THREE, pal, points);
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(size, size), mat);
+    mesh.position.copy(pos);
+    mesh.rotation.z = spin;
+    this._addEffect(mesh, duration, (age, dur) => {
+      const p = age / dur;
+      mesh.rotation.z = spin;
+      const s = p < 0.3 ? 0.35 + (p / 0.3) * 0.85 : 1.2 - (p - 0.3) * 0.45;
+      mesh.scale.setScalar(s);
+      mat.uniforms.uOpacity.value = p < 0.3 ? 1 : Math.pow(1 - (p - 0.3) / 0.7, 1.2);
+    });
+    return mesh;
+  }
+
+  // Directional needle shards bursting radially outward (stretched diamonds).
+  _arenaNeedles(pos, pal, count = 12, opts = {}) {
+    const speed = opts.speed ?? 7;
+    this.emitParticles("spark", pos, count, {
+      element: opts.element || "arcane",
+      color: pal.primary,
+      colorB: pal.core,
+      boost: 1.25,
+      spread: 0.15,
+      speedMin: speed * 0.6,
+      speedMax: speed,
+      gravity: opts.gravity ?? 3.0,
+      drag: 0.93,
+      lifeMin: 0.18,
+      lifeMax: 0.38,
+      scaleMin: 0.9,
+      scaleMax: 1.7,
+      dirX: opts.dirX,
+      dirY: opts.dirY,
+      dirZ: opts.dirZ,
+      jitter: opts.jitter,
+      upBias: opts.upBias,
+    });
+    this.emitParticles("shard", pos, Math.round(count * 0.6), {
+      element: opts.element || "arcane",
+      color: pal.secondary,
+      colorB: pal.primary,
+      boost: 1.0,
+      spread: 0.2,
+      speedMin: speed * 0.4,
+      speedMax: speed * 0.75,
+      gravity: 8,
+      lifeMin: 0.3,
+      lifeMax: 0.55,
+      scaleMin: 0.6,
+      scaleMax: 1.1,
+    });
+  }
+
+  // Standard crisp impact: star flash + 8-point accent + dual ring + needles.
+  _arenaImpact(pos, pal, scale = 1.0) {
+    this._arenaStar(pos, pal, 2.2 * scale, 0.22, 4, Math.random() * 0.6);
+    this._arenaStar(pos, pal, 1.5 * scale, 0.18, 8, 0.39);
+    this._arenaRing(pos, pal, 2.4 * scale, 0.4, 0.05);
+    this._arenaNeedles(pos, pal, Math.round(16 * scale));
+  }
+
   _spawnShockwave(pos, element, maxRadius = 2.8, duration = 0.55, yOffset = 0.04) {
+    if (this.arenaMode) {
+      this._arenaRing(pos, this._arenaPaletteFor(element), maxRadius, Math.min(duration, 0.5), yOffset);
+      return;
+    }
     const THREE = this.THREE;
     const pal = getPalette(element);
     const mat = createShockwaveRingMaterial(THREE, pal, pal.boost * 1.1);
@@ -1078,6 +1509,12 @@ ${fs}`;
   }
 
   _spawnStarFlare(pos, element, size = 1.5, duration = 0.36) {
+    if (this.arenaMode) {
+      const pal = this._arenaPaletteFor(element);
+      this._arenaStar(pos, pal, size * 1.25, Math.min(0.26, duration), 4, Math.random() * Math.PI);
+      this._arenaStar(pos, pal, size * 0.85, Math.min(0.2, duration), 8, 0.39);
+      return;
+    }
     const THREE = this.THREE;
     const pal = getPalette(element);
     const mat = createStarFlareMaterial(THREE, pal, pal.boost * 1.35);
@@ -1902,6 +2339,13 @@ ${fs}`;
 
   // 19. HEAL SPORES (Emerald Ground Ring + Spiraling Helix of Luminous Green Motes)
   _fxHealSpores(casterPos, duration = 1.6) {
+    if (this.arenaMode) {
+      const pal = this._arenaPaletteFor("mycelium");
+      this._arenaRune(casterPos, pal, 2.4, duration);
+      this._arenaRing(casterPos, pal, 2.2, 0.5, 0.05);
+      this._arenaCyclone(casterPos, "mycelium", Math.min(duration, 1.3));
+      return;
+    }
     const THREE = this.THREE;
     const pal = getPalette("mycelium");
     const group = new THREE.Group();
@@ -1946,11 +2390,434 @@ ${fs}`;
     });
   }
 
+  // ---- Arena replacements -------------------------------------------------
+
+  // Clean stylized energy cyclone: 3 thin sweeping tapered crescent wind-blades
+  // orbiting the fighter at tilted angles + crisp rising diamond sparks.
+  _arenaCyclone(pos, element = "fire", duration = 1.4) {
+    const THREE = this.THREE;
+    const pal = this._arenaPaletteFor(element);
+    const group = new THREE.Group();
+    group.position.set(pos.x, pos.y, pos.z);
+    const blades = [];
+    const bladeGeo = buildCrescentGeometry(THREE, 1.0, Math.PI * 0.95, 0.13);
+    bladeGeo.userData = {};
+    for (let i = 0; i < 3; i++) {
+      const mat = createCrispBladeMaterial(THREE, i === 1 ? { ...pal, primary: pal.secondary, secondary: pal.primary } : pal);
+      const pivot = new THREE.Group();
+      const blade = new THREE.Mesh(bladeGeo, mat);
+      blade.userData.sharedGeo = true;
+      pivot.add(blade);
+      const tilt = new THREE.Group();
+      tilt.rotation.z = (i - 1) * 0.32;
+      tilt.rotation.x = (i - 1) * 0.22 + 0.12;
+      tilt.add(pivot);
+      pivot.position.y = 0.45 + i * 0.55;
+      const sc = 1.25 - i * 0.18;
+      blade.scale.set(sc, 1, sc);
+      tilt.userData = { mat, phase: (i / 3) * Math.PI * 2, dir: i % 2 ? -1 : 1, speed: 13 + i * 2.5 };
+      group.add(tilt);
+      blades.push(tilt);
+    }
+    this._arenaRune(pos, pal, 2.6, duration);
+    this._arenaRing(pos, pal, 2.6, 0.45, 0.05);
+    this.spawnLight(new THREE.Vector3(pos.x, pos.y + 1.2, pos.z), pal.glow, 10, duration, 0.3);
+
+    // rising diamond sparks
+    const sparkGeo = buildDiamondGeometry(THREE, 0.12, 0.34);
+    const sparks = [];
+    for (let i = 0; i < 14; i++) {
+      const mat = new THREE.MeshBasicMaterial({
+        color: col3(THREE, i % 2 ? pal.core : pal.secondary).multiplyScalar(1.3),
+        transparent: true, opacity: 1, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
+      });
+      const m = new THREE.Mesh(sparkGeo, mat);
+      m.userData = { a: Math.random() * Math.PI * 2, r: 0.6 + Math.random() * 0.7, off: Math.random(), spd: 0.9 + Math.random() * 0.8, mat };
+      group.add(m);
+      sparks.push(m);
+    }
+    this.mood.activeElement = element;
+
+    this._addEffect(group, duration, (age, dur) => {
+      const p = age / dur;
+      const env = p < 0.12 ? p / 0.12 : Math.pow(1 - (p - 0.12) / 0.88, 1.4);
+      const grow = 0.55 + 0.45 * Math.min(1, p / 0.18);
+      for (const b of blades) {
+        b.userData && (b.children[0].rotation.y = b.userData.phase + age * b.userData.speed * b.userData.dir);
+        b.userData.mat.uniforms.uOpacity.value = env;
+        b.scale.setScalar(grow);
+      }
+      for (const s of sparks) {
+        const d = s.userData;
+        const t = (d.off + age * d.spd * 0.9) % 1;
+        const a = d.a + age * 9;
+        const r = d.r * (1 - t * 0.45) * grow;
+        s.position.set(Math.cos(a) * r, 0.1 + t * 2.6, Math.sin(a) * r);
+        s.rotation.y = -a;
+        d.mat.opacity = env * Math.sin(t * Math.PI);
+      }
+    });
+  }
+
+  // Spore cloud replacement: crisp radial burst of needle shards + star + rings.
+  _arenaShardBurst(casterPos, targetPos, element = "mycelium", duration = 1.1) {
+    const THREE = this.THREE;
+    const pal = this._arenaPaletteFor(element);
+    const mid = new THREE.Vector3().lerpVectors(casterPos, targetPos, 0.6);
+    mid.y += 0.85;
+    this._arenaImpact(mid, pal, 1.15);
+    this._arenaRing(new THREE.Vector3(mid.x, targetPos.y + 0.85, mid.z), pal, 3.0, 0.42, 0, true);
+    // Faceted diamond shards flying outward on straight lines
+    const group = new THREE.Group();
+    group.position.copy(mid);
+    const geo = new THREE.OctahedronGeometry(0.11, 0);
+    const shards = [];
+    for (let i = 0; i < 18; i++) {
+      const mat = new THREE.MeshBasicMaterial({
+        color: col3(THREE, i % 3 === 0 ? pal.core : i % 3 === 1 ? pal.primary : pal.secondary).multiplyScalar(1.35),
+        transparent: true, opacity: 1, blending: THREE.AdditiveBlending, depthWrite: false,
+      });
+      const m = new THREE.Mesh(geo, mat);
+      m.userData.sharedGeo = i > 0;
+      const th = Math.random() * Math.PI * 2;
+      const ph = (Math.random() - 0.5) * Math.PI * 0.8;
+      m.userData.dir = new THREE.Vector3(Math.cos(th) * Math.cos(ph), Math.sin(ph), Math.sin(th) * Math.cos(ph));
+      m.userData.spd = 3.2 + Math.random() * 3.0;
+      m.userData.mat = mat;
+      group.add(m);
+      shards.push(m);
+    }
+    this.spawnLight(mid, pal.glow, 10, 0.5);
+    this.mood.activeElement = element;
+    this._addEffect(group, duration, (age, dur) => {
+      const p = age / dur;
+      const e = 1 - Math.pow(1 - Math.min(1, p / 0.7), 2.5);
+      for (const m of shards) {
+        m.position.copy(m.userData.dir).multiplyScalar(0.2 + e * m.userData.spd * 0.55);
+        m.position.y -= p * p * 0.6;
+        m.lookAt(m.position.clone().multiplyScalar(2).add(group.position));
+        m.scale.set(0.7, 0.7, 2.6 * (1 - p * 0.5));
+        m.userData.mat.opacity = Math.pow(1 - p, 1.3);
+      }
+    });
+  }
+
+  // Root snare replacement: racing ground energy lines + sharp upward crystal
+  // spikes around the target (no helical coil / beehive cage).
+  _arenaRootSnare(casterPos, targetPos, duration = 1.6) {
+    const THREE = this.THREE;
+    const pal = this._arenaPaletteFor("mycelium");
+    const group = new THREE.Group();
+    const lines = [];
+    const dx = targetPos.x - casterPos.x;
+    const dz = targetPos.z - casterPos.z;
+    const len = Math.max(0.5, Math.hypot(dx, dz));
+    const yaw = Math.atan2(dx, dz);
+    for (let i = 0; i < 5; i++) {
+      const mat = createCrispBeamMaterial(THREE, pal);
+      const strip = new THREE.Mesh(new THREE.PlaneGeometry(0.07 + (i % 2) * 0.03, 1), mat);
+      strip.rotation.x = -Math.PI / 2 + this.groundPlaneTilt;
+      const holder = new THREE.Group();
+      holder.add(strip);
+      strip.rotation.z = Math.PI / 2;
+      holder.rotation.y = yaw + (i - 2) * 0.07;
+      holder.position.set(casterPos.x, casterPos.y + 0.04, casterPos.z + (i - 2) * 0.22);
+      holder.userData = { mat, strip, delay: i * 0.04 };
+      group.add(holder);
+      lines.push(holder);
+    }
+    const spikes = [];
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2 + 0.3;
+      const h = 0.9 + (i % 3) * 0.35;
+      const mat = new THREE.MeshBasicMaterial({
+        color: col3(THREE, i % 2 ? pal.primary : pal.secondary).multiplyScalar(1.3),
+        transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false,
+      });
+      const spike = new THREE.Mesh(new THREE.ConeGeometry(0.09, h, 4), mat);
+      const r = 0.55 + (i % 2) * 0.25;
+      spike.position.set(targetPos.x + Math.cos(a) * r, targetPos.y, targetPos.z + Math.sin(a) * r);
+      spike.rotation.z = -Math.cos(a) * 0.35;
+      spike.rotation.x = Math.sin(a) * 0.35;
+      spike.userData = { mat, h, delay: 0.28 + i * 0.025 };
+      group.add(spike);
+      spikes.push(spike);
+    }
+    this._arenaRune(targetPos, pal, 2.6, duration);
+    this.spawnLight(new THREE.Vector3(targetPos.x, targetPos.y + 0.8, targetPos.z), pal.glow, 9, duration);
+    this.mood.activeElement = "mycelium";
+    this._addEffect(group, duration, (age, dur) => {
+      const p = age / dur;
+      const fade = p > 0.75 ? (1 - p) / 0.25 : 1;
+      for (const l of lines) {
+        const g = Math.min(1, Math.max(0, (p - l.userData.delay) / 0.28));
+        const st = l.userData.strip;
+        st.scale.y = Math.max(0.001, len * g);
+        st.position.z = (len * g) / 2;
+        l.userData.mat.uniforms.uTime.value = this.time;
+        l.userData.mat.uniforms.uOpacity.value = fade * (p > 0.55 ? Math.max(0, 1 - (p - 0.55) / 0.2) : 1);
+      }
+      for (const s of spikes) {
+        const g = Math.min(1, Math.max(0, (p - s.userData.delay) / 0.12));
+        const e = g < 1 ? 1 - Math.pow(1 - g, 3) : 1;
+        s.scale.set(1, Math.max(0.001, e * fade), 1);
+        s.position.y = targetPos.y + (s.userData.h * e * fade) / 2;
+        s.userData.mat.opacity = 0.95 * fade;
+      }
+    });
+  }
+
+  // Sleek vertical energy lance / pillar: tapered core spear + 2 rising spiral
+  // energy ribbons + sharp concentric ground rune rings.
+  _arenaPillar(targetPos, element = "divine", duration = 1.4, opts = {}) {
+    if (this.arenaMode) this._enforceLightColumnCap();
+    const THREE = this.THREE;
+    const pal = this._arenaPaletteFor(element);
+    const group = new THREE.Group();
+    group.position.set(targetPos.x, targetPos.y, targetPos.z);
+    const H = opts.height ?? 8.5;
+    const coreMat = createCrispBeamMaterial(THREE, pal);
+    const core = new THREE.Mesh(buildLanceGeometry(THREE, H, 0.34), coreMat);
+    core.rotation.x = Math.PI; // tip down toward the ground
+    core.position.y = H / 2;
+    const shellMat = createCrispBeamMaterial(THREE, { ...pal, primary: pal.secondary, secondary: pal.primary, core: pal.rim });
+    const shell = new THREE.Mesh(buildLanceGeometry(THREE, H, 0.62), shellMat);
+    shell.rotation.x = Math.PI;
+    shell.position.y = H / 2;
+    group.add(core, shell);
+
+    const ribbons = [];
+    for (let h = 0; h < 2; h++) {
+      const pts = [];
+      for (let i = 0; i <= 48; i++) {
+        const t = i / 48;
+        const a = t * Math.PI * 4.0 + h * Math.PI;
+        const rad = 0.55 + t * 0.35;
+        pts.push(new THREE.Vector3(Math.cos(a) * rad, t * 6.0, Math.sin(a) * rad));
+      }
+      const m = createCrispBladeMaterial(THREE, pal);
+      ribbons.push(m);
+      group.add(new THREE.Mesh(buildRibbonGeometry(THREE, pts, 0.12), m));
+    }
+    this._arenaRune(targetPos, pal, 4.6, duration);
+    this._arenaRing(targetPos, pal, 3.8, 0.5, 0.05);
+    this._arenaStar(new THREE.Vector3(targetPos.x, targetPos.y + 0.9, targetPos.z), pal, 2.6, 0.26, 8);
+    this._arenaNeedles(new THREE.Vector3(targetPos.x, targetPos.y + 0.3, targetPos.z), pal, 22, { upBias: 3, speed: 8 });
+    this.spawnLight(new THREE.Vector3(targetPos.x, targetPos.y + 2.2, targetPos.z), pal.glow, 11, duration, 0.15);
+    if (opts.darken) {
+      this.mood.skyDarkenTarget = 0.7;
+      this.mood.cameraZoomBias = 0.35;
+    }
+    this.mood.cameraShake = Math.max(this.mood.cameraShake, 0.4);
+    this.mood.activeElement = element;
+    this.mood.runePulse = 1.0;
+
+    this._addEffect(group, duration, (age, dur) => {
+      const p = age / dur;
+      const drop = Math.min(1, p / 0.08);
+      const fade = p > 0.6 ? Math.pow(1 - (p - 0.6) / 0.4, 1.3) : 1;
+      const w = p < 0.2 ? 0.4 + (p / 0.2) * 0.8 : 1.2 - ((p - 0.2) / 0.8) * 0.9;
+      core.scale.set(w, drop, w);
+      shell.scale.set(w, drop, w);
+      core.position.y = (H * drop) / 2;
+      shell.position.y = (H * drop) / 2;
+      coreMat.uniforms.uTime.value = this.time;
+      coreMat.uniforms.uOpacity.value = fade;
+      shellMat.uniforms.uTime.value = this.time;
+      shellMat.uniforms.uOpacity.value = fade * 0.55;
+      group.rotation.y = age * 2.2;
+      for (const m of ribbons) m.uniforms.uOpacity.value = fade * 0.95;
+      if (opts.darken && p > 0.7) this.mood.skyDarkenTarget = 0;
+    }, { isLightColumn: true });
+  }
+
+  // Crisp faceted energy bolts with tapered ribbon trails (arcane barrage /
+  // generated projectile moves). Bolts fly straight from sigil to target.
+  _arenaBolts(casterPos, targetPos, element = "arcane", duration = 1.0, count = 3) {
+    const THREE = this.THREE;
+    const pal = this._arenaPaletteFor(element);
+    const group = new THREE.Group();
+    const bolts = [];
+    const mats = [];
+    const dir = new THREE.Vector3().subVectors(targetPos, casterPos);
+    dir.y = 0;
+    if (dir.lengthSq() < 1e-4) dir.set(1, 0, 0);
+    dir.normalize();
+    for (let i = 0; i < count; i++) {
+      const start = new THREE.Vector3(casterPos.x + dir.x * 0.4, casterPos.y + 0.75 + i * 0.32, casterPos.z + (i - (count - 1) / 2) * 0.35);
+      const end = new THREE.Vector3(targetPos.x, targetPos.y + 0.85, targetPos.z + (i - (count - 1) / 2) * 0.12);
+      const bolt = new THREE.Group();
+      const headMat = new THREE.MeshBasicMaterial({ color: col3(THREE, pal.core).multiplyScalar(1.4), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
+      const head = new THREE.Mesh(new THREE.OctahedronGeometry(0.13, 0), headMat);
+      head.scale.set(2.4, 0.8, 0.8);
+      const bodyMat = new THREE.MeshBasicMaterial({ color: col3(THREE, pal.primary).multiplyScalar(1.35), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
+      const body = new THREE.Mesh(new THREE.OctahedronGeometry(0.1, 0), bodyMat);
+      body.scale.set(1.6, 1.1, 1.1);
+      body.position.x = -0.22;
+      bolt.add(head, body);
+      const d = new THREE.Vector3().subVectors(end, start).normalize();
+      bolt.quaternion.setFromUnitVectors(new THREE.Vector3(1, 0, 0), d);
+      bolt.userData = { start, end, delay: i * 0.1, hit: false };
+      group.add(bolt);
+      bolts.push(bolt);
+
+      const pts = [];
+      for (let k = 0; k <= 10; k++) pts.push(new THREE.Vector3().lerpVectors(start, end, k / 10));
+      const rMat = createCrispBeamMaterial(THREE, pal);
+      mats.push(rMat);
+      const rib = new THREE.Mesh(buildRibbonGeometry(THREE, pts, 0.07), rMat);
+      rib.userData.delay = i * 0.1;
+      group.add(rib);
+    }
+    this.spawnLight(new THREE.Vector3(targetPos.x, targetPos.y + 1.0, targetPos.z), pal.glow, 9, duration);
+    this.mood.activeElement = element;
+    this._addEffect(group, duration, (age, dur) => {
+      const p = age / dur;
+      for (const b of bolts) {
+        const t = Math.min(1, Math.max(0, (age - b.userData.delay) / (dur * 0.42)));
+        b.position.lerpVectors(b.userData.start, b.userData.end, t);
+        b.visible = t > 0 && t < 1;
+        if (t >= 1 && !b.userData.hit) {
+          b.userData.hit = true;
+          this._arenaStar(b.userData.end, pal, 1.6, 0.2, 4, Math.random());
+          this._arenaNeedles(b.userData.end, pal, 8, { speed: 6 });
+        }
+      }
+      for (const m of mats) {
+        m.uniforms.uTime.value = this.time;
+        m.uniforms.uOpacity.value = Math.pow(1 - p, 1.4) * 0.9;
+      }
+    });
+  }
+
+  // Crisp ignition impact: star flash, dual rings, radial needles (no fireball
+  // sphere, no smoke torus).
+  _arenaIgnition(targetPos, duration = 0.9) {
+    const THREE = this.THREE;
+    const pal = this._arenaPaletteFor("fire");
+    const c = new THREE.Vector3(targetPos.x, targetPos.y + 0.9, targetPos.z);
+    this._arenaStar(c, pal, 3.2, 0.26, 8, Math.random());
+    this._arenaStar(c, pal, 2.2, 0.2, 4, 0.2);
+    this._arenaRing(c, pal, 3.6, 0.42, 0, true);
+    this._arenaRing(targetPos, pal, 4.0, 0.55, 0.06);
+    this._spawnGroundCrack(targetPos, "fire", 2.6, 1.4);
+    this._arenaNeedles(c, pal, 30, { speed: 10 });
+    this.spawnLight(c, pal.glow, 16, 0.6, 0.3);
+    this.mood.activeElement = "fire";
+    this.mood.cameraShake = Math.max(this.mood.cameraShake, 0.45);
+  }
+
+  // ---- Ballistic arrows -----------------------------------------------------
+  _arrowPalette() {
+    return this._arenaCastPalette || ARENA_VFX_PALETTES[1];
+  }
+
+  _buildArrowMesh(pal) {
+    const THREE = this.THREE;
+    const g = new THREE.Group();
+    // Local +X is the arrow's forward direction.
+    const shaftMat = new THREE.MeshBasicMaterial({ color: col3(THREE, pal.primary).multiplyScalar(1.35), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
+    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.8, 6), shaftMat);
+    shaft.rotation.z = -Math.PI / 2;
+    shaft.position.x = -0.1;
+    const headMat = new THREE.MeshBasicMaterial({ color: col3(THREE, pal.core).multiplyScalar(1.45), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
+    const head = new THREE.Mesh(new THREE.ConeGeometry(0.075, 0.26, 4), headMat);
+    head.rotation.z = -Math.PI / 2;
+    head.position.x = 0.4;
+    const fletchMat = new THREE.MeshBasicMaterial({ color: col3(THREE, pal.secondary).multiplyScalar(1.35), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+    const fletch = new THREE.Mesh(buildDiamondGeometry(THREE, 0.12, 0.26), fletchMat);
+    fletch.rotation.z = Math.PI / 2;
+    fletch.position.x = -0.46;
+    g.add(shaft, shaft.clone(), head, fletch);
+    g.children[1].rotation.x = Math.PI / 2;
+    return g;
+  }
+
+  _orientArrow(obj, vx, vy) {
+    // world direction: x right, runtime y downward => world y = -vy
+    const ang = Math.atan2(-vy, vx);
+    obj.rotation.set(0, 0, ang);
+  }
+
+  _syncArenaArrows() {
+    if (!this.arenaMode) return;
+    const THREE = this.THREE;
+    const rt = this._runtime;
+    if (!this._arrowViews) this._arrowViews = new Map();
+    if (!rt || !Array.isArray(rt.projectiles)) return;
+    const live = new Set();
+    for (const p of rt.projectiles) {
+      if (!p.arrow) continue;
+      live.add(p.id);
+      let v = this._arrowViews.get(p.id);
+      const pos = this.mapCoord(p.x, p.y, p.ownerId);
+      if (!v) {
+        const pal = this._arrowPalette();
+        const mesh = this._buildArrowMesh(pal);
+        this.root.add(mesh);
+        v = { mesh, pal, trail: [], ownerId: p.ownerId, ribbon: null, ribbonMat: null };
+        this._arrowViews.set(p.id, v);
+      }
+      v.mesh.position.copy(pos);
+      this._orientArrow(v.mesh, p.vx, p.vy);
+      v.last = { x: p.x, y: p.y, vx: p.vx, vy: p.vy };
+      v.trail.push(pos.clone());
+      if (v.trail.length > 9) v.trail.shift();
+      if (v.trail.length >= 3) {
+        if (v.ribbon) {
+          this.root.remove(v.ribbon);
+          v.ribbon.geometry.dispose();
+        } else {
+          v.ribbonMat = createCrispBeamMaterial(THREE, v.pal);
+        }
+        v.ribbon = new THREE.Mesh(buildRibbonGeometry(THREE, v.trail, 0.06), v.ribbonMat);
+        this.root.add(v.ribbon);
+      }
+    }
+    for (const [id, v] of this._arrowViews) {
+      if (live.has(id)) continue;
+      this._arrowViews.delete(id);
+      this.root.remove(v.mesh);
+      if (v.ribbon) {
+        this.root.remove(v.ribbon);
+        v.ribbon.geometry.dispose();
+        v.ribbonMat?.dispose();
+      }
+      const end = v.end;
+      const L = v.last;
+      if (end && end.grounded && L) {
+        // Stick into the ground/platform, oriented along the impact velocity.
+        const stuck = this._buildArrowMesh(v.pal);
+        stuck.position.copy(this.mapCoord(end.x, end.y, v.ownerId));
+        this._orientArrow(stuck, end.vx ?? L.vx, end.vy ?? L.vy);
+        this._addEffect(stuck, 1.4, (age, dur) => {
+          const fade = age / dur > 0.7 ? (1 - age / dur) / 0.3 : 1;
+          stuck.traverse((o) => { if (o.material) { o.material.transparent = true; o.material.opacity = fade; } });
+        });
+        this._arenaNeedles(stuck.position, v.pal, 6, { speed: 4, upBias: 2 });
+      } else if (L) {
+        const hp = this.mapCoord(L.x, L.y, v.ownerId);
+        this._arenaStar(hp, v.pal, 1.3, 0.18, 4, Math.random());
+        this._arenaNeedles(hp, v.pal, 6, { speed: 5 });
+      }
+      v.mesh.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); });
+    }
+  }
+
   // ============================================================================
   // EVENT DISPATCHER (Driven strictly by CombatRuntime events)
   // ============================================================================
   handleEvent(ev, runtime) {
     if (!this.vfxEnabled) return;
+    if (ev.type === "projectileEnd" && this.arenaMode && this._arrowViews) {
+      const v = this._arrowViews.get(ev.projectileId);
+      if (v) v.end = { grounded: Boolean(ev.grounded), hit: Boolean(ev.hit), vx: ev.vx, vy: ev.vy };
+      return;
+    }
+    return this._withArenaPalette(() => this._handleEventInner(ev, runtime));
+  }
+
+  _handleEventInner(ev, runtime) {
     const THREE = this.THREE;
     const fighter = runtime.fighters.get(ev.fighterId || ev.attackerId);
     const casterPos = fighter ? this.mapCoord(fighter.x, fighter.y, fighter.id) : new THREE.Vector3(0, 0, 0);
@@ -1971,6 +2838,7 @@ ${fs}`;
       }
       const styleIdx = fighter?.characterId === "rangerHero" ? 1.0 : fighter?.characterId === "arcaneSage" ? 2.0 : 0.0;
       const pal = getPalette(elem);
+      if (this.arenaMode) this._rollArenaCastPalette();
       this.weaponTrails.set(ev.fighterId, {
         points: [],
         mesh: null,
@@ -1999,19 +2867,19 @@ ${fs}`;
       const elem = move?.element || "physical";
 
       switch (cue) {
-        case "divine_smite":          this._fxDivineSmite(casterPos, targetPos); break;
+        case "divine_smite":          if (this.arenaMode) this._arenaPillar(targetPos, "divine", 1.45, { darken: true }); else this._fxDivineSmite(casterPos, targetPos); break;
         case "gravity_well":          this._fxGravityWell(targetPos); break;
-        case "arcane_bolt_barrage":   this._fxArcaneBoltBarrage(casterPos, targetPos); break;
+        case "arcane_bolt_barrage":   if (this.arenaMode) this._arenaBolts(casterPos, targetPos, "arcane", 1.0, 3); else this._fxArcaneBoltBarrage(casterPos, targetPos); break;
         case "rune_circle_summon":    this._fxRuneCircleSummon(targetPos); break;
         case "meteor_call":           this._fxMeteorCall(targetPos); break;
-        case "mycelium_root_snare":   this._fxMyceliumRootSnare(casterPos, targetPos); break;
-        case "spore_cloud_burst":     this._fxSporeCloudBurst(casterPos, targetPos); break;
-        case "piercing_arrow_volley": this._fxPiercingArrowVolley(casterPos, targetPos); break;
+        case "mycelium_root_snare":   if (this.arenaMode) this._arenaRootSnare(casterPos, targetPos); else this._fxMyceliumRootSnare(casterPos, targetPos); break;
+        case "spore_cloud_burst":     if (this.arenaMode) this._arenaShardBurst(casterPos, targetPos, "mycelium"); else this._fxSporeCloudBurst(casterPos, targetPos); break;
+        case "piercing_arrow_volley": if (this.arenaMode) { this._arenaStar(new THREE.Vector3(casterPos.x + (fighter?.facing || 1) * 0.5, casterPos.y + 0.95, casterPos.z), this._arrowPalette(), 1.0, 0.2, 4); } else this._fxPiercingArrowVolley(casterPos, targetPos); break;
         case "overgrowth":            this._fxOvergrowth(targetPos); break;
-        case "flame_whirl":           this._fxFlameWhirl(casterPos); break;
+        case "flame_whirl":           if (this.arenaMode) this._arenaCyclone(casterPos, "fire", 1.55); else this._fxFlameWhirl(casterPos); break;
         case "ice_shatter":           this._fxIceShatter(targetPos); break;
         case "chain_lightning":       this._fxChainLightning(casterPos, this._getAllEnemyPositions(runtime, fighter?.id)); break;
-        case "ignition_explosion":    this._fxIgnitionExplosion(targetPos); break;
+        case "ignition_explosion":    if (this.arenaMode) this._arenaIgnition(targetPos); else this._fxIgnitionExplosion(targetPos); break;
         case "heal_spores":           this._fxHealSpores(casterPos); break;
         case "defeat_dissolve":       this._fxDefeatDissolve(targetPos, elem); break;
         case "shield_bash_shockwave":
@@ -2024,13 +2892,19 @@ ${fs}`;
           // Procedural / generated moves get rich elemental + primitive 3D VFX!
           const atk = move?.primitives?.attack?.[0];
           const beh = move?.primitives?.behavior?.[0];
-          if (elem === "fire") this._fxFlameWhirl(targetPos, 1.15);
+          if (elem === "fire") { if (this.arenaMode) this._arenaCyclone(targetPos, "fire", 1.15); else this._fxFlameWhirl(targetPos, 1.15); }
           else if (elem === "gravity") this._fxGravityWell(targetPos, 1.25);
           else if (elem === "ice") this._fxIceShatter(targetPos, 1.2);
           else if (elem === "lightning") this._fxChainLightning(casterPos, this._getAllEnemyPositions(runtime, fighter?.id), 0.75);
-          else if (elem === "mycelium") this._fxMyceliumRootSnare(casterPos, targetPos, 1.3);
+          else if (elem === "mycelium") { if (this.arenaMode) this._arenaRootSnare(casterPos, targetPos, 1.3); else this._fxMyceliumRootSnare(casterPos, targetPos, 1.3); }
           else if (atk === "radialBurst" || beh === "summon") this._fxRuneCircleSummon(targetPos, 1.35);
-          else if (atk === "projectile") this._fxArcaneBoltBarrage(casterPos, targetPos, 0.95);
+          else if (atk === "projectile") {
+            const mv = move;
+            const isArrow = /arrow|thorn[_ -]?shot|bow/.test(`${mv?.id || ""} ${mv?.name || ""}`.toLowerCase()) || (mv?.weaponId === "longbow" && String(mv?.id || "").startsWith("gen_"));
+            if (this.arenaMode && isArrow) this._arenaStar(new THREE.Vector3(casterPos.x + (fighter?.facing || 1) * 0.5, casterPos.y + 0.95, casterPos.z), this._arrowPalette(), 1.0, 0.2, 4);
+            else if (this.arenaMode) this._arenaBolts(casterPos, targetPos, elem, 0.95, 3);
+            else this._fxArcaneBoltBarrage(casterPos, targetPos, 0.95);
+          }
           else {
             this._spawnShockwave(targetPos, elem, 2.4, 0.5, 0.05);
             this.spawnLight(new THREE.Vector3(targetPos.x, 1.0, targetPos.z), getPalette(elem).glow, 11.0, 0.55);
@@ -2101,7 +2975,8 @@ ${fs}`;
     }
 
     if (ev.type === "ignition") {
-      this._fxIgnitionExplosion(this.mapCoord(ev.x ?? 350, ev.y ?? 270, ev.targetId), 1.1);
+      if (this.arenaMode) this._arenaIgnition(this.mapCoord(ev.x ?? 350, ev.y ?? 270, ev.targetId), 0.9);
+      else this._fxIgnitionExplosion(this.mapCoord(ev.x ?? 350, ev.y ?? 270, ev.targetId), 1.1);
     }
 
     if (ev.type === "chainJump") {
@@ -2125,6 +3000,11 @@ ${fs}`;
   // ============================================================================
   update(dt) {
     if (!this.vfxEnabled) return;
+    this._syncArenaArrows();
+    return this._withArenaPalette(() => this._updateInner(dt));
+  }
+
+  _updateInner(dt) {
     const scale = this.vfxTimeScale;
     if (!(scale > 0) || scale === 1) {
       this._advance(dt);
