@@ -73,6 +73,16 @@ export function testShapeHit(originX, originY, facing, shape, tx, ty, targetRadi
   return false;
 }
 
+// Arrow-type projectiles: ballistic, gravity-affected shots.
+export const ARROW_GRAVITY = 150; // px/s^2, runtime y grows downward
+export function isArrowProjectileMove(move, attacker = null) {
+  if (!move?.rules?.projectile) return false;
+  const text = `${move.id || ""} ${move.name || ""}`.toLowerCase();
+  if (/arrow|thorn[_ -]?shot|bow/.test(text)) return true;
+  const weaponId = move.weaponId || attacker?.weaponId || "";
+  return weaponId === "longbow" && String(move.id || "").startsWith("gen_");
+}
+
 export class CombatRuntime {
   constructor(options = {}) {
     this.bounds = options.bounds || { minX: 60, maxX: 860, groundY: 290 };
@@ -642,9 +652,21 @@ export class CombatRuntime {
         lifeMs: 1400,
         hitTargets: new Set(),
       };
+      // Arrow-type shots (longbow / arrow / thorn-shot moves) fly ballistically:
+      // launched straight across, no homing, pulled down by gravity until they
+      // hit a fighter or stick into the ground.
+      if (isArrowProjectileMove(move, attacker)) {
+        proj.arrow = true;
+        proj.homing = 0;
+        proj.vx = speed * attacker.facing;
+        proj.vy = count === 1 ? 0 : offsetAngle * speed * 0.35;
+        proj.gravity = ARROW_GRAVITY;
+        proj.lifeMs = 2600;
+      }
       this.projectiles.push(proj);
       this.emit("projectileSpawn", {
         projectileId: proj.id,
+        arrow: Boolean(proj.arrow),
         fighterId: attacker.id,
         character: attacker.characterId,
         moveId: move.id,
@@ -673,8 +695,14 @@ export class CombatRuntime {
           p.vy += (dvy - p.vy) * k;
         }
       }
+      if (p.arrow && p.gravity) p.vy += p.gravity * dtSec;
       p.x += p.vx * dtSec;
       p.y += p.vy * dtSec;
+      let grounded = false;
+      if (p.arrow && p.y >= this.bounds.groundY) {
+        p.y = this.bounds.groundY;
+        grounded = true;
+      }
 
       const attacker = this.fighters.get(p.ownerId);
       let consumed = false;
@@ -694,7 +722,20 @@ export class CombatRuntime {
           }
         }
       }
-      if (consumed || p.lifeMs <= 0 || p.x < this.bounds.minX - 60 || p.x > this.bounds.maxX + 60) {
+      if (consumed || grounded || p.lifeMs <= 0 || p.x < this.bounds.minX - 60 || p.x > this.bounds.maxX + 60) {
+        if (p.arrow) {
+          this.emit("projectileEnd", {
+            projectileId: p.id,
+            fighterId: p.ownerId,
+            moveId: p.move?.id,
+            x: p.x,
+            y: p.y,
+            vx: p.vx,
+            vy: p.vy,
+            grounded,
+            hit: consumed,
+          });
+        }
         this.projectiles.splice(i, 1);
       }
     }
