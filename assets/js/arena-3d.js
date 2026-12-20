@@ -794,6 +794,23 @@ function createArenaRibbonStage() {
       const spinDir = f.launchSpinDir || (f.vx >= 0 ? 1 : -1);
       tiltZ = -spinDir * f.koTimer * 11.5;
       tiltX = f.koTimer * 5.2;
+    } else if (isRingSmashState(f.koState)) {
+      const sm = f.smash;
+      if (sm) {
+        if (f.koState === "smash_fly") {
+          // Rapid chaotic tumble that accelerates toward the viewer.
+          const t = f.koTimer;
+          tiltZ = sm.spinDir * (t * 9 + t * t * 26);
+          tiltX = t * t * 30 * sm.spinDir;
+          rec.pivot.rotation.y = rec.facingYaw + sm.spinDir * t * 7;
+        } else {
+          // Pressed flat against the glass at a funny dramatic angle.
+          const drag = f.koState === "smash_slide" ? Math.min(1, f.koTimer / RING_SMASH_SLIDE_SEC) : 0;
+          tiltZ = sm.roll + Math.sin(sm.phaseT * 41) * (f.koState === "smash_splat" ? 0.025 : 0.012) + sm.rollSign * drag * 0.16;
+          tiltX = 0.06 + drag * 0.10;
+          rec.pivot.rotation.y = 0; // face the viewer head-on while splatted
+        }
+      }
     } else if (f.hitstun > 0.3) {
       tiltZ = (f.facing >= 0 ? 1 : -1) * (-0.16 * Math.min(1, f.hitstun));
     }
@@ -940,6 +957,16 @@ function createArenaRibbonStage() {
         const amp = 2.8 + holdP * 5.2;
         holdJitterX = Math.sin(f.koTimer * 68) * amp;
         holdJitterY = Math.cos(f.koTimer * 54) * (amp * 0.65);
+      }
+      if (f.smash && isRingSmashState(f.koState)) {
+        const sm = f.smash;
+        rec.pivot.scale.set(sc * sm.sx, sc * sm.sy, sc * sm.sz);
+        // Pulled toward the camera (ortho: size comes from scale) but kept far inside the near plane.
+        rec.pivot.position.set(f.x + sm.jx, -(f.y + sm.jy), sm.z);
+        stage.fighterDepthZ.set(f.id, sm.z);
+        depth += 1;
+        rec.drawn = true;
+        continue;
       }
       rec.pivot.scale.setScalar(sc);
       rec.pivot.position.set(f.x + lunge + holdJitterX, -(f.y - bob + holdJitterY), zPos);
@@ -1131,6 +1158,42 @@ let persistedSelectedId = null;
 const STAGE_W = 960;
 const STAGE_H = 520;
 const GRAVITY = 1320;
+
+// ---------------------------------------------------------------------------
+// RING SMASH KO (rare Smash-style Screen KO): the KO'd warrior is hurled straight
+// at the viewer, splats against an imaginary glass wall in front of the camera,
+// clings for a beat, then slides down off the bottom of the screen.
+// ---------------------------------------------------------------------------
+export const RING_SMASH_CHANCE = 0.20;
+export const RING_SMASH_DRAMATIC_CHANCE = 0.28; // lethal finishers / crits
+export const RING_SMASH_FLY_SEC = 0.38;
+export const RING_SMASH_SPLAT_SEC = 0.62;
+export const RING_SMASH_SLIDE_SEC = 1.12;
+export const RING_SMASH_SLIDE_CREEP_SEC = 0.3;
+export const RING_SMASH_TOTAL_SEC = RING_SMASH_FLY_SEC + RING_SMASH_SPLAT_SEC + RING_SMASH_SLIDE_SEC;
+const RING_SMASH_STATES = new Set(["smash_fly", "smash_splat", "smash_slide"]);
+export function isRingSmashState(state) {
+  return RING_SMASH_STATES.has(state);
+}
+export function rollRingSmash(dramatic = false, rng = Math.random) {
+  return rng() < (dramatic ? RING_SMASH_DRAMATIC_CHANCE : RING_SMASH_CHANCE);
+}
+// Slide progress 0..1: slow squeaky creep for the first ~0.3s, then gravity acceleration.
+export function ringSmashSlideProgress(t, dur = RING_SMASH_SLIDE_SEC) {
+  const creep = RING_SMASH_SLIDE_CREEP_SEC;
+  const creepShare = 0.035;
+  if (t <= 0) return 0;
+  if (t < creep) {
+    const u = t / creep;
+    return creepShare * u * u;
+  }
+  // Continue from the creep's exit speed and accelerate under gravity to reach 1 at dur.
+  const span = Math.max(0.05, dur - creep);
+  const v0 = (2 * creepShare) / creep;
+  const tau = Math.min(span, t - creep);
+  const g = (2 * (1 - creepShare - v0 * span)) / (span * span);
+  return Math.min(1, creepShare + v0 * tau + 0.5 * g * tau * tau);
+}
 const TOP_N = 10;
 
 const PLATFORMS = [
@@ -1503,7 +1566,9 @@ export function renderAttentionArenaSection({
     if (koAbility) ribbonStage.triggerAbilityVfx(f, f, koAbility, fighters, { isFinishingKo: true });
     const nearEdge = f.x < 260 || f.x > STAGE_W - 260;
     const useRingOut = nearEdge || (f.rank % 2 === 0);
-    if (useRingOut) {
+    if (useRingOut && maybeStartRingSmash(f, false)) {
+      // rare Ring Smash instead of a normal ring-out
+    } else if (useRingOut) {
       f.koState = "launched";
       f.koTimer = 0;
       f.onGround = false;
@@ -1519,6 +1584,298 @@ export function renderAttentionArenaSection({
       f.vy = -120;
       spawnParticles(f.x, f.y - 34, "#f87171", 22, 260);
       spawnParticles(f.x, f.y - 34, "#fde047", 12, 200);
+    }
+  }
+
+  // =========================================================================
+  // RING SMASH KO — rocket at the viewer, splat on the imaginary glass, slide down
+  // =========================================================================
+  const ringSmashFx = []; // 2D overlay screen-impact cracks + slide streaks
+  let ringSmashFxLastTs = 0;
+  function ringSmashFxDt() {
+    const t = performance.now();
+    const d = ringSmashFxLastTs ? (t - ringSmashFxLastTs) / 1000 : 1 / 60;
+    ringSmashFxLastTs = t;
+    return reduced ? 0 : Math.min(0.05, Math.max(0, d));
+  }
+  const RING_SMASH_FRONT_Z = 2400; // camera sits at z=3000, near plane 1 -> always safe
+
+  function smashBodyHeight(f) {
+    const rankScale = f.rank === 1 ? 1.12 : (f.rank <= 3 ? 0.96 : 0.84);
+    return Math.round(78 * rankScale) * 0.80;
+  }
+
+  function startRingSmash(f) {
+    const h = smashBodyHeight(f);
+    const mul = 2.4 + Math.random() * 0.8; // ~2.4x-3.2x apparent size at the glass
+    const rollSign = Math.random() < 0.5 ? -1 : 1;
+    const roll = rollSign * (12 + Math.random() * 16) * Math.PI / 180;
+    // Target: slightly randomized spot near center-mid screen; feet placed so the enlarged
+    // body centre lands around mid screen.
+    const targetX = STAGE_W * 0.5 + (Math.random() - 0.5) * 150;
+    const centerY = STAGE_H * 0.44 + (Math.random() - 0.5) * 50;
+    const targetY = centerY + h * mul * 0.5;
+    f.smash = {
+      startX: f.x,
+      startY: f.y,
+      targetX,
+      targetY,
+      mul,
+      roll,
+      rollSign,
+      spinDir: Math.random() < 0.5 ? -1 : 1,
+      bodyH: h,
+      sx: 1, sy: 1, sz: 1,
+      jx: 0, jy: 0,
+      z: 0,
+      phaseT: 0,
+      slideFromY: targetY,
+      slideDist: 0,
+      seed: Math.random() * 1000,
+    };
+    f.koState = "smash_fly";
+    f.koTimer = 0;
+    f.onGround = false;
+    f.vx = 0;
+    f.vy = 0;
+    f.hitFlash = 0.2;
+    if (activeClash && activeClash.loserId === f.id) {
+      activeClash.minEndElapsed = Math.max(activeClash.minEndElapsed || 1.7, activeClash.elapsed + RING_SMASH_TOTAL_SEC + 0.3);
+    }
+    hudDirtyAt = 0;
+  }
+
+  // Ring-out launches rarely become a Ring Smash instead.
+  function maybeStartRingSmash(f, dramatic) {
+    if (!rollRingSmash(dramatic)) return false;
+    startRingSmash(f);
+    return true;
+  }
+
+  function smashImpact(f) {
+    const sm = f.smash;
+    const cx = sm.targetX;
+    const cy = sm.targetY - sm.bodyH * sm.mul * 0.5;
+    // Deterministic jagged crack geometry (generated once, drawn every frame).
+    const rnd = (() => { let a = Math.floor(sm.seed * 7919) + 17; return () => { a = (a * 16807) % 2147483647; return a / 2147483647; }; })();
+    const rays = [];
+    const rayCount = 11;
+    for (let i = 0; i < rayCount; i += 1) {
+      const ang = (i / rayCount) * Math.PI * 2 + (rnd() - 0.5) * 0.4;
+      const len = 70 + rnd() * 120;
+      const pts = [[0, 0]];
+      let a = ang;
+      const segs = 3 + Math.floor(rnd() * 3);
+      for (let k = 1; k <= segs; k += 1) {
+        a += (rnd() - 0.5) * 0.35;
+        const r = (len * k) / segs;
+        pts.push([Math.cos(a) * r, Math.sin(a) * r]);
+      }
+      const branch = rnd() > 0.35 ? { at: 1 + Math.floor(rnd() * (segs - 1)), ang: a + (rnd() < 0.5 ? -1 : 1) * (0.5 + rnd() * 0.4), len: 18 + rnd() * 34 } : null;
+      rays.push({ pts, branch });
+    }
+    const shards = [];
+    for (let i = 0; i < 16; i += 1) {
+      shards.push({ ang: rnd() * Math.PI * 2, dist: 14 + rnd() * 40, spd: 60 + rnd() * 160, size: 2 + rnd() * 4, rot: rnd() * Math.PI });
+    }
+    ringSmashFx.push({ x: cx, y: cy, t: 0, slideT: -1, slideFromY: cy, slideY: cy, streaks: [], seed: sm.seed, rays, shards, done: false });
+    f.smashFx = ringSmashFx[ringSmashFx.length - 1];
+    shakeTime = Math.max(shakeTime, 0.42);
+    shakeAmp = Math.max(shakeAmp, 17);
+    hitFreeze = Math.max(hitFreeze, 0.075); // brief dramatic impact hitstop
+  }
+
+  function finishKoFighter(f) {
+    f.koState = "gone";
+    f.smash = null;
+    fighters.delete(f.id);
+    const card = cardEls.get(f.id);
+    if (card) { card.root.remove(); cardEls.delete(f.id); }
+    syncFightersFromSession();
+    renderSmashHud();
+  }
+
+  // Returns true while the fighter is in a ring-smash phase (caller should skip normal AI).
+  function stepRingSmash(f, dt) {
+    const sm = f.smash;
+    if (!sm) { finishKoFighter(f); return true; }
+    f.koTimer += dt;
+    sm.phaseT += dt;
+    if (f.koState === "smash_fly") {
+      const t = Math.min(1, f.koTimer / RING_SMASH_FLY_SEC);
+      const e = t * t * t; // ease-in cubic: missile-like final approach
+      f.x = sm.startX + (sm.targetX - sm.startX) * e;
+      f.y = sm.startY + (sm.targetY - sm.startY) * e;
+      const grow = 1 + (sm.mul - 1) * (t * t * 0.65 + t * 0.35);
+      sm.sx = grow * (1 - 0.06 * e);
+      sm.sy = grow * (1 + 0.10 * e); // slight stretch along flight
+      sm.sz = grow;
+      sm.z = RING_SMASH_FRONT_Z * e;
+      sm.jx = Math.sin(f.koTimer * 70) * 2.2 * t;
+      sm.jy = Math.cos(f.koTimer * 63) * 1.8 * t;
+      if (f.koTimer >= RING_SMASH_FLY_SEC) {
+        f.x = sm.targetX;
+        f.y = sm.targetY;
+        f.koState = "smash_splat";
+        f.koTimer = 0;
+        sm.phaseT = 0;
+        smashImpact(f);
+      }
+      return true;
+    }
+    if (f.koState === "smash_splat") {
+      const p = f.koTimer;
+      f.x = sm.targetX;
+      // gravity sag: the squashed body droops a touch before losing grip
+      const sag = 5 * Math.min(1, p / RING_SMASH_SPLAT_SEC);
+      f.y = sm.targetY + sag;
+      const elastic = Math.exp(-p * 6.5) * Math.cos(p * 24);
+      const spread = 1.12 + 0.10 * elastic; // 1.22 -> 1.12 damped bounce
+      // Squashed flat against the glass: wider and shorter, with a damped elastic rebound.
+      sm.sx = sm.mul * (spread + 0.14);
+      sm.sy = sm.mul * (0.84 + 0.10 * elastic * 0.8 - 0.03 * Math.min(1, p / RING_SMASH_SPLAT_SEC));
+      sm.sz = sm.mul * (0.26 + 0.10 * (1 - Math.exp(-p * 9)));
+      sm.z = RING_SMASH_FRONT_Z;
+      const tremor = p < 0.18 ? (1 - p / 0.18) * 3.2 : 0.7;
+      sm.jx = Math.sin(p * 83) * tremor;
+      sm.jy = Math.cos(p * 71) * tremor * 0.6;
+      if (p >= RING_SMASH_SPLAT_SEC) {
+        f.koState = "smash_slide";
+        f.koTimer = 0;
+        sm.phaseT = 0;
+        sm.slideFromY = f.y;
+        // Enough travel to carry the enlarged body fully below the bottom edge.
+        sm.slideDist = (STAGE_H + sm.bodyH * sm.mul * 1.15) - f.y;
+        if (f.smashFx) { f.smashFx.slideT = 0; f.smashFx.slideFromY = f.y - sm.bodyH * sm.mul * 0.5; }
+      }
+      return true;
+    }
+    // smash_slide
+    const prog = ringSmashSlideProgress(f.koTimer);
+    f.x = sm.targetX + Math.sin(f.koTimer * 9) * 1.2;
+    f.y = sm.slideFromY + sm.slideDist * prog;
+    sm.sx = sm.mul * 1.22;
+    sm.sy = sm.mul * (0.84 + 0.12 * prog); // stays squashed, smears slightly as it slips
+    sm.sz = sm.mul * 0.34;
+    sm.z = RING_SMASH_FRONT_Z;
+    sm.jx = 0;
+    sm.jy = 0;
+    if (f.smashFx) {
+      f.smashFx.slideT = f.koTimer;
+      f.smashFx.slideY = f.y - sm.bodyH * sm.mul * 0.5;
+    }
+    const topOfBody = f.y - sm.bodyH * sm.mul * 1.1;
+    if (topOfBody > STAGE_H + 8 || f.koTimer > RING_SMASH_SLIDE_SEC + 0.25) {
+      if (f.smashFx) f.smashFx.done = true;
+      finishKoFighter(f);
+    }
+    return true;
+  }
+
+  function updateRingSmashFx(dt) {
+    for (let i = ringSmashFx.length - 1; i >= 0; i -= 1) {
+      const fx = ringSmashFx[i];
+      fx.t += dt;
+      if (fx.slideT >= 0) fx.slideT += 0; // advanced by the fighter step
+      if (fx.t > RING_SMASH_SPLAT_SEC + RING_SMASH_SLIDE_SEC + 0.6) ringSmashFx.splice(i, 1);
+    }
+  }
+
+  function drawRingSmashFx(g) {
+    for (const fx of ringSmashFx) {
+      const fade = clamp(1 - (fx.t - 0.35) / (RING_SMASH_SPLAT_SEC + RING_SMASH_SLIDE_SEC * 0.55), 0, 1);
+      if (fade <= 0) continue;
+      const flash = Math.exp(-fx.t * 9);
+      const grow = Math.min(1, fx.t / 0.07);
+      g.save();
+      g.translate(fx.x, fx.y);
+      g.lineCap = "round";
+      g.lineJoin = "round";
+      // Concentric impact rings (crisp, thin).
+      g.strokeStyle = "rgba(224, 242, 254, " + (0.75 * fade).toFixed(3) + ")";
+      g.lineWidth = 1.6;
+      g.beginPath();
+      g.arc(0, 0, (16 + 26 * grow) , 0, Math.PI * 2);
+      g.stroke();
+      g.strokeStyle = "rgba(186, 230, 253, " + (0.42 * fade).toFixed(3) + ")";
+      g.lineWidth = 1.0;
+      g.beginPath();
+      g.arc(0, 0, (34 + 60 * grow), 0, Math.PI * 2);
+      g.stroke();
+      // Spiderweb radial fractures with small branches.
+      for (const ray of fx.rays) {
+        g.beginPath();
+        ray.pts.forEach(([px, py], idx) => {
+          const x = px * grow, y = py * grow;
+          if (idx === 0) g.moveTo(x, y); else g.lineTo(x, y);
+        });
+        g.strokeStyle = "rgba(15, 23, 42, " + (0.22 * fade).toFixed(3) + ")";
+        g.lineWidth = 2.4;
+        g.stroke();
+        g.strokeStyle = "rgba(240, 249, 255, " + (0.82 * fade).toFixed(3) + ")";
+        g.lineWidth = 1.1;
+        g.stroke();
+        if (ray.branch) {
+          const [bx, by] = ray.pts[Math.min(ray.branch.at, ray.pts.length - 1)];
+          g.beginPath();
+          g.moveTo(bx * grow, by * grow);
+          g.lineTo((bx + Math.cos(ray.branch.ang) * ray.branch.len) * grow, (by + Math.sin(ray.branch.ang) * ray.branch.len) * grow);
+          g.strokeStyle = "rgba(224, 242, 254, " + (0.6 * fade).toFixed(3) + ")";
+          g.lineWidth = 0.9;
+          g.stroke();
+        }
+      }
+      // Tiny glass shards flicking outward on impact.
+      if (fx.t < 0.55) {
+        const sa = clamp(1 - fx.t / 0.55, 0, 1);
+        g.fillStyle = "rgba(224, 242, 254, " + (0.7 * sa).toFixed(3) + ")";
+        for (const sh of fx.shards) {
+          const d = sh.dist + sh.spd * fx.t;
+          g.save();
+          g.translate(Math.cos(sh.ang) * d, Math.sin(sh.ang) * d);
+          g.rotate(sh.rot + fx.t * 6);
+          g.beginPath();
+          g.moveTo(0, -sh.size);
+          g.lineTo(sh.size * 0.6, sh.size * 0.7);
+          g.lineTo(-sh.size * 0.6, sh.size * 0.5);
+          g.closePath();
+          g.fill();
+          g.restore();
+        }
+      }
+      // Brief controlled impact flash at the centre (small, never a whiteout).
+      if (flash > 0.02) {
+        g.fillStyle = "rgba(255, 255, 255, " + (0.45 * flash).toFixed(3) + ")";
+        g.beginPath();
+        g.arc(0, 0, 10 + 8 * flash, 0, Math.PI * 2);
+        g.fill();
+      }
+      g.restore();
+
+      // Slide streaks: translucent downward smear lines trailing behind the sliding body.
+      if (fx.slideT > 0.05) {
+        const travel = fx.slideY - fx.slideFromY;
+        if (travel > 4) {
+          g.save();
+          const streakFade = clamp(1 - Math.max(0, fx.slideT - RING_SMASH_SLIDE_SEC + 0.1) / 0.3, 0, 1);
+          for (let i = 0; i < 7; i += 1) {
+            const off = (i - 3) * 26 + Math.sin(fx.seed + i) * 6;
+            const x = fx.x + off;
+            const y1 = fx.slideFromY - 60 + (i % 3) * 14;
+            const y2 = Math.min(fx.slideY + 40, y1 + travel);
+            const grad = g.createLinearGradient(0, y1, 0, y2);
+            grad.addColorStop(0, "rgba(224, 242, 254, 0)");
+            grad.addColorStop(1, "rgba(224, 242, 254, " + (0.28 * streakFade).toFixed(3) + ")");
+            g.strokeStyle = grad;
+            g.lineWidth = i % 2 ? 1.2 : 2.0;
+            g.beginPath();
+            g.moveTo(x, y1);
+            g.lineTo(x, y2);
+            g.stroke();
+          }
+          g.restore();
+        }
+      }
     }
   }
 
@@ -2077,6 +2434,8 @@ export function renderAttentionArenaSection({
         if (activeClash && activeClash.loserId === defender.id) {
           activeClash.minEndElapsed = Math.max(activeClash.minEndElapsed || 1.7, activeClash.elapsed + schedule.holdDurationSec + 1.15);
         }
+      } else if (useRingOut && maybeStartRingSmash(defender, Boolean(isFinishingKo || isFinisher || isCrit))) {
+        // rare Ring Smash instead of a normal ring-out
       } else if (useRingOut) {
         defender.koState = "launched";
         defender.koTimer = 0;
@@ -2815,6 +3174,13 @@ export function renderAttentionArenaSection({
         const holdDur = f.finisherHoldDuration || 1.15;
         if (f.koTimer >= holdDur) {
           const throwDir = f.finisherThrowDir || (f.x < STAGE_W / 2 ? -1 : 1);
+          if (maybeStartRingSmash(f, true)) {
+            // Rare dramatic Ring Smash instead of the sideways ring-out throw.
+            shakeTime = Math.max(shakeTime, 0.2);
+            shakeAmp = Math.max(shakeAmp, 7);
+            hudDirtyAt = 0;
+            continue;
+          }
           f.koState = "launched";
           f.koTimer = 0;
           f.onGround = false;
@@ -2859,6 +3225,12 @@ export function renderAttentionArenaSection({
           syncFightersFromSession();
           renderSmashHud();
         }
+        continue;
+      }
+
+      // Ring Smash KO: fly at the viewer -> splat on the glass -> slide down.
+      if (isRingSmashState(f.koState)) {
+        stepRingSmash(f, dt);
         continue;
       }
 
@@ -3591,12 +3963,21 @@ export function renderAttentionArenaSection({
       const lunge = f.attackAnim > 0 ? f.facing * Math.sin((f.attackAnim / 0.24) * Math.PI) * 12 : 0;
       const tilt = f.koState === "launched"
         ? f.koTimer * 15
+        : f.koState === "smash_fly" && f.smash
+          ? f.smash.spinDir * f.koTimer * 14
+          : (f.koState === "smash_splat" || f.koState === "smash_slide") && f.smash
+            ? f.smash.roll
         : f.koState === "slain"
           ? f.koTimer * 4
           : (f.onGround ? Math.sin(f.walkPhase) * 0.05 : clamp(f.vx * 0.00045, -0.16, 0.16));
 
       ctx.translate(f.x + lunge, f.y - bob);
       ctx.rotate(tilt);
+      if (f.smash && isRingSmashState(f.koState)) {
+        // 2D sprite fallback: mirror the ring-smash growth / splat squash.
+        ctx.translate(f.smash.jx, f.smash.jy);
+        ctx.scale(f.smash.sx, f.smash.sy);
+      }
 
       if (ribbonPending) {
         // Sleek lightweight 3D-loading pulse: a soft desk-tinted ground glow where the fighter stands.
@@ -3707,6 +4088,12 @@ export function renderAttentionArenaSection({
         ctx.stroke();
         ctx.restore();
       }
+    }
+
+    // Ring Smash screen-impact cracks, shock rings and slide streaks (drawn over the 3D fighters = the imaginary glass).
+    if (ringSmashFx.length) {
+      updateRingSmashFx(ringSmashFxDt());
+      drawRingSmashFx(ctx);
     }
 
     // LAYER 4: Legacy 2D combat VFX (projectile strokes, slash X-marks / swirl ovals / crescents,
