@@ -197,13 +197,40 @@ function setHealth(entry) {
 }
 
 let rebuildTimer = 0;
+// True while runSweep() still has adapters in flight. Incoming adapter results are
+// accumulated into state.bySource and merged with ONE rebuild when the sweep ends,
+// instead of a 250 ms rebuild storm (each rebuild re-merges ~2,000 signals and froze
+// the main thread for 300-650 ms, dropping the Battle Arena to ~3 FPS).
+let sweepInFlight = false;
+let sweepRebuildPending = false;
+let rebuildCount = 0;
 
 function queueRebuild() {
+  if (sweepInFlight) {
+    sweepRebuildPending = true;
+    return;
+  }
   if (rebuildTimer) return;
   rebuildTimer = setTimeout(() => {
     rebuildTimer = 0;
+    if (sweepInFlight) {
+      sweepRebuildPending = true;
+      return;
+    }
+    rebuildCount += 1;
     rebuild();
   }, 250);
+}
+
+function flushSweepRebuild() {
+  if (rebuildTimer) {
+    clearTimeout(rebuildTimer);
+    rebuildTimer = 0;
+  }
+  if (!sweepRebuildPending) return;
+  sweepRebuildPending = false;
+  rebuildCount += 1;
+  rebuild();
 }
 
 function applySignals(sourceId, signals) {
@@ -278,6 +305,15 @@ function dispatchSignalsUpdated(updatedSources, sweepTier) {
       },
     }),
   );
+}
+
+if (typeof window !== "undefined") {
+  window.__MUSHROOM_PERF__ = {
+    get rebuildCount() { return rebuildCount; },
+    get sweepInFlight() { return sweepInFlight; },
+    get sweepRebuildPending() { return sweepRebuildPending; },
+    get bootSweepDelayMs() { return BOOT_SWEEP_DELAY_MS; },
+  };
 }
 
 function agentRuntimeState() {
@@ -375,7 +411,10 @@ async function boot() {
   const nowBoot = Date.now();
   state.nextSweep = stored && stored + SWEEP_MS > nowBoot ? stored + SWEEP_MS : nowBoot + SWEEP_MS;
   if ((!stored || nowBoot >= stored + SWEEP_MS) && document.visibilityState === "visible") {
-    refreshStale();
+    // Let the initial Observatory paint and Battle Arena run at full frame rate first;
+    // the automatic boot sweep (100+ adapters) starts after a short grace period.
+    // Manual "Refresh all" still runs immediately at any time.
+    scheduleBootSweep();
   }
   setInterval(tick, 1000);
   document.addEventListener("visibilitychange", () => {
@@ -671,7 +710,8 @@ function sortSweepQueue(adapters) {
 let sweepLock = false;
 
 function showCountdown() {
-  state.sweeping = false;
+  // Never clear the sweep-active guard while adapters are still in flight.
+  if (!sweepInFlight) state.sweeping = false;
   const node = document.querySelector("#countdown");
   if (!node) return;
   const remain = Math.max(0, state.nextSweep - Date.now());
@@ -684,14 +724,20 @@ async function runSweep(forceLive) {
     return;
   }
   sweepLock = true;
+  sweepInFlight = true;
   state.sweeping = true;
+  // A manual "Refresh all" (or any sweep) satisfies the delayed boot sweep.
+  if (bootSweepTimer) {
+    clearTimeout(bootSweepTimer);
+    bootSweepTimer = 0;
+  }
   const sweepStartMs = Date.now();
   state.nextSweep = sweepStartMs + SWEEP_MS;
   beginSweep(forceLive ? "Recalculating live feeds…" : "Pulsing due live feeds…");
   const countdown = document.querySelector("#countdown");
   if (countdown) countdown.textContent = "Sweeping…";
-  // Release the header on the next frame so a slow live source cannot pin "Sweeping…"
-  requestAnimationFrame(showCountdown);
+  // Keep "Sweeping…" (and state.sweeping) accurate for the whole sweep; the finally
+  // block below releases it once every adapter has settled.
   const updatedSources = [];
   const updatedTiers = new Set();
   try {
@@ -759,10 +805,33 @@ async function runSweep(forceLive) {
     }
   } finally {
     sweepLock = false;
+    sweepInFlight = false;
+    // Single flush: merge every adapter result accumulated during the sweep once.
+    flushSweepRebuild();
     showCountdown();
     rerankLiveSignals();
     endSweep("Synced");
   }
+}
+
+const BOOT_SWEEP_DELAY_MS = 18000;
+let bootSweepTimer = 0;
+
+function scheduleBootSweep() {
+  if (bootSweepTimer) return;
+  bootSweepTimer = setTimeout(() => {
+    bootSweepTimer = 0;
+    if (document.visibilityState !== "visible") {
+      // Try again shortly once the tab is visible (visibilitychange also re-checks).
+      bootSweepTimer = setTimeout(() => {
+        bootSweepTimer = 0;
+        if (document.visibilityState === "visible" && !sweepLock) refreshStale();
+        else if (!sweepLock) scheduleBootSweep();
+      }, 2000);
+      return;
+    }
+    if (!sweepLock) refreshStale();
+  }, BOOT_SWEEP_DELAY_MS);
 }
 
 async function refreshStale() {

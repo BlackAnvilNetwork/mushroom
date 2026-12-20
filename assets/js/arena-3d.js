@@ -241,6 +241,27 @@ export function renderAttentionArenaSection({
   let deskFilter = persistedDeskFilter;
   let autoBattle = persistedAutoBattle;
 
+  // Deep contender pool: 10 on stage + up to 18 waiting challengers.
+  const ARENA_POOL_MAX = 28;
+
+  // Pull waiting challengers (#11+) straight from the current live signal pool when
+  // the session's bench is thin (e.g. the arena mounted before signals arrived and
+  // was only filled by pulse waves).
+  function topUpArenaPool() {
+    if (!Array.isArray(signals) || signals.length <= TOP_N) return;
+    const present = session.state.contenders.filter((c) => !c.pulseDeparted).length;
+    if (present >= ARENA_POOL_MAX) return;
+    injectWave(session.state, signals, {
+      clusters,
+      marketIndex,
+      getSignalMarketMatch,
+      nowMs: Date.now(),
+      deskFilter,
+      maxActive: ARENA_POOL_MAX,
+      maxPerWave: ARENA_POOL_MAX,
+    });
+  }
+
   function getOrCreateSession(filter, forceNew = false) {
     if (!forceNew && persistedSessions.has(filter)) {
       const existing = persistedSessions.get(filter);
@@ -422,7 +443,8 @@ export function renderAttentionArenaSection({
   // =========================================================================
   // RUNTIME STATE (10 Individual Update Warriors, Projectiles, Slashes, KOs)
   // =========================================================================
-  const ctx = canvas.getContext("2d", { alpha: false, desynchronized: true }) || canvas.getContext("2d");
+  // No desynchronized: the canvas must composite in lockstep with the floating DOM warrior cards and tethers.
+  const ctx = canvas.getContext("2d", { alpha: false }) || canvas.getContext("2d");
   const fighters = new Map(); // contenderId -> Fighter
   // Reuse hot-path buffers; the arena has a small bounded active roster.
   const fighterStepScratch = [];
@@ -547,6 +569,10 @@ export function renderAttentionArenaSection({
       desk: deskInfo(contender.desk),
       x: sx,
       y: sy,
+      prevX: sx,
+      prevY: sy,
+      renderX: sx,
+      renderY: sy,
       vx: 0,
       vy: 0,
       facing: sx < STAGE_W / 2 ? 1 : -1,
@@ -595,16 +621,202 @@ export function renderAttentionArenaSection({
     }
   }
 
+  // =========================================================================
+  // ARENA ROSTER & SLAIN-WARRIOR CHALLENGER PROMOTION
+  // The stage holds an explicit roster of up to TOP_N warriors. When a roster
+  // warrior is slain / KO'd (clash KO or dropped from the live pulse), the slot is
+  // handed to a waiting challenger from the bench instead of letting the same
+  // Top 10 fight forever:
+  //   1. strongest eligible waiting champ with higher stats than the slain warrior
+  //   2. otherwise the strongest fresh waiting update warrior (never fought yet)
+  //   3. otherwise the strongest eligible waiting warrior
+  //   4. only if the bench is empty: the slain warrior respawns itself
+  // Slain warriors go to the back of the bench with a cooldown.
+  // =========================================================================
+  const SLAIN_COOLDOWN_ROUNDS = 4;
+  let arenaRoster = [];
+  let rosterSession = null;
+  let promotionSerial = 0;
+  const slainCooldownUntil = new Map(); // contender id -> promotion serial when eligible again
+  const hasFought = new Set(); // contender ids that have held a stage slot
+  const challengerSwapLog = [];
+
+  function contenderScore(c) {
+    return Number(c?.effectivePower ?? c?.power ?? 0);
+  }
+
+  function combatStatTotal(c) {
+    const st = computeFighterStats(c);
+    return st.maxHp + st.atk + st.critPct + st.spd / 10 + (Number(c?.level) || 0) * 10;
+  }
+
+  function compareChallengers(a, b) {
+    return (
+      contenderScore(b) - contenderScore(a) ||
+      combatStatTotal(b) - combatStatTotal(a) ||
+      String(a.id).localeCompare(String(b.id))
+    );
+  }
+
+  function isStrongerThan(a, b) {
+    const sa = contenderScore(a);
+    const sb = contenderScore(b);
+    if (sa !== sb) return sa > sb;
+    return combatStatTotal(a) > combatStatTotal(b);
+  }
+
+  function contenderLabel(c) {
+    return truncate(c?.shortTitle || c?.title || "Update", 30);
+  }
+
+  function resetRosterState() {
+    arenaRoster = [];
+    rosterSession = session;
+    slainCooldownUntil.clear();
+    hasFought.clear();
+  }
+
+  function reviveContender(c) {
+    c.alive = true;
+    c.eliminatedRound = null;
+    c.conqueredBy = null;
+    if (session.state._eliminatedIds) session.state._eliminatedIds.delete(c.id);
+  }
+
+  function logChallengerSwap(slain, challenger, reason) {
+    promotionSerial += 1;
+    const entry = {
+      type: "challenger",
+      round: session.state.round,
+      serial: promotionSerial,
+      slainId: slain.id,
+      slainTitle: contenderLabel(slain),
+      slainScore: contenderScore(slain),
+      challengerId: challenger ? challenger.id : null,
+      challengerTitle: challenger ? contenderLabel(challenger) : null,
+      challengerScore: challenger ? contenderScore(challenger) : null,
+      reason,
+    };
+    challengerSwapLog.unshift(entry);
+    if (challengerSwapLog.length > 40) challengerSwapLog.length = 40;
+    if (challenger && challenger.id !== slain.id) {
+      session.state.combatLog.unshift({
+        type: "challenger",
+        round: session.state.round,
+        winnerId: challenger.id,
+        loserId: slain.id,
+        winner: challenger,
+        loser: slain,
+        winnerPower: contenderScore(challenger),
+        winnerPowerBefore: contenderScore(challenger),
+        loserPower: contenderScore(slain),
+        reason: "Slain: " + contenderLabel(slain) + " → Challenger enters: " + contenderLabel(challenger),
+      });
+      if (session.state.combatLog.length > 32) session.state.combatLog.length = 32;
+      emitEvent?.("Slain: " + contenderLabel(slain) + " → Challenger enters: " + contenderLabel(challenger));
+    }
+    return entry;
+  }
+
+  function pickChallenger(slain, rosterSet) {
+    const pool = session.state.contenders.filter(
+      (c) => c && !rosterSet.has(c.id) && c.id !== slain?.id && !c.pulseDeparted,
+    );
+    if (!pool.length) return null;
+    const eligible = pool.filter((c) => (slainCooldownUntil.get(c.id) || 0) <= promotionSerial);
+    // If everyone on the bench is cooling down, relax the cooldown rather than respawn.
+    const candidates = eligible.length ? eligible : pool;
+    if (slain) {
+      const stronger = candidates.filter((c) => isStrongerThan(c, slain)).sort(compareChallengers);
+      if (stronger.length) return { contender: stronger[0], reason: "stronger-waiting-champ" };
+    }
+    const fresh = candidates.filter((c) => !hasFought.has(c.id)).sort(compareChallengers);
+    if (fresh.length) return { contender: fresh[0], reason: "fresh-waiting-update" };
+    const rest = [...candidates].sort(compareChallengers);
+    return { contender: rest[0], reason: "waiting-update" };
+  }
+
+  function reconcileArenaRoster() {
+    if (rosterSession !== session) resetRosterState();
+    const byId = new Map(session.state.contenders.map((c) => [c.id, c]));
+
+    // Drop roster ids that no longer exist in this session.
+    arenaRoster = arenaRoster.filter((id) => byId.has(id));
+    // De-duplicate defensively.
+    arenaRoster = [...new Set(arenaRoster)];
+
+    if (!arenaRoster.length) {
+      const alive = session.getAlive().filter((c) => !c.pulseDeparted).sort((a, b) => b.effectivePower - a.effectivePower);
+      arenaRoster = alive.slice(0, TOP_N).map((c) => c.id);
+      for (const id of arenaRoster) hasFought.add(id);
+    }
+
+    // Replace slain / departed roster members whose KO animation has finished.
+    for (let i = 0; i < arenaRoster.length; i += 1) {
+      const id = arenaRoster[i];
+      const c = byId.get(id);
+      if (!c || c.alive) continue;
+      const f = fighters.get(id);
+      if (f) continue; // still on stage (fighting, or playing its KO animation)
+      slainCooldownUntil.set(id, promotionSerial + 1 + SLAIN_COOLDOWN_ROUNDS);
+      const rosterSet = new Set(arenaRoster);
+      const pick = pickChallenger(c, rosterSet);
+      if (pick) {
+        const nc = pick.contender;
+        if (!nc.alive) reviveContender(nc);
+        arenaRoster[i] = nc.id;
+        hasFought.add(nc.id);
+        const entry = logChallengerSwap(c, nc, pick.reason);
+        pendingChallengerPopups.set(nc.id, entry);
+      } else {
+        // Bench empty: the slain warrior respawns on its own.
+        reviveContender(c);
+        c.pulseDeparted = false;
+        logChallengerSwap(c, c, "respawn-bench-empty");
+      }
+    }
+
+    // Fill any open slots (e.g. roster shrank) from the bench.
+    let guard = 0;
+    while (arenaRoster.length < TOP_N && guard < TOP_N * 2) {
+      guard += 1;
+      const rosterSet = new Set(arenaRoster);
+      const pick = pickChallenger(null, rosterSet);
+      if (!pick || rosterSet.has(pick.contender.id)) break;
+      if (!pick.contender.alive) reviveContender(pick.contender);
+      arenaRoster.push(pick.contender.id);
+      hasFought.add(pick.contender.id);
+    }
+
+    return arenaRoster.map((id) => byId.get(id)).filter(Boolean);
+  }
+
+  const pendingChallengerPopups = new Map();
+
+  function getArenaRoster() {
+    return reconcileArenaRoster();
+  }
+
   function syncFightersFromSession() {
-    const alive = session.getAlive().sort((a, b) => b.effectivePower - a.effectivePower);
-    const top10 = alive.slice(0, TOP_N);
-    const top10Ids = new Set(top10.map((c) => c.id));
+    const roster = reconcileArenaRoster();
+    const top10 = [...roster].sort((a, b) => b.effectivePower - a.effectivePower);
+    const top10Ids = new Set(arenaRoster);
     const isInitialSpawn = fighters.size === 0;
 
-    // Any warrior that fell out of Top 10 gets launched off the platform or slain!
+    // Any warrior no longer on the roster gets launched off the platform or slain!
+    const contenderById = new Map(session.state.contenders.map((c) => [c.id, c]));
     for (const [id, f] of fighters.entries()) {
-      if (!top10Ids.has(id) && !f.koState) {
+      if (f.koState) continue;
+      if (!top10Ids.has(id)) {
         launchOrSlayDeparting(f, "FELL FROM TOP 10!");
+        continue;
+      }
+      // Roster slot whose story was retired by a live pulse: play its KO, then the
+      // slot is handed to a waiting challenger once it leaves the stage.
+      const c = contenderById.get(id);
+      const clashPending = activeClash && activeClash.loserId === id;
+      if (c && !c.alive && !clashPending) {
+        launchOrSlayDeparting(f, c.pulseDeparted ? "DROPPED FROM LIVE FEED!" : "FELL FROM TOP 10!");
       }
     }
 
@@ -624,7 +836,12 @@ export function renderAttentionArenaSection({
       } else {
         const nf = createFighter(c, idx, !isInitialSpawn);
         fighters.set(c.id, nf);
-        if (!isInitialSpawn) {
+        const swap = pendingChallengerPopups.get(c.id);
+        if (swap) {
+          pendingChallengerPopups.delete(c.id);
+          nf.respawnHalo = 1.8;
+          spawnPopup(nf.x, nf.y - 24, "CHALLENGER IN · #" + nf.rank + " " + contenderLabel(c), "#34d399", false);
+        } else if (!isInitialSpawn) {
           spawnPopup(nf.x, nf.y - 24, "NEW TOP 10 · #" + nf.rank, "#34d399", false);
         }
       }
@@ -833,7 +1050,7 @@ export function renderAttentionArenaSection({
   }
 
   function renderSmashHud() {
-    const alive = session.getAlive().sort((a, b) => b.effectivePower - a.effectivePower);
+    const alive = getArenaRoster().sort((a, b) => b.effectivePower - a.effectivePower);
     const top10 = alive.slice(0, TOP_N);
     const currentLeader = top10[0] || null;
     renderCurrentLead(currentLeader);
@@ -967,7 +1184,7 @@ export function renderAttentionArenaSection({
         entry.lastDmg = dmgPct;
       }
       if (entry.lastHp !== hpPct) {
-        entry.hpFillEl.style.width = hpPct + "%";
+        entry.hpFillEl.style.transform = "scaleX(" + (hpPct / 100).toFixed(3) + ")";
         entry.lastHp = hpPct;
       }
       if (orderedNodes) orderedNodes.push(entry.slot);
@@ -1053,7 +1270,7 @@ export function renderAttentionArenaSection({
     }
     const hpPct = clamp(Math.round((f.hp / Math.max(1, f.maxHp)) * 100), 5, 100);
     if (entry.lastHpPct !== hpPct) {
-      entry.hpFill.style.width = hpPct + "%";
+      entry.hpFill.style.transform = "scaleX(" + (hpPct / 100).toFixed(3) + ")";
       entry.lastHpPct = hpPct;
     }
     const nextFoot = featured ? (Math.round(f.dmgPct) + "% DMG · " + truncate(extractLiveMetricText(c), 20)) : "";
@@ -1119,8 +1336,10 @@ export function renderAttentionArenaSection({
         entry.lastW = cardW;
       }
 
-      const sx = f.x * scaleX;
-      const sy = f.y * scaleY;
+      const fx = Number.isFinite(f.renderX) ? f.renderX : f.x;
+      const fy = Number.isFinite(f.renderY) ? f.renderY : f.y;
+      const sx = fx * scaleX;
+      const sy = fy * scaleY;
       const warriorTopY = sy - (compactVp ? 50 : (f.rank === 1 ? 76 : 64));
 
       let tx = clamp(sx - cardW / 2, padX, stageRectW - cardW - padX);
@@ -1157,11 +1376,11 @@ export function renderAttentionArenaSection({
           const oy = Math.min(a.entry.y + a.h + gap, b.entry.y + b.h + gap) - Math.max(a.entry.y, b.entry.y);
           if (ox > 0 && oy > 0) {
             if (ox < oy * 1.45) {
-              const push = ox * 0.52;
+              const push = ox * 0.3;
               if (a.entry.x <= b.entry.x) { a.entry.x -= push; b.entry.x += push; }
               else { a.entry.x += push; b.entry.x -= push; }
             } else {
-              const push = oy * 0.52;
+              const push = oy * 0.3;
               if (a.entry.y <= b.entry.y) { a.entry.y -= push; b.entry.y += push; }
               else { a.entry.y += push; b.entry.y -= push; }
             }
@@ -1170,8 +1389,8 @@ export function renderAttentionArenaSection({
       }
       for (const p of placed) {
         for (const w of activeFighters) {
-          const wx = w.x * scaleX;
-          const wy = w.y * scaleY;
+          const wx = (Number.isFinite(w.renderX) ? w.renderX : w.x) * scaleX;
+          const wy = (Number.isFinite(w.renderY) ? w.renderY : w.y) * scaleY;
           const wbL = wx - 28;
           const wbR = wx + 28;
           const wbT = wy - 66;
@@ -1179,9 +1398,11 @@ export function renderAttentionArenaSection({
           const ox = Math.min(p.entry.x + p.w + 4, wbR) - Math.max(p.entry.x - 4, wbL);
           const oy = Math.min(p.entry.y + p.h + 4, wbB) - Math.max(p.entry.y - 4, wbT);
           if (ox > 0 && oy > 0) {
-            if (p.entry.y + p.h / 2 < wy - 34 && p.entry.y - oy >= padTop) p.entry.y -= oy;
-            else if (p.entry.x + p.w / 2 >= wx) p.entry.x += ox;
-            else p.entry.x -= ox;
+            // Damped push (instead of a hard snap) so the follow-lerp and the
+            // separation don't fight each other and vibrate clustered cards.
+            if (p.entry.y + p.h / 2 < wy - 34 && p.entry.y - oy >= padTop) p.entry.y -= oy * 0.45;
+            else if (p.entry.x + p.w / 2 >= wx) p.entry.x += ox * 0.45;
+            else p.entry.x -= ox * 0.45;
           }
         }
         p.entry.x = clamp(p.entry.x, padX, stageRectW - p.w - padX);
@@ -1213,9 +1434,10 @@ export function renderAttentionArenaSection({
   // LOWER DECK: SELECTED UPDATE DOSSIER + TOP-5 STANDINGS + KO LEDGER
   // =========================================================================
   function renderDeck() {
-    const alive = session.getAlive().sort((a, b) => b.effectivePower - a.effectivePower);
+    const alive = getArenaRoster().sort((a, b) => b.effectivePower - a.effectivePower);
     const top10 = alive.slice(0, TOP_N);
-    const bench = Math.max(0, alive.length - top10.length);
+    const rosterSet = new Set(arenaRoster);
+    const bench = session.state.contenders.filter((c) => !rosterSet.has(c.id) && !c.pulseDeparted && (c.alive || c.eliminatedRound != null)).length;
     const champ = top10[0] || session.getChampion();
     const focused = top10.find((c) => c.id === selectedId) || champ;
 
@@ -1338,10 +1560,10 @@ export function renderAttentionArenaSection({
           el("div", { class: "vi-log-item" }, [
             el("div", { class: "vi-log-head" }, [
               el("span", { class: "vi-log-round" }, "R" + entry.round),
-              el("strong", { class: "vi-log-win" }, truncate(entry.winner.shortTitle || entry.winner.title, 38)),
+              el("strong", { class: "vi-log-win" }, entry.type === "challenger" ? "⚔ CHALLENGER · " + truncate(entry.winner.shortTitle || entry.winner.title, 26) : truncate(entry.winner.shortTitle || entry.winner.title, 38)),
               el("span", { class: "vi-log-score" }, (entry.winnerPowerBefore ?? entry.winnerPower) + " vs " + entry.loserPower),
             ]),
-            el("div", { class: "vi-log-verdict" }, buildClashVerdict(entry)),
+            el("div", { class: "vi-log-verdict" }, entry.type === "challenger" ? entry.reason : buildClashVerdict(entry)),
           ]),
         );
       }
@@ -2338,9 +2560,24 @@ export function renderAttentionArenaSection({
   // =========================================================================
   // TRIGGER RELEVANCY CLASH / CHALLENGER KO ROUND
   // =========================================================================
+  function recycleSlainForNewCycle() {
+    let revived = 0;
+    for (const c of session.state.contenders) {
+      if (!c.alive && !c.pulseDeparted) {
+        reviveContender(c);
+        revived += 1;
+      }
+    }
+    if (revived) {
+      session.state.finished = session.getAlive().length < 2;
+      slainCooldownUntil.clear();
+    }
+    return revived;
+  }
+
   function triggerClash() {
     if (session.state.finished || session.getAlive().length < 2) {
-      session = getOrCreateSession(deskFilter, true);
+      if (!recycleSlainForNewCycle()) session = getOrCreateSession(deskFilter, true);
       fighters.clear();
       for (const entry of cardEls.values()) entry.root.remove();
       hudSlotEls.clear();
@@ -2348,7 +2585,7 @@ export function renderAttentionArenaSection({
       cardEls.clear();
       syncFightersFromSession();
     }
-    const entry = session.stepClash();
+    const entry = session.stepClash({ eligibleIds: arenaRoster.slice() });
     if (!entry) return;
     lastShownDuel = entry;
 
@@ -2468,6 +2705,7 @@ export function renderAttentionArenaSection({
           const sid = String(c.signal?.id || c.id);
           if (!freshById.has(sid) && !freshById.has(String(c.id))) {
             c.alive = false;
+            c.pulseDeparted = true;
             c.eliminatedAt = nowMs;
           } else {
             const updatedSig = freshById.get(sid) || freshById.get(String(c.id));
@@ -2484,9 +2722,12 @@ export function renderAttentionArenaSection({
       getSignalMarketMatch,
       nowMs,
       deskFilter,
-      maxActive: 28,
-      maxPerWave: TOP_N,
+      // Keep a real waiting bench (#11+) behind the 10 stage slots so slain
+      // warriors can be replaced by waiting challengers.
+      maxActive: ARENA_POOL_MAX,
+      maxPerWave: ARENA_POOL_MAX,
     });
+    topUpArenaPool();
 
     // 3. Incrementally diff Top 10 fighters in-place (surviving stay put, departed get KO'd, new drop in!)
     syncFightersFromSession();
@@ -2503,6 +2744,9 @@ export function renderAttentionArenaSection({
   };
   window.addEventListener("mushroom:signals-updated", onSignalsUpdated);
   section.syncPulseSignals = syncPulseSignals;
+  section.getChallengerSwapLog = () => challengerSwapLog.slice();
+  section.getArenaRosterIds = () => arenaRoster.slice();
+  section.getArenaDebug = () => ({ contenders: session.state.contenders.length, alive: session.getAlive().length, departed: session.state.contenders.filter((c) => c.pulseDeparted).length, roster: arenaRoster.slice(), desk: deskFilter, wave: session.state.waveNumber, inputSignals: signals.length });
 
   // =========================================================================
   // MAIN 60FPS ANIMATION LOOP
@@ -2522,14 +2766,83 @@ export function renderAttentionArenaSection({
     rafId = requestAnimationFrame(tick);
   }
 
-  // Simulation and expensive canvas/DOM work are capped at 60 Hz even on high-refresh displays.
+  // Fixed 60 Hz physics with render interpolation: every animation frame paints
+  // exactly once, with fighters drawn between their previous and current physics
+  // positions by alpha = accumulator / step. This removes the old draw-skip gate
+  // (renderAccumulatorMs >= 16.6667) that produced 0-2-0-2 stutter on 60 Hz displays
+  // (and uneven cadence on 120/144 Hz), and keeps high-refresh displays smooth.
   const FIXED_STEP_SECONDS = 1 / 60;
-  const FRAME_INTERVAL_MS = 1000 / 60;
   const MAX_FRAME_DELTA_SECONDS = 0.05;
   const MAX_CATCH_UP_STEPS = 3;
+  // Above ~75 Hz, cap canvas paints near 120 Hz (still interpolated) to save GPU.
+  const HIGH_REFRESH_MIN_PAINT_MS = 1000 / 125;
   let simulationAccumulator = 0;
-  // Preserve fractional render time so high-refresh displays average 60 Hz rather than quantizing below it.
-  let renderAccumulatorMs = FRAME_INTERVAL_MS;
+  let lastPaintTs = 0;
+  let paintPending = false;
+  const refreshSamples = [];
+  let isHighRefresh = false;
+
+  function snapshotPrevPositions() {
+    for (const f of fighters.values()) {
+      f.prevX = f.x;
+      f.prevY = f.y;
+    }
+  }
+
+  function computeRenderPositions(alpha) {
+    for (const f of fighters.values()) {
+      const px = Number.isFinite(f.prevX) ? f.prevX : f.x;
+      const py = Number.isFinite(f.prevY) ? f.prevY : f.y;
+      // Teleports (respawn drops, clash snap-ins) are not interpolated.
+      if (Math.abs(f.x - px) > 140 || Math.abs(f.y - py) > 140) {
+        f.renderX = f.x;
+        f.renderY = f.y;
+      } else {
+        f.renderX = px + (f.x - px) * alpha;
+        f.renderY = py + (f.y - py) * alpha;
+      }
+    }
+  }
+
+  function swapToRenderPositions() {
+    for (const f of fighters.values()) {
+      f.simX = f.x;
+      f.simY = f.y;
+      f.x = f.renderX;
+      f.y = f.renderY;
+    }
+  }
+
+  function restoreSimPositions() {
+    for (const f of fighters.values()) {
+      if (Number.isFinite(f.simX)) {
+        f.x = f.simX;
+        f.y = f.simY;
+      }
+    }
+  }
+
+  function paintFrame(alpha) {
+    computeRenderPositions(alpha);
+    swapToRenderPositions();
+    try {
+      updateFollowingCards(FIXED_STEP_SECONDS);
+      drawScene();
+    } finally {
+      restoreSimPositions();
+    }
+  }
+
+  function noteRefreshInterval(deltaMs) {
+    if (deltaMs <= 0 || deltaMs > 40) return;
+    refreshSamples.push(deltaMs);
+    if (refreshSamples.length > 45) refreshSamples.shift();
+    if (refreshSamples.length >= 20) {
+      const sorted = [...refreshSamples].sort((a, b) => a - b);
+      const median = sorted[Math.floor(sorted.length / 2)];
+      isHighRefresh = median < 1000 / 75;
+    }
+  }
 
   function tick(ts) {
     rafId = 0;
@@ -2543,32 +2856,35 @@ export function renderAttentionArenaSection({
     }
     if (!isStageVisible || document.hidden) return;
 
-    if (!lastTs) {
-      lastTs = ts;
-      renderAccumulatorMs = FRAME_INTERVAL_MS;
-    }
-    const elapsedMs = Math.min(MAX_FRAME_DELTA_SECONDS * 1000, Math.max(0, ts - lastTs));
-    const elapsed = elapsedMs / 1000;
+    if (!lastTs) lastTs = ts;
+    const rawMs = Math.max(0, ts - lastTs);
+    noteRefreshInterval(rawMs);
+    const elapsedMs = Math.min(MAX_FRAME_DELTA_SECONDS * 1000, rawMs);
     lastTs = ts;
-    renderAccumulatorMs += elapsedMs;
     simulationAccumulator = Math.min(
-      simulationAccumulator + elapsed,
+      simulationAccumulator + elapsedMs / 1000,
       FIXED_STEP_SECONDS * MAX_CATCH_UP_STEPS,
     );
 
     let steps = 0;
     while (simulationAccumulator >= FIXED_STEP_SECONDS && steps < MAX_CATCH_UP_STEPS) {
+      snapshotPrevPositions();
       clock += FIXED_STEP_SECONDS;
       if (!reduced) stepPhysicsAndAI(FIXED_STEP_SECONDS);
       simulationAccumulator -= FIXED_STEP_SECONDS;
       steps += 1;
     }
 
-    if (renderAccumulatorMs >= FRAME_INTERVAL_MS) {
-      updateFollowingCards(FIXED_STEP_SECONDS);
-      drawScene();
-      // Keep the fractional remainder instead of snapping the cadence to this RAF timestamp.
-      renderAccumulatorMs %= FRAME_INTERVAL_MS;
+    // Throttle paints only on genuinely high-refresh displays (>75 Hz), and only
+    // down to ~120 paints/s; 60 Hz displays paint on every rAF.
+    const sincePaint = ts - lastPaintTs;
+    if (!isHighRefresh || paintPending || sincePaint >= HIGH_REFRESH_MIN_PAINT_MS - 0.5) {
+      const alpha = reduced ? 1 : clamp(simulationAccumulator / FIXED_STEP_SECONDS, 0, 1);
+      paintFrame(alpha);
+      lastPaintTs = ts;
+      paintPending = false;
+    } else {
+      paintPending = true;
     }
 
     if (ts - hudDirtyAt > 420) {
@@ -2594,8 +2910,8 @@ export function renderAttentionArenaSection({
     isStageVisible = entries.some((e) => e.isIntersecting);
     if (isStageVisible && !document.hidden) {
       lastTs = 0;
-      renderAccumulatorMs = FRAME_INTERVAL_MS;
       simulationAccumulator = 0;
+      paintPending = true;
       scheduleNextFrame();
     } else if (!isStageVisible && rafId) {
       cancelAnimationFrame(rafId);
@@ -2607,8 +2923,8 @@ export function renderAttentionArenaSection({
   const onVisibilityChange = () => {
     if (!document.hidden && isStageVisible) {
       lastTs = 0;
-      renderAccumulatorMs = FRAME_INTERVAL_MS;
       simulationAccumulator = 0;
+      paintPending = true;
       scheduleNextFrame();
     } else if (document.hidden && rafId) {
       cancelAnimationFrame(rafId);

@@ -2123,9 +2123,13 @@ html[data-theme="light"] #theme:hover {
 
 .vi-wc-bar-fill {
   display: block;
+  width: 100%;
   height: 100%;
   border-radius: 999px;
-  transition: width 220ms ease;
+  transform: scaleX(1);
+  transform-origin: left center;
+  transition: transform 220ms ease;
+  will-change: transform;
 }
 
 .vi-wc-foot {
@@ -2357,9 +2361,12 @@ html[data-theme="light"] #theme:hover {
 
 .vi-smash-hp-fill {
   display: block;
+  width: 100%;
   height: 100%;
   border-radius: 999px;
-  transition: width 240ms ease;
+  transform: scaleX(1);
+  transform-origin: left center;
+  transition: transform 240ms ease;
 }
 
 .vi-smash-stat-pills {
