@@ -1,22 +1,22 @@
 /**
- * AAA Procedural PBR Material & Texture Library
+ * Production Physical PBR Material & 512px Procedural Texture Library
  * for the 3D Volumetric SVG-Ribbon Mushroom Adventurer Engine.
  *
- * Generates zero-dependency cached 256x256 procedural CanvasTextures (albedo,
- * bumpMap, roughnessMap) tailored to each gear material type:
- *   - etchedSteel (brushed Damascus steel grain)
- *   - filigreeGold (hammered engraved royal gold)
- *   - stitchedLeather (pebbled oiled saddle leather with stitch lines)
- *   - wovenFabricEmerald / wovenFabricCrimson (twill weave + gold embroidered hem)
- *   - carvedOak (warm oak woodgrain planks + studs)
- *   - cyberCarbon (sleek hexagonal carbon-weave armor)
- *
- * Cleanly falls back to untextured MeshStandardMaterial in headless Node tests.
+ * Strict Lookdev Spec:
+ *   - steel:   #6f7c8f, metalness 0.70, roughness 0.40 (512px brushed roughnessMap 0.35-0.50)
+ *   - gold:    #d9a441, metalness 0.85, roughness 0.30
+ *   - cloth:   MeshPhysicalMaterial, roughness 0.85, metalness 0, sheen 0.5 (512px weave bumpMap)
+ *   - leather: roughness 0.60, metalness 0
+ *   - skin:    roughness 0.75, metalness 0 (mitts 14% darker than body)
+ *   - cap:     MeshPhysicalMaterial, roughness 0.45, clearcoat 0.3, clearcoatRoughness 0.4,
+ *              sheen 1.0, sheenColor #ffb59a, sheenRoughness 0.5 (512px mottled bumpMap)
+ *   - Value bounds: no base color darker than #2a2a2a or lighter than #f0f0f0
+ *   - Face decals: emissiveIntensity 0.25 so cap brim shadow never kills expression
  */
 
 const textureCache = new Map();
 
-function makeCanvas(size = 256) {
+function makeCanvas(size = 512) {
   if (typeof document === "undefined") return null;
   const c = document.createElement("canvas");
   c.width = size;
@@ -34,293 +34,741 @@ function finalizeTex(THREE, canvas, { repeatX = 1, repeatY = 1, srgb = false } =
   return tex;
 }
 
+// Deterministic fast hash for repeatable 512px procedural noise (zero Math.random flicker)
+function hash2(x, y) {
+  const n = Math.sin(x * 127.1 + y * 311.7) * 43758.5453123;
+  return n - Math.floor(n);
+}
+
+/**
+ * Clamp RGB channels strictly inside [#2a2a2a .. #f0f0f0] unless explicitly marked as tiny dark trim.
+ */
+export function clampBaseColor(hex, allowDarkTrim = false) {
+  const lo = allowDarkTrim ? 0x1e : 0x2a;
+  const hi = 0xf0;
+  const r = Math.max(lo, Math.min(hi, (hex >> 16) & 0xff));
+  const g = Math.max(lo, Math.min(hi, (hex >> 8) & 0xff));
+  const b = Math.max(lo, Math.min(hi, hex & 0xff));
+  return (r << 16) | (g << 8) | b;
+}
+
 function createProceduralTextureSet(THREE, kind) {
   if (typeof document === "undefined") return null;
   if (textureCache.has(kind)) return textureCache.get(kind);
 
-  const size = 256;
-  const albedo = makeCanvas(size);
-  const bump = makeCanvas(size);
-  if (!albedo || !bump) return null;
-  const ac = albedo.getContext("2d");
-  const bc = bump.getContext("2d");
+  const size = 512;
 
-  let repeatX = 1;
-  let repeatY = 1;
+  if (kind === "capMottle") {
+    const bump = makeCanvas(size);
+    if (!bump) return null;
+    const bc = bump.getContext("2d");
+    bc.fillStyle = "#808080";
+    bc.fillRect(0, 0, size, size);
+    // Faint organic mottled velvet bump across 512x512
+    for (let i = 0; i < 650; i++) {
+      const x = hash2(i, 1.3) * size;
+      const y = hash2(i, 7.9) * size;
+      const r = 6 + hash2(i, 13.7) * 26;
+      const bright = hash2(i, 23.1) > 0.5;
+      const g = bc.createRadialGradient(x, y, 0, x, y, r);
+      g.addColorStop(0, bright ? "rgba(156,156,156,0.16)" : "rgba(104,104,104,0.16)");
+      g.addColorStop(1, "rgba(128,128,128,0)");
+      bc.fillStyle = g;
+      bc.beginPath();
+      bc.arc(x, y, r, 0, Math.PI * 2);
+      bc.fill();
+    }
+    const set = {
+      bumpMap: finalizeTex(THREE, bump, { repeatX: 2, repeatY: 2, srgb: false }),
+    };
+    textureCache.set(kind, set);
+    return set;
+  }
 
   if (kind === "etchedSteel") {
-    repeatX = 2;
-    repeatY = 2;
-    ac.fillStyle = "#c8d5e3";
-    ac.fillRect(0, 0, size, size);
+    const rough = makeCanvas(size);
+    const bump = makeCanvas(size);
+    if (!rough || !bump) return null;
+    const rc = rough.getContext("2d");
+    const bc = bump.getContext("2d");
+    // Brushed steel roughnessMap strictly varying 0.35 - 0.50 (grayscale 89..128 out of 255)
+    rc.fillStyle = "rgb(106,106,106)";
+    rc.fillRect(0, 0, size, size);
     bc.fillStyle = "#808080";
     bc.fillRect(0, 0, size, size);
-    // Brushed Damascus steel grain + subtle forged streaks
     for (let y = 0; y < size; y += 2) {
-      const wave = Math.sin(y * 0.14) * 14 + Math.cos(y * 0.05) * 9;
-      const v = Math.round(196 + wave);
-      ac.fillStyle = `rgb(${v - 6},${v + 2},${v + 12})`;
-      ac.fillRect(0, y, size, 2);
-      const bv = Math.round(128 + wave * 1.8);
+      const n = hash2(y * 0.37, 4.1);
+      const wave = Math.sin(y * 0.08) * 0.5 + 0.5;
+      // 0.35..0.50 -> 89..128
+      const rv = Math.round(89 + (n * 0.65 + wave * 0.35) * 39);
+      rc.fillStyle = `rgb(${rv},${rv},${rv})`;
+      rc.fillRect(0, y, size, 2);
+      const bv = Math.round(120 + (n - 0.5) * 18);
       bc.fillStyle = `rgb(${bv},${bv},${bv})`;
-      bc.fillRect(0, y, size, 1);
+      bc.fillRect(0, y, size, 2);
     }
-    // Diagonal subtle engraving lines
-    ac.strokeStyle = "rgba(255,255,255,0.22)";
-    bc.strokeStyle = "rgba(210,210,210,0.45)";
-    ac.lineWidth = 1.5;
-    bc.lineWidth = 2;
-    for (let i = -size; i < size * 2; i += 32) {
-      ac.beginPath(); ac.moveTo(i, 0); ac.lineTo(i + size, size); ac.stroke();
-      bc.beginPath(); bc.moveTo(i, 0); bc.lineTo(i + size, size); bc.stroke();
+    // Fine horizontal brush micro-streaks still strictly inside [89..128]
+    for (let i = 0; i < 420; i++) {
+      const x = hash2(i, 2.1) * size;
+      const y = hash2(i, 9.4) * size;
+      const len = 36 + hash2(i, 5.7) * 120;
+      const rv = Math.round(90 + hash2(i, 19.3) * 37);
+      rc.fillStyle = `rgba(${rv},${rv},${rv},0.55)`;
+      rc.fillRect(x, y, len, 1.5);
     }
-  } else if (kind === "filigreeGold") {
-    repeatX = 2;
-    repeatY = 2;
-    ac.fillStyle = "#ecc04c";
+    const set = {
+      roughnessMap: finalizeTex(THREE, rough, { repeatX: 2, repeatY: 2, srgb: false }),
+      bumpMap: finalizeTex(THREE, bump, { repeatX: 2, repeatY: 2, srgb: false }),
+    };
+    textureCache.set(kind, set);
+    return set;
+  }
+
+  if (kind === "wovenFabricEmerald" || kind === "wovenFabricCrimson") {
+    const isCrimson = kind === "wovenFabricCrimson";
+    const albedo = makeCanvas(size);
+    const bump = makeCanvas(size);
+    if (!albedo || !bump) return null;
+    const ac = albedo.getContext("2d");
+    const bc = bump.getContext("2d");
+
+    ac.fillStyle = isCrimson ? "#8f2c33" : "#2f6b4b";
     ac.fillRect(0, 0, size, size);
     bc.fillStyle = "#808080";
     bc.fillRect(0, 0, size, size);
-    // Hammered gold dimples + royal embossed filigree diamond lattice
-    for (let y = 8; y < size; y += 16) {
-      for (let x = 8; x < size; x += 16) {
-        const g = ac.createRadialGradient(x, y, 1, x, y, 8);
-        g.addColorStop(0, "rgba(255,244,196,0.45)");
-        g.addColorStop(1, "rgba(165,112,24,0.22)");
-        ac.fillStyle = g;
-        ac.fillRect(x - 8, y - 8, 16, 16);
-        bc.fillStyle = ((x + y) / 16) % 2 === 0 ? "#a8a8a8" : "#666666";
-        bc.beginPath(); bc.arc(x, y, 5, 0, Math.PI * 2); bc.fill();
+
+    // 512px fine twill fabric weave
+    const step = 4;
+    for (let y = 0; y < size; y += step) {
+      for (let x = 0; x < size; x += step) {
+        const diag = ((x + y) / step) % 4;
+        if (diag < 2) {
+          ac.fillStyle = isCrimson ? "rgba(176,68,74,0.22)" : "rgba(74,142,102,0.22)";
+          bc.fillStyle = "#989898";
+        } else {
+          ac.fillStyle = isCrimson ? "rgba(72,22,26,0.22)" : "rgba(30,66,46,0.22)";
+          bc.fillStyle = "#686868";
+        }
+        ac.fillRect(x, y, step, step);
+        bc.fillRect(x, y, step, step);
       }
     }
-    ac.strokeStyle = "rgba(255,245,200,0.55)";
-    bc.strokeStyle = "#e0e0e0";
-    ac.lineWidth = 2;
-    bc.lineWidth = 2.5;
-    for (let i = -size; i < size * 2; i += 32) {
-      ac.beginPath(); ac.moveTo(i, 0); ac.lineTo(i + size, size); ac.stroke();
-      ac.beginPath(); ac.moveTo(i + size, 0); ac.lineTo(i, size); ac.stroke();
-      bc.beginPath(); bc.moveTo(i, 0); bc.lineTo(i + size, size); bc.stroke();
+
+    // Embroidered golden geometric hem border along bottom edge (y = 0.85*h..0.97*h -> v = 0.03..0.15)
+    const hemY = Math.floor(size * 0.86);
+    ac.fillStyle = "#d9a441";
+    ac.fillRect(0, hemY + 38, size, 10);
+    ac.fillRect(0, hemY, size, 5);
+    for (let x = 0; x < size; x += 32) {
+      ac.beginPath();
+      ac.moveTo(x, hemY + 34);
+      ac.lineTo(x + 16, hemY + 10);
+      ac.lineTo(x + 32, hemY + 34);
+      ac.strokeStyle = "#e8be63";
+      ac.lineWidth = 4;
+      ac.stroke();
+      bc.fillStyle = "#c8c8c8";
+      bc.fillRect(x + 12, hemY + 10, 8, 24);
     }
-  } else if (kind === "stitchedLeather") {
-    repeatX = 2;
-    repeatY = 2;
-    ac.fillStyle = "#8a522d";
-    ac.fillRect(0, 0, size, size);
-    bc.fillStyle = "#7c7c7c";
+
+    const set = {
+      map: finalizeTex(THREE, albedo, { repeatX: 1, repeatY: 1, srgb: true }),
+      bumpMap: finalizeTex(THREE, bump, { repeatX: 2, repeatY: 2, srgb: false }),
+    };
+    textureCache.set(kind, set);
+    return set;
+  }
+
+  if (kind === "clothWeaveOnly") {
+    const bump = makeCanvas(size);
+    if (!bump) return null;
+    const bc = bump.getContext("2d");
+    bc.fillStyle = "#808080";
     bc.fillRect(0, 0, size, size);
-    // Pebbled oiled leather grain
-    for (let y = 0; y < size; y += 6) {
-      for (let x = 0; x < size; x += 6) {
-        const n = Math.sin(x * 12.9898 + y * 78.233) * 43758.5453;
-        const f = n - Math.floor(n);
-        const shade = Math.round((f - 0.5) * 32);
-        ac.fillStyle = `rgb(${138 + shade},${82 + Math.round(shade * 0.6)},${45 + Math.round(shade * 0.4)})`;
-        ac.fillRect(x, y, 5, 5);
-        const bv = Math.round(128 + (f - 0.5) * 90);
-        bc.fillStyle = `rgb(${bv},${bv},${bv})`;
-        bc.fillRect(x, y, 5, 5);
+    const step = 4;
+    for (let y = 0; y < size; y += step) {
+      for (let x = 0; x < size; x += step) {
+        bc.fillStyle = ((x + y) / step) % 4 < 2 ? "#9a9a9a" : "#666666";
+        bc.fillRect(x, y, step, step);
+      }
+    }
+    const set = {
+      bumpMap: finalizeTex(THREE, bump, { repeatX: 3, repeatY: 3, srgb: false }),
+    };
+    textureCache.set(kind, set);
+    return set;
+  }
+
+  if (kind === "stitchedLeather") {
+    const albedo = makeCanvas(size);
+    const bump = makeCanvas(size);
+    if (!albedo || !bump) return null;
+    const ac = albedo.getContext("2d");
+    const bc = bump.getContext("2d");
+    ac.fillStyle = "#7a4d2f";
+    ac.fillRect(0, 0, size, size);
+    bc.fillStyle = "#808080";
+    bc.fillRect(0, 0, size, size);
+    for (let y = 6; y < size; y += 12) {
+      for (let x = 6; x < size; x += 12) {
+        const jx = x + ((y / 12) % 2) * 5;
+        const n = hash2(x, y);
+        ac.fillStyle = n > 0.5 ? "rgba(154,104,66,0.22)" : "rgba(70,44,28,0.24)";
+        ac.beginPath(); ac.arc(jx % size, y, 4.5, 0, Math.PI * 2); ac.fill();
+        bc.fillStyle = n > 0.5 ? "#969696" : "#6c6c6c";
+        bc.beginPath(); bc.arc(jx % size, y, 4.5, 0, Math.PI * 2); bc.fill();
       }
     }
     // Stitched seam lines
-    ac.strokeStyle = "#e6c695";
-    bc.strokeStyle = "#efefef";
-    ac.lineWidth = 2;
-    bc.lineWidth = 2.5;
-    ac.setLineDash([8, 6]);
-    bc.setLineDash([8, 6]);
-    ac.strokeRect(10, 10, size - 20, size - 20);
-    bc.strokeRect(10, 10, size - 20, size - 20);
-  } else if (kind === "wovenFabricEmerald" || kind === "wovenFabricCrimson") {
-    const isCrimson = kind === "wovenFabricCrimson";
-    ac.fillStyle = isCrimson ? "#8c1d2c" : "#1f6a4b";
-    ac.fillRect(0, 0, size, size);
-    bc.fillStyle = "#808080";
-    bc.fillRect(0, 0, size, size);
-    // Fine diagonal twill fabric weave
-    for (let y = 0; y < size; y += 4) {
-      for (let x = 0; x < size; x += 4) {
-        const diag = ((x + y) / 4) % 2 === 0;
-        ac.fillStyle = diag
-          ? (isCrimson ? "rgba(180,45,62,0.45)" : "rgba(56,148,108,0.42)")
-          : (isCrimson ? "rgba(88,12,24,0.45)" : "rgba(16,66,46,0.45)");
-        ac.fillRect(x, y, 4, 4);
-        bc.fillStyle = diag ? "#9a9a9a" : "#666666";
-        bc.fillRect(x, y, 4, 4);
-      }
-    }
-    // Rich embroidered golden geometric trim along the bottom hem (v near 0.86..0.96)
-    ac.fillStyle = "#e8b948";
-    bc.fillStyle = "#ececec";
-    ac.fillRect(0, Math.round(size * 0.85), size, 6);
-    ac.fillRect(0, Math.round(size * 0.94), size, 5);
-    bc.fillRect(0, Math.round(size * 0.85), size, 6);
-    bc.fillRect(0, Math.round(size * 0.94), size, 5);
-    // Embroidered golden chevrons between trim bands
-    ac.strokeStyle = "#f7d674";
-    bc.strokeStyle = "#ffffff";
+    ac.strokeStyle = "#d9b482";
     ac.lineWidth = 3;
-    bc.lineWidth = 3;
-    ac.beginPath();
-    bc.beginPath();
-    for (let x = 0; x <= size; x += 16) {
-      const yTop = Math.round(size * 0.88);
-      const yBot = Math.round(size * 0.93);
-      ac.moveTo(x, yBot); ac.lineTo(x + 8, yTop); ac.lineTo(x + 16, yBot);
-      bc.moveTo(x, yBot); bc.lineTo(x + 8, yTop); bc.lineTo(x + 16, yBot);
-    }
-    ac.stroke();
-    bc.stroke();
-  } else if (kind === "carvedOak") {
-    repeatX = 1;
-    repeatY = 2;
-    ac.fillStyle = "#7a4c2a";
-    ac.fillRect(0, 0, size, size);
-    bc.fillStyle = "#808080";
-    bc.fillRect(0, 0, size, size);
-    // Woodgrain fibers + plank seams
-    for (let x = 0; x < size; x += 2) {
-      const grain = Math.sin(x * 0.22) * 14 + Math.cos(x * 0.08) * 10;
-      const r = Math.max(40, Math.min(220, Math.round(122 + grain)));
-      const g = Math.max(25, Math.min(180, Math.round(76 + grain * 0.7)));
-      const b = Math.max(15, Math.min(140, Math.round(42 + grain * 0.45)));
-      ac.fillStyle = `rgb(${r},${g},${b})`;
-      ac.fillRect(x, 0, 2, size);
-      const bv = Math.round(128 + grain * 2.2);
-      bc.fillStyle = `rgb(${bv},${bv},${bv})`;
-      bc.fillRect(x, 0, 2, size);
-    }
-    ac.fillStyle = "rgba(38,20,10,0.65)";
-    bc.fillStyle = "#303030";
-    for (let px = 64; px < size; px += 64) {
-      ac.fillRect(px - 1, 0, 3, size);
-      bc.fillRect(px - 1, 0, 3, size);
-    }
-  } else if (kind === "cyberCarbon") {
-    repeatX = 3;
-    repeatY = 3;
-    ac.fillStyle = "#1d2731";
-    ac.fillRect(0, 0, size, size);
-    bc.fillStyle = "#707070";
-    bc.fillRect(0, 0, size, size);
-    for (let y = 0; y < size; y += 16) {
-      for (let x = 0; x < size; x += 16) {
-        const shift = ((y / 16) % 2) * 8;
-        ac.fillStyle = "#2b3948";
-        ac.fillRect((x + shift) % size, y, 7, 14);
-        ac.fillStyle = "#151d26";
-        ac.fillRect((x + shift + 8) % size, y + 1, 7, 14);
-        bc.fillStyle = "#b0b0b0";
-        bc.fillRect((x + shift) % size, y, 7, 14);
-      }
-    }
+    ac.setLineDash([12, 8]);
+    ac.beginPath(); ac.moveTo(0, 26); ac.lineTo(size, 26); ac.stroke();
+    ac.beginPath(); ac.moveTo(0, size - 26); ac.lineTo(size, size - 26); ac.stroke();
+    ac.setLineDash([]);
+    const set = {
+      map: finalizeTex(THREE, albedo, { repeatX: 2, repeatY: 2, srgb: true }),
+      bumpMap: finalizeTex(THREE, bump, { repeatX: 2, repeatY: 2, srgb: false }),
+    };
+    textureCache.set(kind, set);
+    return set;
   }
 
-  const out = {
-    map: finalizeTex(THREE, albedo, { repeatX, repeatY, srgb: true }),
-    bumpMap: finalizeTex(THREE, bump, { repeatX, repeatY, srgb: false }),
-  };
-  textureCache.set(kind, out);
-  return out;
+  if (kind === "carvedOak") {
+    const albedo = makeCanvas(size);
+    const bump = makeCanvas(size);
+    if (!albedo || !bump) return null;
+    const ac = albedo.getContext("2d");
+    const bc = bump.getContext("2d");
+    ac.fillStyle = "#8a5a36";
+    ac.fillRect(0, 0, size, size);
+    bc.fillStyle = "#808080";
+    bc.fillRect(0, 0, size, size);
+    for (let x = 0; x < size; x += 3) {
+      const grain = Math.sin(x * 0.09) * 16 + Math.cos(x * 0.03) * 10;
+      const r = Math.max(42, Math.min(240, Math.round(138 + grain)));
+      const g = Math.max(42, Math.min(240, Math.round(90 + grain * 0.72)));
+      const b = Math.max(42, Math.min(240, Math.round(56 + grain * 0.5)));
+      ac.fillStyle = `rgb(${r},${g},${b})`;
+      ac.fillRect(x, 0, 3, size);
+      const bv = Math.round(128 + grain * 1.1);
+      bc.fillStyle = `rgb(${bv},${bv},${bv})`;
+      bc.fillRect(x, 0, 3, size);
+    }
+    // Plank seams
+    ac.fillStyle = "rgba(44,30,22,0.55)";
+    bc.fillStyle = "#484848";
+    for (let x = 128; x < size; x += 128) {
+      ac.fillRect(x - 2, 0, 4, size);
+      bc.fillRect(x - 2, 0, 4, size);
+    }
+    const set = {
+      map: finalizeTex(THREE, albedo, { repeatX: 1, repeatY: 1, srgb: true }),
+      bumpMap: finalizeTex(THREE, bump, { repeatX: 1, repeatY: 1, srgb: false }),
+    };
+    textureCache.set(kind, set);
+    return set;
+  }
+
+  if (kind === "cyberCarbon") {
+    const albedo = makeCanvas(size);
+    const bump = makeCanvas(size);
+    if (!albedo || !bump) return null;
+    const ac = albedo.getContext("2d");
+    const bc = bump.getContext("2d");
+    ac.fillStyle = "#3c4654";
+    ac.fillRect(0, 0, size, size);
+    bc.fillStyle = "#808080";
+    bc.fillRect(0, 0, size, size);
+    const cell = 16;
+    for (let y = 0; y < size; y += cell) {
+      for (let x = 0; x < size; x += cell) {
+        const alt = ((x / cell) + (y / cell)) % 2 === 0;
+        ac.fillStyle = alt ? "#4a5666" : "#343e4a";
+        ac.fillRect(x + 1, y + 1, cell - 2, cell - 2);
+        bc.fillStyle = alt ? "#969696" : "#6c6c6c";
+        bc.fillRect(x + 1, y + 1, cell - 2, cell - 2);
+      }
+    }
+    const set = {
+      map: finalizeTex(THREE, albedo, { repeatX: 3, repeatY: 3, srgb: true }),
+      bumpMap: finalizeTex(THREE, bump, { repeatX: 3, repeatY: 3, srgb: false }),
+    };
+    textureCache.set(kind, set);
+    return set;
+  }
+
+  return null;
 }
 
+/**
+ * Exact PBR material presets adhering to Macks's lookdev specification.
+ * All base colors strictly within #2a2a2a..#f0f0f0 (dark only on tiny trim).
+ */
 export const MATERIAL_PRESETS = {
-  // Organic mushroom creature anatomy (100% opaque, plush)
-  capPrimary: { color: 0xe0483e, roughness: 0.54, metalness: 0.02, emissive: 0x3a0e0a, emissiveIntensity: 0.14 },
-  capSecondary: { color: 0xcf3b34, roughness: 0.58, metalness: 0.02, emissive: 0x2e0907, emissiveIntensity: 0.12 },
-  capSpot: { color: 0xfaf0de, roughness: 0.66, metalness: 0.0, emissive: 0x3a2f22, emissiveIntensity: 0.12 },
-  capGill: { color: 0xf0d6ad, roughness: 0.68, metalness: 0.0, emissive: 0x5c3c18, emissiveIntensity: 0.24 },
-  stemSkin: { color: 0xf8eedc, roughness: 0.68, metalness: 0.0, emissive: 0x33271b, emissiveIntensity: 0.12 },
-  stemSoft: { color: 0xf3e4cd, roughness: 0.72, metalness: 0.0, emissive: 0x2c2116, emissiveIntensity: 0.10 },
-  stemShade: { color: 0xe2c7a4, roughness: 0.78, metalness: 0.0, emissive: 0x1e140c, emissiveIntensity: 0.06 },
-  cheekBlush: { color: 0xf39484, roughness: 0.64, metalness: 0.0, emissive: 0x6b2218, emissiveIntensity: 0.18 },
-  eyeDark: { color: 0x1a1315, roughness: 0.08, metalness: 0.08, emissive: 0x050304, emissiveIntensity: 0.04 },
-  eyeCatchlight: { color: 0xffffff, roughness: 0.05, metalness: 0.0, emissive: 0xffffff, emissiveIntensity: 0.72 },
-  browCocoa: { color: 0x4b3328, roughness: 0.62, metalness: 0.02, emissive: 0x140b07, emissiveIntensity: 0.05 },
+  // ---- Mushroom Cap (MeshPhysicalMaterial soft-tissue clearcoat + sheen + 512px mottle bump) ----
+  capPrimary: {
+    physical: true,
+    color: 0xd44b3c,
+    roughness: 0.45,
+    metalness: 0.0,
+    clearcoat: 0.3,
+    clearcoatRoughness: 0.4,
+    sheen: 1.0,
+    sheenColor: 0xffb59a,
+    sheenRoughness: 0.5,
+    textureKind: "capMottle",
+    bumpScale: 0.008,
+  },
+  capSecondary: {
+    physical: true,
+    color: 0xc23f32,
+    roughness: 0.45,
+    metalness: 0.0,
+    clearcoat: 0.3,
+    clearcoatRoughness: 0.4,
+    sheen: 1.0,
+    sheenColor: 0xffb59a,
+    sheenRoughness: 0.5,
+    textureKind: "capMottle",
+    bumpScale: 0.008,
+  },
+  capSpot: {
+    color: 0xede6d8,
+    roughness: 0.72,
+    metalness: 0.0,
+  },
+  gillCream: {
+    color: 0xe6d3b3,
+    roughness: 0.75,
+    metalness: 0.0,
+  },
 
-  // AAA Textured Heroic Fantasy & Cyber Equipment Materials
-  etchedSteel: { color: 0xdce7f3, roughness: 0.24, metalness: 0.86, emissive: 0x1c2836, emissiveIntensity: 0.14, texture: "etchedSteel", bumpScale: 0.014 },
-  darkSteel: { color: 0x58687a, roughness: 0.30, metalness: 0.82, emissive: 0x101822, emissiveIntensity: 0.12, texture: "etchedSteel", bumpScale: 0.014 },
-  filigreeGold: { color: 0xf4c855, roughness: 0.22, metalness: 0.90, emissive: 0x4d3408, emissiveIntensity: 0.20, texture: "filigreeGold", bumpScale: 0.016 },
-  brassGold: { color: 0xe8b84c, roughness: 0.26, metalness: 0.84, emissive: 0x422d08, emissiveIntensity: 0.18, texture: "filigreeGold", bumpScale: 0.012 },
-  leatherWarm: { color: 0x9b5e36, roughness: 0.62, metalness: 0.05, emissive: 0x221208, emissiveIntensity: 0.08, texture: "stitchedLeather", bumpScale: 0.018 },
-  leatherDark: { color: 0x62391f, roughness: 0.66, metalness: 0.05, emissive: 0x160c05, emissiveIntensity: 0.06, texture: "stitchedLeather", bumpScale: 0.018 },
-  tunicForest: { color: 0x2c825c, roughness: 0.76, metalness: 0.05, emissive: 0x0c281c, emissiveIntensity: 0.14, texture: "wovenFabricEmerald", bumpScale: 0.014 },
-  capeFabric: { color: 0x2b7e59, roughness: 0.76, metalness: 0.05, emissive: 0x0c281c, emissiveIntensity: 0.16, texture: "wovenFabricEmerald", bumpScale: 0.016, doubleSide: true },
-  royalCrimson: { color: 0xa82436, roughness: 0.72, metalness: 0.08, emissive: 0x350810, emissiveIntensity: 0.18, texture: "wovenFabricCrimson", bumpScale: 0.016, doubleSide: true },
-  canvasSage: { color: 0xd0c6a6, roughness: 0.82, metalness: 0.0, emissive: 0x262218, emissiveIntensity: 0.08 },
-  woodOak: { color: 0x875632, roughness: 0.68, metalness: 0.04, emissive: 0x1e1108, emissiveIntensity: 0.08, texture: "carvedOak", bumpScale: 0.020 },
-  obsidianRoyal: { color: 0x241e33, roughness: 0.24, metalness: 0.72, emissive: 0x120a24, emissiveIntensity: 0.22, texture: "cyberCarbon", bumpScale: 0.014 },
-  cyberCarbon: { color: 0x2a3745, roughness: 0.30, metalness: 0.65, emissive: 0x0c1824, emissiveIntensity: 0.16, texture: "cyberCarbon", bumpScale: 0.016 },
+  // ---- Organic Skin & Mitts (roughness 0.75, metalness 0; mitts 14% darker than body) ----
+  stemSkin: {
+    color: 0xe6dfd3,
+    roughness: 0.75,
+    metalness: 0.0,
+  },
+  stemSoft: {
+    color: 0xdcd3c4,
+    roughness: 0.75,
+    metalness: 0.0,
+  },
+  stemShade: {
+    color: 0xd0c5b4,
+    roughness: 0.75,
+    metalness: 0.0,
+  },
+  mittSkin: {
+    color: 0xc2b5a0, // ~15% darker than stemSkin #e6dfd3 so hands read cleanly against skin & armor
+    roughness: 0.75,
+    metalness: 0.0,
+  },
 
-  // Glowing gems, runes, lenses & arcane cores
-  bladeSilver: { color: 0xebf3fb, roughness: 0.16, metalness: 0.92, emissive: 0x283848, emissiveIntensity: 0.18, texture: "etchedSteel", bumpScale: 0.010 },
-  goggleGlass: { color: 0x62ebff, roughness: 0.10, metalness: 0.22, emissive: 0x28c4de, emissiveIntensity: 0.82 },
-  sapphireGem: { color: 0x38bdf8, roughness: 0.10, metalness: 0.25, emissive: 0x1d9bf0, emissiveIntensity: 1.05 },
-  sporeGlow: { color: 0x67f2b8, roughness: 0.14, metalness: 0.12, emissive: 0x3ce69c, emissiveIntensity: 1.1 },
-  emberGlow: { color: 0xffa834, roughness: 0.14, metalness: 0.18, emissive: 0xff6b1a, emissiveIntensity: 1.2 },
-  astralViolet: { color: 0xc084fc, roughness: 0.12, metalness: 0.2, emissive: 0xa855f7, emissiveIntensity: 1.18 },
-  lanternAmber: { color: 0xffd56b, roughness: 0.16, metalness: 0.1, emissive: 0xffaa2b, emissiveIntensity: 1.18 },
-  potionRuby: { color: 0xf43f5e, roughness: 0.14, metalness: 0.1, emissive: 0xe11d48, emissiveIntensity: 0.85 },
-  haloGold: { color: 0xfce078, roughness: 0.16, metalness: 0.72, emissive: 0xf2b738, emissiveIntensity: 1.12 },
+  // ---- Face Decals (emissiveIntensity 0.25 so cap brim shadow never kills expression) ----
+  eyeDark: {
+    color: 0x2e2826,
+    emissive: 0x2e2826,
+    emissiveIntensity: 0.25,
+    roughness: 0.22,
+    metalness: 0.05,
+    allowDarkTrim: true,
+  },
+  eyeCatchlight: {
+    color: 0xeeeeee,
+    emissive: 0xeeeeee,
+    emissiveIntensity: 0.25,
+    roughness: 0.15,
+    metalness: 0.0,
+  },
+  cheekBlush: {
+    color: 0xe68c86,
+    emissive: 0xe68c86,
+    emissiveIntensity: 0.25,
+    roughness: 0.70,
+    metalness: 0.0,
+  },
+  browCocoa: {
+    color: 0x4d382e,
+    emissive: 0x4d382e,
+    emissiveIntensity: 0.25,
+    roughness: 0.65,
+    metalness: 0.0,
+  },
 
-  // Backwards-compatible aliases
-  darkCore: { color: 0xf3e4cd, roughness: 0.72, metalness: 0.0 },
-  eyeGlow: { color: 0x67f2b8, roughness: 0.14, metalness: 0.12, emissive: 0x3ce69c, emissiveIntensity: 0.95 },
-  browDark: { color: 0x4b3328, roughness: 0.62, metalness: 0.02 },
-  steelPlate: { color: 0xdce7f3, roughness: 0.24, metalness: 0.86, texture: "etchedSteel", bumpScale: 0.014 },
-  goldTrim: { color: 0xf4c855, roughness: 0.22, metalness: 0.90, texture: "filigreeGold", bumpScale: 0.014 },
-  energyCyan: { color: 0x38bdf8, roughness: 0.14, metalness: 0.2, emissive: 0x22a8e8, emissiveIntensity: 1.05 },
-  leather: { color: 0x9b5e36, roughness: 0.62, metalness: 0.05, texture: "stitchedLeather", bumpScale: 0.018 },
-  woodStaff: { color: 0x875632, roughness: 0.68, metalness: 0.04, texture: "carvedOak", bumpScale: 0.020 },
-  bladeEdge: { color: 0xebf3fb, roughness: 0.16, metalness: 0.92, texture: "etchedSteel", bumpScale: 0.010 },
-  packAccent: { color: 0xffd56b, roughness: 0.18, metalness: 0.1, emissive: 0xffaa2b, emissiveIntensity: 0.9 },
+  // ---- Steel (#6f7c8f, metalness 0.70, roughness 0.40 + 512px brushed roughnessMap 0.35-0.50) ----
+  etchedSteel: {
+    color: 0x6f7c8f,
+    metalness: 0.70,
+    roughness: 0.40,
+    textureKind: "etchedSteel",
+    bumpScale: 0.008,
+  },
+  armorSteel: {
+    color: 0x6f7c8f,
+    metalness: 0.70,
+    roughness: 0.40,
+    textureKind: "etchedSteel",
+    bumpScale: 0.008,
+  },
+  bladeSteel: {
+    color: 0x7a889c,
+    metalness: 0.70,
+    roughness: 0.40,
+    textureKind: "etchedSteel",
+    bumpScale: 0.006,
+  },
+
+  // ---- Gold (#d9a441, metalness 0.85, roughness 0.30) ----
+  filigreeGold: {
+    color: 0xd9a441,
+    metalness: 0.85,
+    roughness: 0.30,
+  },
+  armorGold: {
+    color: 0xd9a441,
+    metalness: 0.85,
+    roughness: 0.30,
+  },
+  brassWarm: {
+    color: 0xd9a441,
+    metalness: 0.85,
+    roughness: 0.30,
+  },
+
+  // ---- Cloth (MeshPhysicalMaterial, roughness 0.85, metalness 0, sheen 0.5 + 512px weave bump) ----
+  wovenFabricEmerald: {
+    physical: true,
+    color: 0x3a7a56,
+    roughness: 0.85,
+    metalness: 0.0,
+    sheen: 0.5,
+    sheenColor: 0x78c498,
+    sheenRoughness: 0.65,
+    textureKind: "wovenFabricEmerald",
+    bumpScale: 0.012,
+    doubleSide: true,
+  },
+  wovenFabricCrimson: {
+    physical: true,
+    color: 0x9c343c,
+    roughness: 0.85,
+    metalness: 0.0,
+    sheen: 0.5,
+    sheenColor: 0xe08088,
+    sheenRoughness: 0.65,
+    textureKind: "wovenFabricCrimson",
+    bumpScale: 0.012,
+    doubleSide: true,
+  },
+  clothForest: {
+    physical: true,
+    color: 0x366e4e,
+    roughness: 0.85,
+    metalness: 0.0,
+    sheen: 0.5,
+    sheenColor: 0x72ba92,
+    sheenRoughness: 0.65,
+    textureKind: "clothWeaveOnly",
+    bumpScale: 0.012,
+  },
+  clothCrimson: {
+    physical: true,
+    color: 0x96323a,
+    roughness: 0.85,
+    metalness: 0.0,
+    sheen: 0.5,
+    sheenColor: 0xd87c84,
+    sheenRoughness: 0.65,
+    textureKind: "clothWeaveOnly",
+    bumpScale: 0.012,
+  },
+  canvasRoll: {
+    physical: true,
+    color: 0xdacfb9,
+    roughness: 0.85,
+    metalness: 0.0,
+    sheen: 0.5,
+    textureKind: "clothWeaveOnly",
+    bumpScale: 0.01,
+  },
+
+  // ---- Leather (roughness 0.60, metalness 0) ----
+  stitchedLeather: {
+    color: 0x825436,
+    roughness: 0.60,
+    metalness: 0.0,
+    textureKind: "stitchedLeather",
+    bumpScale: 0.012,
+  },
+  leatherBrown: {
+    color: 0x7c4f32,
+    roughness: 0.60,
+    metalness: 0.0,
+    textureKind: "stitchedLeather",
+    bumpScale: 0.01,
+  },
+  leatherDark: {
+    color: 0x52392b,
+    roughness: 0.60,
+    metalness: 0.0,
+  },
+
+  // ---- Wood & Carbon ----
+  carvedOak: {
+    color: 0x8f5e3b,
+    roughness: 0.65,
+    metalness: 0.0,
+    textureKind: "carvedOak",
+    bumpScale: 0.012,
+  },
+  woodWarm: {
+    color: 0x8a5b39,
+    roughness: 0.65,
+    metalness: 0.0,
+    textureKind: "carvedOak",
+    bumpScale: 0.01,
+  },
+  cyberCarbon: {
+    color: 0x455162,
+    metalness: 0.65,
+    roughness: 0.38,
+    textureKind: "cyberCarbon",
+    bumpScale: 0.01,
+  },
+
+  // ---- Deliberate Symmetric Rune Lines & Lanterns (zero stray flecks) ----
+  bladeGlow: {
+    color: 0x6cd8ee,
+    emissive: 0x46c4e2,
+    emissiveIntensity: 0.65,
+    roughness: 0.25,
+    metalness: 0.1,
+  },
+  emberGlow: {
+    color: 0xeca644,
+    emissive: 0xe6882e,
+    emissiveIntensity: 0.70,
+    roughness: 0.25,
+    metalness: 0.15,
+  },
+  astralGlow: {
+    color: 0x9c7ef0,
+    emissive: 0x8464e8,
+    emissiveIntensity: 0.70,
+    roughness: 0.22,
+    metalness: 0.1,
+  },
+  crystalGlow: {
+    color: 0x6ed4b8,
+    emissive: 0x4ec4a4,
+    emissiveIntensity: 0.65,
+    roughness: 0.22,
+    metalness: 0.1,
+  },
+  lanternWarm: {
+    color: 0xeece7a,
+    emissive: 0xe6b448,
+    emissiveIntensity: 0.75,
+    roughness: 0.22,
+    metalness: 0.05,
+  },
+  potionRuby: {
+    color: 0xd84c68,
+    emissive: 0xc23854,
+    emissiveIntensity: 0.50,
+    roughness: 0.22,
+    metalness: 0.05,
+  },
+  goggleGlass: {
+    color: 0x84d2e4,
+    emissive: 0x4a9ab0,
+    emissiveIntensity: 0.30,
+    roughness: 0.18,
+    metalness: 0.15,
+  },
+  haloGlow: {
+    color: 0xeed076,
+    emissive: 0xd9a441,
+    emissiveIntensity: 0.55,
+    roughness: 0.25,
+    metalness: 0.6,
+  },
+
+  // Exact material aliases used by equipment catalog
+  bladeSilver: { color: 0x7a889c, metalness: 0.70, roughness: 0.40, textureKind: "etchedSteel", bumpScale: 0.006 },
+  darkSteel: { color: 0x5c687a, metalness: 0.70, roughness: 0.40, textureKind: "etchedSteel", bumpScale: 0.008 },
+  sapphireGem: { color: 0x6cd8ee, emissive: 0x46c4e2, emissiveIntensity: 0.65, roughness: 0.25, metalness: 0.1 },
+  woodOak: { color: 0x8f5e3b, roughness: 0.65, metalness: 0.0, textureKind: "carvedOak", bumpScale: 0.012 },
+  sporeGlow: { color: 0x6ed4b8, emissive: 0x4ec4a4, emissiveIntensity: 0.65, roughness: 0.22, metalness: 0.1 },
+  cyberCyan: { color: 0x6cd8ee, emissive: 0x46c4e2, emissiveIntensity: 0.65, roughness: 0.25, metalness: 0.1 },
+  obsidianDark: { color: 0x3b4452, metalness: 0.70, roughness: 0.40, textureKind: "etchedSteel", bumpScale: 0.008 },
+
+  // Complete equipment catalog material aliases (all strictly adhering to PBR & #2a2a2a..#f0f0f0 bounds)
+  capeFabric: {
+    physical: true,
+    color: 0x3a7a56,
+    roughness: 0.85,
+    metalness: 0.0,
+    sheen: 0.5,
+    sheenColor: 0x78c498,
+    sheenRoughness: 0.65,
+    textureKind: "wovenFabricEmerald",
+    bumpScale: 0.012,
+    doubleSide: true,
+  },
+  royalCrimson: {
+    physical: true,
+    color: 0x9c343c,
+    roughness: 0.85,
+    metalness: 0.0,
+    sheen: 0.5,
+    sheenColor: 0xe08088,
+    sheenRoughness: 0.65,
+    textureKind: "wovenFabricCrimson",
+    bumpScale: 0.012,
+    doubleSide: true,
+  },
+  tunicForest: {
+    physical: true,
+    color: 0x366e4e,
+    roughness: 0.85,
+    metalness: 0.0,
+    sheen: 0.5,
+    sheenColor: 0x72ba92,
+    sheenRoughness: 0.65,
+    textureKind: "clothWeaveOnly",
+    bumpScale: 0.012,
+  },
+  leatherWarm: {
+    color: 0x825436,
+    roughness: 0.60,
+    metalness: 0.0,
+    textureKind: "stitchedLeather",
+    bumpScale: 0.012,
+  },
+  canvasSage: {
+    physical: true,
+    color: 0xd6ccb6,
+    roughness: 0.85,
+    metalness: 0.0,
+    sheen: 0.5,
+    sheenColor: 0xede6d8,
+    sheenRoughness: 0.65,
+    textureKind: "clothWeaveOnly",
+    bumpScale: 0.01,
+  },
+  haloGold: {
+    color: 0xd9a441,
+    emissive: 0xd9a441,
+    emissiveIntensity: 0.45,
+    metalness: 0.85,
+    roughness: 0.30,
+  },
+  lanternAmber: {
+    color: 0xeece7a,
+    emissive: 0xe6b448,
+    emissiveIntensity: 0.75,
+    roughness: 0.22,
+    metalness: 0.05,
+  },
+  astralViolet: {
+    color: 0x9c7ef0,
+    emissive: 0x8464e8,
+    emissiveIntensity: 0.65,
+    roughness: 0.22,
+    metalness: 0.10,
+  },
+  obsidianRoyal: {
+    color: 0x3e4858,
+    metalness: 0.70,
+    roughness: 0.40,
+    textureKind: "etchedSteel",
+    bumpScale: 0.008,
+  },
+
+  // Backward-compatible aliases
+  core: { color: 0xe6dfd3, roughness: 0.75, metalness: 0.0 },
+  shell: { color: 0xd44b3c, roughness: 0.45, metalness: 0.0 },
+  accent: { color: 0xd9a441, roughness: 0.30, metalness: 0.85 },
+  cloth: { physical: true, color: 0x3a7a56, roughness: 0.85, metalness: 0.0, sheen: 0.5 },
+  metal: { color: 0x6f7c8f, roughness: 0.40, metalness: 0.70 },
+  weapon: { color: 0x7a889c, roughness: 0.40, metalness: 0.70 },
+  shield: { color: 0x8f5e3b, roughness: 0.65, metalness: 0.0 },
+  glow: { color: 0x6cd8ee, emissive: 0x46c4e2, emissiveIntensity: 0.65, roughness: 0.25, metalness: 0.1 },
+  leather: { color: 0x825436, roughness: 0.60, metalness: 0.0 },
 };
 
-export function createMaterialLibrary(THREE, paletteOverrides = {}) {
-  const cache = new Map();
+/**
+ * Creates a reusable PBR material library with 512px procedural CanvasTextures
+ * and strict value-bound enforcement.
+ */
+export function createMaterialLibrary(THREE, overrides = {}) {
+  const materials = new Map();
 
-  function get(key) {
-    if (cache.has(key)) return cache.get(key);
-    const base = MATERIAL_PRESETS[key] || MATERIAL_PRESETS.stemSkin;
-    const override = paletteOverrides[key] || {};
-    const cfg = { ...base, ...override };
-    const texSet = cfg.texture ? createProceduralTextureSet(THREE, cfg.texture) : null;
+  for (const [key, base] of Object.entries(MATERIAL_PRESETS)) {
+    const cfg = { ...base, ...(overrides[key] || {}) };
+    const safeColor = clampBaseColor(cfg.color, Boolean(cfg.allowDarkTrim));
+    const texSet = cfg.textureKind ? createProceduralTextureSet(THREE, cfg.textureKind) : null;
 
-    const mat = new THREE.MeshStandardMaterial({
-      color: cfg.color,
-      roughness: cfg.roughness ?? 0.65,
-      metalness: cfg.metalness ?? 0.02,
-      emissive: cfg.emissive ?? 0x000000,
-      emissiveIntensity: cfg.emissiveIntensity ?? 0,
+    const opts = {
+      color: safeColor,
+      metalness: cfg.metalness ?? 0.0,
+      roughness: cfg.roughness ?? 0.6,
       side: cfg.doubleSide ? THREE.DoubleSide : THREE.FrontSide,
       transparent: false,
       opacity: 1.0,
       depthWrite: true,
-      ...(texSet ? { map: texSet.map, bumpMap: texSet.bumpMap, bumpScale: cfg.bumpScale ?? 0.014 } : {}),
-    });
-    cache.set(key, mat);
-    return mat;
-  }
+    };
 
-  function setPalette(nextOverrides = {}) {
-    for (const [key, override] of Object.entries(nextOverrides)) {
-      const mat = cache.get(key);
-      if (!mat) continue;
-      if (override.color != null) mat.color.setHex(override.color);
-      if (override.emissive != null) mat.emissive.setHex(override.emissive);
-      if (override.emissiveIntensity != null) mat.emissiveIntensity = override.emissiveIntensity;
-      if (override.roughness != null) mat.roughness = override.roughness;
-      if (override.metalness != null) mat.metalness = override.metalness;
+    if (cfg.emissive !== undefined) {
+      opts.emissive = cfg.emissive;
+      opts.emissiveIntensity = cfg.emissiveIntensity ?? 0.25;
     }
-  }
 
-  function dispose() {
-    for (const mat of cache.values()) {
-      try { mat.dispose(); } catch {}
+    if (texSet?.map) {
+      opts.map = texSet.map;
+      // Preserve neutral white multiplier when albedo map carries color, while staying <= #f0f0f0
+      opts.color = 0xf0f0f0;
     }
-    cache.clear();
+    if (texSet?.bumpMap) {
+      opts.bumpMap = texSet.bumpMap;
+      opts.bumpScale = cfg.bumpScale ?? 0.01;
+    }
+    if (texSet?.roughnessMap) {
+      opts.roughnessMap = texSet.roughnessMap;
+      // roughnessMap already encodes 0.35..0.50 (89..128/255), so scalar roughness = 1.0 keeps effective roughness in 0.35..0.50!
+      opts.roughness = 1.0;
+    }
+
+    let mat;
+    if (cfg.physical && typeof THREE.MeshPhysicalMaterial === "function") {
+      if (cfg.clearcoat !== undefined) opts.clearcoat = cfg.clearcoat;
+      if (cfg.clearcoatRoughness !== undefined) opts.clearcoatRoughness = cfg.clearcoatRoughness;
+      if (cfg.sheen !== undefined) opts.sheen = cfg.sheen;
+      if (cfg.sheenColor !== undefined) opts.sheenColor = new THREE.Color(cfg.sheenColor);
+      if (cfg.sheenRoughness !== undefined) opts.sheenRoughness = cfg.sheenRoughness;
+      mat = new THREE.MeshPhysicalMaterial(opts);
+    } else {
+      mat = new THREE.MeshStandardMaterial(opts);
+    }
+
+    mat.name = `ribbon_mat_${key}`;
+    mat.userData = { materialKey: key, effectiveRoughnessRange: texSet?.roughnessMap ? [0.35, 0.5] : null };
+    materials.set(key, mat);
   }
 
-  return { get, setPalette, dispose, size: () => cache.size };
+  return {
+    get(key) {
+      return materials.get(key) || materials.get("stemSkin");
+    },
+    all() {
+      return [...materials.values()];
+    },
+    dispose() {
+      for (const m of materials.values()) m.dispose();
+      materials.clear();
+    },
+  };
 }

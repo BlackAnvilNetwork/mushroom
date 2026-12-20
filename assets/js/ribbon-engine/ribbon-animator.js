@@ -159,9 +159,16 @@ export function createRibbonAnimator(THREE, rig, equipment, materialLibrary) {
       j.leftElbow.rotation.set(-0.28 - breath * 0.04, 0, 0);
       j.leftWrist.rotation.set(0, 0, 0);
 
-      j.rightShoulder.rotation.set(-0.08 + breath * 0.03, 0, -0.24);
-      j.rightElbow.rotation.set(-0.34 - breath * 0.04, 0, 0);
-      j.rightWrist.rotation.set(0.1, 0, 0);
+      if (equipment.slotMap?.has("weapon")) {
+        // Heroic weapon-ready stance: holds gripR cleanly forward & outward so +Y blade clears arm and cap!
+        j.rightShoulder.rotation.set(-0.50 + breath * 0.03, -0.18, -0.36);
+        j.rightElbow.rotation.set(-0.50 - breath * 0.04, 0, 0);
+        j.rightWrist.rotation.set(0.86, -0.14, 0.34);
+      } else {
+        j.rightShoulder.rotation.set(-0.08 + breath * 0.03, 0, -0.24);
+        j.rightElbow.rotation.set(-0.34 - breath * 0.04, 0, 0);
+        j.rightWrist.rotation.set(0.1, 0, 0);
+      }
 
       j.leftHip.rotation.set(-0.04, 0, 0.05);
       j.leftKnee.rotation.set(0.08, 0, 0);

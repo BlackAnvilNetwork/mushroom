@@ -64,6 +64,24 @@ export const SOCKET_NAMES = [
   "rightFoot",
 ];
 
+export const CHARACTER_HEIGHT = 1.38;
+
+export const BALL_COVER_SPECS = {
+  leftShoulder:  { limbRadius: 0.072, offset: [0, 0, 0],     scale: [1, 1, 1] },
+  rightShoulder: { limbRadius: 0.072, offset: [0, 0, 0],     scale: [1, 1, 1] },
+  leftElbow:     { limbRadius: 0.072, offset: [0, 0, 0],     scale: [1, 1, 1] },
+  rightElbow:    { limbRadius: 0.072, offset: [0, 0, 0],     scale: [1, 1, 1] },
+  leftWrist:     { limbRadius: 0.056, offset: [0, 0, 0],     scale: [1, 1, 1] },
+  rightWrist:    { limbRadius: 0.056, offset: [0, 0, 0],     scale: [1, 1, 1] },
+  leftHip:       { limbRadius: 0.088, offset: [0, 0, 0],     scale: [1, 1, 1] },
+  rightHip:      { limbRadius: 0.088, offset: [0, 0, 0],     scale: [1, 1, 1] },
+  leftKnee:      { limbRadius: 0.088, offset: [0, 0, 0],     scale: [1, 1, 1] },
+  rightKnee:     { limbRadius: 0.088, offset: [0, 0, 0],     scale: [1, 1, 1] },
+  leftAnkle:     { limbRadius: 0.072, offset: [0, 0, 0],     scale: [1, 1, 1] },
+  rightAnkle:    { limbRadius: 0.072, offset: [0, 0, 0],     scale: [1, 1, 1] },
+  neck:          { limbRadius: 0.155, offset: [0, 0.015, 0], scale: [1, 0.85, 0.96] },
+};
+
 // Bottom-to-top SVG Bezier profile of the plush oversized mushroom cap dome
 const CAP_DOME_PATH = "M 0.48 0.22 C 0.57 0.20 0.60 0.28 0.57 0.37 C 0.51 0.58 0.26 0.76 0.008 0.76";
 const CAP_DOME_THICKNESS = 0.036;
@@ -432,22 +450,7 @@ export function getAnatomicalRibbonDefs() {
         parentSegment: elSeg,
         attachment: { position: [0, 0, 0] },
       },
-      // Cute plump rounded mitten hand + sculpted thumb
-      {
-        id: `${side}-hand-mitten`,
-        kind: "sweep",
-        path: "M 0 0.01 C 0 -0.03 0 -0.065 0 -0.088",
-        width: [0.068, 0.088, 0.058],
-        thickness: [0.052, 0.066, 0.044],
-        crossSection: "lenticular",
-        curvature: 0.16,
-        depth: 0.012,
-        depthProfile: [0, 0.01, 0.018],
-        segments: 10,
-        material: "stemSkin",
-        parentSegment: wrSeg,
-        attachment: { position: [0, 0, 0] },
-      },
+
       {
         id: `${side}-hand-thumb`,
         kind: "sweep",
@@ -638,8 +641,29 @@ export function createRibbonCharacterRig(THREE, materialLibrary, options = {}) {
   addSocket("chest", joints.torso, [0, 0.14, 0]);
   addSocket("leftShoulder", joints.leftShoulder, [0.02, 0.02, 0]);
   addSocket("rightShoulder", joints.rightShoulder, [-0.02, 0.02, 0]);
-  addSocket("leftHand", joints.leftWrist, [0.03, -0.055, 0.035]);
-  addSocket("rightHand", joints.rightWrist, [-0.015, -0.055, 0.045]);
+  addSocket("leftHand", joints.leftWrist, [0.015, -0.048, 0.034]);
+
+  // Exact Weapon Socket: Object3D "gripR" as child of RIGHT HAND joint at palm (weapons mount at 0,0,0 identity!)
+  const gripR = new THREE.Object3D();
+  gripR.name = "gripR";
+  gripR.position.set(-0.006, -0.048, 0.036);
+  gripR.rotation.set(0, 0, 0);
+  gripR.userData = { socketName: "gripR" };
+  joints.rightWrist.add(gripR);
+  sockets.gripR = gripR;
+  sockets.rightHand = gripR;
+
+  // Exact Shield Socket: Object3D "shieldMount" as child of LEFT FOREARM joint, centered on forearm,
+  // facing forward (+Z), tilted 10 deg outward
+  const shieldMount = new THREE.Object3D();
+  shieldMount.name = "shieldMount";
+  shieldMount.position.set(0.072, -0.072, 0.048);
+  shieldMount.rotation.set(0, (Math.PI * 10) / 180, 0);
+  shieldMount.userData = { socketName: "shieldMount", tiltDeg: 10 };
+  joints.leftElbow.add(shieldMount);
+  sockets.shieldMount = shieldMount;
+  addSocket("leftForearm", joints.leftElbow, [0, -0.072, 0]);
+  addSocket("rightForearm", joints.rightElbow, [0, -0.072, 0]);
   addSocket("waist", joints.pelvis, [0, 0.04, 0]);
   addSocket("leftHip", joints.pelvis, [0.24, 0.02, 0]);
   addSocket("rightHip", joints.pelvis, [-0.24, 0.02, 0]);
@@ -654,6 +678,70 @@ export function createRibbonCharacterRig(THREE, materialLibrary, options = {}) {
     const mesh = buildRibbonMesh(THREE, def, materialLibrary);
     targetJoint.add(mesh);
     anatomicalMeshes.push(mesh);
+  }
+
+  // ---- 13 Ball Joint Covers (radius = 1.05x thicker connected limb, parented directly to joint) ----
+  const jointCovers = {};
+  const skinMat = materialLibrary.get("stemSkin");
+  for (const [jointName, spec] of Object.entries(BALL_COVER_SPECS)) {
+    const joint = joints[jointName];
+    if (!joint) continue;
+    const radius = spec.limbRadius * 1.05;
+    const geo = new THREE.SphereGeometry(radius, 18, 14);
+    const mesh = new THREE.Mesh(geo, skinMat);
+    mesh.name = `ballCover_${jointName}`;
+    mesh.position.set(spec.offset[0], spec.offset[1], spec.offset[2]);
+    mesh.scale.set(spec.scale[0], spec.scale[1], spec.scale[2]);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    mesh.userData = { jointCover: true, jointName, radius, baseMaterialKey: "stemSkin" };
+    joint.add(mesh);
+    jointCovers[jointName] = { mesh, radius, baseMaterialKey: "stemSkin" };
+    anatomicalMeshes.push(mesh);
+  }
+
+  function setJointCoverMaterial(jointName, materialKey) {
+    const entry = jointCovers[jointName];
+    if (!entry) return;
+    entry.mesh.material = materialLibrary.get(materialKey || entry.baseMaterialKey);
+  }
+
+  function resetAllJointCovers() {
+    for (const [name, entry] of Object.entries(jointCovers)) {
+      entry.mesh.material = materialLibrary.get(entry.baseMaterialKey);
+    }
+  }
+
+  // ---- Rounded Mitts + Thumbs (SphereGeometry scaled (1, 0.9, 0.75), 0.07H wide + 0.03H thumb) ----
+  const H = CHARACTER_HEIGHT;
+  const mittMat = materialLibrary.get("mittSkin");
+  const mittGeo = new THREE.SphereGeometry(0.035 * H, 20, 16);
+  const thumbGeo = new THREE.SphereGeometry(0.015 * H, 14, 12);
+  const hands = {};
+  for (const side of ["left", "right"]) {
+    const sign = side === "left" ? 1 : -1;
+    const wrist = joints[`${side}Wrist`];
+
+    const mitt = new THREE.Mesh(mittGeo, mittMat);
+    mitt.name = `mitt_${side}`;
+    mitt.scale.set(1, 0.9, 0.75);
+    mitt.position.set(0, -0.048, 0.010);
+    mitt.castShadow = true;
+    mitt.receiveShadow = true;
+    mitt.userData = { roundedMitt: true, side, width: 0.07 * H };
+    wrist.add(mitt);
+    anatomicalMeshes.push(mitt);
+
+    const thumb = new THREE.Mesh(thumbGeo, mittMat);
+    thumb.name = `thumb_${side}`;
+    thumb.position.set(-sign * 0.036, -0.038, 0.032);
+    thumb.castShadow = true;
+    thumb.receiveShadow = true;
+    thumb.userData = { roundedThumb: true, side, diameter: 0.03 * H };
+    wrist.add(thumb);
+    anatomicalMeshes.push(thumb);
+
+    hands[side] = { mitt, thumb };
   }
 
   let currentBodyConfig = BODY_CONFIGS.standard.id;
@@ -694,8 +782,15 @@ export function createRibbonCharacterRig(THREE, materialLibrary, options = {}) {
 
   return {
     root,
+    height: CHARACTER_HEIGHT,
     joints,
     sockets,
+    gripR,
+    shieldMount,
+    jointCovers,
+    hands,
+    setJointCoverMaterial,
+    resetAllJointCovers,
     anatomicalMeshes,
     applyBodyConfig,
     getBodyConfig: () => currentBodyConfig,

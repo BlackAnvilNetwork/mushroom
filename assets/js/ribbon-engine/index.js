@@ -17,6 +17,8 @@ export {
 export { MATERIAL_PRESETS, createMaterialLibrary } from "./ribbon-materials.js";
 
 export {
+  CHARACTER_HEIGHT,
+  BALL_COVER_SPECS,
   BODY_CONFIGS,
   SOCKET_NAMES,
   getAnatomicalRibbonDefs,
@@ -25,6 +27,8 @@ export {
 
 export {
   LOADOUT_PRESETS,
+  EQUIPMENT_TABLE,
+  EQUIPMENT_BY_ID,
   EQUIPMENT_CATALOG,
   EQUIPMENT_IDS,
   buildEquipmentPartGroup,

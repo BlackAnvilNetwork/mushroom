@@ -10,8 +10,11 @@ import {
   getGeometryCacheStats,
   clearGeometryCache,
   createMaterialLibrary,
+  CHARACTER_HEIGHT,
+  BALL_COVER_SPECS,
   SOCKET_NAMES,
   BODY_CONFIGS,
+  EQUIPMENT_TABLE,
   EQUIPMENT_CATALOG,
   EQUIPMENT_IDS,
   createRibbonCharacterInstance,
@@ -205,4 +208,85 @@ test("Geometry caching reuses compiled BufferGeometry across multiple simultaneo
   c2.dispose();
   c3.dispose();
   sharedMats.dispose();
+});
+
+test("Production rigging spec: gripR, shieldMount (<=0.5H, 10 deg), 13 ball covers, rounded mitts, and single-Map equipment table", () => {
+  clearGeometryCache();
+  const inst = createRibbonCharacterInstance(THREE);
+  const { rig, equipment, materialLibrary } = inst;
+  const H = CHARACTER_HEIGHT;
+
+  // 1. gripR child of rightWrist; sword mounted at local (0,0,0) identity with handle at origin & blade along +Y
+  assert.equal(rig.gripR.name, "gripR");
+  assert.equal(rig.gripR.parent, rig.joints.rightWrist);
+  equipment.equip("sword");
+  assert.equal(rig.gripR.children.length, 1);
+  const swordNode = rig.gripR.children[0];
+  assert.deepEqual(swordNode.position.toArray(), [0, 0, 0]);
+  assert.deepEqual([swordNode.rotation.x, swordNode.rotation.y, swordNode.rotation.z], [0, 0, 0]);
+  const swordBox = new THREE.Box3().setFromObject(swordNode);
+  // Handle centered near y=0 (pommel negative, blade extending strongly along +Y)
+  assert.ok(swordBox.min.y < -0.08 && swordBox.min.y > -0.25, `Expected sword handle/pommel below origin, got min.y=${swordBox.min.y}`);
+  assert.ok(swordBox.max.y > 0.80, `Expected sword blade pointing strongly along +Y, got max.y=${swordBox.max.y}`);
+
+  // 2. shieldMount child of leftElbow (left forearm), tilted 10 deg outward, shields strictly <= 0.5H tall
+  assert.equal(rig.shieldMount.name, "shieldMount");
+  assert.equal(rig.shieldMount.parent, rig.joints.leftElbow);
+  assert.ok(Math.abs(rig.shieldMount.rotation.y - (Math.PI * 10) / 180) < 1e-5, "shieldMount must tilt 10 deg outward");
+
+  for (const shId of ["shield", "aegis"]) {
+    equipment.equip(shId);
+    assert.equal(rig.shieldMount.children.length, 1);
+    const shNode = rig.shieldMount.children[0];
+    assert.deepEqual(shNode.position.toArray(), [0, 0, 0]);
+    const shBox = new THREE.Box3().setFromObject(shNode);
+    const shHeight = shBox.max.y - shBox.min.y;
+    assert.ok(shHeight <= 0.5 * H + 1e-4, `Shield "${shId}" height ${shHeight.toFixed(3)} exceeds 0.5H (${(0.5 * H).toFixed(3)})`);
+  }
+
+  // 3. All 13 ball joint covers exist on their exact joints with radius = 1.05x limb
+  const expectedCoverJoints = Object.keys(BALL_COVER_SPECS);
+  assert.equal(expectedCoverJoints.length, 13);
+  for (const jn of expectedCoverJoints) {
+    const cov = rig.jointCovers[jn];
+    assert.ok(cov, `Missing ball joint cover on ${jn}`);
+    assert.equal(cov.mesh.parent, rig.joints[jn]);
+    assert.ok(Math.abs(cov.radius - BALL_COVER_SPECS[jn].limbRadius * 1.05) < 1e-6);
+  }
+
+  // 4. Rounded mitts (scaled 1, 0.9, 0.75; 0.07H wide) + thumbs (0.03H) & 10%+ darker than body skin
+  for (const side of ["left", "right"]) {
+    const { mitt, thumb } = rig.hands[side];
+    assert.ok(mitt && thumb);
+    assert.deepEqual(mitt.scale.toArray(), [1, 0.9, 0.75]);
+    assert.ok(Math.abs(mitt.userData.width - 0.07 * H) < 1e-6);
+    assert.ok(Math.abs(thumb.userData.diameter - 0.03 * H) < 1e-6);
+  }
+  const skinLum = materialLibrary.get("stemSkin").color.getHSL({ h: 0, s: 0, l: 0 }).l;
+  const mittLum = materialLibrary.get("mittSkin").color.getHSL({ h: 0, s: 0, l: 0 }).l;
+  assert.ok(Math.abs(skinLum - mittLum) / skinLum >= 0.10, `Mitt must be >=10% darker/lighter than body (skin=${skinLum}, mitt=${mittLum})`);
+
+  // 5. Single canonical EQUIPMENT_TABLE + ONE Map (slot -> item) + preset clear-all + armored joint cover sync
+  assert.equal(EQUIPMENT_TABLE.length, 19);
+  for (const row of EQUIPMENT_TABLE) {
+    assert.ok(row.id && row.displayName && row.slot);
+  }
+  equipment.equipPreset("paladinChampion");
+  assert.equal(equipment.slotMap.get("weapon")?.id, "claymore");
+  assert.equal(equipment.slotMap.get("shield")?.id, "aegis");
+  assert.equal(rig.jointCovers.leftShoulder.mesh.material.userData.materialKey, "etchedSteel");
+  assert.equal(rig.jointCovers.leftKnee.mesh.material.userData.materialKey, "etchedSteel");
+
+  // Equipping a second item into the same slot removes the old one
+  equipment.equip("sword");
+  assert.equal(equipment.slotMap.get("weapon")?.id, "sword");
+  assert.equal(equipment.isEquipped("claymore"), false);
+  assert.equal(rig.gripR.children.length, 1);
+
+  // Preset clears all slots first
+  equipment.equipPreset("naked");
+  assert.equal(equipment.slotMap.size, 0);
+  assert.equal(rig.jointCovers.leftShoulder.mesh.material.userData.materialKey, "stemSkin");
+
+  inst.dispose();
 });

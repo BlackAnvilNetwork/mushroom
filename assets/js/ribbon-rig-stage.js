@@ -7,10 +7,13 @@
  */
 
 import * as THREE from "../vendor/three.module.min.js";
+import { RoomEnvironment } from "../vendor/RoomEnvironment.js";
 import { registerThreeDisposer, unregisterThreeDisposer } from "./three-visuals.js";
 import {
   BODY_CONFIGS,
   LOADOUT_PRESETS,
+  EQUIPMENT_TABLE,
+  EQUIPMENT_BY_ID,
   EQUIPMENT_CATALOG,
   createMaterialLibrary,
   createRibbonCharacterInstance,
@@ -57,39 +60,79 @@ function mountRibbonRigCanvas(canvasHost, onStateTick) {
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.15;
+  renderer.toneMappingExposure = 1.0;
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.domElement.className = "rr-canvas";
   canvasHost.replaceChildren(renderer.domElement);
 
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(36, width / height, 0.1, 40);
 
-  // Warm botanical fantasy studio lighting — soft sky/moss bounce keeps underside gills & cream stem lushly lit
-  const hemiLight = new THREE.HemisphereLight(0xeef6ff, 0x5c6f52, 1.35);
-  scene.add(hemiLight);
+  // PMREM RoomEnvironment so metallic steel & gold reflect real studio light panels instead of rendering black
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  const roomEnv = new RoomEnvironment();
+  const envRT = pmrem.fromScene(roomEnv, 0.04);
+  scene.environment = envRT.texture;
+  scene.environmentIntensity = 0.6;
+  roomEnv.dispose();
+  pmrem.dispose();
 
-  const keyLight = new THREE.DirectionalLight(0xfff3df, 1.95);
-  keyLight.position.set(2.5, 4.0, 3.6);
+  // Exact 4-Light Lookdev Rig:
+  // KEY:  directional #fff1e0 int 2.5 front-left 45 deg up, shadows ON (2048, PCFSoft, normalBias 0.02)
+  // FILL: directional #b8d4ff int 0.6 front-right low, no shadows
+  // RIM:  directional #cfe9ff int 2.0 behind and above, aimed at character/camera
+  // HEMI: sky #cfe8ff ground #2a3b33 int 0.4
+  const keyLight = new THREE.DirectionalLight(0xfff1e0, 2.5);
+  keyLight.position.set(-2.6, 3.7, 2.6);
   keyLight.castShadow = true;
-  keyLight.shadow.mapSize.set(1024, 1024);
+  keyLight.shadow.mapSize.set(2048, 2048);
   keyLight.shadow.camera.near = 0.5;
   keyLight.shadow.camera.far = 14;
-  keyLight.shadow.camera.left = -2.2;
-  keyLight.shadow.camera.right = 2.2;
-  keyLight.shadow.camera.top = 2.2;
-  keyLight.shadow.camera.bottom = -1.0;
-  keyLight.shadow.bias = -0.0004;
+  keyLight.shadow.camera.left = -2.6;
+  keyLight.shadow.camera.right = 2.6;
+  keyLight.shadow.camera.top = 2.4;
+  keyLight.shadow.camera.bottom = -1.2;
+  keyLight.shadow.normalBias = 0.02;
   scene.add(keyLight);
 
-  // Warm low bounce fill light so face under the oversized mushroom cap brim is bright & expressive!
-  const faceFillLight = new THREE.DirectionalLight(0xffe9d2, 0.95);
-  faceFillLight.position.set(-2.4, 0.75, 2.8);
-  scene.add(faceFillLight);
+  const fillLight = new THREE.DirectionalLight(0xb8d4ff, 0.6);
+  fillLight.position.set(2.9, 0.85, 2.3);
+  fillLight.castShadow = false;
+  scene.add(fillLight);
 
-  // Soft golden-mint rim light behind the cap to make the silhouette pop
-  const rimLight = new THREE.DirectionalLight(0xa8f5cf, 1.05);
-  rimLight.position.set(0.3, 2.5, -3.4);
+  const rimLight = new THREE.DirectionalLight(0xcfe9ff, 2.0);
+  rimLight.position.set(0.3, 3.1, -3.4);
+  rimLight.castShadow = false;
   scene.add(rimLight);
+
+  const hemiLight = new THREE.HemisphereLight(0xcfe8ff, 0x2a3b33, 0.4);
+  scene.add(hemiLight);
+
+  // Soft radial contact shadow disc helper seated under each character's feet
+  function createContactShadowMesh() {
+    const c = document.createElement("canvas");
+    c.width = 128;
+    c.height = 128;
+    const ctx = c.getContext("2d");
+    const g = ctx.createRadialGradient(64, 64, 6, 64, 64, 62);
+    g.addColorStop(0, "rgba(6, 12, 10, 0.55)");
+    g.addColorStop(0.55, "rgba(6, 12, 10, 0.24)");
+    g.addColorStop(1, "rgba(6, 12, 10, 0)");
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 128, 128);
+    const tex = new THREE.CanvasTexture(c);
+    const mat = new THREE.MeshBasicMaterial({
+      map: tex,
+      transparent: true,
+      depthWrite: false,
+    });
+    const geo = new THREE.PlaneGeometry(0.92, 0.92);
+    geo.rotateX(-Math.PI * 0.5);
+    const m = new THREE.Mesh(geo, mat);
+    m.position.y = 0.005;
+    m.name = "contactShadow";
+    return m;
+  }
 
   // Mossy-stone turntable pedestal
   const floorGroup = new THREE.Group();
@@ -125,6 +168,7 @@ function mountRibbonRigCanvas(canvasHost, onStateTick) {
     bodyConfig: "standard",
     initialAnimation: "idle",
   });
+  primary.root.add(createContactShadowMesh());
   scene.add(primary.root);
 
   let extraInstances = [];
@@ -141,6 +185,7 @@ function mountRibbonRigCanvas(canvasHost, onStateTick) {
       });
       leftBuddy.root.position.set(-1.46, 0, -0.22);
       leftBuddy.root.rotation.y = 0.24;
+      leftBuddy.root.add(createContactShadowMesh());
       scene.add(leftBuddy.root);
 
       const rightBuddy = createRibbonCharacterInstance(THREE, {
@@ -152,6 +197,7 @@ function mountRibbonRigCanvas(canvasHost, onStateTick) {
       });
       rightBuddy.root.position.set(1.46, 0, -0.22);
       rightBuddy.root.rotation.y = -0.24;
+      rightBuddy.root.add(createContactShadowMesh());
       scene.add(rightBuddy.root);
 
       extraInstances = [leftBuddy, rightBuddy];
@@ -173,7 +219,9 @@ function mountRibbonRigCanvas(canvasHost, onStateTick) {
     targetYaw: CAMERA_PRESETS.threeQuarter.yaw,
     targetPitch: CAMERA_PRESETS.threeQuarter.pitch,
     targetDist: CAMERA_PRESETS.threeQuarter.dist,
+    targetX: 0,
     targetY: CAMERA_PRESETS.threeQuarter.targetY,
+    targetZ: 0,
     turntable: false,
     dragging: false,
     lastX: 0,
@@ -186,7 +234,9 @@ function mountRibbonRigCanvas(canvasHost, onStateTick) {
     camState.targetYaw = p.yaw;
     camState.targetPitch = p.pitch;
     camState.targetDist = extraInstances.length ? Math.max(4.25, p.dist) : p.dist;
+    camState.targetX = 0;
     camState.targetY = p.targetY;
+    camState.targetZ = 0;
     if (immediate) {
       camState.yaw = camState.targetYaw;
       camState.pitch = camState.targetPitch;
@@ -239,7 +289,7 @@ function mountRibbonRigCanvas(canvasHost, onStateTick) {
     const light = isLightTheme();
     discMat.color.setHex(light ? 0xd9d2be : 0x1b3026);
     ringMat.color.setHex(light ? 0x2f7556 : 0x67f2b8);
-    hemiLight.intensity = light ? 1.5 : 1.35;
+    hemiLight.intensity = light ? 0.65 : 0.4;
   };
   const themeObs = new MutationObserver(syncTheme);
   themeObs.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
@@ -317,6 +367,7 @@ function mountRibbonRigCanvas(canvasHost, onStateTick) {
     dom.removeEventListener("wheel", onWheel);
     setInstanceCount(1);
     primary.dispose();
+    envRT.dispose();
     sharedMaterials.dispose();
     discGeom.dispose();
     discMat.dispose();
@@ -334,6 +385,16 @@ function mountRibbonRigCanvas(canvasHost, onStateTick) {
     scene,
     camera,
     setCameraPreset,
+    setCameraFocus(x, y, z, dist, yaw, pitch) {
+      camState.turntable = false;
+      camState.targetX = x;
+      camState.targetY = y;
+      camState.targetZ = z;
+      camState.dist = camState.targetDist = dist;
+      camState.yaw = camState.targetYaw = yaw;
+      camState.pitch = camState.targetPitch = pitch;
+      applyCamera();
+    },
     setTurntable: (on) => { camState.turntable = Boolean(on); },
     getTurntable: () => camState.turntable,
     setInstanceCount,
@@ -397,7 +458,9 @@ export function renderRibbonRigStageSection() {
   }
 
   function updateReadout(st) {
-    const equippedSummary = st.equippedIds.length ? st.equippedIds.join(", ") : "none (naked base)";
+    const equippedSummary = st.equippedIds.length
+      ? st.equippedIds.map((id) => EQUIPMENT_BY_ID.get(id)?.displayName || id).join(", ")
+      : "none (naked base)";
     const rSh = st.joints.rightShoulder;
     const lHip = st.joints.leftHip;
     const pickupTag = st.worldItem.state !== "none" ? ` · pickup:${st.worldItem.id}(${st.worldItem.state})` : "";
@@ -476,52 +539,35 @@ export function renderRibbonRigStageSection() {
     }, "is-accent"),
   ]);
 
+  // ONE canonical EQUIPMENT_TABLE ({ id, displayName, slot }) feeds all weapon & gear UI buttons
   const weaponRow = el("div", { class: "rr-btn-row" });
-  for (const [id, label] of [
-    ["none", "None"],
-    ["sword", "Runeblade"],
-    ["claymore", "Claymore"],
-    ["staff", "Spore Staff"],
-    ["astralStaff", "Astral Staff"],
-  ]) {
-    const b = makeBtn(label, () => {
-      ctrl?.primary.equipment.replaceWeapon(id);
+  const noneBtn = makeBtn("None", () => {
+    ctrl?.primary.equipment.replaceWeapon("none");
+    syncButtonStates();
+    updateReadout(ctrl.getState());
+  });
+  buttons.weapon.none = noneBtn;
+  weaponRow.append(noneBtn);
+  for (const row of EQUIPMENT_TABLE.filter((r) => r.slot === "weapon")) {
+    const b = makeBtn(row.displayName, () => {
+      ctrl?.primary.equipment.replaceWeapon(row.id);
       syncButtonStates();
       updateReadout(ctrl.getState());
     });
-    buttons.weapon[id] = b;
+    buttons.weapon[row.id] = b;
     weaponRow.append(b);
   }
 
   const gearRow = el("div", { class: "rr-btn-row" });
-  const gearLabels = {
-    shield: "Oak Kite",
-    aegis: "Runic Aegis",
-    helmet: "Brass Goggles",
-    paladinHelm: "Paladin Crown",
-    chestArmor: "Ranger Tunic",
-    paladinCuirass: "Paladin Plate",
-    cyberExo: "Cyber-Exo",
-    shoulderArmor: "Leaf Pauldrons",
-    wingedPauldrons: "Winged Plate",
-    boots: "Ranger Boots",
-    sabatons: "Sabatons",
-    cape: "Emerald Cape",
-    royalCape: "Crimson Mantle",
-    backpack: "Expedition Pack",
-    halo: "Filigree Halo",
-  };
-  for (const [id, label] of Object.entries(gearLabels)) {
-    const meta = EQUIPMENT_CATALOG[id];
-    const b = makeBtn(label, () => {
+  for (const row of EQUIPMENT_TABLE.filter((r) => r.slot !== "weapon")) {
+    const b = makeBtn(row.displayName, () => {
       if (!ctrl) return;
-      if (ctrl.primary.equipment.isEquipped(id)) ctrl.primary.equipment.unequip(id);
-      else ctrl.primary.equipment.equip(id);
+      if (ctrl.primary.equipment.isEquipped(row.id)) ctrl.primary.equipment.unequip(row.id);
+      else ctrl.primary.equipment.equip(row.id);
       syncButtonStates();
       updateReadout(ctrl.getState());
     });
-    b.title = `${meta.name} -> socket: ${meta.sockets.join(", ")}`;
-    buttons.gear[id] = b;
+    buttons.gear[row.id] = b;
     gearRow.append(b);
   }
 

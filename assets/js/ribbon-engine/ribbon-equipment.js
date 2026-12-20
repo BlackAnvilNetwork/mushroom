@@ -45,112 +45,89 @@ export const EQUIPMENT_CATALOG = {
     id: "sword",
     name: "Runeblade Greatsword",
     category: "weapon",
-    slotGroup: "mainHandWeapon",
-    sockets: ["rightHand"],
+    slot: "weapon",
+    slotGroup: "weapon",
+    sockets: ["gripR"],
     parts: [
       {
-        socket: "rightHand",
-        offset: { position: [-0.025, 0.01, 0.04], rotation: [0.76, -0.16, 0.36] },
+        socket: "gripR",
+        offset: { position: [0, 0, 0], rotation: [0, 0, 0] },
         ribbons: [
-          // Stitched leather-wrapped grip
+          // Stitched leather-wrapped grip centered at origin y = 0 (-0.10 .. +0.10)
           {
             id: "rb-hilt",
             kind: "sweep",
-            path: "M 0 -0.16 L 0 0.06",
+            path: "M 0 -0.10 L 0 0.10",
             width: 0.036,
             thickness: 0.034,
             crossSection: "tubular",
             twist: Math.PI * 1.2,
             segments: 10,
             material: "leatherDark",
-            parentSegment: "rightHand",
+            parentSegment: "gripR",
           },
-          // Faceted filigree gold pommel + glowing sapphire jewel
+          // Faceted filigree gold pommel
           {
             id: "rb-pommel",
             kind: "lathe",
-            path: "M 0.014 -0.21 Q 0.048 -0.18 0.022 -0.15",
+            path: "M 0.014 -0.15 Q 0.044 -0.125 0.022 -0.098",
             width: 0.04,
-            thickness: 0.024,
+            thickness: 0.022,
             crossSection: "beveled",
             segments: 5,
             radialSegments: 16,
             material: "filigreeGold",
-            parentSegment: "rightHand",
+            parentSegment: "gripR",
           },
-          {
-            id: "rb-pommel-gem",
-            kind: "lathe",
-            path: "M 0.004 -0.23 Q 0.026 -0.21 0.004 -0.19",
-            width: 0.02,
-            thickness: 0.018,
-            crossSection: "lenticular",
-            segments: 4,
-            radialSegments: 12,
-            material: "sapphireGem",
-            parentSegment: "rightHand",
-          },
-          // Sweeping winged filigree-gold crossguard
+          // Sweeping winged filigree-gold crossguard at y = +0.105
           {
             id: "rb-crossguard",
             kind: "sweep",
-            path: "M -0.19 0.11 Q -0.09 0.04 0 0.065 Q 0.09 0.04 0.19 0.11",
-            width: [0.028, 0.052, 0.058, 0.052, 0.028],
-            thickness: 0.034,
+            path: "M -0.17 0.15 Q -0.08 0.085 0 0.108 Q 0.08 0.085 0.17 0.15",
+            width: [0.026, 0.048, 0.054, 0.048, 0.026],
+            thickness: 0.032,
             crossSection: "beveled",
-            curvature: 0.18,
+            curvature: 0.16,
             segments: 18,
             material: "filigreeGold",
-            parentSegment: "rightHand",
+            parentSegment: "gripR",
           },
-          // Central sapphire crystal inset on crossguard
-          {
-            id: "rb-guard-gem",
-            kind: "sweep",
-            path: "M 0 0.035 L 0 0.105",
-            width: [0.018, 0.046, 0.018],
-            thickness: 0.044,
-            crossSection: "lenticular",
-            segments: 6,
-            material: "sapphireGem",
-            parentSegment: "rightHand",
-          },
-          // Broad tapered double-edged etched-steel blade (~0.92 units!)
+          // Broad tapered double-edged etched-steel blade pointing strictly along +Y
           {
             id: "rb-blade-steel",
             kind: "sweep",
-            path: "M 0 0.07 C 0 0.34 0.012 0.68 0 0.96",
-            width: [0.118, 0.132, 0.096, 0.012],
-            thickness: [0.030, 0.026, 0.018, 0.006],
+            path: "M 0 0.115 C 0 0.36 0 0.68 0 0.94",
+            width: [0.112, 0.124, 0.090, 0.012],
+            thickness: [0.028, 0.024, 0.016, 0.006],
             crossSection: "lenticular",
             curvature: 0.04,
             segments: 18,
-            material: "bladeSilver",
-            parentSegment: "rightHand",
+            material: "bladeSteel",
+            parentSegment: "gripR",
           },
-          // Dark etched central fuller groove
+          // Central etched fuller groove
           {
             id: "rb-blade-fuller",
             kind: "sweep",
-            path: "M 0 0.10 L 0 0.72",
-            width: [0.048, 0.042, 0.016],
-            thickness: 0.032,
+            path: "M 0 0.14 L 0 0.72",
+            width: [0.044, 0.038, 0.014],
+            thickness: 0.030,
             crossSection: "beveled",
             segments: 12,
             material: "darkSteel",
-            parentSegment: "rightHand",
+            parentSegment: "gripR",
           },
-          // Glowing cyan arcane rune vein down the blade center
+          // Clean, deliberate symmetric emissive rune line down center trim
           {
             id: "rb-rune-vein",
             kind: "sweep",
-            path: "M 0 0.12 L 0 0.68",
-            width: [0.020, 0.024, 0.008],
-            thickness: 0.036,
+            path: "M 0 0.16 L 0 0.68",
+            width: [0.014, 0.016, 0.006],
+            thickness: 0.033,
             crossSection: "beveled",
             segments: 12,
-            material: "sapphireGem",
-            parentSegment: "rightHand",
+            material: "bladeGlow",
+            parentSegment: "gripR",
           },
         ],
       },
@@ -161,95 +138,87 @@ export const EQUIPMENT_CATALOG = {
     id: "claymore",
     name: "Sunforged Ember Claymore",
     category: "weapon",
-    slotGroup: "mainHandWeapon",
-    sockets: ["rightHand"],
+    slot: "weapon",
+    slotGroup: "weapon",
+    sockets: ["gripR"],
     parts: [
       {
-        socket: "rightHand",
-        offset: { position: [-0.025, 0.01, 0.04], rotation: [0.74, -0.16, 0.36] },
+        socket: "gripR",
+        offset: { position: [0, 0, 0], rotation: [0, 0, 0] },
         ribbons: [
+          // Crimson-wrapped long hilt centered at origin y = 0 (-0.11 .. +0.11)
           {
             id: "cm-hilt",
             kind: "sweep",
-            path: "M 0 -0.19 L 0 0.06",
+            path: "M 0 -0.11 L 0 0.11",
             width: 0.038,
             thickness: 0.036,
             crossSection: "tubular",
-            twist: Math.PI * 1.6,
+            twist: Math.PI * 1.4,
             segments: 10,
-            material: "leatherWarm",
-            parentSegment: "rightHand",
+            material: "clothCrimson",
+            parentSegment: "gripR",
           },
+          // Horned royal gold pommel
           {
-            id: "cm-pommel-horn",
+            id: "cm-pommel",
             kind: "sweep",
-            path: "M -0.065 -0.19 Q 0 -0.24 0.065 -0.19",
-            width: [0.022, 0.042, 0.022],
-            thickness: 0.032,
+            path: "M -0.055 -0.155 Q 0 -0.115 0.055 -0.155",
+            width: [0.024, 0.044, 0.024],
+            thickness: 0.028,
             crossSection: "beveled",
             segments: 10,
             material: "filigreeGold",
-            parentSegment: "rightHand",
+            parentSegment: "gripR",
           },
-          // Flared flame-etched solar crossguard
+          // Flared solar filigree crossguard at y = +0.115
           {
-            id: "cm-guard-main",
+            id: "cm-guard",
             kind: "sweep",
-            path: "M -0.23 0.14 C -0.12 0.03 0.12 0.03 0.23 0.14",
-            width: [0.034, 0.062, 0.034],
-            thickness: 0.038,
+            path: "M -0.20 0.18 Q -0.09 0.095 0 0.118 Q 0.09 0.095 0.20 0.18",
+            width: [0.028, 0.056, 0.062, 0.056, 0.028],
+            thickness: 0.034,
             crossSection: "beveled",
-            curvature: 0.22,
+            curvature: 0.20,
             segments: 18,
             material: "filigreeGold",
-            parentSegment: "rightHand",
+            parentSegment: "gripR",
           },
+          // Massive forged steel greatsword blade pointing strictly along +Y
           {
-            id: "cm-guard-sun",
-            kind: "lathe",
-            path: "M 0.006 0.04 Q 0.048 0.075 0.006 0.11",
-            width: 0.03,
-            thickness: 0.032,
-            crossSection: "lenticular",
-            segments: 5,
-            radialSegments: 16,
-            material: "emberGlow",
-            parentSegment: "rightHand",
-          },
-          // Massive forged claymore blade (~1.04 units!)
-          {
-            id: "cm-blade",
+            id: "cm-blade-core",
             kind: "sweep",
-            path: "M 0 0.08 C 0 0.38 0 0.76 0 1.06",
-            width: [0.135, 0.148, 0.112, 0.014],
-            thickness: [0.032, 0.028, 0.020, 0.006],
-            crossSection: "beveled",
+            path: "M 0 0.12 C 0 0.40 0 0.72 0 1.00",
+            width: [0.128, 0.140, 0.102, 0.014],
+            thickness: [0.030, 0.026, 0.018, 0.006],
+            crossSection: "lenticular",
+            curvature: 0.04,
             segments: 18,
             material: "etchedSteel",
-            parentSegment: "rightHand",
+            parentSegment: "gripR",
           },
-          // Twin glowing amber-gold solar rune edges
+          // Twin symmetric solar-gold fuller trim lines
           {
-            id: "cm-ember-left",
+            id: "cm-solar-left",
             kind: "sweep",
-            path: "M -0.056 0.13 C -0.064 0.42 -0.050 0.74 -0.008 0.98",
-            width: [0.016, 0.018, 0.008],
-            thickness: 0.028,
-            crossSection: "lenticular",
-            segments: 14,
+            path: "M -0.036 0.16 L -0.024 0.80",
+            width: [0.014, 0.012, 0.006],
+            thickness: 0.032,
+            crossSection: "beveled",
+            segments: 12,
             material: "emberGlow",
-            parentSegment: "rightHand",
+            parentSegment: "gripR",
           },
           {
-            id: "cm-ember-right",
+            id: "cm-solar-right",
             kind: "sweep",
-            path: "M 0.056 0.13 C 0.064 0.42 0.050 0.74 0.008 0.98",
-            width: [0.016, 0.018, 0.008],
-            thickness: 0.028,
-            crossSection: "lenticular",
-            segments: 14,
+            path: "M 0.036 0.16 L 0.024 0.80",
+            width: [0.014, 0.012, 0.006],
+            thickness: 0.032,
+            crossSection: "beveled",
+            segments: 12,
             material: "emberGlow",
-            parentSegment: "rightHand",
+            parentSegment: "gripR",
           },
         ],
       },
@@ -264,8 +233,8 @@ export const EQUIPMENT_CATALOG = {
     sockets: ["rightHand"],
     parts: [
       {
-        socket: "rightHand",
-        offset: { position: [-0.015, -0.01, 0.03], rotation: [0.28, 0, -0.10] },
+        socket: "gripR",
+        offset: { position: [0, 0, 0], rotation: [0, 0, 0] },
         ribbons: [
           // Tall gnarled carved-oak shaft
           {
@@ -358,8 +327,8 @@ export const EQUIPMENT_CATALOG = {
     sockets: ["rightHand"],
     parts: [
       {
-        socket: "rightHand",
-        offset: { position: [-0.015, -0.01, 0.03], rotation: [0.26, 0, -0.10] },
+        socket: "gripR",
+        offset: { position: [0, 0, 0], rotation: [0, 0, 0] },
         ribbons: [
           {
             id: "as-shaft",
@@ -424,96 +393,97 @@ export const EQUIPMENT_CATALOG = {
     id: "shield",
     name: "Heraldic Oak & Brass Kite",
     category: "offhand",
-    slotGroup: "offHand",
-    sockets: ["leftHand"],
+    slot: "shield",
+    slotGroup: "shield",
+    sockets: ["shieldMount"],
     parts: [
       {
-        socket: "leftHand",
-        offset: { position: [0.08, 0.03, 0.06], rotation: [0, Math.PI * 0.42, 0] },
+        socket: "shieldMount",
+        offset: { position: [0, 0, 0], rotation: [0, 0, 0] },
         ribbons: [
-          // Bold curved carved-oak kite shield body
+          // Curved carved-oak kite shield body (height = 0.54 <= 0.5H = 0.69)
           {
             id: "sh-oak-body",
             kind: "sweep",
-            path: "M 0 -0.28 C 0 -0.06 0 0.12 0 0.27",
-            width: [0.06, 0.34, 0.32, 0.26],
-            thickness: 0.034,
+            path: "M 0 -0.26 C 0 -0.06 0 0.12 0 0.25",
+            width: [0.05, 0.30, 0.29, 0.23],
+            thickness: 0.030,
             crossSection: "curved-shell",
-            curvature: 0.28,
+            curvature: 0.24,
             depth: 0.02,
-            depthProfile: [-0.016, 0.036, -0.012],
+            depthProfile: [-0.014, 0.032, -0.010],
             segments: 16,
-            material: "woodOak",
-            parentSegment: "leftHand",
+            material: "carvedOak",
+            parentSegment: "shieldMount",
           },
-          // Thick hammered-brass outer rims + top crown bar
+          // Hammered-gold outer rims + top crown bar
           {
             id: "sh-rim-left",
             kind: "sweep",
-            path: "M -0.025 -0.28 C -0.17 -0.08 -0.19 0.10 -0.14 0.27",
-            width: 0.038,
-            thickness: 0.030,
+            path: "M -0.022 -0.26 C -0.15 -0.08 -0.165 0.09 -0.12 0.25",
+            width: 0.032,
+            thickness: 0.028,
             crossSection: "beveled",
-            curvature: 0.2,
-            depth: 0.032,
-            depthProfile: [-0.012, 0.026, -0.01],
+            curvature: 0.18,
+            depth: 0.030,
+            depthProfile: [-0.010, 0.024, -0.008],
             segments: 14,
             material: "filigreeGold",
-            parentSegment: "leftHand",
+            parentSegment: "shieldMount",
           },
           {
             id: "sh-rim-right",
             kind: "sweep",
-            path: "M 0.025 -0.28 C 0.17 -0.08 0.19 0.10 0.14 0.27",
-            width: 0.038,
-            thickness: 0.030,
+            path: "M 0.022 -0.26 C 0.15 -0.08 0.165 0.09 0.12 0.25",
+            width: 0.032,
+            thickness: 0.028,
             crossSection: "beveled",
-            curvature: 0.2,
-            depth: 0.032,
-            depthProfile: [-0.012, 0.026, -0.01],
+            curvature: 0.18,
+            depth: 0.030,
+            depthProfile: [-0.010, 0.024, -0.008],
             segments: 14,
             material: "filigreeGold",
-            parentSegment: "leftHand",
+            parentSegment: "shieldMount",
           },
           {
             id: "sh-rim-top",
             kind: "sweep",
-            path: "M -0.145 0.265 Q 0 0.305 0.145 0.265",
-            width: 0.036,
-            thickness: 0.030,
+            path: "M -0.125 0.248 Q 0 0.278 0.125 0.248",
+            width: 0.032,
+            thickness: 0.028,
             crossSection: "beveled",
-            curvature: 0.18,
+            curvature: 0.16,
             depth: 0.028,
             segments: 10,
             material: "filigreeGold",
-            parentSegment: "leftHand",
+            parentSegment: "shieldMount",
           },
-          // Raised embossed golden crest medallion + mushroom emblem + emerald gem
+          // Raised embossed golden crest medallion + central emerald boss
           {
             id: "sh-medallion",
             kind: "lathe",
-            path: "M 0.095 0.00 Q 0.065 0.022 0.006 0.024",
+            path: "M 0.082 0.00 Q 0.056 0.020 0.006 0.022",
             width: 0.03,
-            thickness: 0.018,
+            thickness: 0.016,
             crossSection: "beveled",
             segments: 4,
             radialSegments: 20,
             material: "filigreeGold",
-            parentSegment: "leftHand",
-            attachment: { position: [0, 0.01, 0.062], rotation: [Math.PI * 0.5, 0, 0] },
+            parentSegment: "shieldMount",
+            attachment: { position: [0, 0.01, 0.058], rotation: [Math.PI * 0.5, 0, 0] },
           },
           {
             id: "sh-gem-core",
             kind: "lathe",
-            path: "M 0.042 0.00 Q 0.028 0.024 0.004 0.028",
+            path: "M 0.034 0.00 Q 0.022 0.020 0.004 0.024",
             width: 0.02,
-            thickness: 0.016,
+            thickness: 0.014,
             crossSection: "lenticular",
             segments: 4,
             radialSegments: 16,
-            material: "sporeGlow",
-            parentSegment: "leftHand",
-            attachment: { position: [0, 0.01, 0.078], rotation: [Math.PI * 0.5, 0, 0] },
+            material: "crystalGlow",
+            parentSegment: "shieldMount",
+            attachment: { position: [0, 0.01, 0.072], rotation: [Math.PI * 0.5, 0, 0] },
           },
         ],
       },
@@ -524,90 +494,100 @@ export const EQUIPMENT_CATALOG = {
     id: "aegis",
     name: "Paladin Runic Aegis",
     category: "offhand",
-    slotGroup: "offHand",
-    sockets: ["leftHand"],
+    slot: "shield",
+    slotGroup: "shield",
+    sockets: ["shieldMount"],
     parts: [
       {
-        socket: "leftHand",
-        offset: { position: [0.085, 0.03, 0.06], rotation: [0, Math.PI * 0.42, 0] },
+        socket: "shieldMount",
+        offset: { position: [0, 0, 0], rotation: [0, 0, 0] },
         ribbons: [
-          // Etched-steel winged kite shield plate
+          // Etched-steel winged kite shield plate (height = 0.56 <= 0.5H = 0.69)
           {
             id: "ae-steel-plate",
             kind: "sweep",
-            path: "M 0 -0.30 C 0 -0.05 0 0.14 0 0.28",
-            width: [0.05, 0.36, 0.38, 0.24],
-            thickness: 0.034,
+            path: "M 0 -0.27 C 0 -0.05 0 0.13 0 0.26",
+            width: [0.05, 0.31, 0.32, 0.22],
+            thickness: 0.030,
             crossSection: "beveled",
-            curvature: 0.26,
-            depth: 0.022,
-            depthProfile: [-0.018, 0.038, -0.012],
+            curvature: 0.22,
+            depth: 0.020,
+            depthProfile: [-0.014, 0.034, -0.010],
             segments: 16,
             material: "etchedSteel",
-            parentSegment: "leftHand",
+            parentSegment: "shieldMount",
           },
-          // Ornate royal gold wing trims
+          // Royal gold wing trims
           {
             id: "ae-wing-left",
             kind: "sweep",
-            path: "M -0.02 -0.30 C -0.18 -0.10 -0.22 0.10 -0.16 0.30",
-            width: [0.032, 0.048, 0.038],
-            thickness: 0.032,
+            path: "M -0.02 -0.27 C -0.155 -0.09 -0.18 0.09 -0.13 0.27",
+            width: [0.028, 0.042, 0.034],
+            thickness: 0.028,
             crossSection: "beveled",
-            curvature: 0.2,
-            depth: 0.036,
-            depthProfile: [-0.012, 0.028, -0.008],
+            curvature: 0.18,
+            depth: 0.032,
+            depthProfile: [-0.010, 0.024, -0.008],
             segments: 14,
             material: "filigreeGold",
-            parentSegment: "leftHand",
+            parentSegment: "shieldMount",
           },
           {
             id: "ae-wing-right",
             kind: "sweep",
-            path: "M 0.02 -0.30 C 0.18 -0.10 0.22 0.10 0.16 0.30",
-            width: [0.032, 0.048, 0.038],
-            thickness: 0.032,
+            path: "M 0.02 -0.27 C 0.155 -0.09 0.18 0.09 0.13 0.27",
+            width: [0.028, 0.042, 0.034],
+            thickness: 0.028,
             crossSection: "beveled",
-            curvature: 0.2,
-            depth: 0.036,
-            depthProfile: [-0.012, 0.028, -0.008],
+            curvature: 0.18,
+            depth: 0.032,
+            depthProfile: [-0.010, 0.024, -0.008],
             segments: 14,
             material: "filigreeGold",
-            parentSegment: "leftHand",
+            parentSegment: "shieldMount",
           },
-          // Glowing sapphire runic cross crest
+          {
+            id: "ae-crown-bar",
+            kind: "sweep",
+            path: "M -0.132 0.265 Q 0 0.295 0.132 0.265",
+            width: 0.032,
+            thickness: 0.028,
+            crossSection: "beveled",
+            depth: 0.030,
+            segments: 10,
+            material: "filigreeGold",
+            parentSegment: "shieldMount",
+          },
+          // Clean, deliberate symmetric emissive rune cross lines on steel trim (zero stray flecks)
           {
             id: "ae-rune-vert",
             kind: "sweep",
-            path: "M 0 -0.16 L 0 0.18",
-            width: [0.026, 0.056, 0.026],
-            thickness: 0.028,
-            crossSection: "lenticular",
-            depth: 0.072,
+            path: "M 0 -0.14 L 0 0.16",
+            width: [0.014, 0.018, 0.014],
+            thickness: 0.018,
+            crossSection: "beveled",
+            depth: 0.060,
             segments: 10,
-            material: "sapphireGem",
-            parentSegment: "leftHand",
+            material: "bladeGlow",
+            parentSegment: "shieldMount",
           },
           {
             id: "ae-rune-horiz",
             kind: "sweep",
-            path: "M -0.11 0.04 L 0.11 0.04",
-            width: [0.022, 0.044, 0.022],
-            thickness: 0.026,
-            crossSection: "lenticular",
-            depth: 0.070,
+            path: "M -0.085 0.03 L 0.085 0.03",
+            width: [0.014, 0.018, 0.014],
+            thickness: 0.018,
+            crossSection: "beveled",
+            depth: 0.060,
             segments: 8,
-            material: "sapphireGem",
-            parentSegment: "leftHand",
+            material: "bladeGlow",
+            parentSegment: "shieldMount",
           },
         ],
       },
     ],
   },
 
-  // =========================================================================
-  // HEADGEAR (head)
-  // =========================================================================
   helmet: {
     id: "helmet",
     name: "Master Explorer Goggles",
@@ -1065,51 +1045,46 @@ export const EQUIPMENT_CATALOG = {
     id: "shoulderArmor",
     name: "Leaf-Plate Pauldrons",
     category: "armor",
-    slotGroup: "shoulderArmor",
+    slot: "shoulders",
+    slotGroup: "shoulders",
     sockets: ["leftShoulder", "rightShoulder"],
+    jointCoverMaterials: {
+      leftShoulder: "stitchedLeather",
+      rightShoulder: "stitchedLeather",
+      leftElbow: "stitchedLeather",
+      rightElbow: "stitchedLeather",
+    },
     parts: [
       {
         socket: "leftShoulder",
-        offset: { position: [0.024, 0.024, 0], rotation: [0, 0, -0.25] },
+        offset: { position: [0.008, 0.012, 0], rotation: [0, 0, -0.14] },
         ribbons: [
+          // Tightly proportioned oiled-leather leaf pauldron (max radius 0.086 <= 1.25 * 0.072 = 0.090)
           {
-            id: "lp-l-1",
+            id: "sp-l-leaf1",
             kind: "lathe",
-            path: "M 0.114 -0.045 Q 0.128 0.015 0.082 0.048",
-            width: 0.05,
-            thickness: 0.026,
+            path: "M 0.084 -0.042 Q 0.088 0.008 0.066 0.048",
+            width: 0.04,
+            thickness: 0.016,
             crossSection: "beveled",
-            startAngle: -Math.PI * 0.68,
-            endAngle: Math.PI * 0.68,
-            segments: 5,
+            startAngle: -Math.PI * 0.65,
+            endAngle: Math.PI * 0.65,
+            segments: 6,
             radialSegments: 20,
-            material: "leatherWarm",
+            material: "stitchedLeather",
             parentSegment: "leftShoulder",
           },
           {
-            id: "lp-l-2",
+            id: "sp-l-trim",
             kind: "lathe",
-            path: "M 0.106 -0.105 Q 0.128 -0.068 0.110 -0.030",
-            width: 0.05,
-            thickness: 0.022,
-            crossSection: "curved-shell",
-            startAngle: -Math.PI * 0.58,
-            endAngle: Math.PI * 0.58,
-            segments: 5,
-            radialSegments: 18,
-            material: "tunicForest",
-            parentSegment: "leftShoulder",
-          },
-          {
-            id: "lp-l-trim",
-            kind: "sweep",
-            path: "M -0.075 0.022 Q 0 0.062 0.075 0.022",
-            width: 0.028,
-            thickness: 0.022,
+            path: "M 0.087 -0.048 L 0.089 -0.032",
+            width: 0.02,
+            thickness: 0.012,
             crossSection: "beveled",
-            depth: 0.108,
-            plane: "yz",
-            segments: 10,
+            startAngle: -Math.PI * 0.65,
+            endAngle: Math.PI * 0.65,
+            segments: 3,
+            radialSegments: 20,
             material: "filigreeGold",
             parentSegment: "leftShoulder",
           },
@@ -1117,46 +1092,33 @@ export const EQUIPMENT_CATALOG = {
       },
       {
         socket: "rightShoulder",
-        offset: { position: [-0.024, 0.024, 0], rotation: [0, Math.PI, 0.25] },
+        offset: { position: [-0.008, 0.012, 0], rotation: [0, Math.PI, 0.14] },
         ribbons: [
           {
-            id: "lp-r-1",
+            id: "sp-r-leaf1",
             kind: "lathe",
-            path: "M 0.114 -0.045 Q 0.128 0.015 0.082 0.048",
-            width: 0.05,
-            thickness: 0.026,
+            path: "M 0.084 -0.042 Q 0.088 0.008 0.066 0.048",
+            width: 0.04,
+            thickness: 0.016,
             crossSection: "beveled",
-            startAngle: -Math.PI * 0.68,
-            endAngle: Math.PI * 0.68,
-            segments: 5,
+            startAngle: -Math.PI * 0.65,
+            endAngle: Math.PI * 0.65,
+            segments: 6,
             radialSegments: 20,
-            material: "leatherWarm",
+            material: "stitchedLeather",
             parentSegment: "rightShoulder",
           },
           {
-            id: "lp-r-2",
+            id: "sp-r-trim",
             kind: "lathe",
-            path: "M 0.106 -0.105 Q 0.128 -0.068 0.110 -0.030",
-            width: 0.05,
-            thickness: 0.022,
-            crossSection: "curved-shell",
-            startAngle: -Math.PI * 0.58,
-            endAngle: Math.PI * 0.58,
-            segments: 5,
-            radialSegments: 18,
-            material: "tunicForest",
-            parentSegment: "rightShoulder",
-          },
-          {
-            id: "lp-r-trim",
-            kind: "sweep",
-            path: "M -0.075 0.022 Q 0 0.062 0.075 0.022",
-            width: 0.028,
-            thickness: 0.022,
+            path: "M 0.087 -0.048 L 0.089 -0.032",
+            width: 0.02,
+            thickness: 0.012,
             crossSection: "beveled",
-            depth: 0.108,
-            plane: "yz",
-            segments: 10,
+            startAngle: -Math.PI * 0.65,
+            endAngle: Math.PI * 0.65,
+            segments: 3,
+            radialSegments: 20,
             material: "filigreeGold",
             parentSegment: "rightShoulder",
           },
@@ -1169,37 +1131,46 @@ export const EQUIPMENT_CATALOG = {
     id: "wingedPauldrons",
     name: "Winged Paladin Pauldrons",
     category: "armor",
-    slotGroup: "shoulderArmor",
-    sockets: ["leftShoulder", "rightShoulder"],
+    slot: "shoulders",
+    slotGroup: "shoulders",
+    sockets: ["leftShoulder", "rightShoulder", "leftForearm", "rightForearm"],
+    jointCoverMaterials: {
+      leftShoulder: "etchedSteel",
+      rightShoulder: "etchedSteel",
+      leftElbow: "etchedSteel",
+      rightElbow: "etchedSteel",
+    },
     parts: [
       {
         socket: "leftShoulder",
-        offset: { position: [0.028, 0.028, 0], rotation: [0, 0, -0.22] },
+        offset: { position: [0.008, 0.012, 0], rotation: [0, 0, -0.14] },
         ribbons: [
+          // Sleek etched-steel pauldron (max radius 0.087 <= 1.25 * 0.072 = 0.090)
           {
             id: "wp-l-plate1",
             kind: "lathe",
-            path: "M 0.132 -0.055 Q 0.148 0.015 0.090 0.062",
-            width: 0.06,
-            thickness: 0.030,
+            path: "M 0.084 -0.044 Q 0.088 0.010 0.068 0.050",
+            width: 0.04,
+            thickness: 0.016,
             crossSection: "beveled",
-            startAngle: -Math.PI * 0.72,
-            endAngle: Math.PI * 0.72,
+            startAngle: -Math.PI * 0.68,
+            endAngle: Math.PI * 0.68,
             segments: 6,
-            radialSegments: 22,
+            radialSegments: 20,
             material: "etchedSteel",
             parentSegment: "leftShoulder",
           },
           {
-            id: "wp-l-wing",
-            kind: "sweep",
-            path: "M -0.095 0.02 Q 0 0.09 0.095 0.02",
-            width: [0.026, 0.054, 0.026],
-            thickness: 0.026,
+            id: "wp-l-gold-lip",
+            kind: "lathe",
+            path: "M 0.088 -0.048 L 0.089 -0.032",
+            width: 0.02,
+            thickness: 0.012,
             crossSection: "beveled",
-            depth: 0.132,
-            plane: "yz",
-            segments: 12,
+            startAngle: -Math.PI * 0.68,
+            endAngle: Math.PI * 0.68,
+            segments: 3,
+            radialSegments: 20,
             material: "filigreeGold",
             parentSegment: "leftShoulder",
           },
@@ -1207,48 +1178,109 @@ export const EQUIPMENT_CATALOG = {
       },
       {
         socket: "rightShoulder",
-        offset: { position: [-0.028, 0.028, 0], rotation: [0, Math.PI, 0.22] },
+        offset: { position: [-0.008, 0.012, 0], rotation: [0, Math.PI, 0.14] },
         ribbons: [
           {
             id: "wp-r-plate1",
             kind: "lathe",
-            path: "M 0.132 -0.055 Q 0.148 0.015 0.090 0.062",
-            width: 0.06,
-            thickness: 0.030,
+            path: "M 0.084 -0.044 Q 0.088 0.010 0.068 0.050",
+            width: 0.04,
+            thickness: 0.016,
             crossSection: "beveled",
-            startAngle: -Math.PI * 0.72,
-            endAngle: Math.PI * 0.72,
+            startAngle: -Math.PI * 0.68,
+            endAngle: Math.PI * 0.68,
             segments: 6,
-            radialSegments: 22,
+            radialSegments: 20,
             material: "etchedSteel",
             parentSegment: "rightShoulder",
           },
           {
-            id: "wp-r-wing",
-            kind: "sweep",
-            path: "M -0.095 0.02 Q 0 0.09 0.095 0.02",
-            width: [0.026, 0.054, 0.026],
-            thickness: 0.026,
+            id: "wp-r-gold-lip",
+            kind: "lathe",
+            path: "M 0.088 -0.048 L 0.089 -0.032",
+            width: 0.02,
+            thickness: 0.012,
             crossSection: "beveled",
-            depth: 0.132,
-            plane: "yz",
-            segments: 12,
+            startAngle: -Math.PI * 0.68,
+            endAngle: Math.PI * 0.68,
+            segments: 3,
+            radialSegments: 20,
             material: "filigreeGold",
             parentSegment: "rightShoulder",
+          },
+        ],
+      },
+      // Fitted steel bracers (1.10x forearm radius 0.062 -> 0.068) leaving forearm & rounded mitt clearly visible!
+      {
+        socket: "leftForearm",
+        offset: { position: [0, 0, 0], rotation: [0, 0, 0] },
+        ribbons: [
+          {
+            id: "wp-l-bracer",
+            kind: "lathe",
+            path: "M 0.062 -0.034 L 0.068 0.024",
+            width: 0.03,
+            thickness: 0.010,
+            crossSection: "beveled",
+            segments: 4,
+            radialSegments: 20,
+            material: "etchedSteel",
+            parentSegment: "leftForearm",
+          },
+          {
+            id: "wp-l-bracer-trim",
+            kind: "lathe",
+            path: "M 0.064 -0.038 L 0.065 -0.028",
+            width: 0.02,
+            thickness: 0.010,
+            crossSection: "beveled",
+            segments: 2,
+            radialSegments: 20,
+            material: "filigreeGold",
+            parentSegment: "leftForearm",
+          },
+        ],
+      },
+      {
+        socket: "rightForearm",
+        offset: { position: [0, 0, 0], rotation: [0, 0, 0] },
+        ribbons: [
+          {
+            id: "wp-r-bracer",
+            kind: "lathe",
+            path: "M 0.062 -0.034 L 0.068 0.024",
+            width: 0.03,
+            thickness: 0.010,
+            crossSection: "beveled",
+            segments: 4,
+            radialSegments: 20,
+            material: "etchedSteel",
+            parentSegment: "rightForearm",
+          },
+          {
+            id: "wp-r-bracer-trim",
+            kind: "lathe",
+            path: "M 0.064 -0.038 L 0.065 -0.028",
+            width: 0.02,
+            thickness: 0.010,
+            crossSection: "beveled",
+            segments: 2,
+            radialSegments: 20,
+            material: "filigreeGold",
+            parentSegment: "rightForearm",
           },
         ],
       },
     ],
   },
 
-  // =========================================================================
-  // BOOTS (leftFoot + rightFoot)
-  // =========================================================================
   boots: {
     id: "boots",
     name: "Cuffed Ranger Boots",
     category: "armor",
-    slotGroup: "footArmor",
+    slot: "boots",
+    slotGroup: "boots",
+    jointCoverMaterials: { leftAnkle: "stitchedLeather", rightAnkle: "stitchedLeather" },
     sockets: ["leftFoot", "rightFoot"],
     parts: [
       {
@@ -1344,7 +1376,9 @@ export const EQUIPMENT_CATALOG = {
     id: "sabatons",
     name: "Gilded Paladin Sabatons",
     category: "armor",
-    slotGroup: "footArmor",
+    slot: "boots",
+    slotGroup: "boots",
+    jointCoverMaterials: { leftKnee: "etchedSteel", rightKnee: "etchedSteel", leftAnkle: "etchedSteel", rightAnkle: "etchedSteel" },
     sockets: ["leftFoot", "rightFoot"],
     parts: [
       {
@@ -1689,7 +1723,34 @@ export const EQUIPMENT_CATALOG = {
   },
 };
 
-export const EQUIPMENT_IDS = Object.keys(EQUIPMENT_CATALOG);
+/**
+ * ONE canonical equipment table feeding UI buttons, footer readout, and equip/unequip logic.
+ * Every entry has { id, displayName, slot }.
+ */
+export const EQUIPMENT_TABLE = [
+  { id: "sword",           displayName: "Runeblade",       slot: "weapon" },
+  { id: "claymore",        displayName: "Claymore",        slot: "weapon" },
+  { id: "staff",           displayName: "Spore Staff",     slot: "weapon" },
+  { id: "astralStaff",     displayName: "Astral Staff",    slot: "weapon" },
+  { id: "shield",          displayName: "Oak Kite",        slot: "shield" },
+  { id: "aegis",           displayName: "Runic Aegis",     slot: "shield" },
+  { id: "helmet",          displayName: "Brass Goggles",   slot: "head" },
+  { id: "paladinHelm",     displayName: "Paladin Crown",   slot: "head" },
+  { id: "chestArmor",      displayName: "Ranger Tunic",    slot: "chest" },
+  { id: "paladinCuirass",  displayName: "Paladin Plate",   slot: "chest" },
+  { id: "cyberExo",        displayName: "Cyber-Exo",       slot: "chest" },
+  { id: "shoulderArmor",   displayName: "Leaf Pauldrons",  slot: "shoulders" },
+  { id: "wingedPauldrons", displayName: "Winged Plate",    slot: "shoulders" },
+  { id: "boots",           displayName: "Ranger Boots",    slot: "boots" },
+  { id: "sabatons",        displayName: "Sabatons",        slot: "boots" },
+  { id: "cape",            displayName: "Emerald Cape",    slot: "cape" },
+  { id: "royalCape",       displayName: "Crimson Mantle",  slot: "cape" },
+  { id: "backpack",        displayName: "Expedition Pack", slot: "backpack" },
+  { id: "halo",            displayName: "Filigree Halo",   slot: "halo" },
+];
+
+export const EQUIPMENT_BY_ID = new Map(EQUIPMENT_TABLE.map((row) => [row.id, row]));
+export const EQUIPMENT_IDS = EQUIPMENT_TABLE.map((row) => row.id);
 
 export function buildEquipmentPartGroup(THREE, itemId, partIndex, materialLibrary) {
   const def = EQUIPMENT_CATALOG[itemId];
@@ -1713,29 +1774,67 @@ export function buildEquipmentPartGroup(THREE, itemId, partIndex, materialLibrar
   return group;
 }
 
+/**
+ * Single-Map EquipmentManager: stores ONE Map (slot -> entry).
+ * Equipping into an occupied slot removes the old item first.
+ * Presets clear all slots first. console.assert enforces no slot ever holds two items.
+ */
 export function createEquipmentManager(THREE, rig, materialLibrary) {
-  const equipped = new Map();
+  // ONE canonical Map: slot -> { id, slot, def, nodes }
+  const slotMap = new Map();
 
-  function unequip(itemId) {
-    const entry = equipped.get(itemId);
+  function syncJointCovers() {
+    if (typeof rig.resetAllJointCovers !== "function") return;
+    rig.resetAllJointCovers();
+    for (const entry of slotMap.values()) {
+      const overrides = entry.def.jointCoverMaterials;
+      if (!overrides) continue;
+      for (const [jointName, matKey] of Object.entries(overrides)) {
+        rig.setJointCoverMaterial(jointName, matKey);
+      }
+    }
+  }
+
+  function assertSlotInvariant() {
+    const seenSlots = new Set();
+    for (const [slot, entry] of slotMap.entries()) {
+      console.assert(!seenSlots.has(slot), `Equipment slot "${slot}" holds duplicate items`);
+      console.assert(entry && entry.slot === slot, `Equipment entry slot mismatch for "${slot}"`);
+      seenSlots.add(slot);
+    }
+  }
+
+  function unequipSlot(slot) {
+    const entry = slotMap.get(slot);
     if (!entry) return false;
     for (const { socket, group } of entry.nodes) {
       const sockObj = rig.sockets[socket];
       if (sockObj && group.parent === sockObj) sockObj.remove(group);
       else if (group.parent) group.parent.remove(group);
     }
-    equipped.delete(itemId);
+    slotMap.delete(slot);
+    syncJointCovers();
+    assertSlotInvariant();
     return true;
+  }
+
+  function unequip(itemId) {
+    const meta = EQUIPMENT_BY_ID.get(itemId);
+    if (!meta) return false;
+    const current = slotMap.get(meta.slot);
+    if (!current || current.id !== itemId) return false;
+    return unequipSlot(meta.slot);
   }
 
   function equip(itemId, externalNode = null) {
     const def = EQUIPMENT_CATALOG[itemId];
-    if (!def) return false;
+    const meta = EQUIPMENT_BY_ID.get(itemId);
+    if (!def || !meta) return false;
 
-    for (const [otherId, otherEntry] of [...equipped.entries()]) {
-      if (otherEntry.def.slotGroup === def.slotGroup) {
-        unequip(otherId);
-      }
+    const slot = meta.slot;
+    // Equipping into an occupied slot automatically removes the old item first
+    if (slotMap.has(slot)) {
+      unequipSlot(slot);
     }
 
     const nodes = [];
@@ -1760,12 +1859,14 @@ export function createEquipmentManager(THREE, rig, materialLibrary) {
       nodes.push({ socket: part.socket, group });
     }
 
-    equipped.set(itemId, { def, nodes });
+    slotMap.set(slot, { id: itemId, slot, def, nodes });
+    syncJointCovers();
+    assertSlotInvariant();
     return true;
   }
 
   function unequipAll() {
-    for (const itemId of [...equipped.keys()]) unequip(itemId);
+    for (const slot of [...slotMap.keys()]) unequipSlot(slot);
   }
 
   function equipAll(weaponId = "sword") {
@@ -1787,22 +1888,24 @@ export function createEquipmentManager(THREE, rig, materialLibrary) {
   }
 
   function equipPreset(presetId) {
+    if (presetId === "naked") {
+      unequipAll();
+      return true;
+    }
     const preset = LOADOUT_PRESETS[presetId];
     if (!preset) return false;
+    // Presets ALWAYS clear all slots first
     unequipAll();
     for (const id of preset.items) {
       if (EQUIPMENT_CATALOG[id]) equip(id);
     }
+    assertSlotInvariant();
     return true;
   }
 
   function replaceWeapon(weaponId) {
     if (!weaponId || weaponId === "none") {
-      unequip("sword");
-      unequip("claymore");
-      unequip("staff");
-      unequip("astralStaff");
-      return true;
+      return unequipSlot("weapon");
     }
     return equip(weaponId);
   }
@@ -1814,20 +1917,30 @@ export function createEquipmentManager(THREE, rig, materialLibrary) {
   }
 
   function isEquipped(itemId) {
-    return equipped.has(itemId);
+    const meta = EQUIPMENT_BY_ID.get(itemId);
+    if (!meta) return false;
+    return slotMap.get(meta.slot)?.id === itemId;
   }
 
   function getEquippedIds() {
-    return [...equipped.keys()];
+    return [...slotMap.values()].map((e) => e.id);
+  }
+
+  function getEquippedDisplayNames() {
+    return [...slotMap.values()].map((e) => EQUIPMENT_BY_ID.get(e.id)?.displayName || e.id);
+  }
+
+  function getSlotEntries() {
+    return new Map([...slotMap.entries()].map(([slot, e]) => [slot, e.id]));
   }
 
   function getSocketMap() {
     const map = {};
     for (const s of Object.keys(rig.sockets)) map[s] = [];
-    for (const [itemId, entry] of equipped.entries()) {
+    for (const entry of slotMap.values()) {
       for (const n of entry.nodes) {
         if (!map[n.socket]) map[n.socket] = [];
-        map[n.socket].push(itemId);
+        map[n.socket].push(entry.id);
       }
     }
     return map;
@@ -1835,7 +1948,7 @@ export function createEquipmentManager(THREE, rig, materialLibrary) {
 
   function getAnimatedNodes(tag) {
     const out = [];
-    for (const entry of equipped.values()) {
+    for (const entry of slotMap.values()) {
       for (const n of entry.nodes) {
         if (n.group.userData?.animatedTag === tag) out.push(n.group);
       }
@@ -1844,8 +1957,10 @@ export function createEquipmentManager(THREE, rig, materialLibrary) {
   }
 
   return {
+    slotMap,
     equip,
     unequip,
+    unequipSlot,
     unequipAll,
     equipAll,
     equipPreset,
@@ -1853,7 +1968,10 @@ export function createEquipmentManager(THREE, rig, materialLibrary) {
     replaceArmor,
     isEquipped,
     getEquippedIds,
+    getEquippedDisplayNames,
+    getSlotEntries,
     getSocketMap,
     getAnimatedNodes,
+    assertSlotInvariant,
   };
 }
