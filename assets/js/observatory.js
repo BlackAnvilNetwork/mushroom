@@ -1,6 +1,6 @@
 /** Observatory intelligence: actual events, research, finance, knowledge, software, space. */
 
-import { attachArticles, dedupeGdeltEvents, headlineFromUrl, isNoisyGdeltUrl, normalizeArchiveEvent, readableEvent } from "./gdelt-live.js";
+import { attachArticles, dedupeGdeltEvents, headlineFromUrl, isNoisyGdeltEvent, isNoisyGdeltUrl, normalizeArchiveEvent, readableEvent } from "./gdelt-live.js";
 import { upgradeAtlasMap } from "./atlas-map.js";
 
 const CAMEO = {
@@ -146,7 +146,7 @@ export function worldIntel(signals, windowIndex, selectedWindow, loadedEvents, m
       lat: num(event.lat ?? event.geo?.lat),
       lon: num(event.lon ?? event.geo?.lon),
     }))
-    .filter((event) => event.url && !isNoisyGdeltUrl(event.url));
+    .filter((event) => event.url && !isNoisyGdeltUrl(event.url) && !isNoisyGdeltEvent(event));
   const events = dedupeGdeltEvents(
     attachArticles(sourceEvents, mentions).map((event) => {
       const readable = readableEvent(event);
