@@ -344,8 +344,9 @@ export function createRibbonAnimator(THREE, rig, equipment, materialLibrary) {
     // Secondary motion on cloak & floating halo
     const capes = equipment.getAnimatedNodes("capePivot");
     for (let i = 0; i < capes.length; i++) {
-      const swayBase = animation === "walk" ? 0.22 : animation === "attack" ? 0.28 : 0.08;
-      capes[i].rotation.x = swayBase + Math.sin(phase * (animation === "walk" ? 6.2 : 2.4)) * 0.09;
+      const swayBase = animation === "walk" ? 0.06 : animation === "attack" ? 0.09 : 0.0;
+      const swayAmp = animation === "idle" ? 0.012 : 0.04;
+      capes[i].rotation.x = swayBase + Math.sin(phase * (animation === "walk" ? 6.2 : 2.4)) * swayAmp;
     }
     const halos = equipment.getAnimatedNodes("haloPivot");
     for (let i = 0; i < halos.length; i++) {

@@ -9,6 +9,17 @@
  * equipment swaps share GPU buffers with zero per-frame allocations.
  */
 
+// Step 2 — Continuous Cape Tunable Constants
+const CAPE_DEFAULT_TOP_WIDTH = 0.42;
+const CAPE_DEFAULT_HEM_RATIO = 1.2;
+const CAPE_DEFAULT_LENGTH = 0.555;
+const CAPE_MAX_FLARE_DEG = 4.2;           // strictly <= 5 deg outward flare
+const CAPE_GRAVITY_CURVE_DEPTH = 0.026;   // natural curved profile clearing upper/mid back without planar board look
+const CAPE_DEFAULT_PLEATS = 7;
+const CAPE_DEFAULT_PLEAT_DEPTH = 0.020;
+const CAPE_DEFAULT_SHOULDER_WRAP = 0.055;
+const CAPE_DEFAULT_SCALLOP = 0.010;
+
 const geometryCache = new Map();
 let cacheHits = 0;
 let cacheMisses = 0;
@@ -650,17 +661,20 @@ export function buildLatheRibbonStrip(THREE, ribbonDef) {
  * for woven fabric + embroidered golden border trim).
  */
 export function buildContinuousCapeGeometry(THREE, def) {
-  const key = "cape:" + JSON.stringify({
-    topWidth: def.topWidth ?? 0.42,
-    bottomWidth: def.bottomWidth ?? 0.78,
-    length: def.length ?? 0.68,
-    pleats: def.pleats ?? 7,
-    pleatDepth: def.pleatDepth ?? 0.036,
-    billow: def.billow ?? 0.22,
-    shoulderWrap: def.shoulderWrap ?? 0.10,
-    scallop: def.scallop ?? 0.035,
-    uSegs: def.uSegs ?? 36,
-    vSegs: def.vSegs ?? 18,
+  const topW = def.topWidth ?? CAPE_DEFAULT_TOP_WIDTH;
+  const botW = def.bottomWidth ?? topW * CAPE_DEFAULT_HEM_RATIO;
+  const len = def.length ?? CAPE_DEFAULT_LENGTH;
+  const flareDeg = Math.min(5.0, def.flareDeg ?? CAPE_MAX_FLARE_DEG);
+  const curveDepth = def.curveDepth ?? CAPE_GRAVITY_CURVE_DEPTH;
+  const pleats = def.pleats ?? CAPE_DEFAULT_PLEATS;
+  const pleatDepth = def.pleatDepth ?? CAPE_DEFAULT_PLEAT_DEPTH;
+  const shoulderWrap = def.shoulderWrap ?? CAPE_DEFAULT_SHOULDER_WRAP;
+  const scallop = def.scallop ?? CAPE_DEFAULT_SCALLOP;
+  const uSegs = Math.max(16, def.uSegs ?? 40);
+  const vSegs = Math.max(10, def.vSegs ?? 20);
+
+  const key = "cape_v2:" + JSON.stringify({
+    topW, botW, len, flareDeg, curveDepth, pleats, pleatDepth, shoulderWrap, scallop, uSegs, vSegs,
   });
   const cached = geometryCache.get(key);
   if (cached) {
@@ -669,42 +683,39 @@ export function buildContinuousCapeGeometry(THREE, def) {
   }
   cacheMisses++;
 
-  const topW = def.topWidth ?? 0.42;
-  const botW = def.bottomWidth ?? 0.78;
-  const len = def.length ?? 0.68;
-  const pleats = def.pleats ?? 7;
-  const pleatDepth = def.pleatDepth ?? 0.036;
-  const billow = def.billow ?? 0.22;
-  const shoulderWrap = def.shoulderWrap ?? 0.10;
-  const scallop = def.scallop ?? 0.035;
-  const uSegs = Math.max(16, def.uSegs ?? 36);
-  const vSegs = Math.max(8, def.vSegs ?? 18);
+  const flareRad = (flareDeg * Math.PI) / 180;
+  const netFlareZ = Math.tan(flareRad) * len; // guaranteed <= len * tan(5 deg)
 
   const positions = [];
   const uvs = [];
   const indices = [];
 
   for (let iv = 0; iv <= vSegs; iv++) {
-    const v = iv / vSegs; // 0 = shoulder collar, 1 = bottom hem
-    const flare = v * v * 0.35 + v * 0.65;
-    const widthAtV = topW + (botW - topW) * flare;
-    // Graceful backward wind-billow S-curve
-    const zBillow = -billow * Math.pow(v, 1.35) - Math.sin(v * Math.PI) * 0.04;
-    const yBase = -len * v;
+    const v = iv / vSegs; // 0 = upper-back collar, 1 = bottom hem
+    // Smooth natural width taper from shoulder width to 1.2x hem width
+    const widthEase = v * v * (3 - 2 * v);
+    const widthAtV = topW + (botW - topW) * (0.35 * v + 0.65 * widthEase);
+
+    // Gravity-consistent curved side profile: arches smoothly over upper/mid back to clear torso/sash,
+    // then drapes naturally downward under gravity with net outward flare strictly <= 5 degrees!
+    const zGravity = -netFlareZ * Math.pow(v, 0.85);
+    const zBackArch = -curveDepth * Math.sin(v * Math.PI) * (1 - 0.35 * v);
+    const yBase = -(len - scallop) * v;
 
     for (let iu = 0; iu <= uSegs; iu++) {
-      const u = iu / uSegs; // 0 = left edge, 1 = right edge
+      const u = iu / uSegs;
       const uCentered = (u - 0.5) * 2; // -1..+1
       const x = uCentered * widthAtV * 0.5;
-      // Shoulder wrap curves forward at edges near collar, relaxes down the cape
-      const wrapZ = (1 - uCentered * uCentered) * -0.02 + uCentered * uCentered * shoulderWrap * (1 - v * 0.55);
-      // Volumetric sinusoidal cloth pleats deepen smoothly from collar to hem
-      const pleatEnv = Math.pow(v, 0.85) * (0.35 + 0.65 * (1 - Math.abs(uCentered) * 0.35));
-      const pleatZ = Math.sin(u * Math.PI * pleats) * pleatDepth * pleatEnv;
-      // Graceful pointed/scalloped royal hem
-      const hemDrop = Math.pow(v, 2.2) * (Math.cos(uCentered * Math.PI * 0.5) * scallop + Math.sin(u * Math.PI * pleats) * 0.008);
 
-      positions.push(x, yBase - hemDrop, zBillow + wrapZ + pleatZ);
+      // Subtle collar wrap hugging the upper back, relaxing smoothly down toward the hem
+      const wrapZ = uCentered * uCentered * shoulderWrap * (1 - v * 0.72);
+      // Soft, natural vertical cloth folds (deepening smoothly toward the hem)
+      const pleatEnv = Math.pow(v, 0.9) * (0.30 + 0.70 * (1 - Math.abs(uCentered) * 0.3));
+      const pleatZ = Math.sin(u * Math.PI * pleats) * pleatDepth * pleatEnv;
+      // Subtle curved hem contour whose lowest center point lands exactly at y = -len
+      const hemDrop = Math.pow(v, 2.0) * Math.cos(uCentered * Math.PI * 0.5) * scallop;
+
+      positions.push(x, yBase - hemDrop, zGravity + zBackArch + wrapZ + pleatZ);
       uvs.push(u, 1 - v);
     }
   }

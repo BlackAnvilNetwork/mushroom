@@ -18,6 +18,18 @@
  */
 
 import { buildRibbonMesh } from "./ribbon-geometry.js";
+import { CHARACTER_HEIGHT } from "./ribbon-skeleton.js";
+
+// Step 2 — Cape Proportions & Placement Constants
+const CAPE_ATTACH_OFFSET_Y = 0.11;        // back socket world Y = 0.50 -> cape collar world Y = 0.61
+const CAPE_ATTACH_OFFSET_Z = -0.066;      // clears upper-back torso/cuirass cleanly (world Z = -0.272)
+const CAPE_ATTACH_WORLD_Y = 0.50 + CAPE_ATTACH_OFFSET_Y;
+const CAPE_HEM_CLEARANCE_H = 0.04;        // hem ends exactly 0.04H above ground (y = 0.0552)
+const CAPE_SHOULDER_WIDTH = 0.42;         // matches upper torso width
+const CAPE_HEM_WIDTH_RATIO = 1.2;         // hem width = 1.2x shoulder width (0.504)
+const CAPE_HEM_WIDTH = CAPE_SHOULDER_WIDTH * CAPE_HEM_WIDTH_RATIO;
+const CAPE_EXACT_LENGTH = CAPE_ATTACH_WORLD_Y - CAPE_HEM_CLEARANCE_H * CHARACTER_HEIGHT;
+const CAPE_FLARE_DEG = 3.2;               // strictly <= 5 deg outward flare
 
 export const LOADOUT_PRESETS = {
   rangerHero: {
@@ -1477,41 +1489,41 @@ export const EQUIPMENT_CATALOG = {
     id: "cape",
     name: "Forest Explorer Cape",
     category: "accessory",
-    slotGroup: "backCape",
+    slot: "cape",
+    slotGroup: "cape",
     sockets: ["back"],
     parts: [
       {
         socket: "back",
-        offset: { position: [0, 0.11, -0.01], rotation: [0, 0, 0] },
+        offset: { position: [0, CAPE_ATTACH_OFFSET_Y, CAPE_ATTACH_OFFSET_Z], rotation: [0, 0, 0] },
         animatedTag: "capePivot",
         ribbons: [
-          // Sculpted golden shoulder mantle clasp bar + twin brooches
           {
             id: "cape-clasp-bar",
             kind: "sweep",
-            path: "M -0.22 0.00 Q 0 0.025 0.22 0.00",
-            width: 0.038,
-            thickness: 0.026,
+            path: "M -0.21 0.00 Q 0 0.018 0.21 0.00",
+            width: 0.032,
+            thickness: 0.022,
             crossSection: "beveled",
-            curvature: 0.18,
+            curvature: 0.14,
             segments: 12,
             material: "filigreeGold",
             parentSegment: "back",
           },
-          // ONE continuous, unbroken, richly pleated woven-emerald cloth cape!
           {
             id: "cape-continuous-emerald",
             kind: "cape",
-            topWidth: 0.44,
-            bottomWidth: 0.80,
-            length: 0.64,
-            pleats: 8,
-            pleatDepth: 0.038,
-            billow: 0.22,
-            shoulderWrap: 0.10,
-            scallop: 0.035,
+            topWidth: CAPE_SHOULDER_WIDTH,
+            bottomWidth: CAPE_HEM_WIDTH,
+            length: CAPE_EXACT_LENGTH,
+            flareDeg: CAPE_FLARE_DEG,
+            curveDepth: 0.036,
+            pleats: 7,
+            pleatDepth: 0.018,
+            shoulderWrap: 0.036,
+            scallop: 0.008,
             uSegs: 40,
-            vSegs: 18,
+            vSegs: 20,
             material: "capeFabric",
             parentSegment: "back",
           },
@@ -1524,22 +1536,23 @@ export const EQUIPMENT_CATALOG = {
     id: "royalCape",
     name: "Royal Crimson Mantle",
     category: "accessory",
-    slotGroup: "backCape",
+    slot: "cape",
+    slotGroup: "cape",
     sockets: ["back"],
     parts: [
       {
         socket: "back",
-        offset: { position: [0, 0.11, -0.01], rotation: [0, 0, 0] },
+        offset: { position: [0, CAPE_ATTACH_OFFSET_Y, CAPE_ATTACH_OFFSET_Z], rotation: [0, 0, 0] },
         animatedTag: "capePivot",
         ribbons: [
           {
             id: "rc-clasp-bar",
             kind: "sweep",
-            path: "M -0.24 0.005 Q 0 0.035 0.24 0.005",
-            width: 0.046,
-            thickness: 0.028,
+            path: "M -0.21 0.00 Q 0 0.020 0.21 0.00",
+            width: 0.034,
+            thickness: 0.024,
             crossSection: "beveled",
-            curvature: 0.2,
+            curvature: 0.14,
             segments: 14,
             material: "filigreeGold",
             parentSegment: "back",
@@ -1547,14 +1560,15 @@ export const EQUIPMENT_CATALOG = {
           {
             id: "rc-continuous-crimson",
             kind: "cape",
-            topWidth: 0.48,
-            bottomWidth: 0.86,
-            length: 0.68,
-            pleats: 9,
-            pleatDepth: 0.042,
-            billow: 0.24,
-            shoulderWrap: 0.11,
-            scallop: 0.042,
+            topWidth: CAPE_SHOULDER_WIDTH,
+            bottomWidth: CAPE_HEM_WIDTH,
+            length: CAPE_EXACT_LENGTH,
+            flareDeg: CAPE_FLARE_DEG,
+            curveDepth: 0.036,
+            pleats: 7,
+            pleatDepth: 0.018,
+            shoulderWrap: 0.036,
+            scallop: 0.008,
             uSegs: 42,
             vSegs: 20,
             material: "royalCrimson",

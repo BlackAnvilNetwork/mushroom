@@ -14,6 +14,10 @@
  *   - Face decals: emissiveIntensity 0.25 so cap brim shadow never kills expression
  */
 
+// Step 2 — Cape Cloth Texture Constants (anti-moire, mipmapped, max anisotropy)
+const CAPE_BUMP_SCALE = 0.012; // strictly <= 0.02
+let configuredMaxAnisotropy = 8;
+
 const textureCache = new Map();
 
 function makeCanvas(size = 512) {
@@ -24,11 +28,15 @@ function makeCanvas(size = 512) {
   return c;
 }
 
-function finalizeTex(THREE, canvas, { repeatX = 1, repeatY = 1, srgb = false } = {}) {
+function finalizeTex(THREE, canvas, { repeatX = 1, repeatY = 1, srgb = false, anisotropy = configuredMaxAnisotropy } = {}) {
   const tex = new THREE.CanvasTexture(canvas);
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(repeatX, repeatY);
+  tex.generateMipmaps = true;
+  if (THREE.LinearMipmapLinearFilter) tex.minFilter = THREE.LinearMipmapLinearFilter;
+  if (THREE.LinearFilter) tex.magFilter = THREE.LinearFilter;
+  tex.anisotropy = Math.max(1, anisotropy || 1);
   if (srgb && THREE.SRGBColorSpace) tex.colorSpace = THREE.SRGBColorSpace;
   tex.needsUpdate = true;
   return tex;
@@ -79,7 +87,7 @@ function createProceduralTextureSet(THREE, kind) {
       bc.fill();
     }
     const set = {
-      bumpMap: finalizeTex(THREE, bump, { repeatX: 2, repeatY: 2, srgb: false }),
+      bumpMap: finalizeTex(THREE, bump, { repeatX: 1, repeatY: 1, srgb: false }),
     };
     textureCache.set(kind, set);
     return set;
@@ -137,21 +145,37 @@ function createProceduralTextureSet(THREE, kind) {
     bc.fillStyle = "#808080";
     bc.fillRect(0, 0, size, size);
 
-    // 512px fine twill fabric weave
-    const step = 4;
-    for (let y = 0; y < size; y += step) {
-      for (let x = 0; x < size; x += step) {
-        const diag = ((x + y) / step) % 4;
-        if (diag < 2) {
-          ac.fillStyle = isCrimson ? "rgba(176,68,74,0.22)" : "rgba(74,142,102,0.22)";
-          bc.fillStyle = "#989898";
-        } else {
-          ac.fillStyle = isCrimson ? "rgba(72,22,26,0.22)" : "rgba(30,66,46,0.22)";
-          bc.fillStyle = "#686868";
-        }
-        ac.fillRect(x, y, step, step);
-        bc.fillRect(x, y, step, step);
-      }
+    // Soft low-frequency woven wool/velvet cloth (zero high-frequency diagonal grid -> zero moire!)
+    const grad = ac.createLinearGradient(0, 0, 0, size);
+    if (isCrimson) {
+      grad.addColorStop(0, "#7c262d");
+      grad.addColorStop(0.55, "#8f2e36");
+      grad.addColorStop(1, "#6e2027");
+    } else {
+      grad.addColorStop(0, "#295e41");
+      grad.addColorStop(0.55, "#326f4e");
+      grad.addColorStop(1, "#245239");
+    }
+    ac.fillStyle = grad;
+    ac.fillRect(0, 0, size, size);
+
+    // Subtle organic fiber variation (broad soft dabs — never aliases into stripes)
+    for (let i = 0; i < 420; i++) {
+      const x = hash2(i, 3.1) * size;
+      const y = hash2(i, 11.7) * size;
+      const r = 8 + hash2(i, 19.3) * 18;
+      const light = hash2(i, 29.9) > 0.5;
+      const g = ac.createRadialGradient(x, y, 0, x, y, r);
+      g.addColorStop(0, light ? "rgba(255,255,255,0.035)" : "rgba(0,0,0,0.04)");
+      g.addColorStop(1, "rgba(0,0,0,0)");
+      ac.fillStyle = g;
+      ac.beginPath(); ac.arc(x, y, r, 0, Math.PI * 2); ac.fill();
+
+      const bg = bc.createRadialGradient(x, y, 0, x, y, r);
+      bg.addColorStop(0, light ? "rgba(146,146,146,0.14)" : "rgba(110,110,110,0.14)");
+      bg.addColorStop(1, "rgba(128,128,128,0)");
+      bc.fillStyle = bg;
+      bc.beginPath(); bc.arc(x, y, r, 0, Math.PI * 2); bc.fill();
     }
 
     // Embroidered golden geometric hem border along bottom edge (y = 0.85*h..0.97*h -> v = 0.03..0.15)
@@ -447,7 +471,7 @@ export const MATERIAL_PRESETS = {
     sheenColor: 0x78c498,
     sheenRoughness: 0.65,
     textureKind: "wovenFabricEmerald",
-    bumpScale: 0.012,
+    bumpScale: CAPE_BUMP_SCALE,
     doubleSide: true,
   },
   wovenFabricCrimson: {
@@ -459,7 +483,7 @@ export const MATERIAL_PRESETS = {
     sheenColor: 0xe08088,
     sheenRoughness: 0.65,
     textureKind: "wovenFabricCrimson",
-    bumpScale: 0.012,
+    bumpScale: CAPE_BUMP_SCALE,
     doubleSide: true,
   },
   clothForest: {
@@ -471,7 +495,7 @@ export const MATERIAL_PRESETS = {
     sheenColor: 0x72ba92,
     sheenRoughness: 0.65,
     textureKind: "clothWeaveOnly",
-    bumpScale: 0.012,
+    bumpScale: CAPE_BUMP_SCALE,
   },
   clothCrimson: {
     physical: true,
@@ -482,7 +506,7 @@ export const MATERIAL_PRESETS = {
     sheenColor: 0xd87c84,
     sheenRoughness: 0.65,
     textureKind: "clothWeaveOnly",
-    bumpScale: 0.012,
+    bumpScale: CAPE_BUMP_SCALE,
   },
   canvasRoll: {
     physical: true,
@@ -500,7 +524,7 @@ export const MATERIAL_PRESETS = {
     roughness: 0.60,
     metalness: 0.0,
     textureKind: "stitchedLeather",
-    bumpScale: 0.012,
+    bumpScale: CAPE_BUMP_SCALE,
   },
   leatherBrown: {
     color: 0x7c4f32,
@@ -521,7 +545,7 @@ export const MATERIAL_PRESETS = {
     roughness: 0.65,
     metalness: 0.0,
     textureKind: "carvedOak",
-    bumpScale: 0.012,
+    bumpScale: CAPE_BUMP_SCALE,
   },
   woodWarm: {
     color: 0x8a5b39,
@@ -615,7 +639,7 @@ export const MATERIAL_PRESETS = {
     sheenColor: 0x78c498,
     sheenRoughness: 0.65,
     textureKind: "wovenFabricEmerald",
-    bumpScale: 0.012,
+    bumpScale: CAPE_BUMP_SCALE,
     doubleSide: true,
   },
   royalCrimson: {
@@ -627,7 +651,7 @@ export const MATERIAL_PRESETS = {
     sheenColor: 0xe08088,
     sheenRoughness: 0.65,
     textureKind: "wovenFabricCrimson",
-    bumpScale: 0.012,
+    bumpScale: CAPE_BUMP_SCALE,
     doubleSide: true,
   },
   tunicForest: {
@@ -639,14 +663,14 @@ export const MATERIAL_PRESETS = {
     sheenColor: 0x72ba92,
     sheenRoughness: 0.65,
     textureKind: "clothWeaveOnly",
-    bumpScale: 0.012,
+    bumpScale: CAPE_BUMP_SCALE,
   },
   leatherWarm: {
     color: 0x825436,
     roughness: 0.60,
     metalness: 0.0,
     textureKind: "stitchedLeather",
-    bumpScale: 0.012,
+    bumpScale: CAPE_BUMP_SCALE,
   },
   canvasSage: {
     physical: true,
@@ -704,7 +728,10 @@ export const MATERIAL_PRESETS = {
  * Creates a reusable PBR material library with 512px procedural CanvasTextures
  * and strict value-bound enforcement.
  */
-export function createMaterialLibrary(THREE, overrides = {}) {
+export function createMaterialLibrary(THREE, overrides = {}, options = {}) {
+  if (options.maxAnisotropy && options.maxAnisotropy > 0) {
+    configuredMaxAnisotropy = options.maxAnisotropy;
+  }
   const materials = new Map();
 
   for (const [key, base] of Object.entries(MATERIAL_PRESETS)) {

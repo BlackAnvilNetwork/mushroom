@@ -184,7 +184,7 @@ function mountRibbonRigCanvas(canvasHost, onStateTick) {
   floorGroup.add(disc);
   scene.add(floorGroup);
 
-  const sharedMaterials = createMaterialLibrary(THREE);
+  const sharedMaterials = createMaterialLibrary(THREE, {}, { maxAnisotropy: renderer.capabilities.getMaxAnisotropy() });
 
   const primary = createRibbonCharacterInstance(THREE, {
     name: "PrimaryMushroomAdventurer",

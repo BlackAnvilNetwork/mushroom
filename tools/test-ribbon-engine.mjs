@@ -134,7 +134,7 @@ test("All 10 modular equipment assets attach, detach, replace, and clear without
   const capeGeom = buildContinuousCapeGeometry(THREE, { pleats: 8 });
   const capeSize = new THREE.Vector3();
   capeGeom.boundingBox.getSize(capeSize);
-  assert.ok(capeSize.x > 0.6 && capeSize.y > 0.5 && capeSize.z > 0.15);
+  assert.ok(capeSize.x >= 0.48 && capeSize.y >= 0.50 && capeSize.z >= 0.04);
 
   // Replace weapon: sword -> claymore -> staff cleanly swaps rightHand socket without leaking
   equipment.replaceWeapon('claymore');
@@ -288,5 +288,62 @@ test("Production rigging spec: gripR, shieldMount (<=0.5H, 10 deg), 13 ball cove
   assert.equal(equipment.slotMap.size, 0);
   assert.equal(rig.jointCovers.leftShoulder.mesh.material.userData.materialKey, "stemSkin");
 
+  inst.dispose();
+});
+
+test("Step 2 cape spec: shoulder width = torso width, hem = 1.2x shoulder, hem 0.04H above ground, outward flare <= 5 deg", () => {
+  clearGeometryCache();
+  const inst = createRibbonCharacterInstance(THREE);
+  const { rig, equipment } = inst;
+  const H = CHARACTER_HEIGHT;
+
+  for (const capeId of ["cape", "royalCape"]) {
+    equipment.equip(capeId);
+    rig.root.updateMatrixWorld(true);
+    const capeGroup = equipment.slotMap.get("cape").nodes[0].group;
+    const capeMesh = capeGroup.children.find((c) => c.name.includes("continuous"));
+    assert.ok(capeMesh, `Missing continuous cape mesh for ${capeId}`);
+
+    const box = new THREE.Box3().setFromObject(capeMesh);
+    const hemY = box.min.y;
+    const targetHemY = 0.04 * H;
+    assert.ok(
+      Math.abs(hemY - targetHemY) <= 0.015,
+      `${capeId} hem world Y (${hemY.toFixed(4)}) must be ~0.04H (${targetHemY.toFixed(4)})`,
+    );
+
+    // Check top width vs bottom width from geometry positions directly
+    const pos = capeMesh.geometry.attributes.position;
+    let topMinX = Infinity, topMaxX = -Infinity, botMinX = Infinity, botMaxX = -Infinity;
+    let topZ = 0, botZ = 0, topCount = 0, botCount = 0;
+    let maxY = -Infinity, minY = Infinity;
+    for (let i = 0; i < pos.count; i++) {
+      const y = pos.getY(i);
+      if (y > maxY) maxY = y;
+      if (y < minY) minY = y;
+    }
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+      if (y > maxY - 0.01) {
+        if (x < topMinX) topMinX = x;
+        if (x > topMaxX) topMaxX = x;
+        topZ += z; topCount++;
+      }
+      if (y < minY + 0.02) {
+        if (x < botMinX) botMinX = x;
+        if (x > botMaxX) botMaxX = x;
+        botZ += z; botCount++;
+      }
+    }
+    const shoulderW = topMaxX - topMinX;
+    const hemW = botMaxX - botMinX;
+    const ratio = hemW / shoulderW;
+    assert.ok(Math.abs(ratio - 1.2) < 0.03, `${capeId} hem/shoulder ratio (${ratio.toFixed(3)}) must be ~1.2`);
+
+    const dropLen = maxY - minY;
+    const deltaZ = Math.abs(botZ / botCount - topZ / topCount);
+    const flareDeg = (Math.atan2(deltaZ, dropLen) * 180) / Math.PI;
+    assert.ok(flareDeg <= 5.0, `${capeId} outward flare (${flareDeg.toFixed(2)} deg) must be <= 5 deg`);
+  }
   inst.dispose();
 });
