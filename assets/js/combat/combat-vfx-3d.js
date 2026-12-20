@@ -21,6 +21,53 @@ export const ELEMENT_HDR_PALETTES = Object.freeze({
   lightning: { primary: [0.42, 0.82, 1.0], secondary: [0.96, 0.98, 1.0],  glow: 0x60a5fa, boost: 3.8 },
 });
 
+
+// ============================================================================
+// BATTLE ARENA CHROMA GUARD (arenaMode only)
+// ============================================================================
+// The arena composites the HDR scene through ACES Filmic. ACES desaturates any
+// bright colour toward white once its channels climb past ~1.0, and additive
+// stacking (DoubleSide shells, nested tubes, particle clouds) pushes even
+// saturated palettes there. This guard runs on the final fragment colour of
+// every CombatVFX3D material in arena mode only:
+//   1. normalises by the max channel (keeps hue),
+//   2. raises saturation (pushes the weaker channels down) so near-white
+//      palette entries (physical cream, divine/lightning/ice "hot" whites)
+//      pick up a tint,
+//   3. soft-caps the peak so stacked layers roll off below the ACES white point,
+//   4. optionally re-tints near-neutral results toward the effect's element hue.
+const ARENA_CHROMA_GLSL = /* glsl */ `
+uniform vec3 uArenaTint;
+uniform float uArenaTintAmt;
+uniform float uArenaCap;
+vec3 arenaChromaGuard(vec3 c) {
+  float mx = max(c.r, max(c.g, c.b));
+  if (mx <= 1e-4) return c;
+  vec3 h = clamp(c / mx, 0.0, 1.0);
+  h = pow(h, vec3(2.2));
+  float mn = min(h.r, min(h.g, h.b));
+  float sat = 1.0 - mn;
+  vec3 tint = uArenaTint / max(max(uArenaTint.r, uArenaTint.g), max(uArenaTint.b, 1e-4));
+  tint = pow(clamp(tint, 0.0, 1.0), vec3(1.4));
+  float neutral = 1.0 - smoothstep(0.10, 0.85, sat);
+  h = mix(h, tint, neutral * uArenaTintAmt);
+  float peak = uArenaCap * (1.0 - exp(-mx / max(uArenaCap, 1e-3)));
+  return h * peak;
+}
+`;
+
+// Element hue used to re-tint near-neutral (white / grey) fragments in the arena.
+export const ARENA_ELEMENT_TINTS = Object.freeze({
+  physical: [1.0, 0.50, 0.06],
+  divine: [1.0, 0.66, 0.10],
+  arcane: [0.66, 0.26, 1.0],
+  gravity: [0.52, 0.22, 1.0],
+  mycelium: [0.16, 1.0, 0.46],
+  fire: [1.0, 0.36, 0.05],
+  ice: [0.22, 0.66, 1.0],
+  lightning: [0.26, 0.58, 1.0],
+});
+
 function getPalette(element) {
   return ELEMENT_HDR_PALETTES[element] || ELEMENT_HDR_PALETTES.physical;
 }
@@ -701,6 +748,18 @@ export class CombatVFX3D {
     this.shardMesh.frustumCulled = false;
     this.shardMesh.count = 0;
     this.root.add(this.shardMesh);
+
+    if (this.arenaMode) {
+      // Particle batches are shared across elements, so no single element tint:
+      // per-particle colours are pre-saturated in emitParticles instead.
+      // Orbs are soft round puffs that pile up into milky clouds, so they get a
+      // lower cap and opacity; sparks/shards stay brighter streaks.
+      this._installArenaChromaGuard(sparkMat, { tintAmt: 0.0, cap: 0.55 });
+      this._installArenaChromaGuard(orbMat, { tintAmt: 0.0, cap: 0.42 });
+      this._installArenaChromaGuard(shardMat, { tintAmt: 0.0, cap: 0.6 });
+      orbMat.opacity = 0.62;
+      sparkMat.opacity = 0.85;
+    }
   }
 
   setVfxEnabled(enabled) {
@@ -817,6 +876,7 @@ export class CombatVFX3D {
         rotSpd: (Math.random() - 0.5) * 10,
       });
       this.particles[this.particles.length - 1].maxLife = this.particles[this.particles.length - 1].life;
+      if (this.arenaMode) this._saturateArenaParticle(this.particles[this.particles.length - 1], opts.element || "physical");
     }
   }
 
@@ -838,8 +898,116 @@ export class CombatVFX3D {
     });
   }
 
+  // Battle Arena only: push near-white particle colours (physical cream, pale
+  // arrow/lightning/ice highlights) toward a saturated elemental hue so impact
+  // bursts and clouds read as colour instead of white sparks.
+  _saturateArenaParticle(p, element) {
+    const mx = Math.max(p.r, p.g, p.b, 1e-5);
+    let h = [p.r / mx, p.g / mx, p.b / mx].map((v) => Math.pow(Math.max(0, v), 2.2));
+    const sat = 1 - Math.min(...h);
+    const t = ARENA_ELEMENT_TINTS[element] || ARENA_ELEMENT_TINTS.physical;
+    const tm = Math.max(...t, 1e-5);
+    const tn = t.map((v) => Math.pow(Math.max(0, v / tm), 1.4));
+    const x = Math.max(0, Math.min(1, (sat - 0.1) / 0.75));
+    const neutral = 1 - x * x * (3 - 2 * x);
+    const w = neutral * 0.85;
+    h = h.map((v, i) => v + (tn[i] - v) * w);
+    p.r = h[0] * mx;
+    p.g = h[1] * mx;
+    p.b = h[2] * mx;
+  }
+
+  // Battle Arena only: install the chroma guard on a material (see ARENA_CHROMA_GLSL).
+  _installArenaChromaGuard(m, opts = {}) {
+    if (!this.arenaMode || !m || m.userData.__arenaChromaGuard) return;
+    m.userData.__arenaChromaGuard = true;
+    const THREE = this.THREE;
+    const tint = opts.tint || m.userData.arenaTint || this._inferArenaTint(m);
+    const uniforms = {
+      uArenaTint: { value: new THREE.Vector3(tint[0], tint[1], tint[2]) },
+      uArenaTintAmt: { value: opts.tintAmt ?? 0.85 },
+      uArenaCap: { value: opts.cap ?? 0.5 },
+    };
+    const prev = m.onBeforeCompile;
+    m.onBeforeCompile = (shader, renderer) => {
+      if (typeof prev === "function") prev.call(m, shader, renderer);
+      Object.assign(shader.uniforms, uniforms);
+      if (shader.fragmentShader.includes("arenaChromaGuard")) return;
+      let fs = shader.fragmentShader;
+      // Custom ShaderMaterials write gl_FragColor directly.
+      {
+        // Rewrite every gl_FragColor = vec4(rgb, alpha); so rgb passes through the
+        // chroma guard. Split on the top-level comma (alpha may contain commas,
+        // e.g. clamp(alpha, 0.0, 1.0)).
+        const re = /gl_FragColor\s*=\s*vec4\s*\(/g;
+        let out = "";
+        let last = 0;
+        let mm;
+        while ((mm = re.exec(fs))) {
+          const open = mm.index + mm[0].length;
+          let depth = 0;
+          let comma = -1;
+          let close = -1;
+          for (let i = open; i < fs.length; i++) {
+            const ch = fs[i];
+            if (ch === "(") depth++;
+            else if (ch === ")") {
+              if (depth === 0) { close = i; break; }
+              depth--;
+            } else if (ch === "," && depth === 0 && comma < 0) comma = i;
+          }
+          if (comma < 0 || close < 0) continue;
+          const rgb = fs.slice(open, comma).trim();
+          const alpha = fs.slice(comma + 1, close).trim();
+          out += fs.slice(last, mm.index) + `gl_FragColor = vec4(arenaChromaGuard(${rgb}), ${alpha})`;
+          last = close + 1;
+          re.lastIndex = close + 1;
+        }
+        fs = out + fs.slice(last);
+      }
+      // Built-in materials (MeshBasic / MeshStandard) finish in dithering_fragment.
+      fs = fs.replace(
+        "#include <dithering_fragment>",
+        "#include <dithering_fragment>\n\tgl_FragColor.rgb = arenaChromaGuard(gl_FragColor.rgb);",
+      );
+      shader.fragmentShader = `${ARENA_CHROMA_GLSL}
+${fs}`;
+    };
+    const prevKey = m.customProgramCacheKey;
+    m.customProgramCacheKey = function () {
+      return `${prevKey ? prevKey.call(this) : ""}|arenaChromaGuard`;
+    };
+    m.needsUpdate = true;
+  }
+
+  _inferArenaTint(m) {
+    const satOf = (c) => {
+      const mx = Math.max(c.r, c.g, c.b, 1e-5);
+      return (mx - Math.min(c.r, c.g, c.b)) / mx;
+    };
+    // Prefer the most chromatic of the material's authored colours (e.g. pale
+    // mushroom stems carry their hue in the green emissive, not the cream base).
+    const candidates = [m.uniforms?.uColorA?.value, m.color, m.emissive].filter(Boolean);
+    if (!candidates.length) return ARENA_ELEMENT_TINTS.physical;
+    const c = candidates.reduce((best, cur) => (satOf(cur) > satOf(best) + 0.05 ? cur : best));
+    const r = c.r;
+    const g = c.g;
+    const b = c.b;
+    const sat = satOf(c);
+    if (sat > 0.35) return [r, g, b];
+    if (b >= r && b >= g - 0.02) return ARENA_ELEMENT_TINTS.lightning;
+    if (g > r && g >= b) return ARENA_ELEMENT_TINTS.mycelium;
+    return ARENA_ELEMENT_TINTS.physical;
+  }
+
   _addEffect(obj, duration, onUpdate, meta = null) {
     this._tuneArenaHdrGain(obj);
+    if (this.arenaMode && obj) {
+      obj.traverse((o) => {
+        const mats = Array.isArray(o.material) ? o.material : (o.material ? [o.material] : []);
+        for (const m of mats) this._installArenaChromaGuard(m);
+      });
+    }
     this.root.add(obj);
     const fx = { obj, age: 0, duration: Math.max(0.05, duration), onUpdate, ...(meta || {}) };
     this.effects.push(fx);
@@ -1033,6 +1201,7 @@ export class CombatVFX3D {
     group.position.copy(center);
 
     const bhMat = createBlackHoleMaterial(THREE);
+    bhMat.userData.arenaTint = ARENA_ELEMENT_TINTS.gravity;
     const core = new THREE.Mesh(new THREE.SphereGeometry(0.48, 32, 32), bhMat);
     group.add(core);
 
@@ -1269,6 +1438,7 @@ export class CombatVFX3D {
 
     // Molten meteor sphere
     const meteorMat = createMoltenFireballMaterial(THREE, 4.0);
+    meteorMat.userData.arenaTint = ARENA_ELEMENT_TINTS.fire;
     const meteor = new THREE.Mesh(new THREE.IcosahedronGeometry(0.62, 3), meteorMat);
     meteor.position.copy(startPos);
     group.add(meteor);
@@ -1405,6 +1575,7 @@ export class CombatVFX3D {
     const puffs = [];
     for (let i = 0; i < 12; i++) {
       const mat = createVolumetricBeamMaterial(THREE, pal, 2.2);
+      if (this.arenaMode) mat.blending = THREE.NormalBlending;
       const puff = new THREE.Mesh(new THREE.IcosahedronGeometry(0.45 + (i % 3) * 0.18, 2), mat);
       const a = (i / 12) * Math.PI * 2;
       const r = 0.35 + (i % 3) * 0.45;
@@ -1587,6 +1758,7 @@ export class CombatVFX3D {
     group.position.set(targetPos.x, targetPos.y, targetPos.z);
 
     const crystalMat = createIceCrystalMaterial(THREE);
+    crystalMat.userData.arenaTint = ARENA_ELEMENT_TINTS.ice;
     const crystals = [];
     for (let i = 0; i < 7; i++) {
       const a = (i / 7) * Math.PI * 2;
@@ -1693,6 +1865,7 @@ export class CombatVFX3D {
     group.position.copy(center);
 
     const fbMat = createMoltenFireballMaterial(THREE, 4.2);
+    fbMat.userData.arenaTint = ARENA_ELEMENT_TINTS.fire;
     const fireball = new THREE.Mesh(new THREE.IcosahedronGeometry(0.95, 3), fbMat);
     group.add(fireball);
 
@@ -1886,6 +2059,7 @@ export class CombatVFX3D {
           }
           tr.mesh = new THREE.Mesh(buildRibbonGeometry(THREE, tr.points, tr.width), tr.mat);
           this._tuneArenaHdrGain(tr.mesh);
+          this._installArenaChromaGuard(tr.mat);
           this.root.add(tr.mesh);
         }
       }
