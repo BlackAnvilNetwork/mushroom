@@ -26,7 +26,7 @@ const TRACKED_JOINTS = [
 ];
 
 const BASE_PELVIS_Y = 0.36;
-const CAP_JAUNTY_TILT_Z = 0.065; // subtle ~3.7 deg organic charm tilt
+const CAP_JAUNTY_TILT_Z = 0.028; // subtle ~1.6 deg organic charm tilt
 
 function lerp(a, b, t) {
   return a + (b - a) * t;
@@ -155,8 +155,9 @@ export function createRibbonAnimator(THREE, rig, equipment, materialLibrary) {
       j.neck.rotation.set(-breath * 0.02, 0, 0);
       j.head.rotation.set(Math.sin(phase * 1.6) * 0.04, Math.sin(phase * 0.95) * 0.1, CAP_JAUNTY_TILT_Z + sway * 0.02);
 
-      j.leftShoulder.rotation.set(0.10 + breath * 0.03, 0, 0.24);
-      j.leftElbow.rotation.set(-0.28 - breath * 0.04, 0, 0);
+      // Heroic wide chibi A-stance: arms angled outward with slight elbow bend
+      j.leftShoulder.rotation.set(0.08 + breath * 0.025, 0.08, 0.26);
+      j.leftElbow.rotation.set(-0.30 - breath * 0.035, 0, 0);
       j.leftWrist.rotation.set(0, 0, 0);
 
       if (equipment.slotMap?.has("weapon")) {
@@ -164,28 +165,29 @@ export function createRibbonAnimator(THREE, rig, equipment, materialLibrary) {
         const isStaff = wId.toLowerCase().includes("staff");
         if (isStaff) {
           // Concept Art 2 & 3 Ranger/Mage stance: holds tall staff upright beside right side (lantern/crystal high, zero cap clipping!)
-          j.rightShoulder.rotation.set(-0.18 + breath * 0.02, -0.06, -0.34);
+          j.rightShoulder.rotation.set(-0.18 + breath * 0.02, -0.08, -0.36);
           j.rightElbow.rotation.set(-0.42 - breath * 0.02, 0, 0);
           j.rightWrist.rotation.set(0.56, 0.04, 0.28);
         } else {
-          // Concept Art 1 Knight stance: holds broadsword naturally downward-forward beside right leg (never touches cap!)
-          j.rightShoulder.rotation.set(0.18 + breath * 0.02, -0.14, -0.32);
-          j.rightElbow.rotation.set(-0.28 - breath * 0.03, 0, 0);
-          j.rightWrist.rotation.set(2.05, 0.12, 0.28);
+          // Concept Art 1 Knight stance: holds broadsword naturally downward-outward beside right leg
+          j.rightShoulder.rotation.set(0.16 + breath * 0.02, -0.14, -0.30);
+          j.rightElbow.rotation.set(-0.26 - breath * 0.03, 0, 0);
+          j.rightWrist.rotation.set(2.08, 0.14, 0.26);
         }
       } else {
-        j.rightShoulder.rotation.set(-0.08 + breath * 0.03, 0, -0.24);
-        j.rightElbow.rotation.set(-0.34 - breath * 0.04, 0, 0);
-        j.rightWrist.rotation.set(0.1, 0, 0);
+        j.rightShoulder.rotation.set(-0.06 + breath * 0.025, -0.08, -0.26);
+        j.rightElbow.rotation.set(-0.32 - breath * 0.035, 0, 0);
+        j.rightWrist.rotation.set(0.08, 0, 0);
       }
 
-      j.leftHip.rotation.set(-0.04, 0, 0.05);
-      j.leftKnee.rotation.set(0.08, 0, 0);
-      j.leftAnkle.rotation.set(-0.04, 0, 0);
+      // Sturdy heroic chibi A-stance: legs angled gently outward (~0.09 rad), toes turned slightly out (~0.14 rad), soles flat at y = 0
+      j.leftHip.rotation.set(-0.02, 0.14, 0.09);
+      j.leftKnee.rotation.set(0.04, 0, 0);
+      j.leftAnkle.rotation.set(-0.02, 0, -0.09);
 
-      j.rightHip.rotation.set(0.04, 0, -0.05);
-      j.rightKnee.rotation.set(0.08, 0, 0);
-      j.rightAnkle.rotation.set(-0.04, 0, 0);
+      j.rightHip.rotation.set(-0.02, -0.14, -0.09);
+      j.rightKnee.rotation.set(0.04, 0, 0);
+      j.rightAnkle.rotation.set(-0.02, 0, 0.09);
     } else if (animation === "walk") {
       // Bouncy, joyful chibi adventurer waddle-walk
       const w = phase * 6.2;

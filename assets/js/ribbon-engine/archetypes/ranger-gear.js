@@ -1,17 +1,21 @@
 /**
- * Forest Ranger ("rangerHero") Procedural 3D Equipment Archetype
+ * Forest Ranger ("rangerHero") Procedural 3D Equipment Archetype — v2 Chibi-Heroic Sculpt
  * Matching Concept Art 2:
- *   - Draped crimson neck scarf (#b52220)
- *   - Olive-green hooded cloak (#4c5c34) with folded hood, warm gold-trim hem (#c9963b),
- *     stylized golden 3-leaf emblem on lower back, and round gold 4-point sunburst brooch
- *   - Layered forest tunic: cream rolled-cuff sleeves (#e8dfd0), fitted brown leather jerkin (#6b4426)
- *     with diagonal red-brown chest strap, wide belt + square brass buckle, two 3D boxy hip satchels
- *     (larger right hip, smaller left hip), and cream front waist tabard with red spiral/rune border
- *   - Brown leather gauntlets/bracers + dark leather fingerless/mitt gloves
- *   - Chunky laced brown leather adventurer boots with cuffed tops
- *   - Gnarled twisted oak lantern staff mounted at gripR identity (0,0,0), handle at y=0, shaft along +Y,
- *     intertwined crook branches cradling a glowing amber-gold faceted crystal lantern in a dark iron/gold cage
- *     with two vibrant green leaves sprouting off the upper-left branch.
+ *   - Chunky dark-brown cloth/leather adventurer trousers (leftThigh / rightThigh) + pelvis breeches
+ *     overlapping deeply into tall chunky laced cuffed leather boots (zero bare white stick legs!)
+ *   - Wider open flared olive hooded cloak (#4c5c34) whose lower hem visibly flares wide behind BOTH legs
+ *     in Front view, with thick 3D warm-gold hem & side trim (#c9963b), fuller shoulder mantle/capelet,
+ *     deep chunkier 4-fold hood behind neck, and embossed golden 3-leaf emblem on lower back
+ *   - Fuller multi-fold crimson neck scarf (#b52220) + larger bold gold 4-point compass/sunburst brooch
+ *   - Fitted brown leather jerkin (#6b4426) with bold diagonal crimson-leather chest strap & brass rivets,
+ *     puffed cream rolled-cuff sleeves, thick cuffed brown leather bracers + dark leather mitt/gloves
+ *   - Chunky stitched belt + square brass buckle, prominent double-strapped boxy right-hip satchel &
+ *     flapped left-hip pouch, flanking brown leather hip/skirt flaps framing a crisp cream front waist
+ *     tabard with bold red geometric spiral/rune border & center emblem
+ *   - Thicker gnarled twisted-root oak lantern staff mounted at gripR identity (0,0,0), grip at y=0,
+ *     shaft along +Y curving outward cleanly past the wider r ~ 0.63 umbrella cap rim, cradling a
+ *     ~35% larger & brighter glowing amber-gold faceted crystal lantern in a thick dark iron/gold cage
+ *     with 2 larger vibrant green sculpted leaves with raised central veins.
  *
  * Pure vanilla Three.js r170 ES module (no build step).
  */
@@ -47,7 +51,6 @@ function resolveMaterialSet(THREE, inputMats) {
     return defaults;
   };
 
-  // Support either a plain material dictionary OR ribbon-materials' MaterialLibrary (.get(key))
   const pick = (keys, fallbackKey) => {
     if (inputMats) {
       for (const k of keys) {
@@ -71,6 +74,7 @@ function resolveMaterialSet(THREE, inputMats) {
     tabardRune: pick(["tabardRune", "clothCream"], "tabardRune"),
     leather: pick(["leather", "brownLeather"], "leather"),
     leatherDark: pick(["leatherDark", "darkLeather", "leather"], "leatherDark"),
+    trouserBrown: pick(["trouserBrown", "leatherDark", "leather"], "trouserBrown"),
     leatherStrap: pick(["leatherRedStrap", "redLeather", "leather"], "leatherRedStrap"),
     gold: pick(["gold", "antiqueGold", "filigreeGold"], "gold"),
     steel: pick(["steel", "gunmetal", "etchedSteel"], "steel"),
@@ -113,16 +117,14 @@ function collectGeometries(root, set) {
 // Custom Procedural Geometry Builders (zero NaN, clean normals & UVs)
 // ---------------------------------------------------------------------------
 
-/**
- * Build a tapered organic tube along a CatmullRomCurve3 with optional bark twist.
- */
 function buildTaperedCurveGeometry(THREE, curve, {
-  tubularSegments = 36,
-  radialSegments = 10,
-  radiusStart = 0.025,
-  radiusEnd = 0.015,
+  tubularSegments = 40,
+  radialSegments = 12,
+  radiusStart = 0.032,
+  radiusEnd = 0.018,
   twistFreq = 0,
   twistAmp = 0,
+  fluteCount = 4,
   radiusFn = null,
 } = {}) {
   const frames = curve.computeFrenetFrames(tubularSegments, false);
@@ -147,8 +149,8 @@ function buildTaperedCurveGeometry(THREE, curve, {
     for (let j = 0; j <= radialSegments; j++) {
       const s = j / radialSegments;
       const phi = s * Math.PI * 2;
-      const flute = twistFreq > 0 ? Math.sin(phi * 3 + t * twistFreq) * twistAmp : 0;
-      const r = Math.max(0.002, baseR * (1 + flute));
+      const flute = twistFreq > 0 ? Math.sin(phi * fluteCount + t * twistFreq) * twistAmp : 0;
+      const r = Math.max(0.0025, baseR * (1 + flute));
 
       const cos = Math.cos(phi);
       const sin = Math.sin(phi);
@@ -185,29 +187,29 @@ function buildTaperedCurveGeometry(THREE, curve, {
 }
 
 /**
- * Build a sculpted 3D curved leaf blade with central rib fold.
+ * Sculpted 3D curved leaf blade with pronounced raised central vein ridge.
  */
-function buildLeafBladeGeometry(THREE, length = 0.14, maxWidth = 0.052, arch = 0.022) {
-  const segL = 10;
-  const segW = 4;
+function buildLeafBladeGeometry(THREE, length = 0.19, maxWidth = 0.074, arch = 0.032) {
+  const segL = 12;
+  const segW = 6;
   const positions = [];
   const uvs = [];
   const indices = [];
 
   for (let i = 0; i <= segL; i++) {
     const t = i / segL;
-    // Pointed organic leaf silhouette
     const widthProfile = Math.sin(Math.pow(t, 0.72) * Math.PI);
     const halfW = maxWidth * 0.5 * widthProfile;
     const y = t * length;
     const droopZ = Math.sin(t * Math.PI) * arch - t * t * arch * 0.55;
 
     for (let j = 0; j <= segW; j++) {
-      const u = j / segW; // 0..1 across width
+      const u = j / segW;
       const s = (u - 0.5) * 2; // -1..+1
       const x = s * halfW;
-      // Gentle V-fold along central leaf vein
-      const foldZ = Math.abs(s) * halfW * 0.24;
+      // Central raised rib + natural V-fold across blade
+      const veinRidge = Math.exp(-s * s * 18) * 0.0065 * (1 - t * 0.65);
+      const foldZ = Math.abs(s) * halfW * 0.28 + veinRidge;
       positions.push(x, y, droopZ + foldZ);
       uvs.push(u, t);
     }
@@ -234,43 +236,41 @@ function buildLeafBladeGeometry(THREE, length = 0.14, maxWidth = 0.052, arch = 0
 }
 
 /**
- * Build a flared, softly pleated cloak back sheet with clean 0..1 UVs
- * for the cloakLeafEmblem texture and zero back/belt clipping.
+ * Wide open flared olive cloak sheet whose lower hem sweeps wide past BOTH legs
+ * in Front view with clean 0..1 UVs and organic pleated volume.
  */
 function buildFlaredCloakSheetGeometry(THREE, {
-  topWidth = 0.42,
-  hemWidth = 0.58,
-  length = 0.55,
-  flareZ = -0.14,
-  wrapArcTop = 0.72,
-  wrapArcHem = 0.48,
-  segU = 24,
-  segV = 18,
+  topWidth = 0.46,
+  hemWidth = 0.88,
+  length = 0.60,
+  flareZ = -0.155,
+  wrapArcTop = 0.78,
+  wrapArcHem = 0.42,
+  segU = 28,
+  segV = 20,
 } = {}) {
   const positions = [];
   const uvs = [];
   const indices = [];
 
   for (let iv = 0; iv <= segV; iv++) {
-    const v = iv / segV; // 0 = collar top, 1 = bottom hem
-    const w = topWidth + (hemWidth - topWidth) * Math.pow(v, 0.85);
+    const v = iv / segV; // 0 = collar, 1 = hem
+    const w = topWidth + (hemWidth - topWidth) * Math.pow(v, 0.80);
     const wrapArc = wrapArcTop + (wrapArcHem - wrapArcTop) * v;
     const y = -v * length;
-    const baseZ = flareZ * Math.pow(v, 1.15);
+    const baseZ = flareZ * Math.pow(v, 1.08);
 
     for (let iu = 0; iu <= segU; iu++) {
-      const u = iu / segU; // 0..1 left-to-right
+      const u = iu / segU;
       const s = (u - 0.5) * 2; // -1..+1
       const x = s * w * 0.5;
 
-      // Wrap forward slightly around shoulders at top, relax into pleated drape at hem
-      const shoulderWrapZ = (1 - Math.cos(s * wrapArc)) * 0.14;
-      // Soft vertical cloth pleats increasing toward the hem
-      const pleat = Math.sin(s * Math.PI * 2.5) * 0.016 * Math.pow(v, 0.75);
+      // Sweeps forward slightly around shoulders & flanks so edges frame both legs in Front view
+      const shoulderWrapZ = (1 - Math.cos(s * wrapArc)) * 0.19;
+      const pleat = Math.sin(s * Math.PI * 3.0) * 0.020 * Math.pow(v, 0.70);
       const z = baseZ + shoulderWrapZ + pleat;
 
       positions.push(x, y, z);
-      // Flip V so canvas top (y=0) maps to cloak collar (v=0) and hem emblem sits on lower back
       uvs.push(u, 1 - v);
     }
   }
@@ -296,7 +296,7 @@ function buildFlaredCloakSheetGeometry(THREE, {
 }
 
 // ---------------------------------------------------------------------------
-// 1. Draped Crimson Neck Scarf (#b52220)
+// 1. Fuller Folded Crimson Neck Scarf (#b52220) + Large Gold 4-Point Sunburst Brooch
 // ---------------------------------------------------------------------------
 
 export function buildRangerScarf(arg1, arg2) {
@@ -307,215 +307,87 @@ export function buildRangerScarf(arg1, arg2) {
   group.name = "ranger_scarf";
   group.userData = { slot: "scarf", socket: "chest" };
 
-  // Two layered sculpted torus rings wrapping snug around neck collar (y ~ +0.155 above chest socket)
-  const collarY = 0.155;
+  // Neck sits at y ~ +0.15 above chest socket (torso 0.40 + chest 0.13 = 0.53; neck = 0.68)
+  const collarY = 0.148;
 
   function makeScarfRing(radius, tubeR, yOff, phase, tiltX) {
     const pts = [];
-    const count = 24;
+    const count = 26;
     for (let i = 0; i < count; i++) {
       const a = (i / count) * Math.PI * 2;
-      const r = radius + Math.sin(a * 3 + phase) * 0.008;
-      const y = yOff + Math.cos(a * 2 + phase) * 0.010;
+      const r = radius + Math.sin(a * 3 + phase) * 0.011;
+      const y = yOff + Math.cos(a * 2 + phase) * 0.012;
       pts.push(new THREE.Vector3(Math.sin(a) * r, y, Math.cos(a) * r * 0.96));
     }
     const curve = new THREE.CatmullRomCurve3(pts, true);
-    const geo = new THREE.TubeGeometry(curve, 44, tubeR, 12, true);
+    const geo = new THREE.TubeGeometry(curve, 48, tubeR, 12, true);
     const mesh = new THREE.Mesh(geo, mats.crimson);
     mesh.rotation.x = tiltX;
     return mesh;
   }
 
-  const upperWrap = makeScarfRing(0.172, 0.036, collarY + 0.016, 0.4, 0.08);
-  upperWrap.name = "scarf_upper_fold";
-  group.add(upperWrap);
+  // Three chunky layered wool folds wrapping snugly around neck & upper collarbone
+  const topWrap = makeScarfRing(0.162, 0.040, collarY + 0.028, 0.3, 0.06);
+  topWrap.name = "scarf_top_fold";
+  group.add(topWrap);
 
-  const lowerWrap = makeScarfRing(0.186, 0.038, collarY - 0.016, 1.9, 0.12);
-  lowerWrap.name = "scarf_lower_fold";
-  group.add(lowerWrap);
+  const midWrap = makeScarfRing(0.184, 0.044, collarY - 0.002, 1.8, 0.11);
+  midWrap.name = "scarf_mid_fold";
+  group.add(midWrap);
 
-  // Softly draped front/side scarf tail resting neatly over right-front chest
+  const lowWrap = makeScarfRing(0.202, 0.038, collarY - 0.032, 3.1, 0.14);
+  lowWrap.name = "scarf_lower_fold";
+  group.add(lowWrap);
+
+  // Fuller draped crimson scarf tail cascading over right-front chest
   const tailCurve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(-0.06, collarY - 0.01, 0.185),
-    new THREE.Vector3(-0.105, collarY - 0.075, 0.255),
-    new THREE.Vector3(-0.125, collarY - 0.155, 0.285),
-    new THREE.Vector3(-0.115, collarY - 0.235, 0.292),
+    new THREE.Vector3(-0.055, collarY - 0.010, 0.195),
+    new THREE.Vector3(-0.105, collarY - 0.075, 0.258),
+    new THREE.Vector3(-0.125, collarY - 0.155, 0.280),
+    new THREE.Vector3(-0.118, collarY - 0.225, 0.285),
   ]);
   const tailGeo = buildTaperedCurveGeometry(THREE, tailCurve, {
-    tubularSegments: 18,
+    tubularSegments: 20,
     radialSegments: 10,
-    radiusStart: 0.026,
-    radiusEnd: 0.034,
+    radiusStart: 0.032,
+    radiusEnd: 0.042,
   });
-  tailGeo.scale(1.35, 1.0, 0.55);
+  tailGeo.scale(1.38, 1.0, 0.56);
   const tailMesh = new THREE.Mesh(tailGeo, mats.crimson);
   tailMesh.name = "scarf_front_tail";
   group.add(tailMesh);
 
-  // Small subtle fringe knot at front overlap
-  const knot = new THREE.Mesh(new THREE.SphereGeometry(0.032, 12, 10), mats.crimson);
-  knot.scale.set(1.25, 0.85, 0.85);
-  knot.position.set(-0.045, collarY - 0.012, 0.198);
-  knot.name = "scarf_knot";
-  group.add(knot);
-
-  return enableShadows(group);
-}
-
-// ---------------------------------------------------------------------------
-// 2. Olive-Green Hooded Cloak + Folded Hood + Gold 3-Leaf Emblem + Sunburst Brooch
-// ---------------------------------------------------------------------------
-
-export function buildRangerCloak(arg1, arg2) {
-  const { THREE, inputMats } = resolveThreeAndMaterials(arg1, arg2);
-  const { mats } = resolveMaterialSet(THREE, inputMats);
-
-  const group = new THREE.Group();
-  group.name = "ranger_cloak";
-  // Designed to attach cleanly at the "back" socket (torso [0, 0.18, -0.24])
-  group.userData = { slot: "cape", socket: "back" };
-
-  const collarY = 0.11;
-  const collarZ = -0.058;
-
-  // Main flared olive cloak sheet with painted golden 3-leaf emblem & gold trim hem
-  const sheetGeo = buildFlaredCloakSheetGeometry(THREE, {
-    topWidth: 0.43,
-    hemWidth: 0.60,
-    length: 0.555,
-    flareZ: -0.135,
-  });
-  const sheetMesh = new THREE.Mesh(sheetGeo, mats.cloakEmblem);
-  sheetMesh.position.set(0, collarY, collarZ);
-  sheetMesh.name = "cloak_sheet";
-  group.add(sheetMesh);
-
-  // 3D Warm Gold-Trim Hem piping along the bottom hem of the cloak
-  const hemPts = [];
-  const hemSamples = 18;
-  for (let i = 0; i <= hemSamples; i++) {
-    const u = i / hemSamples;
-    const s = (u - 0.5) * 2;
-    const x = s * 0.30;
-    const shoulderWrapZ = (1 - Math.cos(s * 0.48)) * 0.14;
-    const pleat = Math.sin(s * Math.PI * 2.5) * 0.016;
-    const z = collarZ - 0.135 + shoulderWrapZ + pleat;
-    hemPts.push(new THREE.Vector3(x, collarY - 0.555, z));
-  }
-  const hemCurve = new THREE.CatmullRomCurve3(hemPts);
-  const hemTrim = new THREE.Mesh(new THREE.TubeGeometry(hemCurve, 32, 0.0085, 8, false), mats.gold);
-  hemTrim.name = "cloak_gold_hem_trim";
-  group.add(hemTrim);
-
-  // Stylized 3D Embossed Golden 3-Leaf Emblem on the lower back of the cloak
-  const emblemGroup = new THREE.Group();
-  emblemGroup.name = "cloak_golden_3leaf_emblem";
-  // Positioned cleanly on the outer back face of the lower cloak sheet
-  emblemGroup.position.set(0, collarY - 0.395, collarZ - 0.112);
-  emblemGroup.rotation.x = 0.22; // matches cloak slope
-  emblemGroup.rotation.y = Math.PI; // faces -Z (outward back)
-
-  const leafCenterGeo = buildLeafBladeGeometry(THREE, 0.115, 0.042, 0.008);
-  const leafSideGeo = buildLeafBladeGeometry(THREE, 0.092, 0.034, 0.007);
-
-  const centerLeaf = new THREE.Mesh(leafCenterGeo, mats.gold);
-  centerLeaf.position.set(0, -0.01, 0.004);
-  emblemGroup.add(centerLeaf);
-
-  const leftLeaf = new THREE.Mesh(leafSideGeo, mats.gold);
-  leftLeaf.position.set(-0.008, -0.015, 0.004);
-  leftLeaf.rotation.z = 0.62;
-  emblemGroup.add(leftLeaf);
-
-  const rightLeaf = new THREE.Mesh(leafSideGeo, mats.gold);
-  rightLeaf.position.set(0.008, -0.015, 0.004);
-  rightLeaf.rotation.z = -0.62;
-  emblemGroup.add(rightLeaf);
-
-  const emblemStem = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.005, 0.042, 8), mats.gold);
-  emblemStem.position.set(0, -0.030, 0.003);
-  emblemGroup.add(emblemStem);
-
-  const emblemBoss = new THREE.Mesh(new THREE.SphereGeometry(0.010, 10, 8), mats.gold);
-  emblemBoss.position.set(0, -0.012, 0.006);
-  emblemGroup.add(emblemBoss);
-  group.add(emblemGroup);
-
-  // Thick Folded Olive Hood resting naturally behind the neck/shoulders
-  const hoodGroup = new THREE.Group();
-  hoodGroup.name = "cloak_folded_hood";
-  hoodGroup.position.set(0, collarY + 0.015, collarZ + 0.035);
-
-  const hoodFoldSpecs = [
-    { rx: 0.215, rz: 0.145, y: 0.025, tube: 0.044, zOff: -0.035 },
-    { rx: 0.240, rz: 0.175, y: -0.012, tube: 0.048, zOff: -0.062 },
-    { rx: 0.195, rz: 0.125, y: -0.042, tube: 0.038, zOff: -0.085 },
-  ];
-  hoodFoldSpecs.forEach((spec, idx) => {
-    const pts = [];
-    const steps = 16;
-    for (let i = 0; i <= steps; i++) {
-      const t = i / steps;
-      // Horseshoe cowl arc wrapping behind the neck from right shoulder -> back -> left shoulder
-      const ang = -Math.PI * 0.72 + t * Math.PI * 1.44;
-      const x = Math.sin(ang) * spec.rx;
-      const z = -Math.cos(ang) * spec.rz + spec.zOff;
-      const y = spec.y + Math.cos(ang) * 0.022;
-      pts.push(new THREE.Vector3(x, y, z));
-    }
-    const curve = new THREE.CatmullRomCurve3(pts);
-    const foldMesh = new THREE.Mesh(new THREE.TubeGeometry(curve, 28, spec.tube, 10, false), mats.olive);
-    foldMesh.name = `hood_cowl_fold_${idx}`;
-    hoodGroup.add(foldMesh);
-  });
-
-  // Soft shoulder mantle drape wrapping forward toward collar clasp
-  const mantleCurve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(-0.22, -0.02, 0.06),
-    new THREE.Vector3(-0.19, 0.01, 0.24),
-    new THREE.Vector3(0.0, 0.005, 0.37),
-    new THREE.Vector3(0.19, 0.01, 0.24),
-    new THREE.Vector3(0.22, -0.02, 0.06),
-  ]);
-  const mantleCollar = new THREE.Mesh(new THREE.TubeGeometry(mantleCurve, 32, 0.030, 10, false), mats.olive);
-  mantleCollar.scale.set(1, 0.75, 1);
-  mantleCollar.name = "cloak_shoulder_mantle";
-  hoodGroup.add(mantleCollar);
-  group.add(hoodGroup);
-
-  // Round Gold 4-Point Sunburst Brooch Clasp at the front collar
-  // (back socket is at z=-0.24 relative to torso, so front collar is at z=+0.455 in back-socket space)
+  // Larger, Bolder Gold 4-Point Compass / Sunburst Brooch Clasp right at center collar
   const brooch = new THREE.Group();
-  brooch.name = "cloak_sunburst_brooch";
-  brooch.position.set(0, collarY - 0.005, 0.448);
+  brooch.name = "scarf_sunburst_brooch";
+  brooch.position.set(0, collarY - 0.012, 0.232);
 
-  const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.037, 0.012, 20), mats.gold);
+  const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.044, 0.048, 0.016, 22), mats.gold);
   disc.rotation.x = Math.PI * 0.5;
   brooch.add(disc);
 
-  const rim = new THREE.Mesh(new THREE.TorusGeometry(0.034, 0.005, 8, 20), mats.gold);
-  rim.position.z = 0.004;
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(0.044, 0.007, 10, 22), mats.gold);
+  rim.position.z = 0.006;
   brooch.add(rim);
 
-  const boss = new THREE.Mesh(new THREE.SphereGeometry(0.013, 12, 10), mats.gold);
-  boss.scale.set(1, 1, 0.65);
-  boss.position.z = 0.007;
+  const boss = new THREE.Mesh(new THREE.SphereGeometry(0.018, 14, 12), mats.gold);
+  boss.scale.set(1, 1, 0.7);
+  boss.position.z = 0.010;
   brooch.add(boss);
 
-  // 4 crisp golden sunburst points (N, S, E, W) + 4 subtle diagonal rays
-  const rayGeo = new THREE.ConeGeometry(0.009, 0.030, 4);
+  const rayGeo = new THREE.ConeGeometry(0.013, 0.042, 4);
   for (let i = 0; i < 4; i++) {
     const a = (i * Math.PI) / 2;
     const ray = new THREE.Mesh(rayGeo, mats.gold);
-    ray.position.set(Math.sin(a) * 0.038, Math.cos(a) * 0.038, 0.005);
+    ray.position.set(Math.sin(a) * 0.048, Math.cos(a) * 0.048, 0.007);
     ray.rotation.z = -a;
     brooch.add(ray);
   }
-  const smallRayGeo = new THREE.ConeGeometry(0.0055, 0.018, 4);
+  const diagRayGeo = new THREE.ConeGeometry(0.008, 0.026, 4);
   for (let i = 0; i < 4; i++) {
     const a = (i * Math.PI) / 2 + Math.PI / 4;
-    const ray = new THREE.Mesh(smallRayGeo, mats.gold);
-    ray.position.set(Math.sin(a) * 0.034, Math.cos(a) * 0.034, 0.004);
+    const ray = new THREE.Mesh(diagRayGeo, mats.gold);
+    ray.position.set(Math.sin(a) * 0.043, Math.cos(a) * 0.043, 0.006);
     ray.rotation.z = -a;
     brooch.add(ray);
   }
@@ -525,33 +397,252 @@ export function buildRangerCloak(arg1, arg2) {
 }
 
 // ---------------------------------------------------------------------------
-// 3. Layered Forest Tunic, Leather Jerkin, Belt, Hip Satchels & Tabard
+// 2. Wider Open Flared Olive Hooded Cloak + Shoulder Mantle + Chunky Folded Hood
 // ---------------------------------------------------------------------------
 
-function buildHipSatchel(THREE, mats, { width, height, depth, name }) {
+export function buildRangerCloak(arg1, arg2) {
+  const { THREE, inputMats } = resolveThreeAndMaterials(arg1, arg2);
+  const { mats } = resolveMaterialSet(THREE, inputMats);
+
+  const group = new THREE.Group();
+  group.name = "ranger_cloak";
+  // Attaches cleanly at "back" socket (torso [0, 0.16, -0.17], world Y = 0.56)
+  group.userData = { slot: "cape", socket: "back" };
+
+  const collarY = 0.12;
+  const collarZ = -0.055;
+  const cloakLen = 0.60;
+
+  // Wide open flared olive cloak sheet (hemWidth 0.88 flares past BOTH legs in Front view!)
+  const sheetGeo = buildFlaredCloakSheetGeometry(THREE, {
+    topWidth: 0.46,
+    hemWidth: 0.88,
+    length: cloakLen,
+    flareZ: -0.155,
+  });
+  const sheetMesh = new THREE.Mesh(sheetGeo, mats.cloakEmblem);
+  sheetMesh.position.set(0, collarY, collarZ);
+  sheetMesh.name = "cloak_sheet";
+  group.add(sheetMesh);
+
+  // Thick 3D Warm-Gold Hem Trim sweeping along bottom hem AND both front-facing side edges
+  const hemPts = [];
+  const hemSamples = 22;
+  for (let i = 0; i <= hemSamples; i++) {
+    const u = i / hemSamples;
+    const s = (u - 0.5) * 2;
+    const x = s * 0.44;
+    const wrapZ = (1 - Math.cos(s * 0.42)) * 0.19;
+    const pleat = Math.sin(s * Math.PI * 3.0) * 0.020;
+    const z = collarZ - 0.155 + wrapZ + pleat;
+    hemPts.push(new THREE.Vector3(x, collarY - cloakLen, z));
+  }
+  const hemTrim = new THREE.Mesh(
+    new THREE.TubeGeometry(new THREE.CatmullRomCurve3(hemPts), 40, 0.0135, 8, false),
+    mats.gold
+  );
+  hemTrim.name = "cloak_gold_hem_trim";
+  group.add(hemTrim);
+
+  // Left & right sweeping 3D gold front-edge trim piping
+  for (const side of [-1, 1]) {
+    const edgePts = [];
+    for (let i = 0; i <= 14; i++) {
+      const v = i / 14;
+      const w = 0.46 + (0.88 - 0.46) * Math.pow(v, 0.80);
+      const wrapArc = 0.78 + (0.42 - 0.78) * v;
+      const x = side * w * 0.5;
+      const y = collarY - v * cloakLen;
+      const z = collarZ - 0.155 * Math.pow(v, 1.08) + (1 - Math.cos(side * wrapArc)) * 0.19;
+      edgePts.push(new THREE.Vector3(x, y, z));
+    }
+    const edgeTrim = new THREE.Mesh(
+      new THREE.TubeGeometry(new THREE.CatmullRomCurve3(edgePts), 24, 0.0115, 8, false),
+      mats.gold
+    );
+    edgeTrim.name = side < 0 ? "cloak_gold_edge_right" : "cloak_gold_edge_left";
+    group.add(edgeTrim);
+  }
+
+  // Embossed 3D Golden 3-Leaf Emblem on lower back of cloak
+  const emblemGroup = new THREE.Group();
+  emblemGroup.name = "cloak_golden_3leaf_emblem";
+  emblemGroup.position.set(0, collarY - 0.425, collarZ - 0.130);
+  emblemGroup.rotation.x = 0.24;
+  emblemGroup.rotation.y = Math.PI;
+
+  const leafCenterGeo = buildLeafBladeGeometry(THREE, 0.135, 0.050, 0.010);
+  const leafSideGeo = buildLeafBladeGeometry(THREE, 0.108, 0.040, 0.008);
+
+  const centerLeaf = new THREE.Mesh(leafCenterGeo, mats.gold);
+  centerLeaf.position.set(0, -0.01, 0.005);
+  emblemGroup.add(centerLeaf);
+
+  const leftLeaf = new THREE.Mesh(leafSideGeo, mats.gold);
+  leftLeaf.position.set(-0.010, -0.016, 0.005);
+  leftLeaf.rotation.z = 0.64;
+  emblemGroup.add(leftLeaf);
+
+  const rightLeaf = new THREE.Mesh(leafSideGeo, mats.gold);
+  rightLeaf.position.set(0.010, -0.016, 0.005);
+  rightLeaf.rotation.z = -0.64;
+  emblemGroup.add(rightLeaf);
+
+  const emblemStem = new THREE.Mesh(new THREE.CylinderGeometry(0.005, 0.006, 0.048, 8), mats.gold);
+  emblemStem.position.set(0, -0.032, 0.004);
+  emblemGroup.add(emblemStem);
+
+  const emblemBoss = new THREE.Mesh(new THREE.SphereGeometry(0.012, 10, 8), mats.gold);
+  emblemBoss.position.set(0, -0.012, 0.008);
+  emblemGroup.add(emblemBoss);
+  group.add(emblemGroup);
+
+  // Fuller Layered Olive Shoulder Mantle / Capelet + Deeper Chunkier 4-Fold Sculpted Hood
+  const hoodGroup = new THREE.Group();
+  hoodGroup.name = "cloak_folded_hood";
+  hoodGroup.position.set(0, collarY + 0.015, collarZ + 0.030);
+
+  const hoodFoldSpecs = [
+    { rx: 0.225, rz: 0.155, y: 0.038, tube: 0.052, zOff: -0.032 },
+    { rx: 0.260, rz: 0.195, y: -0.004, tube: 0.058, zOff: -0.068 },
+    { rx: 0.235, rz: 0.165, y: -0.048, tube: 0.052, zOff: -0.098 },
+    { rx: 0.185, rz: 0.115, y: -0.082, tube: 0.042, zOff: -0.118 },
+  ];
+  hoodFoldSpecs.forEach((spec, idx) => {
+    const pts = [];
+    const steps = 18;
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps;
+      const ang = -Math.PI * 0.76 + t * Math.PI * 1.52;
+      const x = Math.sin(ang) * spec.rx;
+      const z = -Math.cos(ang) * spec.rz + spec.zOff;
+      const y = spec.y + Math.cos(ang) * 0.025;
+      pts.push(new THREE.Vector3(x, y, z));
+    }
+    const foldMesh = new THREE.Mesh(
+      new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 30, spec.tube, 12, false),
+      mats.olive
+    );
+    foldMesh.name = `hood_cowl_fold_${idx}`;
+    hoodGroup.add(foldMesh);
+  });
+
+  // Fuller olive shoulder mantle / capelet draping warmly over both shoulders toward collar clasp
+  const mantleCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(-0.275, -0.055, 0.04),
+    new THREE.Vector3(-0.245, -0.008, 0.20),
+    new THREE.Vector3(-0.140, 0.010, 0.31),
+    new THREE.Vector3(0.0, -0.005, 0.345),
+    new THREE.Vector3(0.140, 0.010, 0.31),
+    new THREE.Vector3(0.245, -0.008, 0.20),
+    new THREE.Vector3(0.275, -0.055, 0.04),
+  ]);
+  const mantleCollar = new THREE.Mesh(new THREE.TubeGeometry(mantleCurve, 38, 0.046, 12, false), mats.olive);
+  mantleCollar.scale.set(1.0, 0.74, 1.0);
+  mantleCollar.name = "cloak_shoulder_mantle";
+  hoodGroup.add(mantleCollar);
+
+  // Subtle gold trim cord edging the shoulder mantle
+  const mantleGold = new THREE.Mesh(new THREE.TubeGeometry(mantleCurve, 36, 0.009, 8, false), mats.gold);
+  mantleGold.position.set(0, -0.032, 0.012);
+  hoodGroup.add(mantleGold);
+
+  group.add(hoodGroup);
+
+  return enableShadows(group);
+}
+
+// ---------------------------------------------------------------------------
+// 3. Chunky Dark-Brown Cloth/Leather Adventurer Trousers (Zero Bare White Legs!)
+// ---------------------------------------------------------------------------
+
+export function buildRangerTrousers(arg1, arg2) {
+  const { THREE, inputMats } = resolveThreeAndMaterials(arg1, arg2);
+  const { mats } = resolveMaterialSet(THREE, inputMats);
+
+  function buildTrouserLeg(side) {
+    const g = new THREE.Group();
+    g.name = `ranger_trouser_${side}`;
+    g.userData = { slot: "trousers", socket: side === "left" ? "leftThigh" : "rightThigh" };
+
+    // Covers from y = +0.06 (inside pelvis/jerkin) all the way down to y = -0.25
+    // (deeply inside chunky boot cuff which rises to y = -0.14 below hip -> 11 cm overlap!)
+    const profile = [
+      new THREE.Vector2(0.072, -0.250),
+      new THREE.Vector2(0.088, -0.205),
+      new THREE.Vector2(0.096, -0.145), // slightly bloused over knee
+      new THREE.Vector2(0.092, -0.080),
+      new THREE.Vector2(0.104, -0.010), // chunky upper thigh
+      new THREE.Vector2(0.098, 0.055),
+    ];
+    const legGeo = new THREE.LatheGeometry(profile, 20);
+    const legMesh = new THREE.Mesh(legGeo, mats.trouserBrown);
+    legMesh.name = `ranger_trouser_cloth_${side}`;
+    g.add(legMesh);
+
+    // Sculpted stitched leather knee patch on front (+Z) of knee (y = -0.145)
+    const kneePad = new THREE.Mesh(new THREE.SphereGeometry(0.052, 14, 10), mats.leatherDark);
+    kneePad.scale.set(1.05, 1.15, 0.45);
+    kneePad.position.set(0, -0.145, 0.078);
+    kneePad.name = `ranger_knee_patch_${side}`;
+    g.add(kneePad);
+
+    return enableShadows(g);
+  }
+
+  const group = new THREE.Group();
+  group.name = "ranger_trousers";
+  const left = buildTrouserLeg("left");
+  const right = buildTrouserLeg("right");
+  group.left = left;
+  group.right = right;
+  group.add(left, right);
+  return group;
+}
+
+// ---------------------------------------------------------------------------
+// 4. Layered Forest Tunic, Leather Jerkin, Belt, Prominent Hip Pouches,
+//    Side Leather Hip Flaps, Rune Tabard & Puffed Cream Rolled-Cuff Sleeves
+// ---------------------------------------------------------------------------
+
+function buildHipSatchel(THREE, mats, { width, height, depth, doubleStrap = false, name }) {
   const pouch = new THREE.Group();
   pouch.name = name;
 
-  // Boxy leather body with slightly rounded edges
   const body = new THREE.Mesh(new THREE.BoxGeometry(width, height, depth), mats.leather);
   body.name = `${name}_body`;
   pouch.add(body);
 
-  // Overhanging curved leather flap on top & outer face
-  const flap = new THREE.Mesh(new THREE.BoxGeometry(width * 1.08, height * 0.42, depth * 1.12), mats.leatherDark);
-  flap.position.set(0, height * 0.34, depth * 0.04);
-  flap.rotation.z = 0.06;
+  // Overhanging chunky rounded leather flap
+  const flap = new THREE.Mesh(new THREE.BoxGeometry(width * 1.10, height * 0.46, depth * 1.16), mats.leatherDark);
+  flap.position.set(0, height * 0.33, depth * 0.05);
+  flap.rotation.z = 0.05;
   pouch.add(flap);
 
-  // Brass clasp buckle / stud on outer face
-  const clasp = new THREE.Mesh(new THREE.BoxGeometry(width * 0.24, height * 0.20, depth * 0.24), mats.gold);
-  clasp.position.set(0, height * 0.08, depth * 0.56);
-  pouch.add(clasp);
+  if (doubleStrap) {
+    // Two bold vertical leather buckle straps + brass studs (Concept Art 2 right-hip satchel!)
+    for (const sx of [-0.26, 0.26]) {
+      const strap = new THREE.Mesh(new THREE.BoxGeometry(width * 0.14, height * 0.88, depth * 0.18), mats.leatherDark);
+      strap.position.set(sx * width, height * 0.04, depth * 0.56);
+      pouch.add(strap);
 
-  // Two leather belt hanger loops on top
+      const buckle = new THREE.Mesh(new THREE.BoxGeometry(width * 0.20, height * 0.17, depth * 0.24), mats.gold);
+      buckle.position.set(sx * width, -height * 0.06, depth * 0.62);
+      pouch.add(buckle);
+
+      const stud = new THREE.Mesh(new THREE.SphereGeometry(width * 0.055, 8, 6), mats.gold);
+      stud.position.set(sx * width, height * 0.32, depth * 0.64);
+      pouch.add(stud);
+    }
+  } else {
+    const clasp = new THREE.Mesh(new THREE.BoxGeometry(width * 0.28, height * 0.22, depth * 0.26), mats.gold);
+    clasp.position.set(0, height * 0.06, depth * 0.58);
+    pouch.add(clasp);
+  }
+
   for (const s of [-0.28, 0.28]) {
-    const loop = new THREE.Mesh(new THREE.BoxGeometry(width * 0.16, 0.042, depth * 0.42), mats.leatherDark);
-    loop.position.set(s * width, height * 0.62, -depth * 0.15);
+    const loop = new THREE.Mesh(new THREE.BoxGeometry(width * 0.17, 0.048, depth * 0.44), mats.leatherDark);
+    loop.position.set(s * width, height * 0.64, -depth * 0.14);
     pouch.add(loop);
   }
 
@@ -562,188 +653,206 @@ export function buildRangerTunicAndBelt(arg1, arg2) {
   const { THREE, inputMats } = resolveThreeAndMaterials(arg1, arg2);
   const { mats } = resolveMaterialSet(THREE, inputMats);
 
-  // Main chest group mounts at "chest" socket (torso [0, 0.14, 0])
+  // Mounts cleanly at "chest" socket (torso [0, 0.13, 0], world Y = 0.53)
   const chestGroup = new THREE.Group();
   chestGroup.name = "ranger_tunic_and_belt";
   chestGroup.userData = { slot: "chest", socket: "chest" };
 
-  // Cream under-tunic skirt/hem peaking cleanly below the leather jerkin
+  // Dark-brown pelvis breeches tucked cleanly below belt so zero bare white pelvis shows
+  const breechesGeo = new THREE.SphereGeometry(0.245, 22, 16);
+  breechesGeo.scale(1.06, 0.62, 0.96);
+  const breeches = new THREE.Mesh(breechesGeo, mats.trouserBrown);
+  breeches.position.set(0, -0.175, 0);
+  breeches.name = "ranger_pelvis_breeches";
+  chestGroup.add(breeches);
+
+  // Cream under-tunic peeking cleanly at collar & lower hem
   const underProfile = [
-    new THREE.Vector2(0.282, -0.175),
-    new THREE.Vector2(0.295, -0.115),
-    new THREE.Vector2(0.292, -0.025),
-    new THREE.Vector2(0.268, 0.085),
-    new THREE.Vector2(0.208, 0.162),
+    new THREE.Vector2(0.266, -0.165),
+    new THREE.Vector2(0.278, -0.105),
+    new THREE.Vector2(0.274, -0.020),
+    new THREE.Vector2(0.250, 0.085),
+    new THREE.Vector2(0.195, 0.155),
   ];
   const underGeo = new THREE.LatheGeometry(underProfile, 32);
-  underGeo.scale(1.03, 1.0, 0.98);
+  underGeo.scale(1.04, 1.0, 0.98);
   const underTunic = new THREE.Mesh(underGeo, mats.cream);
   underTunic.name = "ranger_cream_undertunic";
   chestGroup.add(underTunic);
 
-  // Fitted brown leather jerkin / vest (#6b4426) contouring smoothly over the torso
+  // Fitted brown leather jerkin / vest (#6b4426) for chibi-heroic torso
   const jerkinProfile = [
-    new THREE.Vector2(0.292, -0.125),
-    new THREE.Vector2(0.306, -0.035),
-    new THREE.Vector2(0.296, 0.055),
-    new THREE.Vector2(0.252, 0.128),
-    new THREE.Vector2(0.205, 0.155),
+    new THREE.Vector2(0.276, -0.118),
+    new THREE.Vector2(0.288, -0.032),
+    new THREE.Vector2(0.278, 0.055),
+    new THREE.Vector2(0.238, 0.125),
+    new THREE.Vector2(0.192, 0.152),
   ];
   const jerkinGeo = new THREE.LatheGeometry(jerkinProfile, 32);
-  jerkinGeo.scale(1.04, 1.0, 0.99);
+  jerkinGeo.scale(1.05, 1.0, 0.99);
   const jerkin = new THREE.Mesh(jerkinGeo, mats.leather);
   jerkin.name = "ranger_leather_jerkin";
   chestGroup.add(jerkin);
 
-  // Front V-lacing placket trim + brass rivets down center chest
-  const placket = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.19, 0.024), mats.leatherDark);
-  placket.position.set(0, 0.02, 0.288);
+  // Front V-lacing placket + bold brass rivets down center chest
+  const placket = new THREE.Mesh(new THREE.BoxGeometry(0.062, 0.195, 0.028), mats.leatherDark);
+  placket.position.set(0, 0.020, 0.272);
   placket.rotation.x = -0.18;
   chestGroup.add(placket);
 
   for (let i = 0; i < 4; i++) {
-    const ry = -0.04 + i * 0.042;
-    const rz = 0.302 - i * 0.008;
-    for (const sx of [-0.018, 0.018]) {
-      const rivet = new THREE.Mesh(new THREE.SphereGeometry(0.0065, 8, 6), mats.gold);
+    const ry = -0.042 + i * 0.042;
+    const rz = 0.288 - i * 0.008;
+    for (const sx of [-0.020, 0.020]) {
+      const rivet = new THREE.Mesh(new THREE.SphereGeometry(0.0075, 8, 6), mats.gold);
       rivet.position.set(sx, ry, rz);
       chestGroup.add(rivet);
     }
   }
 
-  // Diagonal red-brown leather chest strap across torso (left shoulder -> right hip)
+  // Bold Diagonal Crimson-Leather Chest Strap across torso + brass buckle
   const strapPts = [];
-  const strapSteps = 20;
+  const strapSteps = 22;
   for (let i = 0; i <= strapSteps; i++) {
     const t = i / strapSteps;
     const ang = -Math.PI * 0.25 + t * Math.PI * 2;
-    const y = -0.095 + Math.sin(t * Math.PI) * 0.245;
-    const r = 0.312 - Math.max(0, y) * 0.28;
-    strapPts.push(new THREE.Vector3(Math.sin(ang) * r * 1.04, y, Math.cos(ang) * r * 1.00));
+    const y = -0.095 + Math.sin(t * Math.PI) * 0.240;
+    const r = 0.296 - Math.max(0, y) * 0.26;
+    strapPts.push(new THREE.Vector3(Math.sin(ang) * r * 1.05, y, Math.cos(ang) * r * 1.01));
   }
-  const strapCurve = new THREE.CatmullRomCurve3(strapPts, true);
-  const strapGeo = new THREE.TubeGeometry(strapCurve, 44, 0.018, 8, true);
-  const chestStrap = new THREE.Mesh(strapGeo, mats.leatherStrap);
-  chestStrap.scale.set(1, 1, 1.02);
+  const chestStrap = new THREE.Mesh(
+    new THREE.TubeGeometry(new THREE.CatmullRomCurve3(strapPts, true), 48, 0.023, 10, true),
+    mats.leatherStrap
+  );
   chestStrap.name = "ranger_diagonal_chest_strap";
   chestGroup.add(chestStrap);
 
-  // Brass chest strap buckle slide on front-left chest
-  const strapBuckle = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.042, 0.016), mats.gold);
-  strapBuckle.position.set(0.085, 0.055, 0.286);
+  const strapBuckle = new THREE.Mesh(new THREE.BoxGeometry(0.044, 0.048, 0.020), mats.gold);
+  strapBuckle.position.set(0.085, 0.052, 0.276);
   strapBuckle.rotation.set(-0.18, 0.30, -0.45);
   chestGroup.add(strapBuckle);
 
-  // Wide Stitched Brown Leather Belt wrapping lower waist (y = -0.115 in chest socket)
+  // Chunky Stitched Brown Leather Waist Belt (y = -0.115)
   const beltY = -0.115;
-  const beltGeo = new THREE.CylinderGeometry(0.304, 0.306, 0.072, 32, 1, true);
-  beltGeo.scale(1.04, 1.0, 1.00);
+  const beltGeo = new THREE.CylinderGeometry(0.288, 0.292, 0.084, 32, 1, true);
+  beltGeo.scale(1.05, 1.0, 1.01);
   const beltMesh = new THREE.Mesh(beltGeo, mats.leatherDark);
   beltMesh.position.y = beltY;
   beltMesh.name = "ranger_leather_belt";
   chestGroup.add(beltMesh);
 
-  // Thick beveled belt rim top & bottom
-  for (const dy of [-0.036, 0.036]) {
-    const rim = new THREE.Mesh(new THREE.TorusGeometry(0.306, 0.008, 8, 32), mats.leather);
+  for (const dy of [-0.042, 0.042]) {
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(0.292, 0.010, 8, 32), mats.leather);
     rim.rotation.x = Math.PI * 0.5;
-    rim.scale.set(1.04, 1.00, 1.0);
+    rim.scale.set(1.05, 1.01, 1.0);
     rim.position.y = beltY + dy;
     chestGroup.add(rim);
   }
 
-  // Crisp 3D Square Brass Belt Buckle centered on front (+Z)
+  // Bold 3D Square Brass Belt Buckle centered on front (+Z)
   const buckleGroup = new THREE.Group();
   buckleGroup.name = "ranger_belt_buckle";
-  buckleGroup.position.set(0, beltY, 0.312);
+  buckleGroup.position.set(0, beltY, 0.302);
 
-  const barH = new THREE.BoxGeometry(0.092, 0.016, 0.016);
-  const barV = new THREE.BoxGeometry(0.016, 0.084, 0.016);
+  const barH = new THREE.BoxGeometry(0.106, 0.019, 0.020);
+  const barV = new THREE.BoxGeometry(0.019, 0.096, 0.020);
   const topBar = new THREE.Mesh(barH, mats.gold);
-  topBar.position.y = 0.036;
+  topBar.position.y = 0.040;
   const botBar = new THREE.Mesh(barH, mats.gold);
-  botBar.position.y = -0.036;
+  botBar.position.y = -0.040;
   const leftBar = new THREE.Mesh(barV, mats.gold);
-  leftBar.position.x = -0.038;
+  leftBar.position.x = -0.044;
   const rightBar = new THREE.Mesh(barV, mats.gold);
-  rightBar.position.x = 0.038;
-  const prong = new THREE.Mesh(new THREE.CylinderGeometry(0.0045, 0.0045, 0.048, 8), mats.gold);
+  rightBar.position.x = 0.044;
+  const prong = new THREE.Mesh(new THREE.CylinderGeometry(0.0055, 0.0055, 0.056, 8), mats.gold);
   prong.rotation.z = Math.PI * 0.5;
-  prong.position.set(-0.012, 0, 0.005);
+  prong.position.set(-0.014, 0, 0.007);
   buckleGroup.add(topBar, botBar, leftBar, rightBar, prong);
   chestGroup.add(buckleGroup);
 
-  // Two 3D Boxy Brown Leather Hip Satchels hanging from the belt
-  // Right hip (-X): larger expedition satchel; Left hip (+X): smaller utility pouch
+  // Flanking Brown Leather Hip / Skirt Flaps framing the center front rune tabard
+  for (const side of [-1, 1]) {
+    const flapGeo = new THREE.BoxGeometry(0.145, 0.185, 0.024);
+    const flap = new THREE.Mesh(flapGeo, mats.leather);
+    flap.position.set(side * 0.188, beltY - 0.118, 0.215);
+    flap.rotation.set(-0.18, side * 0.55, side * 0.12);
+    flap.name = side < 0 ? "ranger_hip_flap_right" : "ranger_hip_flap_left";
+    chestGroup.add(flap);
+
+    const flapTrim = new THREE.Mesh(new THREE.BoxGeometry(0.150, 0.018, 0.028), mats.leatherDark);
+    flapTrim.position.set(0, -0.085, 0);
+    flap.add(flapTrim);
+  }
+
+  // Prominent 3D Boxy Flapped Hip Pouches
   const packGroup = new THREE.Group();
   packGroup.name = "ranger_hip_satchels";
 
+  // Larger double-strapped boxy satchel on right hip (-X)
   const rightSatchel = buildHipSatchel(THREE, mats, {
-    width: 0.135,
-    height: 0.130,
-    depth: 0.072,
+    width: 0.165,
+    height: 0.155,
+    depth: 0.090,
+    doubleStrap: true,
     name: "ranger_satchel_right_large",
   });
-  rightSatchel.position.set(-0.335, beltY - 0.055, 0.025);
-  rightSatchel.rotation.set(0.05, -Math.PI * 0.48, -0.14);
+  rightSatchel.position.set(-0.325, beltY - 0.068, 0.032);
+  rightSatchel.rotation.set(0.06, -Math.PI * 0.46, -0.15);
   packGroup.add(rightSatchel);
 
+  // Smaller boxy flapped pouch on left hip (+X)
   const leftPouch = buildHipSatchel(THREE, mats, {
-    width: 0.098,
-    height: 0.102,
-    depth: 0.058,
+    width: 0.120,
+    height: 0.122,
+    depth: 0.074,
+    doubleStrap: false,
     name: "ranger_pouch_left_small",
   });
-  leftPouch.position.set(0.326, beltY - 0.048, 0.042);
-  leftPouch.rotation.set(0.04, Math.PI * 0.46, 0.12);
+  leftPouch.position.set(0.312, beltY - 0.056, 0.048);
+  leftPouch.rotation.set(0.05, Math.PI * 0.45, 0.13);
   packGroup.add(leftPouch);
 
   chestGroup.add(packGroup);
 
-  // Cream Front Waist Tabard with Red Geometric Spiral/Rune Border (#b52220)
-  // Hangs cleanly down the front center below the belt
-  const tabardGeo = new THREE.PlaneGeometry(0.185, 0.235, 8, 10);
+  // Crisp Cream Center Front Waist Tabard with Bold Red Geometric Spiral/Rune Border
+  // Cleanly pitched forward so it clears trousers & legs with zero clipping!
+  const tabardGeo = new THREE.PlaneGeometry(0.195, 0.255, 8, 10);
   const pos = tabardGeo.attributes.position;
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i);
-    const y = pos.getY(i); // +0.1175 top -> -0.1175 bottom
-    const vNorm = (0.1175 - y) / 0.235; // 0 at belt, 1 at bottom hem
-    // Slight cylindrical wrap + gentle outward sway at bottom so it clears legs cleanly
-    const curveZ = -Math.pow(x / 0.185, 2) * 0.028 + vNorm * 0.024;
+    const y = pos.getY(i);
+    const vNorm = (0.1275 - y) / 0.255;
+    const curveZ = -Math.pow(x / 0.195, 2) * 0.026 + vNorm * 0.036;
     pos.setZ(i, curveZ);
   }
   tabardGeo.computeVertexNormals();
   const tabardMesh = new THREE.Mesh(tabardGeo, mats.tabardRune);
-  tabardMesh.position.set(0, beltY - 0.132, 0.308);
+  tabardMesh.position.set(0, beltY - 0.145, 0.298);
   tabardMesh.name = "ranger_front_tabard";
   chestGroup.add(tabardMesh);
 
-  // Cream Rolled-Cuff Sleeves (left & right shoulder groups)
+  // Puffed Cream Fabric Sleeves with Voluminous Painterly Puffs & Rolled Cuffs (shoulderOffsetX: 0.195..0.225)
   function buildRolledSleeve(side) {
     const sg = new THREE.Group();
     sg.name = `ranger_sleeve_${side}`;
     sg.userData = { slot: "shoulders", socket: side === "left" ? "leftShoulder" : "rightShoulder" };
 
-    // Puffed cream upper sleeve
-    const sleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.088, 0.098, 0.135, 18), mats.cream);
-    sleeve.position.set(0, -0.055, 0);
-    sg.add(sleeve);
+    // Voluminous puffed cream upper sleeve
+    const puff = new THREE.Mesh(new THREE.SphereGeometry(0.106, 18, 14), mats.cream);
+    puff.scale.set(1.02, 1.15, 1.02);
+    puff.position.set(0, -0.048, 0);
+    sg.add(puff);
 
-    // Rounded shoulder cap
-    const cap = new THREE.Mesh(new THREE.SphereGeometry(0.090, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.55), mats.cream);
-    cap.position.set(0, 0.008, 0);
-    sg.add(cap);
-
-    // Thick rolled cuff ring at elbow end
-    const cuff = new THREE.Mesh(new THREE.TorusGeometry(0.092, 0.022, 10, 20), mats.cream);
+    // Thick rolled cloth cuff ring at elbow
+    const cuff = new THREE.Mesh(new THREE.TorusGeometry(0.088, 0.026, 10, 22), mats.cream);
     cuff.rotation.x = Math.PI * 0.5;
-    cuff.position.set(0, -0.118, 0);
+    cuff.position.set(0, -0.122, 0);
     sg.add(cuff);
 
-    // Subtle olive shoulder welt seam
-    const seam = new THREE.Mesh(new THREE.TorusGeometry(0.086, 0.007, 8, 18), mats.leatherDark);
+    // Stitched leather shoulder seam ring
+    const seam = new THREE.Mesh(new THREE.TorusGeometry(0.088, 0.008, 8, 18), mats.leatherDark);
     seam.rotation.x = Math.PI * 0.5;
-    seam.position.set(0, 0.005, 0);
+    seam.position.set(0, 0.014, 0);
     sg.add(seam);
 
     return enableShadows(sg);
@@ -765,7 +874,7 @@ export function buildRangerTunicAndBelt(arg1, arg2) {
 }
 
 // ---------------------------------------------------------------------------
-// 4. Brown Leather Bracers & Dark Fingerless/Mitt Gloves
+// 5. Thick Cuffed Brown Leather Gauntlets/Bracers + Dark Leather Mitt Gloves
 // ---------------------------------------------------------------------------
 
 export function buildRangerBracers(arg1, arg2) {
@@ -777,36 +886,36 @@ export function buildRangerBracers(arg1, arg2) {
     g.name = `ranger_bracer_${side}`;
     g.userData = { slot: "bracers", socket: side === "left" ? "leftForearm" : "rightForearm" };
 
-    // Fitted tapered brown leather forearm cuff
-    const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.072, 0.062, 0.115, 18), mats.leather);
+    // Chunky flared brown leather gauntlet cuff
+    const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.080, 0.066, 0.128, 18), mats.leather);
     cuff.position.set(0, 0.002, 0);
     g.add(cuff);
 
-    // Top & bottom stitched trim bands
-    for (const [y, r] of [[0.056, 0.073], [-0.052, 0.063]]) {
-      const band = new THREE.Mesh(new THREE.TorusGeometry(r, 0.0085, 8, 18), mats.leatherDark);
+    // Chunky folded top & bottom leather trim rims
+    for (const [y, r, tr] of [[0.060, 0.082, 0.013], [-0.056, 0.068, 0.010]]) {
+      const band = new THREE.Mesh(new THREE.TorusGeometry(r, tr, 8, 18), mats.leatherDark);
       band.rotation.x = Math.PI * 0.5;
       band.position.y = y;
       g.add(band);
     }
 
-    // Two buckle strap accents on outer forearm
+    // Two stitched leather wrist straps + brass buckles on outer forearm
     const sign = side === "left" ? 1 : -1;
-    for (const y of [-0.022, 0.024]) {
-      const strap = new THREE.Mesh(new THREE.TorusGeometry(0.069, 0.0055, 6, 18), mats.leatherDark);
+    for (const y of [-0.024, 0.024]) {
+      const strap = new THREE.Mesh(new THREE.TorusGeometry(0.075, 0.007, 6, 18), mats.leatherDark);
       strap.rotation.x = Math.PI * 0.5;
       strap.position.y = y;
       g.add(strap);
 
-      const buckle = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.016, 0.018), mats.gold);
-      buckle.position.set(sign * 0.071, y, 0.010);
+      const buckle = new THREE.Mesh(new THREE.BoxGeometry(0.015, 0.019, 0.022), mats.gold);
+      buckle.position.set(sign * 0.078, y, 0.010);
       g.add(buckle);
     }
 
-    // Dark fingerless / mitt leather hand wrap near wrist end
-    const glove = new THREE.Mesh(new THREE.SphereGeometry(0.056, 16, 12), mats.leatherDark);
-    glove.scale.set(1.02, 0.88, 0.82);
-    glove.position.set(0, -0.088, 0.008);
+    // Dark fingerless / mitt leather hand cover at wrist end
+    const glove = new THREE.Mesh(new THREE.SphereGeometry(0.060, 16, 12), mats.leatherDark);
+    glove.scale.set(1.04, 0.90, 0.84);
+    glove.position.set(0, -0.092, 0.008);
     glove.name = `ranger_glove_${side}`;
     g.add(glove);
 
@@ -824,7 +933,7 @@ export function buildRangerBracers(arg1, arg2) {
 }
 
 // ---------------------------------------------------------------------------
-// 5. Chunky Laced Brown Leather Adventurer Boots with Cuffed Tops
+// 6. Chunky Laced Brown Leather Adventurer Boots (Grounded Cleanly at y = 0)
 // ---------------------------------------------------------------------------
 
 export function buildRangerBoots(arg1, arg2) {
@@ -836,42 +945,43 @@ export function buildRangerBoots(arg1, arg2) {
     g.name = `ranger_boot_${side}`;
     g.userData = { slot: "boots", socket: side === "left" ? "leftFoot" : "rightFoot" };
 
-    // Thick dark leather adventurer sole (bottom rests cleanly near y = -0.065)
-    const sole = new THREE.Mesh(new THREE.BoxGeometry(0.146, 0.032, 0.228), mats.leatherDark);
-    sole.position.set(0, -0.048, 0.042);
+    // Ankle sits at world y = 0.05 -> bottom of sole at local y = -0.050 sits EXACTLY at world y = 0.00!
+    // Thick stepped dark leather sole rim
+    const sole = new THREE.Mesh(new THREE.BoxGeometry(0.162, 0.028, 0.246), mats.leatherDark);
+    sole.position.set(0, -0.036, 0.044);
     g.add(sole);
 
     // Chunky heel block
-    const heel = new THREE.Mesh(new THREE.BoxGeometry(0.142, 0.022, 0.082), mats.leatherDark);
-    heel.position.set(0, -0.054, -0.030);
+    const heel = new THREE.Mesh(new THREE.BoxGeometry(0.156, 0.022, 0.088), mats.leatherDark);
+    heel.position.set(0, -0.039, -0.034);
     g.add(heel);
 
-    // Sculpted chunky rounded toe-box + vamp
-    const toeBox = new THREE.Mesh(new THREE.SphereGeometry(0.076, 18, 14), mats.leather);
-    toeBox.scale.set(0.98, 0.68, 1.38);
-    toeBox.position.set(0, -0.012, 0.068);
+    // Beefy chunky rounded leather toe-box + vamp
+    const toeBox = new THREE.Mesh(new THREE.SphereGeometry(0.086, 20, 14), mats.leather);
+    toeBox.scale.set(0.98, 0.72, 1.38);
+    toeBox.position.set(0, 0.004, 0.068);
     g.add(toeBox);
 
-    // Boot ankle shaft
-    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.084, 0.076, 0.125, 18), mats.leather);
-    shaft.position.set(0, 0.038, 0.002);
+    // Taller sturdy boot shaft reaching up to y = +0.16 (overlaps deeply into trousers!)
+    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.094, 0.084, 0.155, 20), mats.leather);
+    shaft.position.set(0, 0.058, 0.002);
     g.add(shaft);
 
-    // Thick folded cuffed leather boot top
-    const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.098, 0.090, 0.056, 18), mats.leatherDark);
-    cuff.position.set(0, 0.092, 0.002);
+    // Wide chunky folded leather top cuff
+    const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.114, 0.102, 0.068, 20), mats.leatherDark);
+    cuff.position.set(0, 0.126, 0.002);
     g.add(cuff);
 
-    const cuffLip = new THREE.Mesh(new THREE.TorusGeometry(0.094, 0.014, 10, 20), mats.leatherDark);
+    const cuffLip = new THREE.Mesh(new THREE.TorusGeometry(0.108, 0.018, 10, 22), mats.leatherDark);
     cuffLip.rotation.x = Math.PI * 0.5;
-    cuffLip.position.set(0, 0.118, 0.002);
+    cuffLip.position.set(0, 0.156, 0.002);
     g.add(cuffLip);
 
-    // Criss-cross leather laces + tiny brass eyelets across the front vamp
-    const laceGeo = new THREE.CylinderGeometry(0.0045, 0.0045, 0.078, 6);
-    for (let i = 0; i < 3; i++) {
-      const ly = -0.006 + i * 0.026;
-      const lz = 0.094 - i * 0.008;
+    // Bold criss-cross cream/tan leather laces + brass eyelets across front vamp (4 X-pairs)
+    const laceGeo = new THREE.CylinderGeometry(0.006, 0.006, 0.088, 6);
+    for (let i = 0; i < 4; i++) {
+      const ly = 0.002 + i * 0.025;
+      const lz = 0.106 - i * 0.007;
 
       const laceA = new THREE.Mesh(laceGeo, mats.cream);
       laceA.position.set(0, ly, lz);
@@ -883,8 +993,8 @@ export function buildRangerBoots(arg1, arg2) {
       laceB.rotation.set(0.24, 0, -Math.PI * 0.36);
       g.add(laceB);
 
-      for (const sx of [-0.034, 0.034]) {
-        const eyelet = new THREE.Mesh(new THREE.SphereGeometry(0.005, 6, 6), mats.gold);
+      for (const sx of [-0.038, 0.038]) {
+        const eyelet = new THREE.Mesh(new THREE.SphereGeometry(0.0065, 6, 6), mats.gold);
         eyelet.position.set(sx, ly, lz - 0.002);
         g.add(eyelet);
       }
@@ -904,10 +1014,8 @@ export function buildRangerBoots(arg1, arg2) {
 }
 
 // ---------------------------------------------------------------------------
-// 6. Gnarled Twisted Oak Lantern Staff (Exact gripR Identity Alignment!)
-//    Handle centered at y = 0, shaft extending cleanly along +Y,
-//    intertwined crook branches cradling an amber-gold faceted crystal lantern
-//    in a dark iron/gold cage + 2 vibrant green leaves on upper-left branch.
+// 7. Thicker Gnarled Twisted-Root Oak Lantern Staff (Exact gripR Identity Alignment,
+//    Crook Curving Outward Cleanly Outside Wider r ~ 0.63 Umbrella Cap Rim!)
 // ---------------------------------------------------------------------------
 
 export function buildOakLanternStaff(arg1, arg2) {
@@ -924,184 +1032,188 @@ export function buildOakLanternStaff(arg1, arg2) {
     socket: "gripR",
     gripOrigin: [0, 0, 0],
     shaftAxis: "+Y",
+    capRimClearance: "outward -X crook clears r=0.63 umbrella cap",
   };
 
-  // Main gnarled twisted oak shaft: butt at y = -0.56, grip at y = 0, curving into crook at y = +0.86..+1.16
+  // Noticeably thicker gnarled oak trunk: butt at y = -0.58, grip at (0,0,0),
+  // curving outward toward -X above y = 0.55 so crook + lantern clear the r ~ 0.63 cap rim cleanly!
   const mainCurve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(0.004, -0.56, -0.004),
-    new THREE.Vector3(-0.008, -0.28, 0.006),
-    new THREE.Vector3(0.000, 0.00, 0.000),  // exact grip center at (0,0,0)!
-    new THREE.Vector3(0.010, 0.28, 0.008),
-    new THREE.Vector3(-0.012, 0.56, -0.008),
-    new THREE.Vector3(-0.042, 0.78, 0.006),
-    new THREE.Vector3(-0.105, 0.96, 0.014), // upper-left arch
-    new THREE.Vector3(-0.055, 1.12, 0.010), // high crook crest
-    new THREE.Vector3(0.058, 1.13, 0.004),  // overhanging tip above lantern
-    new THREE.Vector3(0.108, 1.05, 0.000),  // hook point
+    new THREE.Vector3(0.006, -0.58, -0.006),
+    new THREE.Vector3(-0.010, -0.28, 0.008),
+    new THREE.Vector3(0.000, 0.00, 0.000),   // exact grip center at (0,0,0)
+    new THREE.Vector3(-0.018, 0.28, 0.012),
+    new THREE.Vector3(-0.065, 0.56, 0.024),
+    new THREE.Vector3(-0.155, 0.80, 0.036),
+    new THREE.Vector3(-0.265, 1.02, 0.044),  // outward arch clearing cap rim
+    new THREE.Vector3(-0.365, 1.19, 0.046),  // high crook crest
+    new THREE.Vector3(-0.465, 1.16, 0.042),  // outer overhanging tip above lantern
+    new THREE.Vector3(-0.485, 1.05, 0.038),  // curled hook tip
   ]);
 
   const mainShaftGeo = buildTaperedCurveGeometry(THREE, mainCurve, {
-    tubularSegments: 64,
-    radialSegments: 12,
-    twistFreq: 18,
-    twistAmp: 0.11,
+    tubularSegments: 72,
+    radialSegments: 14,
+    twistFreq: 20,
+    twistAmp: 0.14,
+    fluteCount: 5,
     radiusFn: (t) => {
-      // Taper gently toward bottom ferrule and upper crook tip, sturdy at grip
-      if (t < 0.08) return 0.018 + (t / 0.08) * 0.008;
-      if (t > 0.70) return 0.028 * (1 - ((t - 0.70) / 0.30) * 0.52);
-      return 0.026 + Math.sin(t * Math.PI * 5) * 0.0028;
+      if (t < 0.08) return 0.024 + (t / 0.08) * 0.012;
+      if (t > 0.72) return 0.039 * (1 - ((t - 0.72) / 0.28) * 0.52);
+      return 0.036 + Math.sin(t * Math.PI * 5) * 0.0045;
     },
   });
   const mainShaft = new THREE.Mesh(mainShaftGeo, mats.oakWood);
   mainShaft.name = "staff_oak_shaft";
   staff.add(mainShaft);
 
-  // Secondary intertwined gnarled branch spiraling up upper half & cradling lantern from below
+  // Thick intertwining secondary twisted-root vine spiraling tightly around the trunk & crook
   const vineCurve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(-0.016, 0.38, -0.014),
-    new THREE.Vector3(0.022, 0.54, 0.018),
-    new THREE.Vector3(-0.024, 0.70, 0.022),
-    new THREE.Vector3(0.028, 0.80, -0.016),
-    new THREE.Vector3(0.105, 0.84, -0.010),
-    new THREE.Vector3(0.132, 0.94, 0.008),
+    new THREE.Vector3(0.024, -0.34, 0.022),
+    new THREE.Vector3(-0.028, -0.10, -0.026),
+    new THREE.Vector3(0.026, 0.18, 0.024),
+    new THREE.Vector3(-0.056, 0.44, -0.016),
+    new THREE.Vector3(-0.082, 0.68, 0.056),
+    new THREE.Vector3(-0.215, 0.88, 0.010),
+    new THREE.Vector3(-0.285, 1.08, 0.064),
+    new THREE.Vector3(-0.375, 1.15, 0.022),
   ]);
   const vineGeo = buildTaperedCurveGeometry(THREE, vineCurve, {
-    tubularSegments: 36,
-    radialSegments: 8,
-    radiusStart: 0.012,
-    radiusEnd: 0.006,
-    twistFreq: 10,
-    twistAmp: 0.08,
+    tubularSegments: 48,
+    radialSegments: 9,
+    radiusStart: 0.016,
+    radiusEnd: 0.009,
+    twistFreq: 14,
+    twistAmp: 0.10,
   });
   const vineBranch = new THREE.Mesh(vineGeo, mats.oakWood);
   vineBranch.name = "staff_intertwined_branch";
   staff.add(vineBranch);
 
-  // Upper-left twig sprouting outward to carry the 2 vibrant green leaves
+  // Outer branch twig sprouting off upper-left/outer crook to carry 2 larger vibrant green leaves
   const twigCurve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(-0.095, 0.94, 0.012),
-    new THREE.Vector3(-0.155, 0.99, 0.022),
-    new THREE.Vector3(-0.195, 1.04, 0.026),
+    new THREE.Vector3(-0.245, 0.99, 0.044),
+    new THREE.Vector3(-0.185, 1.06, 0.062),
+    new THREE.Vector3(-0.135, 1.12, 0.072),
   ]);
   const twigGeo = buildTaperedCurveGeometry(THREE, twigCurve, {
     tubularSegments: 14,
-    radialSegments: 7,
-    radiusStart: 0.011,
-    radiusEnd: 0.004,
+    radialSegments: 8,
+    radiusStart: 0.014,
+    radiusEnd: 0.005,
   });
   const twigMesh = new THREE.Mesh(twigGeo, mats.oakWood);
   twigMesh.name = "staff_leaf_twig";
   staff.add(twigMesh);
 
-  // Two Vibrant Green Sculpted Leaves sprouting off the upper-left branch
+  // Two Larger Vibrant Green Sculpted Leaves with Raised Central Veins
   const leafGroup = new THREE.Group();
   leafGroup.name = "staff_green_leaves";
 
-  const leafLargeGeo = buildLeafBladeGeometry(THREE, 0.135, 0.056, 0.024);
+  const leafLargeGeo = buildLeafBladeGeometry(THREE, 0.195, 0.078, 0.032);
   const leaf1 = new THREE.Mesh(leafLargeGeo, mats.leafGreen);
   leaf1.name = "staff_leaf_upper";
-  leaf1.position.set(-0.168, 1.005, 0.024);
-  leaf1.rotation.set(0.28, -0.35, 0.88);
+  leaf1.position.set(-0.165, 1.08, 0.064);
+  leaf1.rotation.set(0.24, 0.32, -0.68);
   leafGroup.add(leaf1);
 
-  const leafSmallGeo = buildLeafBladeGeometry(THREE, 0.105, 0.045, 0.018);
+  const leafSmallGeo = buildLeafBladeGeometry(THREE, 0.155, 0.064, 0.025);
   const leaf2 = new THREE.Mesh(leafSmallGeo, mats.leafGreen);
   leaf2.name = "staff_leaf_lower";
-  leaf2.position.set(-0.145, 0.975, 0.018);
-  leaf2.rotation.set(-0.22, 0.42, 1.48);
+  leaf2.position.set(-0.205, 1.03, 0.058);
+  leaf2.rotation.set(-0.18, -0.35, -1.25);
   leafGroup.add(leaf2);
 
   staff.add(leafGroup);
 
-  // Stitched Leather Grip Wrap centered at y = 0 (-0.11 .. +0.11) + brass ferrules
-  const gripWrap = new THREE.Mesh(new THREE.CylinderGeometry(0.030, 0.030, 0.21, 16), mats.leatherDark);
+  // Stitched Leather Grip Wrap centered at y = 0 (-0.115 .. +0.115) + antique gold ferrules
+  const gripWrap = new THREE.Mesh(new THREE.CylinderGeometry(0.041, 0.041, 0.22, 18), mats.leatherDark);
   gripWrap.position.set(0, 0, 0);
   gripWrap.name = "staff_leather_grip";
   staff.add(gripWrap);
 
-  for (const ry of [-0.07, -0.025, 0.025, 0.07]) {
-    const band = new THREE.Mesh(new THREE.TorusGeometry(0.0305, 0.0042, 6, 16), mats.leather);
+  for (const ry of [-0.075, -0.025, 0.025, 0.075]) {
+    const band = new THREE.Mesh(new THREE.TorusGeometry(0.0415, 0.0055, 6, 18), mats.leather);
     band.rotation.x = Math.PI * 0.5;
     band.position.y = ry;
     staff.add(band);
   }
-  for (const ry of [-0.108, 0.108]) {
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.031, 0.006, 8, 16), mats.gold);
+  for (const ry of [-0.114, 0.114]) {
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.042, 0.0075, 8, 18), mats.gold);
     ring.rotation.x = Math.PI * 0.5;
     ring.position.y = ry;
     staff.add(ring);
   }
 
   // Brass butt cap ferrule at bottom of staff
-  const buttCap = new THREE.Mesh(new THREE.ConeGeometry(0.021, 0.065, 12), mats.gold);
+  const buttCap = new THREE.Mesh(new THREE.ConeGeometry(0.028, 0.075, 12), mats.gold);
   buttCap.rotation.x = Math.PI;
-  buttCap.position.set(0.004, -0.585, -0.004);
+  buttCap.position.set(0.006, -0.608, -0.006);
   buttCap.name = "staff_butt_ferrule";
   staff.add(buttCap);
 
-  // Glowing Warm Amber-Gold Faceted Crystal Lantern suspended inside the crook cradle
+  // ~35% Larger & Brighter Glowing Warm-Amber Faceted Crystal Lantern hanging cleanly outside cap rim
   const lantern = new THREE.Group();
   lantern.name = "staff_amber_crystal_lantern";
-  lantern.position.set(0.056, 0.965, 0.004);
+  lantern.position.set(-0.425, 0.965, 0.042);
 
-  // Brass suspension ring & short chain link hanging from crook crest (y = +1.13)
-  const hookRing = new THREE.Mesh(new THREE.TorusGeometry(0.016, 0.004, 8, 16), mats.gold);
-  hookRing.position.set(0, 0.148, 0);
+  // Thick brass hanging bail ring & chain link suspended from outer crook tip
+  const hookRing = new THREE.Mesh(new THREE.TorusGeometry(0.022, 0.0055, 8, 18), mats.gold);
+  hookRing.position.set(0, 0.188, 0);
   lantern.add(hookRing);
 
-  const link = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.004, 0.036, 8), mats.gold);
-  link.position.set(0, 0.122, 0);
+  const link = new THREE.Mesh(new THREE.CylinderGeometry(0.0055, 0.0055, 0.046, 8), mats.gold);
+  link.position.set(0, 0.156, 0);
   lantern.add(link);
 
-  // Dark iron & antique gold lantern cap dome + bottom finial dish
-  const topCap = new THREE.Mesh(new THREE.ConeGeometry(0.068, 0.048, 6), mats.darkIron);
-  topCap.position.set(0, 0.088, 0);
+  // Thicker dark iron & antique gold hexagonal lantern cap + bottom finial dish
+  const topCap = new THREE.Mesh(new THREE.ConeGeometry(0.094, 0.064, 6), mats.darkIron);
+  topCap.position.set(0, 0.112, 0);
   lantern.add(topCap);
 
-  const topGoldRing = new THREE.Mesh(new THREE.TorusGeometry(0.066, 0.0065, 8, 18), mats.gold);
+  const topGoldRing = new THREE.Mesh(new THREE.TorusGeometry(0.090, 0.009, 8, 20), mats.gold);
   topGoldRing.rotation.x = Math.PI * 0.5;
-  topGoldRing.position.set(0, 0.065, 0);
+  topGoldRing.position.set(0, 0.084, 0);
   lantern.add(topGoldRing);
 
-  const botDish = new THREE.Mesh(new THREE.CylinderGeometry(0.058, 0.022, 0.034, 6), mats.darkIron);
-  botDish.position.set(0, -0.088, 0);
+  const botDish = new THREE.Mesh(new THREE.CylinderGeometry(0.080, 0.030, 0.046, 6), mats.darkIron);
+  botDish.position.set(0, -0.114, 0);
   lantern.add(botDish);
 
-  const botGoldRing = new THREE.Mesh(new THREE.TorusGeometry(0.058, 0.006, 8, 18), mats.gold);
+  const botGoldRing = new THREE.Mesh(new THREE.TorusGeometry(0.080, 0.0085, 8, 20), mats.gold);
   botGoldRing.rotation.x = Math.PI * 0.5;
-  botGoldRing.position.set(0, -0.070, 0);
+  botGoldRing.position.set(0, -0.092, 0);
   lantern.add(botGoldRing);
 
-  const finial = new THREE.Mesh(new THREE.ConeGeometry(0.014, 0.036, 6), mats.gold);
+  const finial = new THREE.Mesh(new THREE.ConeGeometry(0.019, 0.048, 6), mats.gold);
   finial.rotation.x = Math.PI;
-  finial.position.set(0, -0.118, 0);
+  finial.position.set(0, -0.154, 0);
   lantern.add(finial);
 
-  // 4 curved dark iron lantern cage ribs
+  // 4 thicker curved dark iron lantern cage ribs
   for (let i = 0; i < 4; i++) {
     const a = (i * Math.PI) / 2 + Math.PI / 4;
     const ca = Math.cos(a);
     const sa = Math.sin(a);
     const ribCurve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(ca * 0.062, 0.064, sa * 0.062),
-      new THREE.Vector3(ca * 0.074, 0.0, sa * 0.074),
-      new THREE.Vector3(ca * 0.055, -0.070, sa * 0.055),
+      new THREE.Vector3(ca * 0.086, 0.084, sa * 0.086),
+      new THREE.Vector3(ca * 0.102, 0.0, sa * 0.102),
+      new THREE.Vector3(ca * 0.076, -0.092, sa * 0.076),
     ]);
-    const rib = new THREE.Mesh(new THREE.TubeGeometry(ribCurve, 12, 0.0048, 6, false), mats.darkIron);
+    const rib = new THREE.Mesh(new THREE.TubeGeometry(ribCurve, 14, 0.0072, 8, false), mats.darkIron);
     lantern.add(rib);
   }
 
-  // Glowing Warm Amber-Gold Faceted Crystal Core (#ffb833)
-  const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.056, 0), mats.amberCrystal);
-  crystal.scale.set(0.86, 1.38, 0.86);
-  crystal.position.set(0, -0.002, 0);
+  // ~35% Larger Bright Glowing Warm-Amber Faceted Crystal Core (#ffb833)
+  const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.076, 0), mats.amberCrystal);
+  crystal.scale.set(0.88, 1.40, 0.88);
+  crystal.position.set(0, -0.004, 0);
   crystal.name = "staff_amber_crystal";
   lantern.add(crystal);
 
-  // Soft translucent warm amber inner glow halo
-  const halo = new THREE.Mesh(new THREE.SphereGeometry(0.074, 16, 14), mats.amberHalo);
-  halo.scale.set(0.95, 1.18, 0.95);
-  halo.position.set(0, -0.002, 0);
+  // Larger translucent warm amber outer glow halo
+  const halo = new THREE.Mesh(new THREE.SphereGeometry(0.104, 18, 14), mats.amberHalo);
+  halo.scale.set(0.96, 1.20, 0.96);
+  halo.position.set(0, -0.004, 0);
   halo.userData = { noShadowCast: true, noShadowReceive: true };
   halo.name = "staff_amber_halo";
   lantern.add(halo);
@@ -1123,16 +1235,21 @@ export function buildRangerGear(arg1, arg2) {
   const scarf = buildRangerScarf(THREE, mats);
   const cloak = buildRangerCloak(THREE, mats);
   const tunicParts = buildRangerTunicAndBelt(THREE, mats);
+  const trousers = buildRangerTrousers(THREE, mats);
   const bracers = buildRangerBracers(THREE, mats);
   const boots = buildRangerBoots(THREE, mats);
   const lanternStaff = buildOakLanternStaff(THREE, mats);
 
-  // Canonical EquipmentManager slot map + standalone groups
   const bySlot = {
     weapon: { group: lanternStaff, socket: "gripR", offset: [0, 0, 0] },
     cape: { group: cloak, socket: "back", offset: [0, 0, 0] },
     chest: { group: tunicParts.chest, socket: "chest", offset: [0, 0, 0] },
     scarf: { group: scarf, socket: "chest", offset: [0, 0, 0] },
+    trousers: {
+      group: trousers,
+      left: { group: trousers.left, socket: "leftThigh", offset: [0, 0, 0] },
+      right: { group: trousers.right, socket: "rightThigh", offset: [0, 0, 0] },
+    },
     shoulders: {
       group: tunicParts.shoulders,
       left: { group: tunicParts.shoulders.left, socket: "leftShoulder", offset: [0, 0, 0] },
@@ -1153,7 +1270,7 @@ export function buildRangerGear(arg1, arg2) {
 
   function dispose() {
     const geos = new Set();
-    for (const grp of [scarf, cloak, tunicParts.chest, tunicParts.shoulders, bracers, boots, lanternStaff]) {
+    for (const grp of [scarf, cloak, tunicParts.chest, tunicParts.shoulders, trousers, bracers, boots, lanternStaff]) {
       collectGeometries(grp, geos);
     }
     for (const g of geos) {
@@ -1168,6 +1285,7 @@ export function buildRangerGear(arg1, arg2) {
     cape: cloak,
     chest: tunicParts.chest,
     shoulders: tunicParts.shoulders,
+    trousers,
     boots,
     pack: tunicParts.pack,
     // Named piece references

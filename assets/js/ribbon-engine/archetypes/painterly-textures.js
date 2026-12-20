@@ -1,5 +1,5 @@
 /**
- * Painterly 512px Procedural PBR Texture & Material Library
+ * Painterly 512px Procedural PBR Texture & Material Library (v2 High-Contrast Art Direction)
  * for 3D Mushroom Adventurer Archetypes (Knight, Forest Ranger, Purple Arcane Mage).
  *
  * Pure vanilla Three.js r170 ES module (no build step, deterministic PRNG, zero Math.random()).
@@ -140,15 +140,15 @@ function finalizeCanvasTexture(THREE, canvas, {
 }
 
 /**
- * Draw soft organic painterly brushstrokes wrapping seamlessly horizontally.
+ * Draw expressive painterly brushstrokes & dabs wrapping seamlessly horizontally.
  */
 function paintOrganicBrushstrokes(ctx, rng, count, colors, {
   minLen = 28,
-  maxLen = 88,
-  minWidth = 6,
-  maxWidth = 22,
-  alphaMin = 0.06,
-  alphaMax = 0.18,
+  maxLen = 92,
+  minWidth = 7,
+  maxWidth = 24,
+  alphaMin = 0.09,
+  alphaMax = 0.24,
   angleBias = 0,
   angleSpread = Math.PI,
   wrapX = true,
@@ -175,8 +175,8 @@ function paintOrganicBrushstrokes(ctx, rng, count, colors, {
       ctx.beginPath();
       ctx.moveTo(x - dx + ox, y - dy);
       ctx.quadraticCurveTo(
-        x + (rng() - 0.5) * 14 + ox,
-        y + (rng() - 0.5) * 14,
+        x + (rng() - 0.5) * 16 + ox,
+        y + (rng() - 0.5) * 16,
         x + dx + ox,
         y + dy
       );
@@ -187,7 +187,7 @@ function paintOrganicBrushstrokes(ctx, rng, count, colors, {
 }
 
 // ---------------------------------------------------------------------------
-// 1 & 2. Mushroom Cap Textures (Red-Orange & Purple Arcane)
+// 1 & 2. Mushroom Cap Textures (High-Contrast Red-Orange & Purple Arcane)
 // ---------------------------------------------------------------------------
 
 function buildMushroomCapSet(THREE, maxAnisotropy, config) {
@@ -197,7 +197,9 @@ function buildMushroomCapSet(THREE, maxAnisotropy, config) {
     midHex,
     rimHex,
     strokeColors,
+    dabColors,
     spotHex,
+    spotRimHex,
     spotHaloHex,
     spotHighlightHex,
     roughMin,
@@ -218,15 +220,16 @@ function buildMushroomCapSet(THREE, maxAnisotropy, config) {
   const rc = roughCanvas.getContext("2d");
   const bc = bumpCanvas.getContext("2d");
 
-  // Storybook gradient from crown (top/v=0) -> mid -> rim (bottom/v=1)
+  // Rich storybook crown-to-rim gradient with deep shadowed rim contrast
   const grad = ac.createLinearGradient(0, 0, 0, S);
   grad.addColorStop(0.0, crownHex);
-  grad.addColorStop(0.55, midHex);
+  grad.addColorStop(0.50, midHex);
+  grad.addColorStop(0.84, rimHex);
   grad.addColorStop(1.0, rimHex);
   ac.fillStyle = grad;
   ac.fillRect(0, 0, S, S);
 
-  // Subtle fBm painterly undertone + roughness/bump base
+  // Painterly fBm roughness & bump base
   const rImg = rc.createImageData(S, S);
   const bImg = bc.createImageData(S, S);
   for (let y = 0; y < S; y++) {
@@ -236,7 +239,7 @@ function buildMushroomCapSet(THREE, maxAnisotropy, config) {
       const n = tileableFbm(u, v, 8, 4, seed + 11);
       const fine = tileableFbm(u, v, 24, 2, seed + 29);
       const roughVal = Math.round(lerp(roughMin, roughMax, clamp01(n * 0.72 + fine * 0.28)) * 255);
-      const bumpVal = Math.round(clamp01(0.45 + (n - 0.5) * 0.35 + (fine - 0.5) * 0.18) * 255);
+      const bumpVal = Math.round(clamp01(0.45 + (n - 0.5) * 0.42 + (fine - 0.5) * 0.22) * 255);
       const idx = (y * S + x) * 4;
       rImg.data[idx] = rImg.data[idx + 1] = rImg.data[idx + 2] = roughVal;
       rImg.data[idx + 3] = 255;
@@ -247,46 +250,57 @@ function buildMushroomCapSet(THREE, maxAnisotropy, config) {
   rc.putImageData(rImg, 0, 0);
   bc.putImageData(bImg, 0, 0);
 
-  // Soft painterly storybook brushstrokes
-  paintOrganicBrushstrokes(ac, rng, 280, strokeColors.map(hexToRgb), {
+  // Broad painterly storybook brushwork
+  paintOrganicBrushstrokes(ac, rng, 340, strokeColors.map(hexToRgb), {
     minLen: 26,
-    maxLen: 92,
-    minWidth: 8,
-    maxWidth: 26,
-    alphaMin: 0.06,
-    alphaMax: 0.17,
+    maxLen: 96,
+    minWidth: 9,
+    maxWidth: 28,
+    alphaMin: 0.10,
+    alphaMax: 0.24,
     angleBias: 0,
     angleSpread: Math.PI * 0.85,
   });
 
+  // Shorter expressive painterly dabs for unmistakable storybook texture
+  paintOrganicBrushstrokes(ac, rng, 220, dabColors.map(hexToRgb), {
+    minLen: 10,
+    maxLen: 30,
+    minWidth: 6,
+    maxWidth: 16,
+    alphaMin: 0.10,
+    alphaMax: 0.22,
+    angleBias: 0,
+    angleSpread: Math.PI,
+  });
+
   if (weatheredFibers) {
-    // Subtle weathered cloth/fungi brushwork for Purple Arcane Wizard Cap
-    paintOrganicBrushstrokes(ac, rng, 190, [hexToRgb("#8a64cc"), hexToRgb("#3a1f66"), hexToRgb("#633e9f")], {
+    paintOrganicBrushstrokes(ac, rng, 210, [hexToRgb("#9c72e0"), hexToRgb("#2a1352"), hexToRgb("#6c44b5")], {
       minLen: 20,
-      maxLen: 64,
+      maxLen: 68,
       minWidth: 2.5,
-      maxWidth: 6.5,
-      alphaMin: 0.06,
-      alphaMax: 0.14,
+      maxWidth: 7,
+      alphaMin: 0.08,
+      alphaMax: 0.18,
       angleBias: Math.PI * 0.5,
       angleSpread: 0.35,
     });
   }
 
-  // Generate non-overlapping organic cream spots (varied sizes, wrapped horizontally)
+  // Non-overlapping organic cream spots (varied sizes, wrapped horizontally)
   const spots = [];
   let attempts = 0;
   while (spots.length < spotCount && attempts < spotCount * 30) {
     attempts++;
     const y = lerp(S * 0.10, S * 0.86, rng());
     const x = rng() * S;
-    const baseR = lerp(11, 32, Math.pow(rng(), 1.35));
+    const baseR = lerp(12, 34, Math.pow(rng(), 1.3));
     let overlaps = false;
     for (const s of spots) {
       let dx = Math.abs(x - s.x);
       if (dx > S * 0.5) dx = S - dx;
       const dy = y - s.y;
-      if (Math.hypot(dx, dy) < (baseR + s.r) * 1.28) {
+      if (Math.hypot(dx, dy) < (baseR + s.r) * 1.26) {
         overlaps = true;
         break;
       }
@@ -296,14 +310,15 @@ function buildMushroomCapSet(THREE, maxAnisotropy, config) {
         x,
         y,
         r: baseR,
-        aspectX: lerp(0.86, 1.18, rng()),
-        aspectY: lerp(0.82, 1.12, rng()),
+        aspectX: lerp(0.85, 1.18, rng()),
+        aspectY: lerp(0.82, 1.14, rng()),
         rot: rng() * Math.PI,
       });
     }
   }
 
   const spotRgb = hexToRgb(spotHex);
+  const rimRgb = hexToRgb(spotRimHex);
   const haloRgb = hexToRgb(spotHaloHex);
   const hiRgb = hexToRgb(spotHighlightHex);
   const spotRoughByte = Math.round(spotRoughness * 255);
@@ -313,39 +328,39 @@ function buildMushroomCapSet(THREE, maxAnisotropy, config) {
       const cx = s.x + ox;
       if (cx + s.r * 1.8 < 0 || cx - s.r * 1.8 > S) continue;
 
-      // Soft warm outer halo shading on cap
       ac.save();
       ac.translate(cx, s.y);
       ac.rotate(s.rot);
       ac.scale(s.aspectX, s.aspectY);
 
-      const haloGrad = ac.createRadialGradient(0, 0, s.r * 0.65, 0, 0, s.r * 1.35);
-      haloGrad.addColorStop(0, rgbaStr(haloRgb, 0.42));
+      // Rich warm-ochre painterly shadow halo around spot perimeter
+      const haloGrad = ac.createRadialGradient(0, 0, s.r * 0.62, 0, 0, s.r * 1.42);
+      haloGrad.addColorStop(0, rgbaStr(haloRgb, 0.58));
       haloGrad.addColorStop(1, rgbaStr(haloRgb, 0));
       ac.fillStyle = haloGrad;
       ac.beginPath();
-      ac.arc(0, 0, s.r * 1.35, 0, Math.PI * 2);
+      ac.arc(0, 0, s.r * 1.42, 0, Math.PI * 2);
       ac.fill();
 
-      // Organic cream spot body with soft feathered edge
-      const spotGrad = ac.createRadialGradient(-s.r * 0.18, -s.r * 0.18, s.r * 0.12, 0, 0, s.r);
-      spotGrad.addColorStop(0.0, rgbaStr(hiRgb, 0.98));
-      spotGrad.addColorStop(0.68, rgbaStr(spotRgb, 0.96));
-      spotGrad.addColorStop(0.90, rgbaStr(haloRgb, 0.72));
-      spotGrad.addColorStop(1.0, rgbaStr(haloRgb, 0));
+      // Organic cream spot body with warm painterly rim shading + bright crown dab
+      const spotGrad = ac.createRadialGradient(-s.r * 0.22, -s.r * 0.22, s.r * 0.10, 0, 0, s.r);
+      spotGrad.addColorStop(0.0, rgbaStr(hiRgb, 1.0));
+      spotGrad.addColorStop(0.62, rgbaStr(spotRgb, 0.98));
+      spotGrad.addColorStop(0.86, rgbaStr(rimRgb, 0.85));
+      spotGrad.addColorStop(1.0, rgbaStr(rimRgb, 0));
       ac.fillStyle = spotGrad;
       ac.beginPath();
       ac.arc(0, 0, s.r, 0, Math.PI * 2);
       ac.fill();
       ac.restore();
 
-      // Slightly smoother roughness on spots
+      // Smoother roughness on spots
       rc.save();
       rc.translate(cx, s.y);
       rc.rotate(s.rot);
       rc.scale(s.aspectX, s.aspectY);
       const rg = rc.createRadialGradient(0, 0, s.r * 0.2, 0, 0, s.r);
-      rg.addColorStop(0, `rgba(${spotRoughByte},${spotRoughByte},${spotRoughByte},0.85)`);
+      rg.addColorStop(0, `rgba(${spotRoughByte},${spotRoughByte},${spotRoughByte},0.88)`);
       rg.addColorStop(1, `rgba(${spotRoughByte},${spotRoughByte},${spotRoughByte},0)`);
       rc.fillStyle = rg;
       rc.beginPath();
@@ -353,18 +368,18 @@ function buildMushroomCapSet(THREE, maxAnisotropy, config) {
       rc.fill();
       rc.restore();
 
-      // Gently raised spot pillow in bump map
+      // Stronger raised spot pillow in bump map
       bc.save();
       bc.translate(cx, s.y);
       bc.rotate(s.rot);
       bc.scale(s.aspectX, s.aspectY);
-      const bg = bc.createRadialGradient(0, 0, s.r * 0.15, 0, 0, s.r * 1.05);
-      bg.addColorStop(0, "rgba(218,218,218,0.68)");
-      bg.addColorStop(0.75, "rgba(182,182,182,0.45)");
+      const bg = bc.createRadialGradient(0, 0, s.r * 0.12, 0, 0, s.r * 1.08);
+      bg.addColorStop(0, "rgba(238,238,238,0.82)");
+      bg.addColorStop(0.72, "rgba(195,195,195,0.58)");
       bg.addColorStop(1, "rgba(128,128,128,0)");
       bc.fillStyle = bg;
       bc.beginPath();
-      bc.arc(0, 0, s.r * 1.05, 0, Math.PI * 2);
+      bc.arc(0, 0, s.r * 1.08, 0, Math.PI * 2);
       bc.fill();
       bc.restore();
     }
@@ -381,16 +396,18 @@ export function createRedCapTextures(arg1, arg2) {
   const { THREE, maxAnisotropy } = resolveThreeAndAnisotropy(arg1, arg2);
   const set = buildMushroomCapSet(THREE, maxAnisotropy, {
     seed: 1011,
-    crownHex: "#e2452f",
-    midHex: "#c9311c",
-    rimHex: "#b82614",
-    strokeColors: ["#eb5b42", "#d63b25", "#a92011", "#f06e4f"],
-    spotHex: "#f4e2be",
-    spotHaloHex: "#d8b98a",
-    spotHighlightHex: "#fbf2dc",
+    crownHex: "#ee4d33",
+    midHex: "#c92c17",
+    rimHex: "#8c190c",
+    strokeColors: ["#f56742", "#d9351e", "#9a1d0e", "#ff7c4f"],
+    dabColors: ["#ff8957", "#b52110", "#e34227"],
+    spotHex: "#f6e6c4",
+    spotRimHex: "#d8a35c",
+    spotHaloHex: "#8f3414",
+    spotHighlightHex: "#fff7e2",
     roughMin: 0.55,
     roughMax: 0.70,
-    spotRoughness: 0.52,
+    spotRoughness: 0.50,
     spotCount: 28,
   });
   return { capRed: set.map, capRedRoughness: set.roughnessMap, capRedBump: set.bumpMap };
@@ -400,16 +417,18 @@ export function createPurpleCapTextures(arg1, arg2) {
   const { THREE, maxAnisotropy } = resolveThreeAndAnisotropy(arg1, arg2);
   const set = buildMushroomCapSet(THREE, maxAnisotropy, {
     seed: 2027,
-    crownHex: "#744bb5",
-    midHex: "#5c3898",
-    rimHex: "#4a2c7a",
-    strokeColors: ["#875ec8", "#6540a4", "#3d2268", "#9571d1"],
-    spotHex: "#f2e4c6",
-    spotHaloHex: "#b99ad4",
-    spotHighlightHex: "#faf2df",
+    crownHex: "#885cd0",
+    midHex: "#5a3399",
+    rimHex: "#33195c",
+    strokeColors: ["#9d71e2", "#683fb0", "#3a1d6b", "#b28bf0"],
+    dabColors: ["#a980ea", "#43227a", "#784ec4"],
+    spotHex: "#f6e8cc",
+    spotRimHex: "#c5a6de",
+    spotHaloHex: "#381e63",
+    spotHighlightHex: "#fff7e6",
     roughMin: 0.58,
     roughMax: 0.74,
-    spotRoughness: 0.55,
+    spotRoughness: 0.53,
     spotCount: 22,
     weatheredFibers: true,
   });
@@ -417,7 +436,7 @@ export function createPurpleCapTextures(arg1, arg2) {
 }
 
 // ---------------------------------------------------------------------------
-// 3. Warm-Beige Radial Mushroom Gills (gills + gillsBump + gillsAo)
+// 3. High-Contrast Warm-Beige Radial Mushroom Gills (gills + gillsBump + gillsAo)
 // ---------------------------------------------------------------------------
 
 export function createGillsTextures(arg1, arg2) {
@@ -438,10 +457,11 @@ export function createGillsTextures(arg1, arg2) {
   const bImg = bc.createImageData(S, S);
   const oImg = oc.createImageData(S, S);
 
-  const ridgeLight = hexToRgb("#e5cfa9");
-  const ridgeBase = hexToRgb("#d9be97");
-  const grooveMid = hexToRgb("#6b4a2e");
-  const grooveDeep = hexToRgb("#4c311b");
+  // Much deeper warm-umber valley vs warm sunlit beige gill ridge contrast
+  const ridgeSun = hexToRgb("#f2e0be");
+  const ridgeBase = hexToRgb("#e8d2ac");
+  const grooveMid = hexToRgb("#6e4727");
+  const grooveDeep = hexToRgb("#3e2310");
 
   const primaryGillCount = 44;
 
@@ -452,53 +472,47 @@ export function createGillsTextures(arg1, arg2) {
       const r = Math.hypot(dx, dy);
       const ang = Math.atan2(dy, dx);
 
-      // Gentle organic waviness along each radial gill blade
       const wobble =
         Math.sin(r * 9.5 + ang * 3.0) * 0.022 +
         Math.sin(r * 17.0 - ang * 5.0) * 0.011;
       const theta = ang + wobble;
 
-      // Primary full-length radial gills
+      // Sharper ridge profile so deep umber grooves pop unmistakably from below & 3/4 views
       const primaryWave = Math.cos(theta * primaryGillCount);
-      const primaryRidge = Math.pow(clamp01(primaryWave * 0.5 + 0.5), 0.72);
+      const primaryRidge = Math.pow(clamp01(primaryWave * 0.5 + 0.5), 0.95);
 
-      // Secondary shorter half-gills appearing smoothly toward outer rim (r > 0.44)
-      const secMask = clamp01((r - 0.40) / 0.20);
+      const secMask = clamp01((r - 0.38) / 0.20);
       const secWave = Math.cos((theta + Math.PI / primaryGillCount) * primaryGillCount);
-      const secRidge = Math.pow(clamp01(secWave * 0.5 + 0.5), 0.85) * secMask * 0.82;
+      const secRidge = Math.pow(clamp01(secWave * 0.5 + 0.5), 1.05) * secMask * 0.85;
 
       let height = Math.max(primaryRidge, secRidge);
 
-      // Stalk center cavity & outer rolled brim fade
-      const stalkHole = clamp01((r - 0.14) / 0.08);
-      const outerFade = 1.0 - clamp01((r - 0.90) / 0.12) * 0.35;
-      height = clamp01(height * stalkHole * outerFade + (1 - stalkHole) * 0.18);
+      const stalkHole = clamp01((r - 0.13) / 0.08);
+      const outerFade = 1.0 - clamp01((r - 0.90) / 0.12) * 0.32;
+      height = clamp01(height * stalkHole * outerFade + (1 - stalkHole) * 0.14);
 
-      // Subtle painterly grain
       const grain = (tileableFbm(x / S, y / S, 16, 2, 3037) - 0.5) * 0.08;
       const h = clamp01(height + grain);
 
-      // Color ramp from deep warm umber groove -> beige ridge -> light crest
       let rCol, gCol, bCol;
-      if (h < 0.42) {
-        const t = h / 0.42;
+      if (h < 0.44) {
+        const t = h / 0.44;
         rCol = lerp(grooveDeep[0], grooveMid[0], t);
         gCol = lerp(grooveDeep[1], grooveMid[1], t);
         bCol = lerp(grooveDeep[2], grooveMid[2], t);
-      } else if (h < 0.80) {
-        const t = (h - 0.42) / 0.38;
+      } else if (h < 0.78) {
+        const t = (h - 0.44) / 0.34;
         rCol = lerp(grooveMid[0], ridgeBase[0], t);
         gCol = lerp(grooveMid[1], ridgeBase[1], t);
         bCol = lerp(grooveMid[2], ridgeBase[2], t);
       } else {
-        const t = (h - 0.80) / 0.20;
-        rCol = lerp(ridgeBase[0], ridgeLight[0], t);
-        gCol = lerp(ridgeBase[1], ridgeLight[1], t);
-        bCol = lerp(ridgeBase[2], ridgeLight[2], t);
+        const t = (h - 0.78) / 0.22;
+        rCol = lerp(ridgeBase[0], ridgeSun[0], t);
+        gCol = lerp(ridgeBase[1], ridgeSun[1], t);
+        bCol = lerp(ridgeBase[2], ridgeSun[2], t);
       }
 
-      // Slightly darker near stalk attachment for depth
-      const stalkShade = lerp(0.76, 1.0, clamp01((r - 0.12) / 0.28));
+      const stalkShade = lerp(0.68, 1.0, clamp01((r - 0.12) / 0.30));
       const idx = (y * S + x) * 4;
       aImg.data[idx] = Math.round(clamp01((rCol * stalkShade) / 255) * 255);
       aImg.data[idx + 1] = Math.round(clamp01((gCol * stalkShade) / 255) * 255);
@@ -509,8 +523,7 @@ export function createGillsTextures(arg1, arg2) {
       bImg.data[idx] = bImg.data[idx + 1] = bImg.data[idx + 2] = bumpByte;
       bImg.data[idx + 3] = 255;
 
-      // Deep ambient occlusion inside grooves and near stalk center
-      const aoVal = clamp01(lerp(0.24, 1.0, Math.pow(h, 0.8)) * lerp(0.68, 1.0, stalkHole));
+      const aoVal = clamp01(lerp(0.16, 1.0, Math.pow(h, 0.9)) * lerp(0.60, 1.0, stalkHole));
       const aoByte = Math.round(aoVal * 255);
       oImg.data[idx] = oImg.data[idx + 1] = oImg.data[idx + 2] = aoByte;
       oImg.data[idx + 3] = 255;
@@ -544,7 +557,7 @@ export function createGillsTextures(arg1, arg2) {
 }
 
 // ---------------------------------------------------------------------------
-// 4. Dark Brushed Gunmetal Plate Steel (steel + steelRoughness + steelBump)
+// 4. Dark Brushed Gunmetal Plate Steel (High-Contrast Forged Darks -> Highlights)
 // ---------------------------------------------------------------------------
 
 export function createSteelTextures(arg1, arg2) {
@@ -560,7 +573,8 @@ export function createSteelTextures(arg1, arg2) {
   const rc = roughCanvas.getContext("2d");
   const bc = bumpCanvas.getContext("2d");
 
-  const baseRgb = hexToRgb("#4c535e");
+  const darkRgb = hexToRgb("#363c46");
+  const hiRgb = hexToRgb("#646e7d");
   const aImg = ac.createImageData(S, S);
   const rImg = rc.createImageData(S, S);
   const bImg = bc.createImageData(S, S);
@@ -571,23 +585,22 @@ export function createSteelTextures(arg1, arg2) {
       const u = x / S;
       const forged = tileableFbm(u, v, 6, 4, 4101);
       const streak = tileableFbm(u * 0.25, v * 3.0, 12, 3, 4127);
-      const patina = Math.max(0, Math.abs(u - 0.5) * 2 - 0.78) * 1.4 +
-                     Math.max(0, Math.abs(v - 0.5) * 2 - 0.78) * 1.4;
-      const tone = 0.88 + forged * 0.22 + (streak - 0.5) * 0.08 - patina * 0.09;
+      const patina = Math.max(0, Math.abs(u - 0.5) * 2 - 0.74) * 1.6 +
+                     Math.max(0, Math.abs(v - 0.5) * 2 - 0.74) * 1.6;
+      const mix = clamp01(forged * 0.72 + streak * 0.28 - patina * 0.35);
 
       const idx = (y * S + x) * 4;
-      aImg.data[idx] = Math.round(clamp01((baseRgb[0] * tone) / 255) * 255);
-      aImg.data[idx + 1] = Math.round(clamp01((baseRgb[1] * tone) / 255) * 255);
-      aImg.data[idx + 2] = Math.round(clamp01((baseRgb[2] * tone * 1.03) / 255) * 255);
+      aImg.data[idx] = Math.round(lerp(darkRgb[0], hiRgb[0], mix));
+      aImg.data[idx + 1] = Math.round(lerp(darkRgb[1], hiRgb[1], mix));
+      aImg.data[idx + 2] = Math.round(lerp(darkRgb[2], hiRgb[2], mix));
       aImg.data[idx + 3] = 255;
 
-      // Roughness strictly in 0.35..0.48
-      const rough = lerp(0.35, 0.48, clamp01(forged * 0.65 + streak * 0.35 + patina * 0.15));
+      const rough = lerp(0.35, 0.48, clamp01(forged * 0.60 + streak * 0.40 + patina * 0.20));
       const rByte = Math.round(rough * 255);
       rImg.data[idx] = rImg.data[idx + 1] = rImg.data[idx + 2] = rByte;
       rImg.data[idx + 3] = 255;
 
-      const bumpByte = Math.round(clamp01(0.5 + (forged - 0.5) * 0.3 + (streak - 0.5) * 0.28) * 255);
+      const bumpByte = Math.round(clamp01(0.5 + (forged - 0.5) * 0.38 + (streak - 0.5) * 0.34) * 255);
       bImg.data[idx] = bImg.data[idx + 1] = bImg.data[idx + 2] = bumpByte;
       bImg.data[idx + 3] = 255;
     }
@@ -597,21 +610,21 @@ export function createSteelTextures(arg1, arg2) {
   rc.putImageData(rImg, 0, 0);
   bc.putImageData(bImg, 0, 0);
 
-  // Fine directional brushed micro-scratches
+  // Crisper directional brushed micro-scratches
   ac.lineCap = "round";
   bc.lineCap = "round";
-  for (let i = 0; i < 420; i++) {
+  for (let i = 0; i < 480; i++) {
     const x = rng() * S;
     const y = rng() * S;
-    const len = lerp(18, 96, rng());
-    const ang = (rng() - 0.5) * 0.18;
+    const len = lerp(20, 108, rng());
+    const ang = (rng() - 0.5) * 0.16;
     const dx = Math.cos(ang) * len;
     const dy = Math.sin(ang) * len;
-    const bright = rng() > 0.42;
+    const bright = rng() > 0.44;
 
-    ac.strokeStyle = bright ? "rgba(155,168,186,0.11)" : "rgba(38,43,52,0.13)";
-    ac.lineWidth = lerp(0.6, 1.5, rng());
-    bc.strokeStyle = bright ? "rgba(162,162,162,0.18)" : "rgba(96,96,96,0.18)";
+    ac.strokeStyle = bright ? "rgba(182,196,216,0.18)" : "rgba(26,30,38,0.22)";
+    ac.lineWidth = lerp(0.7, 1.7, rng());
+    bc.strokeStyle = bright ? "rgba(180,180,180,0.24)" : "rgba(82,82,82,0.24)";
     bc.lineWidth = ac.lineWidth;
 
     for (const ox of [-S, 0, S]) {
@@ -635,7 +648,7 @@ export function createSteelTextures(arg1, arg2) {
 }
 
 // ---------------------------------------------------------------------------
-// 5. Warm Antique Gold / Brass (gold + goldRoughness + goldBump)
+// 5. Warm Antique Gold / Brass (Burnished Bronze Shadows -> Sunlit Gold Highlights)
 // ---------------------------------------------------------------------------
 
 export function createGoldTextures(arg1, arg2) {
@@ -651,7 +664,8 @@ export function createGoldTextures(arg1, arg2) {
   const rc = roughCanvas.getContext("2d");
   const bc = bumpCanvas.getContext("2d");
 
-  const baseRgb = hexToRgb("#c9963b");
+  const shadowRgb = hexToRgb("#8a5d1c");
+  const hiRgb = hexToRgb("#e3b24e");
   const aImg = ac.createImageData(S, S);
   const rImg = rc.createImageData(S, S);
   const bImg = bc.createImageData(S, S);
@@ -662,21 +676,20 @@ export function createGoldTextures(arg1, arg2) {
       const u = x / S;
       const burnish = tileableFbm(u, v, 6, 4, 5107);
       const hammer = tileableFbm(u, v, 18, 2, 5153);
-      const tone = 0.89 + burnish * 0.22 + (hammer - 0.5) * 0.08;
+      const mix = clamp01(burnish * 0.72 + hammer * 0.28);
 
       const idx = (y * S + x) * 4;
-      aImg.data[idx] = Math.round(clamp01((baseRgb[0] * tone) / 255) * 255);
-      aImg.data[idx + 1] = Math.round(clamp01((baseRgb[1] * tone * 0.99) / 255) * 255);
-      aImg.data[idx + 2] = Math.round(clamp01((baseRgb[2] * tone * 0.95) / 255) * 255);
+      aImg.data[idx] = Math.round(lerp(shadowRgb[0], hiRgb[0], mix));
+      aImg.data[idx + 1] = Math.round(lerp(shadowRgb[1], hiRgb[1], mix));
+      aImg.data[idx + 2] = Math.round(lerp(shadowRgb[2], hiRgb[2], mix));
       aImg.data[idx + 3] = 255;
 
-      // Roughness strictly in 0.28..0.36
       const rough = lerp(0.28, 0.36, clamp01(burnish * 0.65 + hammer * 0.35));
       const rByte = Math.round(rough * 255);
       rImg.data[idx] = rImg.data[idx + 1] = rImg.data[idx + 2] = rByte;
       rImg.data[idx + 3] = 255;
 
-      const bumpByte = Math.round(clamp01(0.5 + (hammer - 0.5) * 0.35 + (burnish - 0.5) * 0.16) * 255);
+      const bumpByte = Math.round(clamp01(0.5 + (hammer - 0.5) * 0.44 + (burnish - 0.5) * 0.22) * 255);
       bImg.data[idx] = bImg.data[idx + 1] = bImg.data[idx + 2] = bumpByte;
       bImg.data[idx + 3] = 255;
     }
@@ -686,14 +699,13 @@ export function createGoldTextures(arg1, arg2) {
   rc.putImageData(rImg, 0, 0);
   bc.putImageData(bImg, 0, 0);
 
-  // Subtle hand-hammered antique dimples
-  for (let i = 0; i < 140; i++) {
+  for (let i = 0; i < 160; i++) {
     const x = rng() * S;
     const y = rng() * S;
-    const rad = lerp(6, 18, rng());
+    const rad = lerp(6, 20, rng());
     const g = bc.createRadialGradient(x, y, 0, x, y, rad);
-    g.addColorStop(0, "rgba(108,108,108,0.22)");
-    g.addColorStop(0.7, "rgba(146,146,146,0.14)");
+    g.addColorStop(0, "rgba(96,96,96,0.28)");
+    g.addColorStop(0.7, "rgba(156,156,156,0.18)");
     g.addColorStop(1, "rgba(128,128,128,0)");
     bc.fillStyle = g;
     bc.beginPath();
@@ -709,7 +721,7 @@ export function createGoldTextures(arg1, arg2) {
 }
 
 // ---------------------------------------------------------------------------
-// 6. Stitched Dark Brown Leather (leather + leatherRoughness + leatherBump)
+// 6. Stitched Worn Dark Brown Leather (Rich Patina + Crisp Saddle Stitching)
 // ---------------------------------------------------------------------------
 
 export function createLeatherTextures(arg1, arg2) {
@@ -725,7 +737,9 @@ export function createLeatherTextures(arg1, arg2) {
   const rc = roughCanvas.getContext("2d");
   const bc = bumpCanvas.getContext("2d");
 
-  const baseRgb = hexToRgb("#5c3a21");
+  const darkRgb = hexToRgb("#422512");
+  const midRgb = hexToRgb("#6b4426");
+  const wornRgb = hexToRgb("#8a5a34");
   const aImg = ac.createImageData(S, S);
   const rImg = rc.createImageData(S, S);
   const bImg = bc.createImageData(S, S);
@@ -736,20 +750,34 @@ export function createLeatherTextures(arg1, arg2) {
       const u = x / S;
       const macro = tileableFbm(u, v, 5, 3, 6101);
       const pebble = tileableFbm(u, v, 28, 3, 6133);
-      const tone = 0.84 + macro * 0.28 + (pebble - 0.5) * 0.14;
+      const edgeWear = Math.max(0, Math.abs(v - 0.5) * 2 - 0.72) * 1.3;
+      const mix = clamp01(macro * 0.65 + pebble * 0.35 + edgeWear * 0.25);
+
+      let rCol, gCol, bCol;
+      if (mix < 0.55) {
+        const t = mix / 0.55;
+        rCol = lerp(darkRgb[0], midRgb[0], t);
+        gCol = lerp(darkRgb[1], midRgb[1], t);
+        bCol = lerp(darkRgb[2], midRgb[2], t);
+      } else {
+        const t = (mix - 0.55) / 0.45;
+        rCol = lerp(midRgb[0], wornRgb[0], t);
+        gCol = lerp(midRgb[1], wornRgb[1], t);
+        bCol = lerp(midRgb[2], wornRgb[2], t);
+      }
 
       const idx = (y * S + x) * 4;
-      aImg.data[idx] = Math.round(clamp01((baseRgb[0] * tone) / 255) * 255);
-      aImg.data[idx + 1] = Math.round(clamp01((baseRgb[1] * tone) / 255) * 255);
-      aImg.data[idx + 2] = Math.round(clamp01((baseRgb[2] * tone) / 255) * 255);
+      aImg.data[idx] = Math.round(rCol);
+      aImg.data[idx + 1] = Math.round(gCol);
+      aImg.data[idx + 2] = Math.round(bCol);
       aImg.data[idx + 3] = 255;
 
-      const rough = lerp(0.54, 0.68, clamp01(0.55 * (1 - pebble) + 0.45 * macro));
+      const rough = lerp(0.52, 0.68, clamp01(0.55 * (1 - pebble) + 0.45 * macro - edgeWear * 0.15));
       const rByte = Math.round(rough * 255);
       rImg.data[idx] = rImg.data[idx + 1] = rImg.data[idx + 2] = rByte;
       rImg.data[idx + 3] = 255;
 
-      const bumpByte = Math.round(clamp01(0.46 + (pebble - 0.5) * 0.58 + (macro - 0.5) * 0.18) * 255);
+      const bumpByte = Math.round(clamp01(0.46 + (pebble - 0.5) * 0.68 + (macro - 0.5) * 0.24) * 255);
       bImg.data[idx] = bImg.data[idx + 1] = bImg.data[idx + 2] = bumpByte;
       bImg.data[idx + 3] = 255;
     }
@@ -759,52 +787,55 @@ export function createLeatherTextures(arg1, arg2) {
   rc.putImageData(rImg, 0, 0);
   bc.putImageData(bImg, 0, 0);
 
-  // Subtle worn leather creases
-  for (let i = 0; i < 65; i++) {
+  // Expressive worn leather creases
+  for (let i = 0; i < 85; i++) {
     const x = rng() * S;
     const y = rng() * S;
-    const len = lerp(35, 115, rng());
+    const len = lerp(35, 125, rng());
     const ang = rng() * Math.PI * 2;
-    ac.strokeStyle = "rgba(38,22,11,0.16)";
-    ac.lineWidth = lerp(1.0, 2.2, rng());
+    ac.strokeStyle = "rgba(30,15,6,0.24)";
+    ac.lineWidth = lerp(1.2, 2.6, rng());
     ac.beginPath();
     ac.moveTo(x, y);
-    ac.quadraticCurveTo(x + Math.cos(ang) * len * 0.5 + (rng() - 0.5) * 16, y + Math.sin(ang) * len * 0.5 + (rng() - 0.5) * 16, x + Math.cos(ang) * len, y + Math.sin(ang) * len);
+    ac.quadraticCurveTo(
+      x + Math.cos(ang) * len * 0.5 + (rng() - 0.5) * 18,
+      y + Math.sin(ang) * len * 0.5 + (rng() - 0.5) * 18,
+      x + Math.cos(ang) * len,
+      y + Math.sin(ang) * len
+    );
     ac.stroke();
   }
 
-  // Clean border saddle-stitching accents (top & bottom margins)
+  // Crisp border saddle-stitching accents
   const margin = 26;
   const stitchPitch = 18;
   ac.lineCap = "round";
   bc.lineCap = "round";
   for (const sy of [margin, S - margin]) {
-    // Recessed groove line
-    ac.strokeStyle = "rgba(32,18,8,0.55)";
-    ac.lineWidth = 3;
+    ac.strokeStyle = "rgba(24,12,4,0.72)";
+    ac.lineWidth = 3.5;
     ac.beginPath();
     ac.moveTo(0, sy);
     ac.lineTo(S, sy);
     ac.stroke();
 
-    bc.strokeStyle = "rgba(72,72,72,0.7)";
-    bc.lineWidth = 3;
+    bc.strokeStyle = "rgba(56,56,56,0.8)";
+    bc.lineWidth = 3.5;
     bc.beginPath();
     bc.moveTo(0, sy);
     bc.lineTo(S, sy);
     bc.stroke();
 
-    // Warm waxed-linen thread dashes
     for (let sx = 6; sx < S; sx += stitchPitch) {
-      ac.strokeStyle = "#c9ab7a";
-      ac.lineWidth = 2.4;
+      ac.strokeStyle = "#dec08b";
+      ac.lineWidth = 2.8;
       ac.beginPath();
       ac.moveTo(sx, sy);
       ac.lineTo(sx + 9, sy);
       ac.stroke();
 
-      bc.strokeStyle = "rgba(215,215,215,0.8)";
-      bc.lineWidth = 2.4;
+      bc.strokeStyle = "rgba(232,232,232,0.88)";
+      bc.lineWidth = 2.8;
       bc.beginPath();
       bc.moveTo(sx, sy);
       bc.lineTo(sx + 9, sy);
@@ -820,7 +851,8 @@ export function createLeatherTextures(arg1, arg2) {
 }
 
 // ---------------------------------------------------------------------------
-// 7. Matte Wool / Velvet Cloth (Zero Moiré) + Tabard Rune + Cloak Leaf Emblem
+// 7. Matte Wool / Velvet Cloth (Deeper Painterly Fold Shading, Zero Moiré)
+//    + High-Contrast Tabard Rune + Golden 3-Leaf Cloak Emblem
 // ---------------------------------------------------------------------------
 
 function paintClothCanvas(hexColor, seed) {
@@ -830,14 +862,14 @@ function paintClothCanvas(hexColor, seed) {
   const baseRgb = hexToRgb(hexColor);
   const img = ctx.createImageData(S, S);
 
-  // Soft organic low-frequency wool/velvet fiber clouding (strictly zero high-frequency moiré grid!)
+  // Rich painterly low-frequency wool/velvet tonal depth (zero high-frequency moiré)
   for (let y = 0; y < S; y++) {
     const v = y / S;
     for (let x = 0; x < S; x++) {
       const u = x / S;
-      const cloud = tileableFbm(u, v, 6, 4, seed);
+      const cloud = tileableFbm(u, v, 5, 4, seed);
       const nap = tileableFbm(u, v, 14, 2, seed + 41);
-      const tone = 0.89 + cloud * 0.20 + (nap - 0.5) * 0.08;
+      const tone = 0.80 + cloud * 0.36 + (nap - 0.5) * 0.12;
       const idx = (y * S + x) * 4;
       img.data[idx] = Math.round(clamp01((baseRgb[0] * tone) / 255) * 255);
       img.data[idx + 1] = Math.round(clamp01((baseRgb[1] * tone) / 255) * 255);
@@ -848,15 +880,15 @@ function paintClothCanvas(hexColor, seed) {
   ctx.putImageData(img, 0, 0);
 
   const rng = createRng(seed + 79);
-  const lighter = baseRgb.map(c => Math.min(255, c * 1.14 + 8));
-  const darker = baseRgb.map(c => c * 0.82);
-  paintOrganicBrushstrokes(ctx, rng, 180, [lighter, darker], {
-    minLen: 22,
-    maxLen: 72,
-    minWidth: 7,
-    maxWidth: 18,
-    alphaMin: 0.04,
-    alphaMax: 0.11,
+  const lighter = baseRgb.map(c => Math.min(255, c * 1.24 + 12));
+  const darker = baseRgb.map(c => c * 0.70);
+  paintOrganicBrushstrokes(ctx, rng, 240, [lighter, darker], {
+    minLen: 24,
+    maxLen: 82,
+    minWidth: 8,
+    maxWidth: 22,
+    alphaMin: 0.06,
+    alphaMax: 0.16,
   });
 
   return canvas;
@@ -869,7 +901,7 @@ export function createClothTextures(arg1, arg2) {
   const crimsonCanvas = paintClothCanvas("#b52220", 7001);
   const oliveCanvas = paintClothCanvas("#4c5c34", 7103);
   const purpleCanvas = paintClothCanvas("#3e2c72", 7207);
-  const creamCanvas = paintClothCanvas("#e8dfd0", 7309);
+  const creamCanvas = paintClothCanvas("#ede4d3", 7309);
 
   // Shared cloth roughness (0.78..0.92) and soft organic fiber bump
   const roughCanvas = makeCanvas(S);
@@ -887,7 +919,7 @@ export function createClothTextures(arg1, arg2) {
       const fiber = tileableFbm(u, v, 20, 2, 7457);
       const rough = lerp(0.78, 0.92, clamp01(cloud * 0.65 + fiber * 0.35));
       const rByte = Math.round(rough * 255);
-      const bByte = Math.round(clamp01(0.5 + (fiber - 0.5) * 0.34 + (cloud - 0.5) * 0.16) * 255);
+      const bByte = Math.round(clamp01(0.5 + (fiber - 0.5) * 0.42 + (cloud - 0.5) * 0.22) * 255);
       const idx = (y * S + x) * 4;
       rImg.data[idx] = rImg.data[idx + 1] = rImg.data[idx + 2] = rByte;
       rImg.data[idx + 3] = 255;
@@ -898,137 +930,139 @@ export function createClothTextures(arg1, arg2) {
   rc.putImageData(rImg, 0, 0);
   bc.putImageData(bImg, 0, 0);
 
-  // Tabard Rune: Cream #e8dfd0 front waist tabard with crisp red geometric spiral/rune border (#b52220)
-  const tabardCanvas = paintClothCanvas("#e8dfd0", 7507);
+  // High-Contrast Tabard Rune: Cream #efe5d4 with BOLD red geometric spiral/rune border & center spiral motif
+  const tabardCanvas = paintClothCanvas("#efe5d4", 7507);
   const tc = tabardCanvas.getContext("2d");
   tc.save();
-  // Subtle warm aging vignette at edges
   const tGrad = tc.createLinearGradient(0, 0, 0, S);
-  tGrad.addColorStop(0, "rgba(120,90,58,0.12)");
-  tGrad.addColorStop(0.25, "rgba(120,90,58,0.0)");
-  tGrad.addColorStop(0.85, "rgba(120,90,58,0.05)");
-  tGrad.addColorStop(1, "rgba(92,64,38,0.18)");
+  tGrad.addColorStop(0, "rgba(105,72,42,0.16)");
+  tGrad.addColorStop(0.22, "rgba(105,72,42,0.0)");
+  tGrad.addColorStop(0.84, "rgba(105,72,42,0.06)");
+  tGrad.addColorStop(1, "rgba(82,52,28,0.22)");
   tc.fillStyle = tGrad;
   tc.fillRect(0, 0, S, S);
 
   const redInk = "#b52220";
-  const redDark = "#8a1816";
+  const redDeep = "#7d1312";
   tc.strokeStyle = redInk;
   tc.fillStyle = redInk;
   tc.lineJoin = "miter";
   tc.lineCap = "square";
 
-  // Outer & inner geometric frame lines
-  const m = 34;
-  tc.lineWidth = 10;
+  // Bold outer & inner geometric frame lines
+  const m = 28;
+  tc.lineWidth = 14;
   tc.strokeRect(m, m, S - m * 2, S - m * 2);
-  tc.lineWidth = 4;
-  tc.strokeRect(m + 42, m + 42, S - (m + 42) * 2, S - (m + 42) * 2);
+  tc.lineWidth = 6;
+  tc.strokeRect(m + 52, m + 52, S - (m + 52) * 2, S - (m + 52) * 2);
 
-  // Geometric Greek-key / spiral-rune meander border along bottom and sides
   function drawSpiralRuneCell(cx, cy, size) {
     const h = size * 0.5;
     tc.beginPath();
-    tc.moveTo(cx - h, cy + h * 0.65);
-    tc.lineTo(cx - h, cy - h * 0.65);
-    tc.lineTo(cx + h * 0.72, cy - h * 0.65);
-    tc.lineTo(cx + h * 0.72, cy + h * 0.42);
-    tc.lineTo(cx - h * 0.35, cy + h * 0.42);
-    tc.lineTo(cx - h * 0.35, cy - h * 0.15);
-    tc.lineTo(cx + h * 0.2, cy - h * 0.15);
+    tc.moveTo(cx - h, cy + h * 0.68);
+    tc.lineTo(cx - h, cy - h * 0.68);
+    tc.lineTo(cx + h * 0.74, cy - h * 0.68);
+    tc.lineTo(cx + h * 0.74, cy + h * 0.44);
+    tc.lineTo(cx - h * 0.36, cy + h * 0.44);
+    tc.lineTo(cx - h * 0.36, cy - h * 0.16);
+    tc.lineTo(cx + h * 0.22, cy - h * 0.16);
     tc.stroke();
   }
 
-  tc.lineWidth = 5.5;
+  tc.lineWidth = 7.5;
   tc.strokeStyle = redInk;
-  const cell = 38;
-  // Bottom horizontal spiral-rune band
-  for (let x = m + 36; x <= S - m - 36; x += cell) {
-    drawSpiralRuneCell(x, S - m - 21, 24);
-    drawSpiralRuneCell(x, m + 21, 24);
+  const cell = 44;
+  for (let x = m + 42; x <= S - m - 42; x += cell) {
+    drawSpiralRuneCell(x, S - m - 26, 28);
+    drawSpiralRuneCell(x, m + 26, 28);
   }
-  // Left & right vertical spiral-rune bands
-  for (let y = m + 58; y <= S - m - 58; y += cell) {
+  for (let y = m + 68; y <= S - m - 68; y += cell) {
     tc.save();
-    tc.translate(m + 21, y);
+    tc.translate(m + 26, y);
     tc.rotate(Math.PI * 0.5);
-    drawSpiralRuneCell(0, 0, 24);
+    drawSpiralRuneCell(0, 0, 28);
     tc.restore();
 
     tc.save();
-    tc.translate(S - m - 21, y);
+    tc.translate(S - m - 26, y);
     tc.rotate(-Math.PI * 0.5);
-    drawSpiralRuneCell(0, 0, 24);
+    drawSpiralRuneCell(0, 0, 28);
     tc.restore();
   }
 
-  // Subtle central diamond-leaf stitched motif
-  tc.strokeStyle = redDark;
-  tc.lineWidth = 5;
+  // Bold center geometric spiral-rune emblem (unmistakably readable in Front view)
+  tc.strokeStyle = redDeep;
+  tc.lineWidth = 10;
   tc.beginPath();
-  tc.moveTo(S * 0.5, S * 0.32);
-  tc.lineTo(S * 0.60, S * 0.50);
-  tc.lineTo(S * 0.5, S * 0.68);
-  tc.lineTo(S * 0.40, S * 0.50);
+  tc.moveTo(S * 0.5, S * 0.28);
+  tc.lineTo(S * 0.68, S * 0.50);
+  tc.lineTo(S * 0.5, S * 0.72);
+  tc.lineTo(S * 0.32, S * 0.50);
   tc.closePath();
   tc.stroke();
+
+  tc.strokeStyle = redInk;
+  tc.lineWidth = 9;
+  drawSpiralRuneCell(S * 0.5, S * 0.5, 76);
   tc.restore();
 
-  // Cloak Leaf Emblem: Olive #4c5c34 with warm gold-trim hem (#c9963b) & stylized golden 3-leaf emblem
+  // Cloak Leaf Emblem: Rich olive #4c5c34 with deeper drapery fold shading, bold gold-trim hem & golden 3-leaf emblem
   const cloakCanvas = paintClothCanvas("#4c5c34", 7603);
   const cc = cloakCanvas.getContext("2d");
   cc.save();
-  // Subtle drapery fold shading
+  // Deeper vertical painterly fold shading
   const foldGrad = cc.createLinearGradient(0, 0, S, 0);
-  foldGrad.addColorStop(0.0, "rgba(24,30,14,0.22)");
-  foldGrad.addColorStop(0.22, "rgba(255,255,235,0.05)");
-  foldGrad.addColorStop(0.50, "rgba(24,30,14,0.10)");
-  foldGrad.addColorStop(0.78, "rgba(255,255,235,0.05)");
-  foldGrad.addColorStop(1.0, "rgba(24,30,14,0.22)");
+  foldGrad.addColorStop(0.0, "rgba(18,24,10,0.38)");
+  foldGrad.addColorStop(0.18, "rgba(255,250,210,0.09)");
+  foldGrad.addColorStop(0.36, "rgba(18,24,10,0.24)");
+  foldGrad.addColorStop(0.50, "rgba(255,250,210,0.10)");
+  foldGrad.addColorStop(0.64, "rgba(18,24,10,0.24)");
+  foldGrad.addColorStop(0.82, "rgba(255,250,210,0.09)");
+  foldGrad.addColorStop(1.0, "rgba(18,24,10,0.38)");
   cc.fillStyle = foldGrad;
   cc.fillRect(0, 0, S, S);
 
-  // Warm gold-trim hem along bottom & side edges
-  const hemY = S - 42;
+  // Bold warm gold-trim hem along bottom & side edges
+  const hemY = S - 46;
   const goldMain = "#c9963b";
-  const goldHi = "#e8c06c";
-  const goldDark = "#8a611e";
+  const goldHi = "#f0cb72";
+  const goldDark = "#755015";
   cc.fillStyle = goldMain;
-  cc.fillRect(0, hemY, S, 24);
+  cc.fillRect(0, hemY, S, 30);
   cc.fillStyle = goldHi;
-  cc.fillRect(0, hemY + 3, S, 4);
+  cc.fillRect(0, hemY + 4, S, 6);
   cc.fillStyle = goldDark;
-  cc.fillRect(0, hemY - 3, S, 3);
-  cc.fillRect(0, hemY + 24, S, 3);
+  cc.fillRect(0, hemY - 4, S, 4);
+  cc.fillRect(0, hemY + 30, S, 4);
 
-  // Subtle side gold trim
   cc.fillStyle = goldMain;
-  cc.fillRect(10, 0, 12, S);
-  cc.fillRect(S - 22, 0, 12, S);
+  cc.fillRect(8, 0, 16, S);
+  cc.fillRect(S - 24, 0, 16, S);
+  cc.fillStyle = goldHi;
+  cc.fillRect(11, 0, 4, S);
+  cc.fillRect(S - 15, 0, 4, S);
 
-  // Stylized golden 3-leaf Ranger emblem on the lower back of the cloak
+  // High-contrast stylized golden 3-leaf Ranger emblem on the lower back
   const ex = S * 0.5;
-  const ey = S * 0.72;
+  const ey = S * 0.71;
   function drawGoldenLeaf(x, y, angle, len, width) {
     cc.save();
     cc.translate(x, y);
     cc.rotate(angle);
-    // Drop shadow
-    cc.fillStyle = "rgba(24,30,14,0.38)";
+    cc.fillStyle = "rgba(16,22,8,0.52)";
     cc.beginPath();
-    cc.moveTo(0, 4);
-    cc.bezierCurveTo(-width, -len * 0.35, -width * 0.72, -len * 0.85, 0, -len + 4);
-    cc.bezierCurveTo(width * 0.72, -len * 0.85, width, -len * 0.35, 0, 4);
+    cc.moveTo(0, 5);
+    cc.bezierCurveTo(-width, -len * 0.35, -width * 0.72, -len * 0.85, 0, -len + 5);
+    cc.bezierCurveTo(width * 0.72, -len * 0.85, width, -len * 0.35, 0, 5);
     cc.fill();
 
-    // Leaf body gradient
     const lg = cc.createLinearGradient(-width, -len, width, 0);
     lg.addColorStop(0, goldHi);
     lg.addColorStop(0.55, goldMain);
     lg.addColorStop(1, goldDark);
     cc.fillStyle = lg;
     cc.strokeStyle = goldDark;
-    cc.lineWidth = 3;
+    cc.lineWidth = 3.5;
     cc.beginPath();
     cc.moveTo(0, 0);
     cc.bezierCurveTo(-width, -len * 0.35, -width * 0.72, -len * 0.85, 0, -len);
@@ -1036,9 +1070,8 @@ export function createClothTextures(arg1, arg2) {
     cc.fill();
     cc.stroke();
 
-    // Central leaf vein
-    cc.strokeStyle = "#f4d794";
-    cc.lineWidth = 2.4;
+    cc.strokeStyle = "#fadfa0";
+    cc.lineWidth = 2.8;
     cc.beginPath();
     cc.moveTo(0, -4);
     cc.lineTo(0, -len * 0.84);
@@ -1046,24 +1079,21 @@ export function createClothTextures(arg1, arg2) {
     cc.restore();
   }
 
-  // Stem & binding ring
   cc.strokeStyle = goldMain;
-  cc.lineWidth = 6;
+  cc.lineWidth = 7;
   cc.lineCap = "round";
   cc.beginPath();
-  cc.moveTo(ex, ey + 28);
+  cc.moveTo(ex, ey + 30);
   cc.lineTo(ex, ey - 8);
   cc.stroke();
 
-  // Three golden leaves fanning upward
-  drawGoldenLeaf(ex, ey - 6, 0, 108, 34);
-  drawGoldenLeaf(ex - 6, ey + 2, -0.68, 86, 28);
-  drawGoldenLeaf(ex + 6, ey + 2, 0.68, 86, 28);
+  drawGoldenLeaf(ex, ey - 6, 0, 118, 38);
+  drawGoldenLeaf(ex - 7, ey + 2, -0.68, 94, 31);
+  drawGoldenLeaf(ex + 7, ey + 2, 0.68, 94, 31);
 
-  // Small gold clasp dot at leaf base
   cc.fillStyle = goldHi;
   cc.beginPath();
-  cc.arc(ex, ey + 2, 8, 0, Math.PI * 2);
+  cc.arc(ex, ey + 2, 9, 0, Math.PI * 2);
   cc.fill();
   cc.restore();
 
@@ -1090,7 +1120,7 @@ export function createClothTextures(arg1, arg2) {
 }
 
 // ---------------------------------------------------------------------------
-// 8. 512x512 Glossy Chibi Eyes (Transparent Background, ONE Crisp Highlight)
+// 8. 512x512 Glossy Chibi Eyes (High-Contrast for 2x Larger Eyes, ONE Highlight)
 // ---------------------------------------------------------------------------
 
 function buildChibiEyeCanvas({ upperIris, midIris, lowerGlow, rimBounce, outline }) {
@@ -1101,72 +1131,66 @@ function buildChibiEyeCanvas({ upperIris, midIris, lowerGlow, rimBounce, outline
 
   const cx = S * 0.5;
   const cy = S * 0.5;
-  const rx = S * 0.36;
-  const ry = S * 0.42;
+  const rx = S * 0.37;
+  const ry = S * 0.43;
 
   ctx.save();
-  // Clip to clean chibi oval eye shape
   ctx.beginPath();
   ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
   ctx.closePath();
   ctx.save();
   ctx.clip();
 
-  // Base vertical iris gradient: deep rich upper iris -> luminous warm/violet lower iris glow
   const irisGrad = ctx.createLinearGradient(cx, cy - ry, cx, cy + ry);
   irisGrad.addColorStop(0.0, upperIris);
-  irisGrad.addColorStop(0.46, midIris);
-  irisGrad.addColorStop(0.82, lowerGlow);
+  irisGrad.addColorStop(0.44, midIris);
+  irisGrad.addColorStop(0.78, lowerGlow);
   irisGrad.addColorStop(1.0, rimBounce);
   ctx.fillStyle = irisGrad;
   ctx.fillRect(0, 0, S, S);
 
-  // Soft lower-iris luminous crescent glow
-  const glowGrad = ctx.createRadialGradient(cx, cy + ry * 0.42, rx * 0.08, cx, cy + ry * 0.42, rx * 0.85);
+  const glowGrad = ctx.createRadialGradient(cx, cy + ry * 0.44, rx * 0.08, cx, cy + ry * 0.44, rx * 0.88);
   glowGrad.addColorStop(0.0, rimBounce);
-  glowGrad.addColorStop(0.55, rgbaStr(hexToRgb(lowerGlow), 0.55));
+  glowGrad.addColorStop(0.55, rgbaStr(hexToRgb(lowerGlow), 0.65));
   glowGrad.addColorStop(1.0, rgbaStr(hexToRgb(lowerGlow), 0));
   ctx.fillStyle = glowGrad;
   ctx.fillRect(0, 0, S, S);
 
-  // Deep dark central pupil (slightly soft edge)
-  const pupilGrad = ctx.createRadialGradient(cx, cy - ry * 0.04, rx * 0.18, cx, cy - ry * 0.04, rx * 0.56);
-  pupilGrad.addColorStop(0.0, "rgba(8,4,2,0.96)");
-  pupilGrad.addColorStop(0.75, "rgba(12,6,4,0.88)");
-  pupilGrad.addColorStop(1.0, "rgba(12,6,4,0)");
+  const pupilGrad = ctx.createRadialGradient(cx, cy - ry * 0.05, rx * 0.20, cx, cy - ry * 0.05, rx * 0.55);
+  pupilGrad.addColorStop(0.0, "rgba(6,3,1,0.98)");
+  pupilGrad.addColorStop(0.75, "rgba(10,5,3,0.90)");
+  pupilGrad.addColorStop(1.0, "rgba(10,5,3,0)");
   ctx.fillStyle = pupilGrad;
   ctx.beginPath();
-  ctx.ellipse(cx, cy - ry * 0.04, rx * 0.52, ry * 0.50, 0, 0, Math.PI * 2);
+  ctx.ellipse(cx, cy - ry * 0.05, rx * 0.52, ry * 0.50, 0, 0, Math.PI * 2);
   ctx.fill();
 
-  // Upper eyelid shadow depth for glossy dome feel
-  const lidGrad = ctx.createLinearGradient(cx, cy - ry, cx, cy - ry * 0.15);
-  lidGrad.addColorStop(0.0, "rgba(10,4,2,0.68)");
-  lidGrad.addColorStop(1.0, "rgba(10,4,2,0)");
+  const lidGrad = ctx.createLinearGradient(cx, cy - ry, cx, cy - ry * 0.14);
+  lidGrad.addColorStop(0.0, "rgba(8,3,1,0.75)");
+  lidGrad.addColorStop(1.0, "rgba(8,3,1,0)");
   ctx.fillStyle = lidGrad;
   ctx.fillRect(0, 0, S, S);
 
-  // Subtle soft bottom crescent rim-bounce
-  ctx.strokeStyle = rgbaStr(hexToRgb(rimBounce), 0.55);
-  ctx.lineWidth = 10;
+  // Luminous bottom crescent rim-bounce
+  ctx.strokeStyle = rgbaStr(hexToRgb(rimBounce), 0.72);
+  ctx.lineWidth = 12;
   ctx.beginPath();
   ctx.ellipse(cx, cy + ry * 0.04, rx * 0.78, ry * 0.80, 0, Math.PI * 0.18, Math.PI * 0.82);
   ctx.stroke();
 
-  // ONE crisp round white upper-left specular highlight (no cluttered extra sparkles)
+  // ONE ultra-crisp round white upper-left specular highlight
   const hx = cx - rx * 0.30;
   const hy = cy - ry * 0.30;
-  const hr = rx * 0.25;
+  const hr = rx * 0.26;
   ctx.fillStyle = "#ffffff";
   ctx.beginPath();
   ctx.arc(hx, hy, hr, 0, Math.PI * 2);
   ctx.fill();
 
-  ctx.restore(); // end clip
+  ctx.restore();
 
-  // Crisp dark rim outline around the glossy chibi eye
   ctx.strokeStyle = outline;
-  ctx.lineWidth = 12;
+  ctx.lineWidth = 13;
   ctx.beginPath();
   ctx.ellipse(cx, cy, rx - 4, ry - 4, 0, 0, Math.PI * 2);
   ctx.stroke();
@@ -1179,19 +1203,19 @@ export function createEyeTextures(arg1, arg2) {
   const { THREE, maxAnisotropy } = resolveThreeAndAnisotropy(arg1, arg2);
 
   const espressoCanvas = buildChibiEyeCanvas({
-    upperIris: "#1e0d05",
-    midIris: "#3b1b0a",
-    lowerGlow: "#8a471a",
-    rimBounce: "#b66424",
-    outline: "#160904",
+    upperIris: "#1a0a03",
+    midIris: "#3b1a09",
+    lowerGlow: "#9e511c",
+    rimBounce: "#d47c2c",
+    outline: "#120702",
   });
 
   const violetCanvas = buildChibiEyeCanvas({
-    upperIris: "#28144d",
+    upperIris: "#210f42",
     midIris: "#4d2b8a",
-    lowerGlow: "#7d54cc",
-    rimBounce: "#9c72e8",
-    outline: "#190c33",
+    lowerGlow: "#885ce0",
+    rimBounce: "#b489ff",
+    outline: "#14082b",
   });
 
   return {
@@ -1279,32 +1303,32 @@ export function createPainterlyMaterials(arg1, arg2) {
       map: textures.capRed,
       roughnessMap: textures.capRedRoughness,
       bumpMap: textures.capRedBump,
-      bumpScale: 0.014,
+      bumpScale: 0.018,
       roughness: 1.0,
       metalness: 0.0,
-      clearcoat: 0.22,
-      clearcoatRoughness: 0.45,
-      sheen: 0.75,
+      clearcoat: 0.24,
+      clearcoatRoughness: 0.44,
+      sheen: 0.78,
       sheenColor: new Color("#ffb89c"),
-      sheenRoughness: 0.55,
+      sheenRoughness: 0.52,
     }),
     capPurple: new THREE.MeshPhysicalMaterial({
       map: textures.capPurple,
       roughnessMap: textures.capPurpleRoughness,
       bumpMap: textures.capPurpleBump,
-      bumpScale: 0.016,
+      bumpScale: 0.018,
       roughness: 1.0,
       metalness: 0.0,
-      sheen: 0.65,
+      sheen: 0.68,
       sheenColor: new Color("#b895f5"),
-      sheenRoughness: 0.62,
+      sheenRoughness: 0.60,
     }),
     gills: new THREE.MeshStandardMaterial({
       map: textures.gills,
       bumpMap: textures.gillsBump,
-      bumpScale: 0.022,
+      bumpScale: 0.028,
       aoMap: textures.gillsAo,
-      aoMapIntensity: 0.85,
+      aoMapIntensity: 0.92,
       roughness: 0.82,
       metalness: 0.0,
       side: DoubleSide,
@@ -1313,40 +1337,51 @@ export function createPainterlyMaterials(arg1, arg2) {
       map: textures.steel,
       roughnessMap: textures.steelRoughness,
       bumpMap: textures.steelBump,
-      bumpScale: 0.010,
+      bumpScale: 0.012,
       roughness: 1.0,
-      metalness: 0.78,
+      metalness: 0.80,
     }),
     gold: new THREE.MeshStandardMaterial({
       map: textures.gold,
       roughnessMap: textures.goldRoughness,
       bumpMap: textures.goldBump,
-      bumpScale: 0.008,
+      bumpScale: 0.010,
       roughness: 1.0,
-      metalness: 0.86,
+      metalness: 0.88,
     }),
     leather: new THREE.MeshStandardMaterial({
       map: textures.leather,
       roughnessMap: textures.leatherRoughness,
       bumpMap: textures.leatherBump,
-      bumpScale: 0.014,
+      bumpScale: 0.018,
       roughness: 1.0,
       metalness: 0.04,
     }),
     leatherDark: new THREE.MeshStandardMaterial({
-      color: new Color("#6e4c30"),
+      color: new Color("#593a22"),
       map: textures.leather,
       roughnessMap: textures.leatherRoughness,
       bumpMap: textures.leatherBump,
-      bumpScale: 0.014,
+      bumpScale: 0.018,
       roughness: 1.0,
       metalness: 0.04,
     }),
+    trouserBrown: new THREE.MeshPhysicalMaterial({
+      color: new Color("#4a321f"),
+      roughnessMap: textures.clothRoughness,
+      bumpMap: textures.clothBump,
+      bumpScale: 0.012,
+      roughness: 1.0,
+      metalness: 0.02,
+      sheen: 0.32,
+      sheenColor: new Color("#7c593c"),
+      sheenRoughness: 0.78,
+    }),
     leatherRedStrap: new THREE.MeshStandardMaterial({
-      color: new Color("#8f3a29"),
+      color: new Color("#9e2b20"),
       roughnessMap: textures.leatherRoughness,
       bumpMap: textures.leatherBump,
-      bumpScale: 0.012,
+      bumpScale: 0.014,
       roughness: 1.0,
       metalness: 0.04,
     }),
@@ -1354,111 +1389,111 @@ export function createPainterlyMaterials(arg1, arg2) {
       map: textures.clothCrimson,
       roughnessMap: textures.clothRoughness,
       bumpMap: textures.clothBump,
-      bumpScale: 0.010,
+      bumpScale: 0.012,
       roughness: 1.0,
       metalness: 0.0,
-      sheen: 0.55,
+      sheen: 0.58,
       sheenColor: new Color("#e26b66"),
-      sheenRoughness: 0.7,
+      sheenRoughness: 0.68,
       side: DoubleSide,
     }),
     clothOlive: new THREE.MeshPhysicalMaterial({
       map: textures.clothOlive,
       roughnessMap: textures.clothRoughness,
       bumpMap: textures.clothBump,
-      bumpScale: 0.010,
+      bumpScale: 0.012,
       roughness: 1.0,
       metalness: 0.0,
-      sheen: 0.5,
+      sheen: 0.52,
       sheenColor: new Color("#8fa368"),
-      sheenRoughness: 0.72,
+      sheenRoughness: 0.70,
       side: DoubleSide,
     }),
     clothPurple: new THREE.MeshPhysicalMaterial({
       map: textures.clothPurple,
       roughnessMap: textures.clothRoughness,
       bumpMap: textures.clothBump,
-      bumpScale: 0.010,
+      bumpScale: 0.012,
       roughness: 1.0,
       metalness: 0.0,
-      sheen: 0.55,
+      sheen: 0.58,
       sheenColor: new Color("#8973c9"),
-      sheenRoughness: 0.68,
+      sheenRoughness: 0.66,
       side: DoubleSide,
     }),
     clothCream: new THREE.MeshPhysicalMaterial({
       map: textures.clothCream,
       roughnessMap: textures.clothRoughness,
       bumpMap: textures.clothBump,
-      bumpScale: 0.009,
+      bumpScale: 0.010,
       roughness: 1.0,
       metalness: 0.0,
       sheen: 0.35,
       sheenColor: new Color("#fff8eb"),
-      sheenRoughness: 0.78,
+      sheenRoughness: 0.76,
       side: DoubleSide,
     }),
     tabardRune: new THREE.MeshPhysicalMaterial({
       map: textures.tabardRune,
       roughnessMap: textures.clothRoughness,
       bumpMap: textures.clothBump,
-      bumpScale: 0.009,
+      bumpScale: 0.010,
       roughness: 1.0,
       metalness: 0.0,
       sheen: 0.35,
       sheenColor: new Color("#fff5e6"),
-      sheenRoughness: 0.75,
+      sheenRoughness: 0.74,
       side: DoubleSide,
     }),
     cloakLeafEmblem: new THREE.MeshPhysicalMaterial({
       map: textures.cloakLeafEmblem,
       roughnessMap: textures.clothRoughness,
       bumpMap: textures.clothBump,
-      bumpScale: 0.011,
+      bumpScale: 0.013,
       roughness: 1.0,
       metalness: 0.0,
-      sheen: 0.52,
+      sheen: 0.54,
       sheenColor: new Color("#8fa368"),
-      sheenRoughness: 0.72,
+      sheenRoughness: 0.70,
       side: DoubleSide,
     }),
     oakWood: new THREE.MeshStandardMaterial({
-      color: new Color("#5a3922"),
+      color: new Color("#56351d"),
       roughnessMap: textures.leatherRoughness,
       bumpMap: textures.leatherBump,
-      bumpScale: 0.020,
+      bumpScale: 0.024,
       roughness: 0.88,
       metalness: 0.02,
     }),
     darkIron: new THREE.MeshStandardMaterial({
-      color: new Color("#363b42"),
+      color: new Color("#2f343b"),
       roughnessMap: textures.steelRoughness,
       bumpMap: textures.steelBump,
-      bumpScale: 0.010,
-      roughness: 0.85,
-      metalness: 0.72,
+      bumpScale: 0.012,
+      roughness: 0.82,
+      metalness: 0.76,
     }),
     amberCrystal: new THREE.MeshPhysicalMaterial({
-      color: new Color("#ffbe3b"),
+      color: new Color("#ffc845"),
       emissive: new Color("#ffb833"),
-      emissiveIntensity: 1.45,
-      roughness: 0.14,
+      emissiveIntensity: 1.85,
+      roughness: 0.12,
       metalness: 0.05,
       transmission: 0.25,
       clearcoat: 1.0,
-      clearcoatRoughness: 0.1,
+      clearcoatRoughness: 0.08,
     }),
     amberHalo: new THREE.MeshBasicMaterial({
-      color: new Color("#ffd466"),
+      color: new Color("#ffda70"),
       transparent: true,
-      opacity: 0.28,
+      opacity: 0.34,
       depthWrite: false,
     }),
     leafGreen: new THREE.MeshStandardMaterial({
-      color: new Color("#55b338"),
-      emissive: new Color("#1d4510"),
-      emissiveIntensity: 0.18,
-      roughness: 0.48,
+      color: new Color("#5dc43d"),
+      emissive: new Color("#215211"),
+      emissiveIntensity: 0.24,
+      roughness: 0.44,
       metalness: 0.02,
       side: DoubleSide,
     }),
@@ -1466,25 +1501,25 @@ export function createPainterlyMaterials(arg1, arg2) {
       map: textures.eyeEspresso,
       transparent: true,
       alphaTest: 0.05,
-      roughness: 0.12,
+      roughness: 0.10,
       metalness: 0.0,
       clearcoat: 1.0,
-      clearcoatRoughness: 0.06,
+      clearcoatRoughness: 0.05,
       emissive: new Color("#3a1b0a"),
       emissiveMap: textures.eyeEspresso,
-      emissiveIntensity: 0.25,
+      emissiveIntensity: 0.28,
     }),
     eyeViolet: new THREE.MeshPhysicalMaterial({
       map: textures.eyeViolet,
       transparent: true,
       alphaTest: 0.05,
-      roughness: 0.12,
+      roughness: 0.10,
       metalness: 0.0,
       clearcoat: 1.0,
-      clearcoatRoughness: 0.06,
+      clearcoatRoughness: 0.05,
       emissive: new Color("#3f2078"),
       emissiveMap: textures.eyeViolet,
-      emissiveIntensity: 0.28,
+      emissiveIntensity: 0.30,
     }),
   };
 

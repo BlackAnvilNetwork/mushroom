@@ -338,12 +338,18 @@ test("Step 2 cape spec: shoulder width = torso width, hem = 1.2x shoulder, hem 0
     const shoulderW = topMaxX - topMinX;
     const hemW = botMaxX - botMinX;
     const ratio = hemW / shoulderW;
-    assert.ok(Math.abs(ratio - 1.2) < 0.03, `${capeId} hem/shoulder ratio (${ratio.toFixed(3)}) must be ~1.2`);
+    if (capeId === "royalCape") {
+      // Concept Art Knight hero cape intentionally flares wide behind both legs/knees (triangular silhouette)
+      assert.ok(ratio >= 1.8 && ratio <= 2.2, `${capeId} heroic hem/shoulder ratio (${ratio.toFixed(3)}) must be in [1.8, 2.2]`);
+    } else {
+      assert.ok(Math.abs(ratio - 1.2) < 0.03, `${capeId} hem/shoulder ratio (${ratio.toFixed(3)}) must be ~1.2`);
+    }
 
     const dropLen = maxY - minY;
     const deltaZ = Math.abs(botZ / botCount - topZ / topCount);
     const flareDeg = (Math.atan2(deltaZ, dropLen) * 180) / Math.PI;
-    assert.ok(flareDeg <= 5.0, `${capeId} outward flare (${flareDeg.toFixed(2)} deg) must be <= 5 deg`);
+    const maxFlare = capeId === "royalCape" ? 8.0 : 5.0;
+    assert.ok(flareDeg <= maxFlare, `${capeId} outward flare (${flareDeg.toFixed(2)} deg) must be <= ${maxFlare} deg`);
   }
   inst.dispose();
 });

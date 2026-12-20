@@ -89,13 +89,13 @@ function mountRibbonRigCanvas(canvasHost, onStateTick) {
   roomEnv.dispose();
   pmrem.dispose();
 
-  // Exact 4-Light Lookdev Rig:
-  // KEY:  directional #fff1e0 int 2.5 front-left 45 deg up, shadows ON (2048, PCFSoft, normalBias 0.02)
-  // FILL: directional #b8d4ff int 0.6 front-right low, no shadows
-  // RIM:  directional #cfe9ff int 2.0 behind and above, aimed at character/camera
-  // HEMI: sky #cfe8ff ground #2a3b33 int 0.4
-  const keyLight = new THREE.DirectionalLight(0xfff1e0, 2.5);
-  keyLight.position.set(-2.6, 3.7, 2.6);
+  // Tactile Concept-Art Studio Lookdev Rig:
+  // KEY:    warm soft top-left #fff4e4 int 2.65, shadows ON (2048, PCFSoft, normalBias 0.018)
+  // BOUNCE: warm soft ground bounce fill #ffdfb8 int 0.95 from below-front so under-cap gills & chubby face glow warmly
+  // RIM:    cool right/back rim #9cb8e8 int 2.15 catching cap edge, pauldrons & cape folds
+  // HEMI:   sky #dbe8ff warm ground bounce #4a382a int 0.55
+  const keyLight = new THREE.DirectionalLight(0xfff4e4, 2.65);
+  keyLight.position.set(-2.5, 3.6, 2.7);
   keyLight.castShadow = true;
   keyLight.shadow.mapSize.set(2048, 2048);
   keyLight.shadow.camera.near = 0.5;
@@ -104,32 +104,32 @@ function mountRibbonRigCanvas(canvasHost, onStateTick) {
   keyLight.shadow.camera.right = 2.6;
   keyLight.shadow.camera.top = 2.4;
   keyLight.shadow.camera.bottom = -1.2;
-  keyLight.shadow.normalBias = 0.02;
+  keyLight.shadow.normalBias = 0.018;
   scene.add(keyLight);
 
-  const fillLight = new THREE.DirectionalLight(0xb8d4ff, 0.6);
-  fillLight.position.set(2.9, 0.85, 2.3);
+  const fillLight = new THREE.DirectionalLight(0xffdfb8, 0.95);
+  fillLight.position.set(0.8, -1.5, 2.4);
   fillLight.castShadow = false;
   scene.add(fillLight);
 
-  const rimLight = new THREE.DirectionalLight(0xcfe9ff, 2.0);
-  rimLight.position.set(0.3, 3.1, -3.4);
+  const rimLight = new THREE.DirectionalLight(0x9cb8e8, 2.15);
+  rimLight.position.set(1.6, 2.8, -3.2);
   rimLight.castShadow = false;
   scene.add(rimLight);
 
-  const hemiLight = new THREE.HemisphereLight(0xcfe8ff, 0x2a3b33, 0.4);
+  const hemiLight = new THREE.HemisphereLight(0xdbe8ff, 0x4a382a, 0.55);
   scene.add(hemiLight);
 
-  // Soft radial contact shadow disc helper seated under each character's feet
+  // Rich grounded contact shadow disc seated directly under the chunky boots
   function createContactShadowMesh() {
     const c = document.createElement("canvas");
     c.width = 128;
     c.height = 128;
     const ctx = c.getContext("2d");
-    const g = ctx.createRadialGradient(64, 64, 6, 64, 64, 62);
-    g.addColorStop(0, "rgba(6, 12, 10, 0.55)");
-    g.addColorStop(0.55, "rgba(6, 12, 10, 0.24)");
-    g.addColorStop(1, "rgba(6, 12, 10, 0)");
+    const g = ctx.createRadialGradient(64, 64, 8, 64, 64, 62);
+    g.addColorStop(0, "rgba(4, 6, 8, 0.72)");
+    g.addColorStop(0.50, "rgba(4, 6, 8, 0.34)");
+    g.addColorStop(1, "rgba(4, 6, 8, 0)");
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, 128, 128);
     const tex = new THREE.CanvasTexture(c);
@@ -138,7 +138,7 @@ function mountRibbonRigCanvas(canvasHost, onStateTick) {
       transparent: true,
       depthWrite: false,
     });
-    const geo = new THREE.PlaneGeometry(0.92, 0.92);
+    const geo = new THREE.PlaneGeometry(1.06, 1.06);
     geo.rotateX(-Math.PI * 0.5);
     const m = new THREE.Mesh(geo, mat);
     m.position.y = 0.005;

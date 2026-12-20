@@ -225,7 +225,40 @@ async function focusHeadCloseup(page) {
   await settle(page);
 }
 
-/** Capture the stage canvas, composited over an opaque studio backdrop (canvas is alpha:true). */
+/**
+ * Hide every DOM element that is not the stage canvas or one of its ancestors
+ * (controls panel, HUD readouts, labels, legends...) so nothing can bleed into the capture.
+ */
+async function hideStageChrome(page) {
+  const hidden = await page.evaluate(() => {
+    const canvas = document.querySelector("canvas.rr-canvas") || document.querySelector("canvas");
+    if (!canvas) return 0;
+    const keep = new Set();
+    for (let n = canvas; n; n = n.parentElement) keep.add(n);
+    let count = 0;
+    for (const el of Array.from(document.body.querySelectorAll("*"))) {
+      if (keep.has(el) || el.contains(canvas)) continue;
+      if (el.tagName === "SCRIPT" || el.tagName === "STYLE" || el.tagName === "LINK") continue;
+      el.style.setProperty("display", "none", "important");
+      el.style.setProperty("visibility", "hidden", "important");
+      count++;
+    }
+    for (const el of keep) {
+      if (el === document.body || el === document.documentElement) continue;
+      el.style.setProperty("background", "transparent", "important");
+      el.style.setProperty("border", "none", "important");
+      el.style.setProperty("box-shadow", "none", "important");
+    }
+    document.documentElement.style.setProperty("background", "#1c1d21", "important");
+    document.body.style.setProperty("background", "#1c1d21", "important");
+    window.dispatchEvent(new Event("resize"));
+    return count;
+  });
+  await settle(page, 10);
+  return hidden;
+}
+
+/** Capture the stage canvas, composited over an opaque dark charcoal studio backdrop (canvas is alpha:true). */
 async function snapCanvas(page, canvasLocator, file) {
   const buf = await canvasLocator.screenshot();
   const dataUrl = await page.evaluate(async (src) => {
@@ -237,9 +270,9 @@ async function snapCanvas(page, canvasLocator, file) {
     c.height = img.height;
     const ctx = c.getContext("2d");
     const bg = ctx.createRadialGradient(c.width * 0.5, c.height * 0.42, c.width * 0.05, c.width * 0.5, c.height * 0.5, c.width * 0.75);
-    bg.addColorStop(0, "#1d3329");
-    bg.addColorStop(0.55, "#0f1a15");
-    bg.addColorStop(1, "#070c0a");
+    bg.addColorStop(0, "#3a3b42");
+    bg.addColorStop(0.55, "#26272c");
+    bg.addColorStop(1, "#16171a");
     ctx.fillStyle = bg;
     ctx.fillRect(0, 0, c.width, c.height);
     ctx.drawImage(img, 0, 0);
@@ -261,8 +294,8 @@ async function composeSheet(page, title, tiles, cols, tileSize) {
       c.height = header + rows * (tileSize + labelH) + (rows + 1) * pad;
       const ctx = c.getContext("2d");
       const bg = ctx.createLinearGradient(0, 0, 0, c.height);
-      bg.addColorStop(0, "#12201a");
-      bg.addColorStop(1, "#0a120e");
+      bg.addColorStop(0, "#232428");
+      bg.addColorStop(1, "#15161a");
       ctx.fillStyle = bg;
       ctx.fillRect(0, 0, c.width, c.height);
       ctx.fillStyle = "#f3ead6";
@@ -366,6 +399,8 @@ async function main() {
       window.dispatchEvent(new Event("resize"));
     }, opts.size);
     await settle(page, 20);
+    const hiddenChrome = await hideStageChrome(page);
+    console.log("[turnarounds] hid " + hiddenChrome + " controls/HUD DOM element(s) before capture");
 
     const canvas = page.locator("canvas.rr-canvas").first();
     const views = [

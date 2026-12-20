@@ -67,51 +67,129 @@ function createProceduralTextureSet(THREE, kind) {
   if (typeof document === "undefined") return null;
   if (textureCache.has(kind)) return textureCache.get(kind);
 
-  const size = kind === "eyeGlossy" ? EYE_TEX_SIZE : DEFAULT_TEX_SIZE;
+  const size = (kind === "eyeGlossy" || kind === "eyeViolet" || kind === "headFaceSkin") ? EYE_TEX_SIZE : DEFAULT_TEX_SIZE;
 
-  if (kind === "eyeGlossy") {
+  if (kind === "eyeGlossy" || kind === "eyeViolet") {
     const c = makeCanvas(size);
     if (!c) return null;
     const ctx = c.getContext("2d");
     const cx = size * 0.5;
     const cy = size * 0.5;
+    const isViolet = kind === "eyeViolet";
 
-    // Deep espresso base
-    ctx.fillStyle = "#1c0d06";
+    // Deep rich dark base across entire sphere
+    ctx.fillStyle = isViolet ? "#140928" : "#180a04";
     ctx.fillRect(0, 0, size, size);
 
-    // Rich dark-brown to warm chestnut-amber lower iris gradient (matches Concept Art 1/2/3 eyes)
-    const irisGrad = ctx.createRadialGradient(cx, cy * 1.18, size * 0.06, cx, cy, size * 0.48);
-    irisGrad.addColorStop(0.0, "#b86424");
-    irisGrad.addColorStop(0.32, "#7a3b14");
-    irisGrad.addColorStop(0.68, "#311508");
-    irisGrad.addColorStop(1.0, "#160904");
+    // Front-hemisphere chibi iris (u in [0.25..0.75], v in [0.06..0.94])
+    // Rich warm amber-chestnut (espresso) or luminous royal amethyst (violet) lower iris glow
+    const irisGrad = ctx.createRadialGradient(
+      cx, cy + size * 0.14, size * 0.02,
+      cx, cy + size * 0.04, size * 0.30
+    );
+    if (isViolet) {
+      irisGrad.addColorStop(0.0, "#cf8eff");
+      irisGrad.addColorStop(0.28, "#8c44e0");
+      irisGrad.addColorStop(0.62, "#3c1870");
+      irisGrad.addColorStop(1.0, "#140928");
+    } else {
+      irisGrad.addColorStop(0.0, "#eb8e34");
+      irisGrad.addColorStop(0.28, "#a84e18");
+      irisGrad.addColorStop(0.62, "#3b1708");
+      irisGrad.addColorStop(1.0, "#160904");
+    }
     ctx.fillStyle = irisGrad;
     ctx.beginPath();
-    ctx.ellipse(cx, cy, size * 0.48, size * 0.48, 0, 0, Math.PI * 2);
+    ctx.ellipse(cx, cy + size * 0.03, size * 0.23, size * 0.42, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Crisp dark pupil centered slightly above middle
-    ctx.fillStyle = "#100703";
+    // Subtle warm/amethyst lower crescent rim ring for jewel-like depth
+    ctx.strokeStyle = isViolet ? "rgba(218, 170, 255, 0.55)" : "rgba(255, 190, 110, 0.55)";
+    ctx.lineWidth = size * 0.016;
     ctx.beginPath();
-    ctx.ellipse(cx, cy * 0.94, size * 0.23, size * 0.27, 0, 0, Math.PI * 2);
+    ctx.ellipse(cx, cy + size * 0.03, size * 0.195, size * 0.36, 0, Math.PI * 0.15, Math.PI * 0.85);
+    ctx.stroke();
+
+    // Crisp deep dark upper pupil
+    ctx.fillStyle = isViolet ? "#0d061c" : "#110602";
+    ctx.beginPath();
+    ctx.ellipse(cx, cy - size * 0.05, size * 0.135, size * 0.235, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Subtle upper eyelid shadow for glossy depth
+    // Soft upper eyelid shadow for glossy depth
     const topShade = ctx.createLinearGradient(0, 0, 0, size * 0.44);
-    topShade.addColorStop(0, "rgba(12,5,2,0.82)");
-    topShade.addColorStop(1, "rgba(12,5,2,0)");
+    topShade.addColorStop(0, isViolet ? "rgba(10,4,22,0.86)" : "rgba(14,5,2,0.84)");
+    topShade.addColorStop(1, "rgba(0,0,0,0)");
     ctx.fillStyle = topShade;
     ctx.fillRect(0, 0, size, size * 0.44);
 
-    // ONE crisp round white specular highlight in upper-left (zero spiky diamonds!)
-    ctx.fillStyle = "#f4f2ee";
+    // ONE bold crisp glossy upper-left white specular highlight
+    ctx.fillStyle = "#ffffff";
     ctx.beginPath();
-    ctx.arc(size * 0.34, size * 0.30, size * 0.115, 0, Math.PI * 2);
+    ctx.ellipse(cx - size * 0.068, cy - size * 0.155, size * 0.058, size * 0.088, -0.22, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Tiny soft lower-right bounce dot for lively chibi sparkle
+    ctx.fillStyle = isViolet ? "rgba(240, 224, 255, 0.65)" : "rgba(255, 240, 215, 0.68)";
+    ctx.beginPath();
+    ctx.arc(cx + size * 0.072, cy + size * 0.175, size * 0.022, 0, Math.PI * 2);
     ctx.fill();
 
     const map = finalizeTex(THREE, c, { repeatX: 1, repeatY: 1, srgb: true, clamp: true });
     const set = { map, emissiveMap: map };
+    textureCache.set(kind, set);
+    return set;
+  }
+
+  if (kind === "headFaceSkin") {
+    const c = makeCanvas(size);
+    if (!c) return null;
+    const ctx = c.getContext("2d");
+
+    // Warm peach-cream sculpted base gradient (lathe v=0 chin at bottom y=size, v=0.5 top under gills at y=size*0.5)
+    const baseGrad = ctx.createLinearGradient(0, 0, 0, size);
+    baseGrad.addColorStop(0.0, "#e9d4b8");
+    baseGrad.addColorStop(0.40, "#dfc1a0");
+    baseGrad.addColorStop(0.52, "#c6a07e"); // soft warm gill shadow right under mushroom canopy
+    baseGrad.addColorStop(0.64, "#eed7bc");
+    baseGrad.addColorStop(0.84, "#f6e5ce"); // bright warm peach-cream cheeks & face center
+    baseGrad.addColorStop(1.0, "#e8cfb2"); // gentle warm chin shadow
+    ctx.fillStyle = baseGrad;
+    ctx.fillRect(0, 0, size, size);
+
+    // Subtle painterly skin grain dabs so face never looks like flat plastic
+    for (let i = 0; i < 320; i++) {
+      const x = hash2(i, 3.1) * size;
+      const y = hash2(i, 9.7) * size;
+      const r = 8 + hash2(i, 17.3) * 20;
+      const warm = hash2(i, 29.1) > 0.5;
+      const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+      g.addColorStop(0, warm ? "rgba(255,244,228,0.09)" : "rgba(182,138,104,0.08)");
+      g.addColorStop(1, "rgba(0,0,0,0)");
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Soft rosy-peach chibi cheek blushes (front +Z is u=0.25; left cheek u=0.165, right cheek u=0.335, lower-mid face y~0.83)
+    const blushPositions = [
+      { x: size * 0.165, y: size * 0.825 },
+      { x: size * 0.335, y: size * 0.825 },
+    ];
+    for (const bp of blushPositions) {
+      const bg = ctx.createRadialGradient(bp.x, bp.y, size * 0.008, bp.x, bp.y, size * 0.068);
+      bg.addColorStop(0.0, "rgba(232, 134, 118, 0.36)");
+      bg.addColorStop(0.55, "rgba(232, 146, 128, 0.16)");
+      bg.addColorStop(1.0, "rgba(232, 146, 128, 0.0)");
+      ctx.fillStyle = bg;
+      ctx.beginPath();
+      ctx.ellipse(bp.x, bp.y, size * 0.068, size * 0.048, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    const map = finalizeTex(THREE, c, { repeatX: 1, repeatY: 1, srgb: true });
+    const set = { map };
     textureCache.set(kind, set);
     return set;
   }
@@ -420,11 +498,17 @@ export const MATERIAL_PRESETS = {
     metalness: 0.0,
   },
 
-  // ---- Organic Warm Ivory Skin & Darker Mitts ----
+  // ---- Organic Warm Peach-Ivory Skin, Sculpted Face & Darker Mitts ----
   stemSkin: {
     color: 0xefe0c8,
     roughness: 0.74,
     metalness: 0.0,
+  },
+  headFaceSkin: {
+    color: 0xffffff,
+    roughness: 0.72,
+    metalness: 0.0,
+    textureKind: "headFaceSkin",
   },
   stemSoft: {
     color: 0xe3d1b6,
@@ -442,25 +526,29 @@ export const MATERIAL_PRESETS = {
     metalness: 0.0,
   },
 
-  // ---- Glossy 512px Eyes & Subtle Cute Face ----
+  // ---- Glossy 512px Chibi Eyes & Subtle Cute Face ----
   eyeGlossy: {
-    color: 0xf0f0f0,
+    color: 0xffffff,
     emissive: 0xffffff,
-    emissiveIntensity: 0.25,
-    roughness: 0.14,
-    metalness: 0.05,
+    emissiveIntensity: 0.30,
+    roughness: 0.09,
+    metalness: 0.04,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.04,
+    physical: true,
     textureKind: "eyeGlossy",
     allowDarkTrim: true,
   },
   eyeViolet: {
-    color: 0xf0f0f0,
-    emissive: 0x3f2078,
-    emissiveIntensity: 0.28,
-    roughness: 0.12,
-    metalness: 0.0,
+    color: 0xffffff,
+    emissive: 0xffffff,
+    emissiveIntensity: 0.32,
+    roughness: 0.09,
+    metalness: 0.04,
     clearcoat: 1.0,
-    clearcoatRoughness: 0.06,
+    clearcoatRoughness: 0.04,
     physical: true,
+    textureKind: "eyeViolet",
     allowDarkTrim: true,
   },
   eyeDark: {
@@ -860,18 +948,7 @@ export function createMaterialLibrary(THREE, overrides = {}, options = {}) {
     upgradeMap("leatherBrown", painterlyTextures.leather, painterlyTextures.leatherRoughness, painterlyTextures.leatherBump, 0.014);
     upgradeMap("leatherWarm", painterlyTextures.leather, painterlyTextures.leatherRoughness, painterlyTextures.leatherBump, 0.014, { color: 0xead8c8 });
     upgradeMap("leatherDark", painterlyTextures.leather, painterlyTextures.leatherRoughness, painterlyTextures.leatherBump, 0.014, { color: 0x8a6a4c });
-    upgradeMap("eyeGlossy", painterlyTextures.eyeEspresso, null, null, 0, {
-      color: 0xffffff,
-      emissive: 0x3a1b0a,
-      emissiveMap: painterlyTextures.eyeEspresso,
-      emissiveIntensity: 0.25,
-    });
-    upgradeMap("eyeViolet", painterlyTextures.eyeViolet, null, null, 0, {
-      color: 0xffffff,
-      emissive: 0x3f2078,
-      emissiveMap: painterlyTextures.eyeViolet,
-      emissiveIntensity: 0.28,
-    });
+    // Keep our 512px sphere-UV-mapped glossy eyeGlossy & eyeViolet procedural textures intact
 
     // Register all painterly material keys so ranger-gear & mage-gear share them directly
     for (const [k, pMat] of Object.entries(painterlyMats)) {

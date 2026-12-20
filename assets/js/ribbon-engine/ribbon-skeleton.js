@@ -15,16 +15,16 @@ import { buildRibbonMesh, sampleSvgPath2D } from "./ribbon-geometry.js";
 
 // Named Tunable Skeleton & Silhouette Constants
 export const CHARACTER_HEIGHT = 1.40;
-const CAP_TILT_BACK_RAD = -0.115;         // ~6.6 deg backward tilt so both eyes stay clearly illuminated
-const CAP_LIFT_Y = 0.028;                 // lifted slightly to clear the face cleanly
-const CAP_DOME_PATH = "M 0.43 0.21 C 0.52 0.20 0.53 0.27 0.49 0.36 C 0.40 0.56 0.20 0.72 0.012 0.73";
-const CAP_DOME_THICKNESS = 0.032;
-const CAP_SCALE_X = 1.03;
+const CAP_TILT_BACK_RAD = -0.175;         // ~10 deg backward tilt so lush 44-gill canopy frames the chubby chibi face
+const CAP_LIFT_Y = 0.022;                 // seated cleanly above the wide chibi pillow head
+const CAP_DOME_PATH = "M 0.565 0.172 C 0.625 0.192 0.590 0.295 0.485 0.420 C 0.355 0.575 0.185 0.675 0.012 0.688";
+const CAP_DOME_THICKNESS = 0.028;
+const CAP_SCALE_X = 1.04;
 const CAP_SCALE_Z = 0.99;
-const CAP_GILL_COUNT = 36;
-const EYE_OFFSET_X = 0.074;
-const EYE_OFFSET_Y = 0.122;
-const EYE_OFFSET_Z = 0.158;
+const CAP_GILL_COUNT = 44;
+const EYE_OFFSET_X = 0.098;
+const EYE_OFFSET_Y = 0.104;
+const EYE_OFFSET_Z = 0.175;
 
 export const BODY_CONFIGS = {
   standard: {
@@ -34,8 +34,8 @@ export const BODY_CONFIGS = {
     headScale: [1.0, 1.0, 1.0],
     armScale: [1.0, 1.0, 1.0],
     legScale: [1.0, 1.0, 1.0],
-    shoulderOffsetX: 0.195,
-    hipOffsetX: 0.092,
+    shoulderOffsetX: 0.225,
+    hipOffsetX: 0.115,
   },
   heavy: {
     id: "heavy",
@@ -44,8 +44,8 @@ export const BODY_CONFIGS = {
     headScale: [1.06, 0.98, 1.06],
     armScale: [1.10, 0.98, 1.10],
     legScale: [1.10, 0.98, 1.10],
-    shoulderOffsetX: 0.218,
-    hipOffsetX: 0.104,
+    shoulderOffsetX: 0.248,
+    hipOffsetX: 0.128,
   },
   agile: {
     id: "agile",
@@ -54,8 +54,8 @@ export const BODY_CONFIGS = {
     headScale: [0.96, 1.03, 0.96],
     armScale: [0.92, 1.04, 0.92],
     legScale: [0.94, 1.04, 0.94],
-    shoulderOffsetX: 0.180,
-    hipOffsetX: 0.084,
+    shoulderOffsetX: 0.206,
+    hipOffsetX: 0.105,
   },
 };
 
@@ -143,20 +143,21 @@ export function getAnatomicalRibbonDefs() {
       parentSegment: "capAnchor",
       attachment: { position: [0, 0, 0] },
     },
+    // Clean softly-rolled organic umbrella rim (no thick inward sausage lip!)
     {
       id: "cap-rim-contour",
       kind: "lathe",
-      path: "M 0.455 0.205 Q 0.530 0.232 0.515 0.285",
-      width: 0.05,
-      thickness: 0.028,
+      path: "M 0.560 0.168 Q 0.614 0.178 0.606 0.205",
+      width: 0.03,
+      thickness: 0.012,
       crossSection: "curved-shell",
-      curvature: 0.14,
+      curvature: 0.12,
       depth: 0,
       segments: 6,
       radialSegments: 48,
       radiusScaleX: CAP_SCALE_X,
       radiusScaleZ: CAP_SCALE_Z,
-      waveAmp: 0.010,
+      waveAmp: 0.008,
       waveFreq: 5,
       wavePhase: 0.4,
       material: "capSecondary",
@@ -167,12 +168,12 @@ export function getAnatomicalRibbonDefs() {
     {
       id: "cap-gill-ceiling",
       kind: "lathe",
-      path: "M 0.010 0.252 Q 0.240 0.318 0.458 0.228",
+      path: "M 0.010 0.252 Q 0.310 0.355 0.560 0.186",
       width: 0.04,
-      thickness: 0.018,
+      thickness: 0.016,
       crossSection: "curved-shell",
       segments: 10,
-      radialSegments: 36,
+      radialSegments: 44,
       radiusScaleX: CAP_SCALE_X,
       radiusScaleZ: CAP_SCALE_Z,
       material: "gillGroove",
@@ -182,12 +183,12 @@ export function getAnatomicalRibbonDefs() {
     {
       id: "cap-gill-crown-seal",
       kind: "lathe",
-      path: "M 0.125 0.195 L 0.150 0.258",
+      path: "M 0.140 0.175 L 0.182 0.262",
       width: 0.04,
-      thickness: 0.022,
+      thickness: 0.026,
       crossSection: "curved-shell",
       segments: 5,
-      radialSegments: 32,
+      radialSegments: 36,
       radiusScaleX: CAP_SCALE_X,
       radiusScaleZ: CAP_SCALE_Z,
       material: "gillGroove",
@@ -196,19 +197,21 @@ export function getAnatomicalRibbonDefs() {
     },
   );
 
-  // 10 varied-size organic warm cream spots seated 100% flush on the cap dome
-  const capSamples = sampleSvgPath2D(CAP_DOME_PATH, 40);
+  // 12 larger, bolder, organically varied warm-cream spots seated cleanly flush on the cap dome
+  const capSamples = sampleSvgPath2D(CAP_DOME_PATH, 48);
   const spotSpecs = [
-    { angle: 0.28, t: 0.62, r: 0.072 },
-    { angle: -0.45, t: 0.46, r: 0.058 },
-    { angle: 1.05, t: 0.42, r: 0.062 },
-    { angle: 1.78, t: 0.66, r: 0.056 },
-    { angle: 2.52, t: 0.44, r: 0.068 },
-    { angle: 3.24, t: 0.64, r: 0.062 },
-    { angle: 3.98, t: 0.46, r: 0.060 },
-    { angle: 4.76, t: 0.68, r: 0.054 },
-    { angle: 5.42, t: 0.42, r: 0.064 },
-    { angle: 0.88, t: 0.78, r: 0.044 },
+    { angle: 0.36, t: 0.62, r: 0.108, sx: 1.18, sz: 0.88 },
+    { angle: -0.34, t: 0.72, r: 0.088, sx: 1.12, sz: 0.90 },
+    { angle: -0.68, t: 0.44, r: 0.092, sx: 1.22, sz: 0.84 },
+    { angle: 0.98, t: 0.42, r: 0.086, sx: 1.16, sz: 0.86 },
+    { angle: -0.10, t: 0.38, r: 0.072, sx: 1.14, sz: 0.88 },
+    { angle: 1.65, t: 0.64, r: 0.084, sx: 1.15, sz: 0.88 },
+    { angle: 2.38, t: 0.44, r: 0.096, sx: 1.18, sz: 0.86 },
+    { angle: 3.12, t: 0.64, r: 0.092, sx: 1.14, sz: 0.88 },
+    { angle: 3.88, t: 0.46, r: 0.088, sx: 1.16, sz: 0.86 },
+    { angle: 4.62, t: 0.66, r: 0.078, sx: 1.12, sz: 0.90 },
+    { angle: 5.32, t: 0.44, r: 0.088, sx: 1.18, sz: 0.86 },
+    { angle: 2.75, t: 0.78, r: 0.064, sx: 1.10, sz: 0.92 },
   ];
   for (let i = 0; i < spotSpecs.length; i++) {
     const sp = spotSpecs[i];
@@ -216,12 +219,14 @@ export function getAnatomicalRibbonDefs() {
     defs.push({
       id: `cap-spot-${i}`,
       kind: "lathe",
-      path: `M ${sp.r.toFixed(3)} 0.000 Q ${(sp.r * 0.62).toFixed(3)} 0.014 0.004 0.016`,
+      path: `M ${sp.r.toFixed(3)} 0.000 Q ${(sp.r * 0.64).toFixed(3)} 0.015 0.004 0.018`,
       width: 0.04,
-      thickness: 0.014,
+      thickness: 0.012,
       crossSection: "curved-shell",
-      segments: 5,
-      radialSegments: 20,
+      segments: 6,
+      radialSegments: 22,
+      radiusScaleX: sp.sx,
+      radiusScaleZ: sp.sz,
       material: "capSpot",
       parentSegment: "capAnchor",
       attachment: {
@@ -232,15 +237,15 @@ export function getAnatomicalRibbonDefs() {
     });
   }
 
-  // 36 sculpted warm-beige radial underside gills arching from head top out to the cap lip
+  // 44 sculpted 3D warm-beige radial underside gills arching from head crown out to the cap lip
   for (let i = 0; i < CAP_GILL_COUNT; i++) {
     const angle = (i / CAP_GILL_COUNT) * Math.PI * 2;
     defs.push({
       id: `cap-gill-${i}`,
       kind: "sweep",
-      path: "M 0.125 0.236 Q 0.305 0.286 0.462 0.214",
-      width: [0.016, 0.022, 0.014],
-      thickness: 0.024,
+      path: "M 0.150 0.212 Q 0.365 0.322 0.565 0.174",
+      width: [0.018, 0.028, 0.016],
+      thickness: 0.030,
       crossSection: "beveled",
       curvature: 0.08,
       depth: 0,
@@ -252,38 +257,38 @@ export function getAnatomicalRibbonDefs() {
   }
 
   // =========================================================================
-  // 2. SMOOTH WARM IVORY CHIBI HEAD & SUBTLE CUTE MOUTH (parent: 'head')
-  //    (2 large glossy 512px oval brown eyes are built as clean SphereGeometry domes below)
+  // 2. CHUBBY WIDE CHIBI PILLOW HEAD & TINY CUTE MOUTH (parent: 'head')
+  //    (2 GIANT glossy 512px oval eyes are built as clean SphereGeometry domes below)
   // =========================================================================
   defs.push(
     {
       id: "head-stem-shell",
       kind: "lathe",
-      path: "M 0.115 -0.02 C 0.175 0.02 0.180 0.16 0.145 0.27",
+      path: "M 0.112 -0.018 C 0.198 0.015 0.204 0.135 0.156 0.232",
       width: 0.06,
-      thickness: 0.036,
+      thickness: 0.032,
       crossSection: "curved-shell",
       curvature: 0.12,
       depth: 0,
-      segments: 14,
-      radialSegments: 36,
-      radiusScaleX: 1.05,
-      radiusScaleZ: 0.98,
-      material: "stemSkin",
+      segments: 16,
+      radialSegments: 40,
+      radiusScaleX: 1.07,
+      radiusScaleZ: 0.97,
+      material: "headFaceSkin",
       parentSegment: "head",
       attachment: { position: [0, 0, 0] },
     },
     {
       id: "face-smile",
       kind: "sweep",
-      path: "M -0.018 0.056 Q 0 0.048 0.018 0.056",
-      width: [0.004, 0.007, 0.004],
-      thickness: 0.008,
+      path: "M -0.010 0.046 Q 0 0.043 0.010 0.046",
+      width: [0.003, 0.0045, 0.003],
+      thickness: 0.005,
       crossSection: "beveled",
-      curvature: 0.08,
-      depth: 0.182,
-      depthProfile: [-0.003, 0.003, -0.003],
-      segments: 8,
+      curvature: 0.06,
+      depth: 0.200,
+      depthProfile: [-0.002, 0.002, -0.002],
+      segments: 6,
       material: "browCocoa",
       parentSegment: "head",
       attachment: { position: [0, 0, 0] },
@@ -291,15 +296,15 @@ export function getAnatomicalRibbonDefs() {
   );
 
   // =========================================================================
-  // 3. CLEAN NECK & TAPERED HEROIC CHIBI TORSO & PELVIS (NO FAT BARREL!)
+  // 3. CLEAN NECK & STOCKIER HEROIC CHIBI TORSO & PELVIS
   // =========================================================================
   defs.push(
     {
       id: "neck-stem-core",
       kind: "lathe",
-      path: "M 0.118 -0.02 Q 0.122 0.015 0.112 0.045",
+      path: "M 0.126 -0.02 Q 0.132 0.015 0.120 0.045",
       width: 0.04,
-      thickness: 0.020,
+      thickness: 0.022,
       crossSection: "curved-shell",
       segments: 5,
       radialSegments: 24,
@@ -310,7 +315,7 @@ export function getAnatomicalRibbonDefs() {
     {
       id: "torso-stem-shell",
       kind: "lathe",
-      path: "M 0.132 -0.02 C 0.136 0.06 0.172 0.18 0.156 0.29",
+      path: "M 0.148 -0.02 C 0.156 0.06 0.198 0.18 0.178 0.29",
       width: 0.06,
       thickness: 0.036,
       crossSection: "curved-shell",
@@ -318,8 +323,8 @@ export function getAnatomicalRibbonDefs() {
       depth: 0,
       segments: 14,
       radialSegments: 32,
-      radiusScaleX: 1.06,
-      radiusScaleZ: 0.90,
+      radiusScaleX: 1.08,
+      radiusScaleZ: 0.94,
       material: "stemSkin",
       parentSegment: "torso",
       attachment: { position: [0, 0, 0] },
@@ -327,7 +332,7 @@ export function getAnatomicalRibbonDefs() {
     {
       id: "pelvis-base-shell",
       kind: "lathe",
-      path: "M 0.012 -0.055 C 0.110 -0.050 0.148 -0.005 0.142 0.065",
+      path: "M 0.014 -0.058 C 0.126 -0.052 0.166 -0.005 0.158 0.066",
       width: 0.05,
       thickness: 0.032,
       crossSection: "curved-shell",
@@ -335,8 +340,8 @@ export function getAnatomicalRibbonDefs() {
       depth: 0,
       segments: 8,
       radialSegments: 28,
-      radiusScaleX: 1.05,
-      radiusScaleZ: 0.92,
+      radiusScaleX: 1.08,
+      radiusScaleZ: 0.94,
       material: "stemSoft",
       parentSegment: "pelvis",
       attachment: { position: [0, 0, 0] },
@@ -427,8 +432,8 @@ export function getAnatomicalRibbonDefs() {
       {
         id: `${side}-foot-sole`,
         kind: "sweep",
-        path: "M -0.055 -0.042 Q 0.028 -0.042 0.128 -0.042",
-        width: [0.088, 0.114, 0.094],
+        path: "M -0.058 -0.042 Q 0.032 -0.042 0.136 -0.042",
+        width: [0.102, 0.132, 0.110],
         thickness: 0.028,
         crossSection: "lenticular",
         curvature: 0.08,
@@ -442,11 +447,11 @@ export function getAnatomicalRibbonDefs() {
       {
         id: `${side}-foot-dome`,
         kind: "sweep",
-        path: "M -0.048 -0.010 C 0.02 0.016 0.085 -0.004 0.125 -0.036",
-        width: [0.082, 0.108, 0.080],
-        thickness: 0.036,
+        path: "M -0.052 -0.008 C 0.022 0.020 0.092 -0.002 0.132 -0.036",
+        width: [0.096, 0.126, 0.096],
+        thickness: 0.040,
         crossSection: "lenticular",
-        curvature: 0.24,
+        curvature: 0.26,
         depth: 0,
         plane: "yz",
         segments: 12,
@@ -508,8 +513,8 @@ export function createRibbonCharacterRig(THREE, materialLibrary, options = {}) {
   capAnchor.rotation.set(CAP_TILT_BACK_RAD, 0, 0);
   joints.head.add(capAnchor);
 
-  // Left arm (+X)
-  joints.leftShoulder.position.set(0.195, 0.24, 0.01);
+  // Left arm (+X) — wider heroic chibi shoulders
+  joints.leftShoulder.position.set(0.225, 0.24, 0.01);
   joints.torso.add(joints.leftShoulder);
   joints.leftElbow.position.set(0, -0.155, 0);
   joints.leftShoulder.add(joints.leftElbow);
@@ -517,7 +522,7 @@ export function createRibbonCharacterRig(THREE, materialLibrary, options = {}) {
   joints.leftElbow.add(joints.leftWrist);
 
   // Right arm (-X)
-  joints.rightShoulder.position.set(-0.195, 0.24, 0.01);
+  joints.rightShoulder.position.set(-0.225, 0.24, 0.01);
   joints.torso.add(joints.rightShoulder);
   joints.rightElbow.position.set(0, -0.155, 0);
   joints.rightShoulder.add(joints.rightElbow);
@@ -525,7 +530,7 @@ export function createRibbonCharacterRig(THREE, materialLibrary, options = {}) {
   joints.rightElbow.add(joints.rightWrist);
 
   // Left leg (+X): pelvis 0.36 - 0.01 - 0.16 - 0.14 = 0.05 -> sole bottom at y = 0.00!
-  joints.leftHip.position.set(0.092, -0.01, 0);
+  joints.leftHip.position.set(0.115, -0.01, 0);
   joints.pelvis.add(joints.leftHip);
   joints.leftKnee.position.set(0, -0.16, 0);
   joints.leftHip.add(joints.leftKnee);
@@ -533,7 +538,7 @@ export function createRibbonCharacterRig(THREE, materialLibrary, options = {}) {
   joints.leftKnee.add(joints.leftAnkle);
 
   // Right leg (-X)
-  joints.rightHip.position.set(-0.092, -0.01, 0);
+  joints.rightHip.position.set(-0.115, -0.01, 0);
   joints.pelvis.add(joints.rightHip);
   joints.rightKnee.position.set(0, -0.16, 0);
   joints.rightHip.add(joints.rightKnee);
@@ -553,8 +558,8 @@ export function createRibbonCharacterRig(THREE, materialLibrary, options = {}) {
   };
 
   addSocket("head", joints.head, [0, 0.22, 0]);
-  addSocket("face", joints.head, [0, 0.12, 0.18]);
-  addSocket("back", joints.torso, [0, 0.16, -0.17]);
+  addSocket("face", joints.head, [0, 0.105, 0.20]);
+  addSocket("back", joints.torso, [0, 0.16, -0.19]);
   addSocket("chest", joints.torso, [0, 0.13, 0]);
   addSocket("leftShoulder", joints.leftShoulder, [0.012, 0.015, 0]);
   addSocket("rightShoulder", joints.rightShoulder, [-0.012, 0.015, 0]);
@@ -609,11 +614,12 @@ export function createRibbonCharacterRig(THREE, materialLibrary, options = {}) {
     const sign = side === "left" ? 1 : -1;
     const eyeMesh = new THREE.Mesh(eyeGeo, eyeMat);
     eyeMesh.name = `eye_${side}`;
-    // Scale into large adorable oval eye dome matching Concept Art 1/2/3
-    eyeMesh.scale.set(0.044, 0.056, 0.024);
+    // Scale into GIANT glossy oval chibi eye dome hugging the cheek surface!
+    // Note: rotated -PI/2 around Y -> local X = world Z (depth), local Y = height, local Z = world X (width)
+    eyeMesh.scale.set(0.024, 0.054, 0.040);
     eyeMesh.position.set(sign * EYE_OFFSET_X, EYE_OFFSET_Y, EYE_OFFSET_Z);
-    // Rotate -PI/2 around Y so sphere UV center u=0.5 faces +Z forward!
-    eyeMesh.rotation.set(0, -Math.PI * 0.5 + sign * 0.22, 0);
+    // Rotate -PI/2 around Y so sphere UV center u=0.5 faces +Z forward, tangent to chubby cheek
+    eyeMesh.rotation.set(0, -Math.PI * 0.5 + sign * 0.40, 0);
     eyeMesh.castShadow = false;
     eyeMesh.receiveShadow = false;
     joints.head.add(eyeMesh);

@@ -879,13 +879,14 @@ const HAT_TIP_Y = 0.755;
 // Warm cream-beige underside dome: concave arch, highest in the middle, curving down to the brim edge.
 const HAT_UNDER_CTRL = [
   [0.0, 0.10],
-  [0.14, 0.085],
-  [0.28, 0.045],
-  [0.42, -0.015],
-  [0.54, -0.07],
-  [0.62, -0.105],
-  [0.665, -0.075],
-  [0.668, -0.03],
+  [0.10, 0.092],
+  [0.20, 0.022],
+  [0.34, -0.008],
+  [0.47, -0.053],
+  [0.575, -0.094],
+  [0.64, -0.086],
+  [0.668, -0.05],
+  [0.67, -0.024],
 ];
 
 function underY(r) {
@@ -1043,6 +1044,7 @@ export function buildMageWizardCap(arg1 = {}, arg2 = undefined) {
   // Warm cream-beige arched underside dome backing the gills (no purple showing through)
   const underProfile = catmullProfile(HAT_UNDER_CTRL, 5);
   const underGeo = revolveProfile(underProfile, { radialSegments: 96, deform: wave });
+  applyCurlToGeometry(underGeo);
   addMesh(sculpt, underGeo, M.gill, "mage_cap_underside");
 
   // 3D sculpted cream-beige radial gill blades following the arched underside dome
@@ -1057,8 +1059,8 @@ export function buildMageWizardCap(arg1 = {}, arg2 = undefined) {
     const positions = [];
     const uvs = [];
     const indices = [];
-    const depth = long ? 0.034 : 0.024;
-    const halfW = long ? 0.0075 : 0.006;
+    const depth = long ? 0.04 : 0.03;
+    const halfW = long ? 0.0105 : 0.0085;
     const tx = Math.cos(th), tz = -Math.sin(th);
     for (let sIdx = 0; sIdx <= segs; sIdx++) {
       const t = sIdx / segs;
@@ -1089,6 +1091,7 @@ export function buildMageWizardCap(arg1 = {}, arg2 = undefined) {
     gg.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
     gg.setIndex(indices);
     gg.computeVertexNormals();
+    applyCurlToGeometry(gg);
     addMesh(sculpt, gg, M.gill, `mage_cap_gill_${i}`);
   }
 
@@ -1200,7 +1203,7 @@ export function buildMageWizardCap(arg1 = {}, arg2 = undefined) {
     feather.rotation.y = featherTheta + 0.5;
     feather.rotation.z = 0.42 + layer * 0.16; // curve up and to the right (-X)
     feather.rotation.x = -0.12;
-    feather.scale.setScalar(layer ? 0.8 : 1.12);
+    feather.scale.setScalar(layer ? 0.95 : 1.32);
     sculpt.add(feather);
   }
 
@@ -1224,50 +1227,138 @@ export function buildMageCloak(arg1 = {}, arg2 = undefined, M = null) {
   const g = new THREE.Group();
   g.name = "mage_cloak";
   g.userData = { socket: "back", archetype: "arcaneSage" };
-  const thetaMax = 2.18; // opens at the front
+  // Smooth organic drape: begins tucked under the neck cowl / shoulder capelet (narrow, high),
+  // falls down the back and flares gracefully at the sides and hem. No flat rear shelf.
+  const thetaMax = 2.32; // opens toward the front
+  const topY = 0.235;
+  const hemY = -0.465;
+  const radiusAt = (th, v) => {
+    const rt = 0.175;
+    const rb = 0.43;
+    const ease = Math.pow(v, 0.82);
+    let r = lerp(rt, rb, ease);
+    const folds = Math.sin(th * 6.0 + 0.4) * 0.02 * Math.pow(v, 1.1) + Math.sin(th * 11.0 + 1.3) * 0.007 * v;
+    r += folds;
+    // sides flare open
+    const side = Math.abs(Math.sin(th));
+    r += side * 0.035 * Math.pow(v, 1.3);
+    const edge = smooth(1.85, thetaMax, Math.abs(th));
+    r += edge * 0.03 * v;
+    return r;
+  };
+  const cloakPoint = (th, v, extra = 0) => {
+    const y = lerp(topY, hemY, v) - 0.014 * Math.pow(v, 2.2) * Math.cos(th * 2.0) + 0.012 * Math.sin(th * 5.0) * Math.pow(v, 2.5);
+    const r = radiusAt(th, v) + extra;
+    const back = 0.5 - 0.5 * Math.cos(th + Math.PI) ; // 1 at back? compute below
+    const isBack = Math.max(0, Math.cos(th));
+    const sx = Math.sin(th) * r * 1.03;
+    // gentle backward flow, strongest mid-length, never a horizontal ledge
+    const sz = -Math.cos(th) * r * 0.95 - 0.01 - isBack * 0.035 * Math.sin(Math.PI * Math.min(1, v * 1.05));
+    return [sx, y, sz];
+  };
   const geo = drapedShell({
     thetaStart: -thetaMax,
     thetaEnd: thetaMax,
-    rows: 26,
-    cols: 72,
-    point: (th, v) => {
-      const topY = 0.10;
-      const hemY = -0.455;
-      const y = lerp(topY, hemY, v) - 0.012 * Math.pow(v, 3) * Math.cos(th);
-      const rt = 0.255;
-      const rb = 0.40;
-      const ease = v * v * (3 - 2 * v);
-      let r = lerp(rt, rb, 0.4 * v + 0.6 * ease);
-      const folds = Math.sin(th * 7.0) * 0.016 * Math.pow(v, 0.8) + Math.sin(th * 13.0 + 1.0) * 0.006 * v;
-      r += folds;
-      // front edges curl slightly outward
-      const edge = smooth(1.75, thetaMax, Math.abs(th));
-      r += edge * 0.02 * v;
-      const sx = Math.sin(th) * r * 1.02;
-      const sz = -Math.cos(th) * r * 0.92 - 0.055 - 0.02 * Math.sin(v * Math.PI);
-      return [sx, y, sz];
-    },
-    // map u so the back center (theta 0 -> u 0.5) lands on texture center
+    rows: 30,
+    cols: 80,
+    point: (th, v) => cloakPoint(th, v),
     uv: (u, v) => [u, 1 - v],
   });
   addMesh(g, geo, M.cloak, "mage_cloak_cloth");
-  // 3D antique gold hem trim band (wide) following the hem curve
+  // cloak inner lining: slightly inset copy so the open sides read as thick cloth, not a hollow box
+  const lining = drapedShell({
+    thetaStart: -thetaMax,
+    thetaEnd: thetaMax,
+    rows: 12,
+    cols: 60,
+    point: (th, v) => cloakPoint(th, v, -0.012),
+    uv: (u, v) => [u, 1 - v],
+  });
+  addMesh(g, lining, M.mantle, "mage_cloak_lining");
+
+  // Wide antique-gold hem trim (#c9963b)
   const trimGeo = drapedShell({
     thetaStart: -thetaMax,
     thetaEnd: thetaMax,
     rows: 2,
-    cols: 72,
+    cols: 80,
     point: (th, v) => {
-      const hemY = -0.455 - 0.012 * Math.cos(th);
-      const y = lerp(hemY + 0.05, hemY - 0.004, v);
-      const r = 0.406 + Math.sin(th * 7.0) * 0.016 + smooth(1.75, thetaMax, Math.abs(th)) * 0.02 + 0.004;
-      return [Math.sin(th) * r * 1.02, y, -Math.cos(th) * r * 0.92 - 0.055 - 0.02 * Math.sin(Math.PI)];
+      const p = cloakPoint(th, lerp(0.9, 1.0, v), 0.005);
+      const hem = cloakPoint(th, 1.0, 0.005);
+      p[1] = lerp(hem[1] + 0.058, hem[1] - 0.004, v);
+      return p;
     },
   });
   addMesh(g, trimGeo, M.gold, "mage_cloak_hem_trim");
+  // thin gold line above the wide hem
+  const lineGeo = drapedShell({
+    thetaStart: -thetaMax,
+    thetaEnd: thetaMax,
+    rows: 1,
+    cols: 80,
+    point: (th, v) => {
+      const p = cloakPoint(th, 0.86, 0.005);
+      p[1] += v * 0.007;
+      return p;
+    },
+  });
+  addMesh(g, lineGeo, M.gold, "mage_cloak_hem_line");
+
+  // Pointed gold-filigree back banner / tabard centred on the rear (theta 0 = back)
+  const tabHalf = 0.34;
+  const tabTop = 0.17;
+  const tabLen = 0.56;
+  const tabPoint = (u, v, extra = 0) => {
+    const th = lerp(-tabHalf, tabHalf, u) * (1 - 0.55 * smooth(0.6, 1.0, v)); // taper toward the point
+    const tipDrop = 0.12 * (1 - Math.abs(u - 0.5) * 2); // centre hangs lowest -> pointed
+    const y = tabTop - v * tabLen - tipDrop * smooth(0.7, 1.0, v);
+    const vv = clamp((tabTop - y - topY * 0) / (topY - hemY) + topY / (topY - hemY) - topY / (topY - hemY), 0, 1);
+    const base = cloakPoint(th, clamp((topY - y) / (topY - hemY), 0, 1), 0.012 + extra);
+    base[1] = y;
+    // slight outward sway at the tip
+    base[2] -= 0.015 * v * v;
+    return base;
+  };
+  const tabard = drapedShell({
+    thetaStart: 0,
+    thetaEnd: 1,
+    rows: 20,
+    cols: 14,
+    point: (u, v) => tabPoint(u, v),
+    uv: (u, v) => [u, 1 - v],
+  });
+  addMesh(g, tabard, M.cloak, "mage_cloak_back_tabard");
+  // gold filigree border: two side edges + pointed bottom
+  for (const s of [0, 1]) {
+    const pts = [];
+    for (let i = 0; i <= 12; i++) pts.push(tabPoint(s, i / 12, 0.004));
+    addMesh(g, tubeBetween(pts, 0.007, { tubularSegments: 16, radialSegments: 6 }).geo, M.gold, "mage_tabard_side_" + s);
+  }
+  {
+    const pts = [];
+    for (let i = 0; i <= 14; i++) pts.push(tabPoint(i / 14, 1.0, 0.004));
+    addMesh(g, tubeBetween(pts, 0.008, { tubularSegments: 18, radialSegments: 6 }).geo, M.gold, "mage_tabard_bottom");
+  }
+  // centre filigree spine + curls + diamond finial
+  {
+    const pts = [];
+    for (let i = 0; i <= 10; i++) pts.push(tabPoint(0.5, 0.08 + (i / 10) * 0.72, 0.006));
+    addMesh(g, tubeBetween(pts, 0.0045, { tubularSegments: 12, radialSegments: 5 }).geo, M.gold, "mage_tabard_spine");
+    for (const s of [-1, 1]) {
+      const pts2 = [];
+      for (let i = 0; i <= 8; i++) {
+        const t = i / 8;
+        pts2.push(tabPoint(0.5 + s * (0.05 + 0.22 * Math.sin(t * Math.PI * 0.8)), 0.55 + t * 0.22, 0.006));
+      }
+      addMesh(g, tubeBetween(pts2, 0.0038, { tubularSegments: 12, radialSegments: 5 }).geo, M.gold, "mage_tabard_curl_" + s);
+    }
+    const dia = addMesh(g, new THREE.OctahedronGeometry(0.02, 0), M.gold, "mage_tabard_diamond");
+    const dp = tabPoint(0.5, 0.06, 0.008);
+    dia.position.set(dp[0], dp[1], dp[2]);
+    dia.scale.set(0.8, 1.2, 0.35);
+  }
   return markShadows(g);
 }
-
 /**
  * Wrapped purple neck cowl + round gold sunburst collar clasp + short shoulder capelet.
  * Local space = socket "chest" (torso + (0, 0.14, 0); torso world y = 0.32).
@@ -1353,7 +1444,7 @@ export function buildMageMantle(arg1 = {}, arg2 = undefined, M = null) {
   center.scale.z = 0.6;
   center.position.z = 0.009;
   clasp.add(center);
-  clasp.position.set(0, 0.225, 0.222);
+  clasp.visible = false; // replaced by the robes' collar clasp (mantle is shifted/scaled by the wiring)
   clasp.rotation.x = -0.15;
   markShadows(clasp);
   g.add(clasp);
@@ -1372,8 +1463,10 @@ export function buildMageRobes(arg1 = {}, arg2 = undefined, M = null) {
   const g = new THREE.Group();
   g.name = "mage_robes";
   g.userData = { socket: "chest", archetype: "arcaneSage" };
+  M.vest.side = THREE.DoubleSide;
+  M.cream.side = THREE.DoubleSide;
 
-  // Cream undertunic covering the torso (slightly larger than torso shell ~0.25 radius)
+  // Cream undershirt body (base layer under the purple coat)
   const tunicProfile = catmullProfile([
     [0.20, -0.20],
     [0.262, -0.17],
@@ -1384,83 +1477,172 @@ export function buildMageRobes(arg1 = {}, arg2 = undefined, M = null) {
   ], 4);
   addMesh(g, revolveProfile(tunicProfile, { radialSegments: 48, scaleX: 1.02, scaleZ: 0.97 }), M.cream, "mage_cream_undertunic");
 
-  // Cream center robe panel / tabard running down the front to the knees
-  const panel = drapedShell({
-    thetaStart: -0.42,
-    thetaEnd: 0.42,
-    rows: 8,
-    cols: 10,
-    point: (th, v) => {
-      const y = lerp(-0.12, -0.37, v);
-      const r = lerp(0.262, 0.29, v);
-      // theta here measured from front
-      return [Math.sin(th) * r, y + 0.01 * Math.cos(th * 6) * v, Math.cos(th) * r * 0.96];
-    },
-  });
-  addMesh(g, panel, M.cream, "mage_cream_center_panel");
+  // Narrow cream V-neck undershirt panel on the chest
+  const vNeck = new THREE.Shape();
+  vNeck.moveTo(-0.075, 0.175);
+  vNeck.lineTo(0.075, 0.175);
+  vNeck.lineTo(0.05, 0.05);
+  vNeck.lineTo(0.0, -0.035);
+  vNeck.lineTo(-0.05, 0.05);
+  vNeck.closePath();
+  const vGeo = new THREE.ShapeGeometry(vNeck, 6);
+  {
+    const pos = vGeo.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i);
+      pos.setZ(i, Math.sqrt(Math.max(0.0, 0.29 * 0.29 - x * x)) * 0.98 + 0.004);
+    }
+    vGeo.computeVertexNormals();
+  }
+  addMesh(g, vGeo, M.cream, "mage_cream_vneck");
 
-  // Purple vest over the tunic, open at the front showing the cream panel
-  const vestProfile = catmullProfile([
-    [0.215, -0.165],
-    [0.278, -0.15],
-    [0.286, -0.05],
-    [0.282, 0.06],
-    [0.25, 0.15],
-    [0.19, 0.185],
+  // Layered royal-purple open vest / coat: front opening is a V that frames the cream undershirt
+  const vestProf = catmullProfile([
+    [0.212, -0.17],
+    [0.28, -0.155],
+    [0.29, -0.05],
+    [0.286, 0.06],
+    [0.252, 0.15],
+    [0.19, 0.188],
   ], 4);
-  // Open vest shell: sweep from the left edge of the front opening, around the back, to the right edge.
-  const vestProf = catmullProfile(vestProfile, 4);
-  const openHalf = (y) => lerp(0.52, 0.40, clamp((0.17 - y) / 0.325, 0, 1));
-  const vestGeo = drapedShell({
-    thetaStart: 0,
-    thetaEnd: 1,
-    rows: vestProf.length - 1,
-    cols: 64,
-    point: (tt, vv) => {
-      const [r, y] = vestProf[Math.round(vv * (vestProf.length - 1))];
-      const a0 = openHalf(y);
-      const a = lerp(a0, TAU - a0, tt); // front gap centred on +Z
-      return [Math.sin(a) * r * 1.02, y, Math.cos(a) * r * 0.97];
-    },
+  const openHalf = (y) => {
+    // wide at the collar, narrowing to a V at the lower chest
+    const t = clamp((0.18 - y) / 0.22, 0, 1);
+    return lerp(0.62, 0.10, Math.pow(t, 0.85));
+  };
+  const coatR = (y) => {
+    let r = 0.29;
+    for (let i = 0; i < vestProf.length - 1; i++) {
+      const a = vestProf[i], b = vestProf[i + 1];
+      if (y >= Math.min(a[1], b[1]) && y <= Math.max(a[1], b[1])) { r = lerp(a[0], b[0], (y - a[1]) / ((b[1] - a[1]) || 1)); break; }
+    }
+    return r + 0.006;
+  };
+  const coatPoint = (tt, y, extra = 0) => {
+    const a0 = openHalf(y);
+    const a = lerp(a0, TAU - a0, tt);
+    const r = coatR(y) + extra;
+    return [Math.sin(a) * r * 1.02, y, Math.cos(a) * r * 0.97];
+  };
+  const coat = drapedShell({
+    thetaStart: 0, thetaEnd: 1, rows: 18, cols: 72,
+    point: (tt, vv) => coatPoint(tt, lerp(0.185, -0.165, vv)),
     uv: (u, v) => [u * 2, v],
   });
-  M.vest.side = THREE.DoubleSide;
-  addMesh(g, vestGeo, M.vest, "mage_purple_vest");
-  // gold trim along vest opening edges
+  addMesh(g, coat, M.vest, "mage_purple_open_coat");
+  // second lapel layer: folded-back coat lapels along the V opening
+  for (const s of [-1, 1]) {
+    const lapel = drapedShell({
+      thetaStart: 0, thetaEnd: 1, rows: 12, cols: 4,
+      point: (u, vv) => {
+        const y = lerp(0.18, -0.03, vv);
+        const a0 = openHalf(y);
+        const w = lerp(0.34, 0.16, vv);
+        const a = s * lerp(a0 - 0.02, a0 + w, u);
+        const r = coatR(y) + 0.012 + 0.006 * Math.sin(u * Math.PI);
+        return [Math.sin(a) * r * 1.02, y, Math.cos(a) * r * 0.97];
+      },
+    });
+    addMesh(g, lapel, M.mantle, "mage_coat_lapel_" + (s > 0 ? "l" : "r"));
+  }
+  // gold trim along the V opening edges
   for (const s of [-1, 1]) {
     const pts = [];
-    for (let i = 0; i <= 8; i++) {
-      const t = i / 8;
-      const y = lerp(0.17, -0.155, t);
-      const a = s * lerp(0.52, 0.40, t);
-      const r = 0.292;
+    for (let i = 0; i <= 10; i++) {
+      const y = lerp(0.18, -0.165, i / 10);
+      const a = s * openHalf(y);
+      const r = coatR(y) + 0.004;
       pts.push([Math.sin(a) * r * 1.02, y, Math.cos(a) * r * 0.97]);
     }
-    addMesh(g, tubeBetween(pts, 0.006, { tubularSegments: 12, radialSegments: 6 }).geo, M.gold, `mage_vest_trim_${s > 0 ? "l" : "r"}`);
+    addMesh(g, tubeBetween(pts, 0.006, { tubularSegments: 14, radialSegments: 6 }).geo, M.gold, "mage_coat_trim_" + (s > 0 ? "l" : "r"));
+  }
+  // coat hem gold line
+  {
+    const pts = [];
+    for (let i = 0; i <= 40; i++) pts.push(coatPoint(i / 40, -0.16, 0.003));
+    addMesh(g, tubeBetween(pts, 0.005, { tubularSegments: 48, radialSegments: 5 }).geo, M.gold, "mage_coat_hem_trim");
   }
 
-  // Diagonal leather strap across the chest (character left shoulder -> right hip)
+  // Lower robe skirt below the coat: purple, slightly flared, down to the knees
+  const skirtProf = [[0.285, -0.15], [0.30, -0.24], [0.325, -0.34], [0.345, -0.40]];
+  const skirt = revolveProfile(catmullProfile(skirtProf, 4), { radialSegments: 56, scaleX: 1.03, scaleZ: 0.98,
+    deform: (r, y, th) => ({ r: r * (1 + 0.025 * Math.sin(th * 8.0) * clamp((-0.15 - y) / 0.25, 0, 1)) }) });
+  addMesh(g, skirt, M.vest, "mage_robe_skirt");
+
+  // Split cream front robe panels with purple trim and gold/purple arcane embroidery near the hem
+  for (const s of [-1, 1]) {
+    const a0 = s * 0.07, a1 = s * 0.62;
+    const panelPoint = (u, v, extra = 0) => {
+      const a = lerp(a0, a1, u);
+      const y = lerp(-0.15, -0.40, v) + 0.006 * Math.sin(u * Math.PI * 2) * v;
+      const r = lerp(0.292, 0.352, v) + extra;
+      return [Math.sin(a) * r * 1.03, y, Math.cos(a) * r * 0.98];
+    };
+    const panel = drapedShell({ thetaStart: 0, thetaEnd: 1, rows: 8, cols: 8, point: (u, v) => panelPoint(u, v) });
+    addMesh(g, panel, M.cream, "mage_front_robe_panel_" + (s > 0 ? "l" : "r"));
+    // purple trim border around the panel
+    const border = [];
+    for (let i = 0; i <= 6; i++) border.push(panelPoint(0, i / 6, 0.004));
+    for (let i = 1; i <= 6; i++) border.push(panelPoint(i / 6, 1, 0.004));
+    for (let i = 5; i >= 0; i--) border.push(panelPoint(1, i / 6, 0.004));
+    addMesh(g, tubeBetween(border, 0.007, { tubularSegments: 28, radialSegments: 5 }).geo, M.vest, "mage_front_panel_trim_" + (s > 0 ? "l" : "r"));
+    // arcane embroidery: small gold diamond + purple/gold swirls near the hem
+    const e = panelPoint(0.5, 0.72, 0.008);
+    const dia = addMesh(g, new THREE.OctahedronGeometry(0.016, 0), M.gold, "mage_panel_embroidery_diamond_" + s);
+    dia.position.set(e[0], e[1], e[2]);
+    dia.scale.set(0.8, 1.25, 0.3);
+    dia.lookAt(e[0] * 3, e[1], e[2] * 3);
+    for (const q of [-1, 1]) {
+      const sw = [];
+      for (let i = 0; i <= 6; i++) {
+        const t = i / 6;
+        sw.push(panelPoint(0.5 + q * (0.08 + 0.25 * t), 0.66 + 0.1 * Math.sin(t * Math.PI), 0.007));
+      }
+      addMesh(g, tubeBetween(sw, 0.0035, { tubularSegments: 10, radialSegments: 4 }).geo, q > 0 ? M.gold : M.vest, "mage_panel_embroidery_swirl_" + s + "_" + q);
+    }
+  }
+
+  // Gold sunburst collar clasp at the top of the cream V-neck
+  {
+    const clasp = new THREE.Group();
+    clasp.name = "mage_sunburst_collar_clasp";
+    const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.012, 28), M.gold);
+    disc.rotation.x = Math.PI / 2;
+    clasp.add(disc);
+    for (let k = 0; k < 12; k++) {
+      const a = (k / 12) * TAU;
+      const ray = new THREE.Mesh(new THREE.ConeGeometry(0.006, k % 2 ? 0.014 : 0.024, 5), M.gold);
+      const rr = 0.03 + (k % 2 ? 0.007 : 0.012);
+      ray.position.set(Math.cos(a) * rr, Math.sin(a) * rr, 0);
+      ray.rotation.z = a - Math.PI / 2;
+      clasp.add(ray);
+    }
+    const center = new THREE.Mesh(new THREE.OctahedronGeometry(0.014, 0), M.amethyst);
+    center.scale.z = 0.6;
+    center.position.z = 0.009;
+    clasp.add(center);
+    clasp.position.set(0, 0.105, 0.275);
+    clasp.scale.setScalar(1.2);
+    clasp.rotation.x = -0.2;
+    markShadows(clasp);
+    g.add(clasp);
+  }
+
+  // Diagonal brown leather chest strap (character left shoulder -> right hip) with brass ring
   const strapPts = [];
   for (let i = 0; i <= 12; i++) {
     const t = i / 12;
-    const a = lerp(0.95, -0.75, t); // from front-left toward front-right
+    const a = lerp(0.95, -0.55, t);
     const y = lerp(0.17, -0.15, t);
-    const r = 0.296;
+    const r = coatR(y) + 0.02;
     strapPts.push([Math.sin(a) * r * 1.02, y, Math.cos(a) * r * 0.97]);
   }
-  const strap = tubeBetween(strapPts, 0.012, { tubularSegments: 16, radialSegments: 6 });
-  const strapMesh = addMesh(g, strap.geo, M.leatherBrown, "mage_diagonal_strap");
-  strapMesh.scale.set(1, 1, 1);
-  // flatten strap: scale tube cross-section by building a ribbon instead
-  g.remove(strapMesh);
-  addMesh(g, ribbonAlong(strapPts, 0.034, 0.008), M.leatherBrown, "mage_diagonal_strap");
-  // small brass strap buckle
-  const bk = addMesh(g, new THREE.TorusGeometry(0.017, 0.004, 6, 16), M.brass, "mage_strap_buckle");
-  bk.position.set(...strapPts[5]);
-  bk.position.z += 0.006;
+  addMesh(g, ribbonAlong(strapPts, 0.036, 0.009), M.leatherBrown, "mage_diagonal_strap");
+  const bk = addMesh(g, new THREE.TorusGeometry(0.019, 0.0045, 6, 18), M.brass, "mage_strap_brass_ring");
+  bk.position.set(...strapPts[6]);
+  bk.position.z += 0.008;
   return markShadows(g);
 }
-
 function ribbonAlong(pts, width, thick) {
   const positions = [];
   const uvs = [];
@@ -1523,38 +1705,117 @@ export function buildMageBelt(arg1 = {}, arg2 = undefined, M = null) {
   const g = new THREE.Group();
   g.name = "mage_belt";
   g.userData = { socket: "waist", archetype: "arcaneSage" };
+
+  // Dark plum / charcoal trousers covering the legs (waist socket world y ~0.32; boot cuffs ~0.12)
+  const trouserMat = M.plum;
+  const hips = revolveProfile(
+    catmullProfile([[0.20, 0.06], [0.262, 0.03], [0.272, -0.05], [0.26, -0.12], [0.22, -0.15]], 3),
+    { radialSegments: 40, scaleX: 1.02, scaleZ: 0.97 },
+  );
+  addMesh(g, hips, trouserMat, "mage_trousers_hips");
+  for (const s of [1, -1]) {
+    const leg = revolveProfile(
+      catmullProfile([[0.07, -0.02], [0.112, -0.06], [0.116, -0.14], [0.108, -0.22], [0.10, -0.27], [0.07, -0.275]], 3),
+      { radialSegments: 28 },
+    );
+    addMesh(g, leg, trouserMat, "mage_trouser_leg_" + (s > 0 ? "l" : "r"), [s * 0.105, 0, 0.005]);
+  }
+
+  // Chunky dark-brown leather belt
   const beltGeo = revolveProfile(
-    catmullProfile([[0.245, -0.034], [0.268, -0.03], [0.272, 0.0], [0.268, 0.03], [0.245, 0.034]], 3),
+    catmullProfile([[0.25, -0.052], [0.282, -0.046], [0.29, -0.02], [0.29, 0.02], [0.282, 0.046], [0.25, 0.052]], 3),
     { radialSegments: 56, scaleX: 1.02, scaleZ: 0.97 },
   );
-  addMesh(g, beltGeo, M.leatherBrown, "mage_belt_band");
+  addMesh(g, beltGeo, M.leather, "mage_belt_band");
+  for (const yy of [-0.036, 0.036]) {
+    const tg = new THREE.TorusGeometry(0.291, 0.004, 6, 56);
+    tg.rotateX(Math.PI / 2);
+    const m = addMesh(g, tg, M.leatherBrown, "mage_belt_edge_" + yy);
+    m.position.y = yy;
+    m.scale.set(1.02, 1, 0.97);
+  }
 
+  // Large gold-framed amethyst centre buckle
   const buckle = new THREE.Group();
   buckle.name = "mage_belt_amethyst_buckle";
-  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.040, 0.010, 10, 32), M.gold);
-  buckle.add(ring);
-  const gem = buildFacetedGem(0.033, M.amethyst, "mage_belt_gem");
-  gem.position.z = 0.006;
+  const frame = new THREE.Mesh(new THREE.TorusGeometry(0.058, 0.014, 12, 36), M.gold);
+  buckle.add(frame);
+  const outer = new THREE.Mesh(new THREE.TorusGeometry(0.074, 0.004, 8, 36), M.gold);
+  outer.position.z = -0.004;
+  buckle.add(outer);
+  const back = new THREE.Mesh(new THREE.CylinderGeometry(0.056, 0.056, 0.01, 28), M.brass);
+  back.rotation.x = Math.PI / 2;
+  back.position.z = -0.003;
+  buckle.add(back);
+  const gem = buildFacetedGem(0.05, M.amethyst, "mage_belt_gem");
+  gem.position.z = 0.008;
   buckle.add(gem);
-  buckle.position.set(0, 0.0, 0.272);
+  for (let k = 0; k < 6; k++) {
+    const a = (k / 6) * TAU;
+    const pr = new THREE.Mesh(new THREE.SphereGeometry(0.006, 8, 6), M.gold);
+    pr.position.set(Math.cos(a) * 0.07, Math.sin(a) * 0.07, 0.004);
+    buckle.add(pr);
+  }
+  buckle.position.set(0, 0.0, 0.285);
   markShadows(buckle);
   g.add(buckle);
 
+  // Two prominent 3D boxy brown leather hip satchels with folded flaps, stitching and brass clasps
   for (const s of [1, -1]) {
     const pouch = new THREE.Group();
-    pouch.name = `mage_hip_pouch_${s > 0 ? "left" : "right"}`;
-    const body = new THREE.Mesh(new THREE.SphereGeometry(0.052, 18, 14), M.leather);
-    body.scale.set(1.0, 1.15, 0.62);
+    pouch.name = "mage_hip_satchel_" + (s > 0 ? "left" : "right");
+    const W = 0.15, H = 0.145, D = 0.09;
+    const body = new THREE.Mesh(new THREE.BoxGeometry(W, H, D, 2, 2, 2), M.leatherBrown);
+    body.name = "mage_satchel_body";
+    // round the box corners slightly
+    {
+      const pos = body.geometry.attributes.position;
+      for (let i = 0; i < pos.count; i++) {
+        const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+        const k = 0.94;
+        const ex = Math.abs(x) > W * 0.45 ? k : 1, ey = Math.abs(y) > H * 0.45 ? k : 1;
+        pos.setXYZ(i, x * (ey), y * (ex), z);
+      }
+      body.geometry.computeVertexNormals();
+    }
     pouch.add(body);
-    const flap = new THREE.Mesh(new THREE.SphereGeometry(0.054, 18, 10, 0, TAU, 0, Math.PI * 0.5), M.leatherBrown);
-    flap.scale.set(1.02, 0.9, 0.68);
-    flap.position.y = 0.012;
+    // folded top flap draping over the front
+    const flap = new THREE.Mesh(new THREE.BoxGeometry(W + 0.008, 0.07, 0.012), M.leather);
+    flap.position.set(0, H / 2 - 0.032, D / 2 + 0.006);
+    flap.rotation.x = 0.06;
     pouch.add(flap);
-    const stud = new THREE.Mesh(new THREE.SphereGeometry(0.009, 10, 8), M.brass);
-    stud.position.set(0, -0.012, 0.036);
-    pouch.add(stud);
-    pouch.position.set(s * 0.235, -0.045, 0.13);
-    pouch.rotation.y = s * 0.55;
+    const flapTop = new THREE.Mesh(new THREE.BoxGeometry(W + 0.008, 0.014, D + 0.012), M.leather);
+    flapTop.position.set(0, H / 2 + 0.004, 0);
+    pouch.add(flapTop);
+    // flap rounded bottom lip
+    const lip = new THREE.Mesh(new THREE.CylinderGeometry(0.007, 0.007, W + 0.008, 8), M.leather);
+    lip.rotation.z = Math.PI / 2;
+    lip.position.set(0, H / 2 - 0.066, D / 2 + 0.008);
+    pouch.add(lip);
+    // brass clasp strap + buckle on the flap
+    const strap = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.075, 0.006), M.leather);
+    strap.position.set(0, H / 2 - 0.04, D / 2 + 0.014);
+    pouch.add(strap);
+    const clasp = new THREE.Mesh(new THREE.TorusGeometry(0.012, 0.0032, 6, 4), M.brass);
+    clasp.rotation.z = Math.PI / 4;
+    clasp.position.set(0, H / 2 - 0.07, D / 2 + 0.016);
+    pouch.add(clasp);
+    // stitching lines along body edges
+    for (const sx of [-1, 1]) {
+      const st = new THREE.Mesh(new THREE.BoxGeometry(0.003, H - 0.02, 0.003), M.leather);
+      st.position.set(sx * (W / 2 - 0.011), -0.006, D / 2 + 0.001);
+      pouch.add(st);
+    }
+    const stB = new THREE.Mesh(new THREE.BoxGeometry(W - 0.022, 0.003, 0.003), M.leather);
+    stB.position.set(0, -H / 2 + 0.011, D / 2 + 0.001);
+    pouch.add(stB);
+    // belt loop
+    const loop = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.07, 0.012), M.leather);
+    loop.position.set(0, H / 2 + 0.02, -D / 2 + 0.004);
+    pouch.add(loop);
+    pouch.position.set(s * 0.265, -0.085, 0.135);
+    pouch.rotation.y = s * 1.05;
+    pouch.rotation.z = s * -0.04;
     markShadows(pouch);
     g.add(pouch);
   }
@@ -1572,11 +1833,12 @@ export function buildMageSleeve(side = "left", arg1 = {}, arg2 = undefined, M = 
   g.userData = { socket, archetype: "arcaneSage" };
   // forearm socket at elbow + (0,-0.072,0); elbow is 0.155 below shoulder. Wrist is 0.063 below socket.
   const sleeveProfile = catmullProfile([
-    [0.052, 0.10],
-    [0.082, 0.08],
-    [0.086, -0.01],
-    [0.078, -0.06],
-    [0.070, -0.075],
+    [0.056, 0.115],
+    [0.098, 0.085],
+    [0.108, 0.03],
+    [0.104, -0.02],
+    [0.086, -0.06],
+    [0.072, -0.075],
   ], 4);
   addMesh(g, revolveProfile(sleeveProfile, { radialSegments: 28 }), M.cream, `mage_cream_sleeve_${side}`);
   const gauntletProfile = catmullProfile([
@@ -1659,10 +1921,10 @@ export function buildMageStaff(arg1 = {}, arg2 = undefined, M = null) {
     [0.008, -0.27, -0.01],
     [-0.004, -0.14, 0.004],
     [0.0, 0.0, 0.0],
-    [-0.03, 0.22, 0.04],
-    [-0.08, 0.44, 0.15],
-    [-0.13, 0.64, 0.32],
-    [-0.18, 0.80, 0.50],
+    [-0.05, 0.22, 0.05],
+    [-0.13, 0.44, 0.17],
+    [-0.22, 0.64, 0.35],
+    [-0.31, 0.80, 0.53],
   ];
   const shaft = tubeBetween(shaftPts, 0.02, {
     tubularSegments: 64,
@@ -1695,7 +1957,7 @@ export function buildMageStaff(arg1 = {}, arg2 = undefined, M = null) {
   // staff crown is carried in `head` offset to the shaft tip (-0.18, 0, +0.50) to stand clear in front.
   const head = new THREE.Group();
   head.name = "mage_staff_crown";
-  head.position.set(-0.18, 0, 0.50);
+  head.position.set(-0.31, 0, 0.53);
   g.add(head);
   const orbY = 1.02;
   const branchDefs = [
