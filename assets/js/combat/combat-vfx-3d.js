@@ -605,6 +605,10 @@ export class CombatVFX3D {
     this.vfxEnabled = options.vfxEnabled !== false;
     this.groundPlaneTilt = Number(options.groundPlaneTilt) || 0;
     this.arenaMode = Boolean(options.arenaMode);
+    // Playback speed multiplier for ONLY the 3D VFX simulation (effects, shaders,
+    // particles, lights, trails, mood). 1 = authored speed (Combat Lab default).
+    const ts = Number(options.vfxTimeScale);
+    this.vfxTimeScale = Number.isFinite(ts) && ts > 0 ? ts : 1;
     this.maxTotalLightIntensity = Number(options.maxTotalLightIntensity) > 0
       ? Number(options.maxTotalLightIntensity)
       : (this.arenaMode ? 13.5 : Infinity);
@@ -1927,6 +1931,28 @@ export class CombatVFX3D {
   // ============================================================================
   update(dt) {
     if (!this.vfxEnabled) return;
+    const scale = this.vfxTimeScale;
+    if (!(scale > 0) || scale === 1) {
+      this._advance(dt);
+      return;
+    }
+    // Fast-forward by simulating scale normal frames' worth of VFX time, split into
+    // sub-steps no larger than one authored frame step. This keeps the per-step dt clamp,
+    // particle drag (applied once per step) and shader progression identical to playing
+    // the effect back at scale-x, without skipping peak frames on large steps.
+    const baseDt = Math.min(0.05, Math.max(0.001, dt));
+    let remaining = baseDt * scale;
+    const stepDt = Math.min(baseDt, 0.05);
+    let guard = 0;
+    while (remaining > 1e-9 && guard < 64) {
+      const chunk = Math.min(stepDt, remaining);
+      this._advance(chunk);
+      remaining -= chunk;
+      guard += 1;
+    }
+  }
+
+  _advance(dt) {
     const clampedDt = Math.min(0.05, Math.max(0.001, dt));
     this.time += clampedDt;
 
