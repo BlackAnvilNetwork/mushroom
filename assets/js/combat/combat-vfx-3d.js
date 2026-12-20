@@ -785,7 +785,7 @@ export class CombatVFX3D {
     const pal = getPalette(opts.element || "physical");
     const cA = opts.color || pal.primary;
     const cB = opts.colorB || pal.secondary;
-    const boost = opts.boost ?? pal.boost;
+    const boost = (opts.boost ?? pal.boost) * (this.arenaMode ? 0.7 : 1.0);
     for (let i = 0; i < count; i++) {
       if (this.particles.length >= this.maxParticles) break;
       const theta = Math.random() * Math.PI * 2;
@@ -820,7 +820,26 @@ export class CombatVFX3D {
     }
   }
 
+  // Battle Arena only: pull HDR emissive gain down so stacked additive layers keep their
+  // saturated palette colors (gold, crimson, emerald, violet, cyan) instead of clipping to white.
+  _tuneArenaHdrGain(obj) {
+    if (!this.arenaMode || !obj) return;
+    const gain = 0.7;
+    obj.traverse((o) => {
+      const mats = Array.isArray(o.material) ? o.material : (o.material ? [o.material] : []);
+      for (const m of mats) {
+        if (!m || m.userData.__arenaHdrTuned) continue;
+        m.userData.__arenaHdrTuned = true;
+        if (m.uniforms?.uBoost) m.uniforms.uBoost.value *= gain;
+        if (m.isMeshBasicMaterial && m.color && Math.max(m.color.r, m.color.g, m.color.b) > 1.0) {
+          m.color.multiplyScalar(gain);
+        }
+      }
+    });
+  }
+
   _addEffect(obj, duration, onUpdate, meta = null) {
+    this._tuneArenaHdrGain(obj);
     this.root.add(obj);
     const fx = { obj, age: 0, duration: Math.max(0.05, duration), onUpdate, ...(meta || {}) };
     this.effects.push(fx);
@@ -1866,6 +1885,7 @@ export class CombatVFX3D {
             tr.mesh.geometry?.dispose();
           }
           tr.mesh = new THREE.Mesh(buildRibbonGeometry(THREE, tr.points, tr.width), tr.mat);
+          this._tuneArenaHdrGain(tr.mesh);
           this.root.add(tr.mesh);
         }
       }
