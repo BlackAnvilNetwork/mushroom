@@ -12,6 +12,7 @@ import { renderDeltaBar, renderGdeltPulseSvg, renderRegimeGaugeSvg, renderSparkl
 import { mountSignalMarketStrip } from "./prediction-markets-ui.js";
 import { mountMarketRegimeScene } from "./three-visuals.js";
 import { renderAttentionArenaSection } from "./arena-3d.js";
+import { renderRibbonRigStageSection } from "./ribbon-rig-stage.js";
 import { fmtAge, fmtPct, fmtUsd } from "./util.js";
 
 function el(tag, attrs = {}, children = []) {
@@ -176,6 +177,7 @@ export function renderObservatoryHero({
       });
     }, { passive: true });
     wrap.append(arenaSection);
+    wrap.append(renderRibbonRigStageSection());
   }
 
   // =========================================================================
