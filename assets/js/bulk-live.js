@@ -110,6 +110,40 @@ function quakePlaces(title) {
     .filter((p) => !/^m\s*\d/i.test(p) && !/\bof\b/i.test(p) && isCleanToken(p));
 }
 
+function storyQueriesFromDigest(digest, signals) {
+  const clusters = digest?.analysis?.clusters || [];
+  const queries = [];
+  for (const cluster of clusters) {
+    const label = String(cluster?.label || "");
+    if (!label || /[?]/.test(label) || /\b(best|bundles|how to|here's)\b/i.test(label)) continue;
+    const skip = new Set(["commerce", "congress", "files", "bill", "house", "senate", "chief", "stock", "states"]);
+    const names = extractCleanEntities(label).filter((name) => !name.split(/\s+/).every((word) => skip.has(word.toLowerCase())));
+    const phrase = uniq(names, 3).join(" ");
+    if (phrase && isCleanToken(phrase.split(" ")[0])) queries.push(phrase);
+  }
+  if (!queries.length) {
+    const titles = (signals || [])
+      .filter((signal) => /rss|news/i.test(signal.sourceId || "") && signal.title)
+      .slice(0, 40)
+      .map((signal) => uniq(extractCleanEntities(signal.title), 3).join(" "))
+      .filter(Boolean);
+    queries.push(...titles.slice(0, 2));
+  }
+  return uniq(queries, 4);
+}
+
+function titleMatchesQuery(title, query) {
+  const terms = String(query || "")
+    .toLowerCase()
+    .split(/\s+/)
+    .filter((term) => term.length >= 4 && !STOP_AND_VERBS.has(term));
+  if (!terms.length) return true;
+  const hay = String(title || "").toLowerCase();
+  const hits = terms.filter((term) => hay.includes(term)).length;
+  if (terms.length === 1) return hits === 1;
+  return hits >= 2;
+}
+
 function extractCleanEntities(text) {
   const out = [];
   const raw = String(text || "");
@@ -198,14 +232,15 @@ export function extractBulkContext(digest, signals = []) {
     6,
   );
 
-  const query = preferQuery(placeList, topicList, entityList);
+  const storyQueries = storyQueriesFromDigest(digest, signals);
+  const query = storyQueries[0] || preferQuery(placeList, topicList, entityList);
 
   const pills = uniq(
     [
+      ...storyQueries,
       query,
-      ...placeList.slice(0, 3),
-      ...topicList.slice(0, 3),
-      ...entityList.slice(0, 3),
+      ...placeList.slice(0, 2).map((place) => place + " earthquake"),
+      ...entityList.slice(0, 2),
     ].filter(Boolean),
     8,
   );
@@ -265,10 +300,17 @@ function urlHostAndSlug(url) {
       .replace(/[-_]+/g, " ")
       .replace(/\s+/g, " ")
       .trim();
-    return { host, slug: slug.length >= 10 ? clip(slug, 78) : "" };
+    const fullSlug = slug.length >= 10 ? slug : "";
+    return { host, slug: fullSlug ? clip(fullSlug, 110) : "", fullSlug };
   } catch {
-    return { host: "", slug: "" };
+    return { host: "", slug: "", fullSlug: "" };
   }
+}
+
+function humanizeArticleSlug(slug) {
+  const text = String(slug || "").replace(/\s+/g, " ").trim();
+  if (!text) return "";
+  return text.replace(/\b([a-z])/g, (letter) => letter.toUpperCase());
 }
 
 function fmtUsdCompact(value) {
@@ -311,7 +353,7 @@ function fromSignals(signals, sourceIds, limit = 6, { topic = "", filterFn = nul
     return score;
   };
   const rows = signals
-    .filter((s) => set.has(s.sourceId) && (!filterFn || filterFn(s)))
+    .filter((s) => set.has(s.sourceId) && (!filterFn || filterFn(s)) && (!topicTokens.length || scoreTopic(s) > 0))
     .sort((a, b) => {
       return scoreTopic(b) - scoreTopic(a) || Date.parse(b.timestamp || 0) - Date.parse(a.timestamp || 0) || (b.score || 0) - (a.score || 0);
     });
@@ -362,27 +404,52 @@ async function getText(url, { timeout = 12000 } = {}) {
   }
 }
 
+const ARXIV_SNAPSHOTS = [
+  "news_arxiv_cs_lg",
+  "news_arxiv_cs_cl",
+  "news_arxiv_cs_cv",
+  "arxiv_cs_ai",
+  "arxiv_cs_lg",
+  "arxiv_rss_ai",
+  "arxiv_rss_physics",
+  "arxiv_api_cs_cl",
+];
+
+let arxivCache = null;
+
+async function loadArxivSnapshotSignals() {
+  if (arxivCache) return arxivCache;
+  const packs = await Promise.all(ARXIV_SNAPSHOTS.map((id) => getJson("./data/snapshots/" + id + ".json").catch(() => null)));
+  const rows = [];
+  let updated = "";
+  for (const pack of packs) {
+    if (!pack) continue;
+    if (pack.generated_at && pack.generated_at > updated) updated = pack.generated_at;
+    for (const signal of pack.signals || []) rows.push(signal);
+  }
+  arxivCache = { rows, updated };
+  return arxivCache;
+}
+
 /** Clean & format arXiv RSS/seed hits with clear arXiv ID badge and stripped RSS boilerplate. */
 function formatArxivHits(signals, sourceIds, topic, limit = 7) {
   const set = new Set(sourceIds);
-  const tokens = String(topic || "")
-    .toLowerCase()
-    .split(/\s+/)
-    .filter((w) => w.length >= 3);
-
   const ranked = signals
-    .filter((s) => set.has(s.sourceId))
+    .filter((s) => !sourceIds.length || set.has(s.sourceId) || String(s.sourceId || "").includes("arxiv"))
     .map((s) => {
-      const hay = ((s.title || "") + " " + (s.summary || "") + " " + (s.soundByte || "")).toLowerCase();
-      let rel = 0;
-      for (const t of tokens) if (hay.includes(t)) rel += 1;
+      const hay = (s.title || "") + " " + (s.summary || "") + " " + (s.soundByte || "");
+      const rel = titleMatchesQuery(hay, topic) ? 1 : 0;
       return { s, rel };
     })
     .sort((a, b) => b.rel - a.rel || Date.parse(b.s.timestamp || 0) - Date.parse(a.s.timestamp || 0));
 
+  const matched = ranked.filter((row) => row.rel > 0);
+  const chosen = matched.length ? matched : ranked;
+  const badge = matched.length ? "Snapshot match" : "Latest snapshot";
+
   const seen = new Set();
   const out = [];
-  for (const { s } of ranked) {
+  for (const { s } of chosen) {
     const rawBody = stripHtml(s.summary || s.soundByte || "");
     const idMatch = rawBody.match(/arXiv:(\d{4}\.\d{4,5}(?:v\d+)?)/i) || String(s.url || "").match(/\/abs\/(\d{4}\.\d{4,5}(?:v\d+)?)/i);
     const arxivId = idMatch ? "arXiv:" + idMatch[1] : "";
@@ -413,80 +480,69 @@ function formatArxivHits(signals, sourceIds, topic, limit = 7) {
         why: cleanAbstract || "Recent arXiv preprint in RSS snapshot.",
         meta: (arxivId ? arxivId + " · " : "") + catLabel + " · " + dateStr + " · RSS snapshot",
         source: s.sourceId,
-        badge: arxivId || "RSS snapshot",
+        badge: matched.length ? badge : arxivId || badge,
       }),
     );
     if (out.length >= limit) break;
   }
-  return out;
+  return { hits: out, matched: matched.length > 0 };
 }
 
-/** Deduplicate & enrich GDELT rows, filtering entertainment false positives and explaining URL/domain matches. */
+/** Deduplicate GDELT rows and keep only events whose title or source article matches the topic. */
 function formatGdeltHits(signals, ctx, limit = 7) {
-  const queryTokens = String(ctx.query || "")
-    .toLowerCase()
-    .split(/\s+/)
-    .filter((w) => w.length >= 3);
-
   const candidates = signals.filter((s) => s.sourceId === "gdelt_events_15m" && !GDELT_NOISE_URL.test(s.url || ""));
   const byUrl = new Map();
-  const seenTitle = new Set();
 
   for (const s of candidates) {
     const urlKey = canonicalUrlKey(s.url || s.title);
-    const titleKey = normalizeTitleKey(s.title);
-    if (!urlKey && !titleKey) continue;
+    if (!urlKey) continue;
     const articles = Number(s.metrics?.articles || s.metrics?.mentions || 1);
     const existing = byUrl.get(urlKey);
     if (existing) {
       existing.articles += articles;
       continue;
     }
-    if (seenTitle.has(titleKey)) continue;
-    seenTitle.add(titleKey);
 
-    const { host, slug } = urlHostAndSlug(s.url || "");
-    const titleHay = ((s.title || "") + " " + (s.geo?.country || "")).toLowerCase();
-    const urlHay = (host + " " + slug).toLowerCase();
-    const matchedInTitle = queryTokens.filter((t) => titleHay.includes(t));
-    const matchedInUrl = queryTokens.filter((t) => !matchedInTitle.includes(t) && urlHay.includes(t));
+    const { host, slug, fullSlug } = urlHostAndSlug(s.url || "");
+    const titleHay = (s.title || "") + " " + (s.geo?.country || "");
+    const articleHay = (fullSlug || slug || "").replace(/\s+/g, " ");
+    const titleMatch = titleMatchesQuery(titleHay, ctx.query);
+    const articleMatch = titleMatchesQuery(articleHay, ctx.query);
+    if (!titleMatch && !articleMatch) continue;
 
     byUrl.set(urlKey, {
       s,
       articles,
       host,
-      slug,
-      matchedInTitle,
-      matchedInUrl,
-      rel: matchedInTitle.length * 2 + matchedInUrl.length,
+      slug: fullSlug || slug,
+      titleMatch,
+      articleMatch,
     });
   }
 
   const sorted = [...byUrl.values()].sort(
     (a, b) =>
-      b.rel - a.rel ||
+      Number(b.titleMatch) - Number(a.titleMatch) ||
       b.articles - a.articles ||
       Math.abs(Number(b.s.metrics?.goldstein || 0)) - Math.abs(Number(a.s.metrics?.goldstein || 0)),
   );
 
-  return sorted.slice(0, limit).map(({ s, articles, host, slug, matchedInUrl }) => {
+  return sorted.slice(0, limit).map(({ s, articles, host, slug, titleMatch }) => {
     const goldstein = s.metrics?.goldstein != null ? "Goldstein " + Number(s.metrics.goldstein).toFixed(1) : "";
     const vol = articles + (articles === 1 ? " article" : " articles");
-    const matchNote = matchedInUrl.length
-      ? "Matched “" + matchedInUrl.join(", ") + "” via URL (" + host + ")"
-      : slug
-        ? "Story (" + host + "): “" + slug + "”"
-        : host
-          ? "Source domain: " + host
-          : "";
-    const whyParts = [matchNote, goldstein, vol].filter(Boolean);
+    const articleTitle = humanizeArticleSlug(slug);
+    const title = titleMatch || !articleTitle ? s.title : articleTitle;
+    const matchNote = titleMatch
+      ? "Event text matches “" + ctx.query + "”"
+      : "Article matches “" + ctx.query + "” · GDELT event: " + s.title;
+    const whyParts = [matchNote, host, goldstein, vol].filter(Boolean);
     return hit({
-      title: s.title,
+      title,
       url: s.url,
       why: whyParts.join(" · "),
       meta: "GDELT 15m" + (s.timestamp ? " · " + fmtUtcTime(s.timestamp) : ""),
       source: "gdelt_events_15m",
-      badge: host || "GDELT",
+      badge: titleMatch ? "Topic match" : "Article match",
     });
   });
 }
@@ -625,33 +681,10 @@ export const BULK_DESKS = [
     endpoint: "https://data.gdeltproject.org/gdeltv2/lastupdate.txt",
     sourceIds: ["gdelt_events_15m", "gdelt_lastupdate", "gdelt_masterfilelist"],
     act(ctx) {
-      if (ctx.places[0]) return "Events involving " + ctx.places[0] + " in this 15-minute window — deduplicated by story URL with domain match notes.";
-      return "Hottest geopolitical events in this GDELT window — deduplicated by story URL with domain match notes.";
+      return "GDELT events in this 15-minute window that match “" + ctx.query + "”. Unrelated events stay hidden.";
     },
     async live(ctx, signals) {
-      const fromLive = formatGdeltHits(signals, ctx, 7);
-      if (fromLive.length) return fromLive;
-      try {
-        const text = await getText("https://data.gdeltproject.org/gdeltv2/lastupdate.txt");
-        return text
-          .trim()
-          .split("\n")
-          .slice(0, 3)
-          .map((line) => {
-            const parts = line.trim().split(/\s+/);
-            const url = parts[2] || parts[0];
-            return hit({
-              title: "New GDELT file " + String(url).split("/").pop(),
-              url,
-              why: ctx.window ? "Window " + ctx.window + " — pull this zip for the current slice" : "Fresh 15-minute export ready to parse",
-              meta: "lastupdate.txt",
-              source: "gdelt_lastupdate",
-              badge: "15m export",
-            });
-          });
-      } catch (error) {
-        return [hit({ title: "GDELT live list unavailable", why: error.message, url: "./data/windows/current.json" })];
-      }
+      return formatGdeltHits(signals, ctx, 7);
     },
   },
   {
@@ -697,11 +730,12 @@ export const BULK_DESKS = [
               badge: work.publication_year ? String(work.publication_year) : "Work",
             }),
           );
-          if (rows.length >= 7) break;
+          if (rows.length >= 12) break;
         }
-        return rows.length ? rows : fallback;
+        const matched = rows.filter((row) => titleMatchesQuery(row.title, ctx.query)).slice(0, 7);
+        return matched.length ? matched : fallback.filter((row) => titleMatchesQuery(row.title, ctx.query));
       } catch {
-        return fallback;
+        return fallback.filter((row) => titleMatchesQuery(row.title, ctx.query));
       }
     },
   },
@@ -751,11 +785,12 @@ export const BULK_DESKS = [
               badge: yr ? String(yr) : "DOI",
             }),
           );
-          if (rows.length >= 7) break;
+          if (rows.length >= 12) break;
         }
-        return rows.length ? rows : fallback;
+        const matched = rows.filter((row) => titleMatchesQuery(row.title, ctx.query)).slice(0, 7);
+        return matched.length ? matched : fallback.filter((row) => titleMatchesQuery(row.title, ctx.query));
       } catch {
-        return fallback;
+        return fallback.filter((row) => titleMatchesQuery(row.title, ctx.query));
       }
     },
   },
@@ -767,10 +802,37 @@ export const BULK_DESKS = [
     mode: "Live + Seed",
     endpoint: "https://wikimedia.org/api/rest_v1/metrics/pageviews/top/en.wikipedia/all-access/",
     sourceIds: ["wiki_top_pageviews", "wiki_featured", "wiki_current_events"],
-    act() {
-      return "Top real encyclopedia articles by reader attention — Special/Portal/Main Page namespaces filtered out.";
+    act(ctx) {
+      return "Topic search for “" + ctx.query + "”, shown separately from the global top-read baseline.";
     },
-    async live(_ctx, signals) {
+    async live(ctx, signals) {
+      const topicHits = [];
+      const attempts = [ctx.query, String(ctx.query || "").split(/\s+/).slice(0, 2).join(" ")].filter(Boolean);
+      for (const attempt of [...new Set(attempts)]) {
+        try {
+          const json = await getJson(
+            "https://en.wikipedia.org/w/api.php?action=opensearch&search=" + encodeURIComponent(attempt) + "&limit=5&namespace=0&format=json&origin=*",
+          );
+          const titles = json?.[1] || [];
+          const urls = json?.[3] || [];
+          titles.forEach((title, index) => {
+            if (!titleMatchesQuery(title, ctx.query) && !titleMatchesQuery(title, attempt)) return;
+            topicHits.push(
+              hit({
+                title,
+                url: urls[index] || "https://en.wikipedia.org/wiki/" + encodeURIComponent(String(title).replace(/ /g, "_")),
+                why: "Topic search · " + attempt,
+                meta: "Topic search",
+                source: "wiki_search",
+                badge: "Topic search",
+              }),
+            );
+          });
+          if (topicHits.length) break;
+        } catch {
+          /* try the shorter phrase, then the baseline */
+        }
+      }
       const fromLive = signals
         .filter((s) => this.sourceIds.includes(s.sourceId) && !WIKI_BLOCKED_TITLE.test(String(s.title || "").trim()))
         .sort((a, b) => Number(b.metrics?.views || 0) - Number(a.metrics?.views || 0));
@@ -789,14 +851,23 @@ export const BULK_DESKS = [
             title,
             url: s.url,
             why: viewsText + (dateStr ? " · " + dateStr : ""),
-            meta: s.metrics?.rank ? "rank #" + s.metrics.rank + " · Wikipedia top views" : s.source,
+            meta: s.metrics?.rank ? "rank #" + s.metrics.rank + " · global top-read baseline" : "Global top-read · " + s.source,
             source: s.sourceId,
-            badge: s.metrics?.rank ? "#" + s.metrics.rank : "Wiki",
+            badge: "Global top-read",
           }),
         );
         if (cleaned.length >= 7) break;
       }
-      if (cleaned.length) return cleaned;
+      const merged = [];
+      const seenMerged = new Set();
+      for (const row of [...topicHits, ...cleaned]) {
+        const key = normalizeTitleKey(row.title);
+        if (!key || seenMerged.has(key)) continue;
+        seenMerged.add(key);
+        merged.push(row);
+        if (merged.length >= 7) break;
+      }
+      if (merged.length) return merged;
 
       try {
         const day = new Date(Date.now() - 36 * 3600 * 1000);
@@ -814,9 +885,9 @@ export const BULK_DESKS = [
               title: a.article.replace(/_/g, " "),
               url: "https://en.wikipedia.org/wiki/" + encodeURIComponent(a.article),
               why: fmtViewsCompact(a.views) + " on " + y + "-" + m + "-" + d,
-              meta: "rank #" + a.rank,
+              meta: "rank #" + a.rank + " · global top-read baseline",
               source: "wiki_top_pageviews",
-              badge: "#" + a.rank,
+              badge: "Global top-read",
             }),
           );
       } catch {
@@ -941,10 +1012,14 @@ export const BULK_DESKS = [
       "arxiv_rss_physics",
     ],
     act(ctx) {
-      return "Newest preprints ranked for “" + ctx.query + "” · served from daily arXiv RSS snapshot (clean IDs & abstracts).";
+      return "Snapshot-backed arXiv rows for “" + ctx.query + "”. The browser does not call export.arxiv.org.";
     },
     async live(ctx, signals) {
-      return formatArxivHits(signals, this.sourceIds, ctx.query, 7);
+      const snap = await loadArxivSnapshotSignals();
+      const pool = [...(signals || []), ...(snap.rows || [])];
+      const formatted = formatArxivHits(pool, this.sourceIds, ctx.query, 7);
+      formatted.hits.arxivMatched = formatted.matched;
+      return formatted.hits;
     },
   },
   {
@@ -1061,14 +1136,23 @@ export async function loadBulkDesk(desk, ctx, signals) {
   try {
     const hits = await desk.live(ctx, signals);
     const list = hits || [];
+    let action = desk.act(ctx);
+    if (desk.id === "arxiv") {
+      action = list.arxivMatched
+        ? "Snapshot-backed. export.arxiv.org blocks browser requests, so these rows are committed snapshot preprints whose text matches “" + ctx.query + "”."
+        : "Snapshot-backed. No committed preprint matches “" + ctx.query + "”. The rows below are the newest snapshot, not a live topic search. Use the arXiv search link for the live query.";
+    }
     return {
       id: desk.id,
       name: desk.name,
       cadence: desk.cadence,
       archive: desk.archive,
       mode: desk.mode || "Live API",
-      endpoint: desk.endpoint,
-      action: desk.act(ctx),
+      endpoint:
+        desk.id === "arxiv"
+          ? "https://arxiv.org/search/?query=" + encodeURIComponent(ctx.query) + "&searchtype=all&source=header"
+          : desk.endpoint,
+      action,
       query: ctx.query,
       hits: list,
       hitCount: list.length,
@@ -1162,7 +1246,7 @@ function renderDeskHitsIntoCard(card, desk) {
   list.replaceChildren();
   if (!desk.hits?.length) {
     list.appendChild(
-      domEl("li", { class: "muted" }, desk.error ? "No live hits (" + desk.error + ")" : "No live hits for this query."),
+      domEl("li", { class: "muted" }, desk.error ? "No live hits (" + desk.error + ")" : "No rows match this topic."),
     );
   } else {
     for (const row of desk.hits.slice(0, 7)) {
@@ -1287,6 +1371,131 @@ function enhanceBulkView(root) {
       }
     }
   }
+
+  if (!hero.querySelector(".bulk-query-form")) {
+    const form = domEl("form", { class: "bulk-query-form" }, [
+      domEl("input", {
+        type: "search",
+        class: "bulk-query-input",
+        placeholder: "Type a topic and re-query",
+        "aria-label": "Custom deep archive query",
+      }),
+      domEl("button", { type: "submit" }, "Re-query"),
+    ]);
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      const input = form.querySelector("input");
+      const value = String(input?.value || "").trim();
+      input?.blur();
+      if (value) applyQueryPill(value, hero, grid);
+    });
+    const bar = hero.querySelector(".bulk-pill-bar");
+    if (bar) bar.insertAdjacentElement("afterend", form);
+    else hero.appendChild(form);
+  }
+
+  const view = hero.closest(".view") || root;
+  if (!view.querySelector("#bulk-catalog")) renderBulkCatalog(view);
+}
+
+let bulkIndexPromise = null;
+
+function loadBulkIndex() {
+  if (!bulkIndexPromise) {
+    bulkIndexPromise = fetch("./data/bulk-index.json")
+      .then((response) => (response.ok ? response.json() : null))
+      .catch(() => null);
+  }
+  return bulkIndexPromise;
+}
+
+function fmtRecordCount(value) {
+  const number = Number(value);
+  if (!Number.isFinite(number) || number <= 0) return "";
+  if (number >= 1e9) return (number / 1e9).toFixed(1) + "B";
+  if (number >= 1e6) return (number / 1e6).toFixed(1) + "M";
+  if (number >= 1e3) return (number / 1e3).toFixed(1) + "k";
+  return number.toLocaleString("en-US");
+}
+
+function renderBulkCatalog(view) {
+  const section = domEl("section", { class: "panel bulk-catalog", id: "bulk-catalog" }, [
+    domEl("h2", {}, "Bulk dataset catalog"),
+    domEl("p", { class: "muted" }, "Loading the committed bulk catalog…"),
+  ]);
+  view.appendChild(section);
+  loadBulkIndex().then((index) => {
+    if (!section.isConnected) return;
+    const datasets = index?.datasets || [];
+    section.replaceChildren(
+      domEl("h2", {}, "Bulk dataset catalog"),
+      domEl(
+        "p",
+        { class: "muted" },
+        datasets.length
+          ? datasets.length + " corpora" + (index.generated_at ? " · catalog " + fmtUtcTime(index.generated_at) : "") + ". Search by name, unit, or query hint."
+          : "Bulk catalog could not be loaded.",
+      ),
+    );
+    if (!datasets.length) return;
+    const input = domEl("input", {
+      type: "search",
+      class: "bulk-catalog-search",
+      placeholder: "Search corpora, units, or query hints",
+      "aria-label": "Search the bulk dataset catalog",
+    });
+    const meta = domEl("p", { class: "muted bulk-catalog-count" }, datasets.length + " shown");
+    const list = domEl("div", { class: "bulk-catalog-list" });
+    for (const dataset of datasets) {
+      const count = fmtRecordCount(dataset.estimated_records);
+      const blob = [dataset.name, dataset.unit, dataset.cadence, dataset.agent_query_hint, dataset.estimate, dataset.measured]
+        .filter(Boolean)
+        .join(" ")
+        .toLowerCase();
+      list.appendChild(
+        domEl("article", { class: "bulk-catalog-row", "data-blob": blob }, [
+          domEl("header", {}, [
+            domEl("a", { href: dataset.url, target: "_blank", rel: "noreferrer" }, dataset.name || dataset.url),
+            domEl("b", {}, count ? count + " " + (dataset.unit || "records") : "linked"),
+          ]),
+          domEl("p", {}, [dataset.cadence, dataset.access].filter(Boolean).join(" · ")),
+          dataset.agent_query_hint ? domEl("small", {}, dataset.agent_query_hint) : null,
+        ]),
+      );
+    }
+    input.addEventListener("input", () => {
+      const query = input.value.trim().toLowerCase();
+      let shown = 0;
+      for (const row of list.children) {
+        const ok = !query || (row.dataset.blob || "").includes(query);
+        row.hidden = !ok;
+        if (ok) shown += 1;
+      }
+      meta.textContent = shown + " of " + datasets.length + " shown";
+    });
+    section.append(input, meta, list);
+    const matchers = {
+      "GDELT 2.0 events": /gdelt 2\.0/i,
+      "OpenAlex works": /^openalex works$/i,
+      "Crossref works": /^crossref works$/i,
+      "English Wikipedia attention": /^english wikipedia$/i,
+      "GitHub repositories": /^github repositories$/i,
+      "SEC EDGAR filings": /^sec edgar bulk$/i,
+      "GLEIF legal entities": /^gleif/i,
+      "arXiv preprints": /^arxiv$/i,
+      "ClinicalTrials.gov": /^clinicaltrials/i,
+      "CelesTrak / Starlink": /celestrak starlink/i,
+      "Treasury / ECB / World Bank": /debt to the penny/i,
+    };
+    for (const card of document.querySelectorAll(".bulk-now")) {
+      const title = card.querySelector("h2")?.textContent || "";
+      const re = matchers[title];
+      const dataset = re ? datasets.find((row) => re.test(row.name || "")) : null;
+      const count = fmtRecordCount(dataset?.estimated_records);
+      const badge = card.querySelector(".bulk-badge-corpus");
+      if (badge && count) badge.textContent = count + " " + (dataset.unit || "records") + " · " + badge.textContent;
+    }
+  });
 }
 
 let _bulkObserverStarted = false;
