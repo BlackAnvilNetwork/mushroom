@@ -19,6 +19,18 @@ import {
   createRibbonCharacterInstance,
 } from "./ribbon-engine/index.js";
 
+// Step 1 — Camera & Presentation Tunable Constants
+const MIN_VERTICAL_CLEARANCE = 0.10;    // >=10% top AND bottom margin -> NDC y in [-0.80, +0.80]
+const MIN_HORIZONTAL_CLEARANCE = 0.05;  // >=5% left AND right margin  -> NDC x in [-0.90, +0.90]
+const CAMERA_FIT_ITERATIONS = 16;
+const CAMERA_FIT_MIN_DIST = 1.4;
+const CAMERA_FIT_MAX_DIST = 9.0;
+const CAMERA_FIT_SAFETY_MARGIN = 1.02;  // 2% buffer for idle breathing & subtle halo bob
+const PLATFORM_RADIUS = 1.35;           // soft radial-feathered ground plane (zero visible edge at canvas boundary)
+const PLATFORM_FADE_INNER = 0.22;
+const PLATFORM_FADE_OUTER = 0.94;
+const PLATFORM_MAX_OPACITY = 0.52;
+
 const CAMERA_PRESETS = {
   front: { yaw: 0, pitch: 0.08, dist: 2.75, targetY: 0.72, label: "Front" },
   side: { yaw: Math.PI * 0.5, pitch: 0.08, dist: 2.75, targetY: 0.72, label: "Side" },
@@ -134,30 +146,42 @@ function mountRibbonRigCanvas(canvasHost, onStateTick) {
     return m;
   }
 
-  // Mossy-stone turntable pedestal
+  // Softly radial-feathered shadow-receiving ground plane (no hard disc edge touching canvas boundary)
   const floorGroup = new THREE.Group();
-  const discGeom = new THREE.CylinderGeometry(1.45, 1.56, 0.08, 48);
+  const platformAlphaCanvas = document.createElement("canvas");
+  platformAlphaCanvas.width = 256;
+  platformAlphaCanvas.height = 256;
+  const pCtx = platformAlphaCanvas.getContext("2d");
+  const pGrad = pCtx.createRadialGradient(
+    128,
+    128,
+    128 * PLATFORM_FADE_INNER,
+    128,
+    128,
+    128 * PLATFORM_FADE_OUTER,
+  );
+  pGrad.addColorStop(0, "rgb(255,255,255)");
+  pGrad.addColorStop(0.58, "rgb(140,140,140)");
+  pGrad.addColorStop(1, "rgb(0,0,0)");
+  pCtx.fillStyle = pGrad;
+  pCtx.fillRect(0, 0, 256, 256);
+  const platformAlphaTex = new THREE.CanvasTexture(platformAlphaCanvas);
+
+  const discGeom = new THREE.PlaneGeometry(PLATFORM_RADIUS * 2, PLATFORM_RADIUS * 2);
+  discGeom.rotateX(-Math.PI * 0.5);
   const discMat = new THREE.MeshStandardMaterial({
-    color: isLightTheme() ? 0xd9d2be : 0x1b3026,
-    roughness: 0.84,
-    metalness: 0.06,
+    color: isLightTheme() ? 0xd9d2be : 0x1e352b,
+    roughness: 0.90,
+    metalness: 0.0,
+    alphaMap: platformAlphaTex,
+    transparent: true,
+    opacity: PLATFORM_MAX_OPACITY,
+    depthWrite: false,
   });
   const disc = new THREE.Mesh(discGeom, discMat);
-  disc.position.y = -0.04;
+  disc.position.y = 0;
   disc.receiveShadow = true;
   floorGroup.add(disc);
-
-  const ringGeom = new THREE.RingGeometry(1.37, 1.43, 64);
-  ringGeom.rotateX(-Math.PI * 0.5);
-  const ringMat = new THREE.MeshBasicMaterial({
-    color: isLightTheme() ? 0x2f7556 : 0x67f2b8,
-    transparent: true,
-    opacity: 0.42,
-    side: THREE.DoubleSide,
-  });
-  const floorRing = new THREE.Mesh(ringGeom, ringMat);
-  floorRing.position.y = 0.003;
-  floorGroup.add(floorRing);
   scene.add(floorGroup);
 
   const sharedMaterials = createMaterialLibrary(THREE);
@@ -201,14 +225,14 @@ function mountRibbonRigCanvas(canvasHost, onStateTick) {
       scene.add(rightBuddy.root);
 
       extraInstances = [leftBuddy, rightBuddy];
-      camState.targetDist = 4.25;
+      fitCameraToCharacter(true);
     } else if (!wantExtra && extraInstances.length > 0) {
       for (const inst of extraInstances) {
         scene.remove(inst.root);
         inst.dispose();
       }
       extraInstances = [];
-      camState.targetDist = 2.82;
+      fitCameraToCharacter(true);
     }
   }
 
@@ -228,15 +252,184 @@ function mountRibbonRigCanvas(canvasHost, onStateTick) {
     lastY: 0,
   };
 
+  // Reusable scratch objects for zero-GC projected screen-space bounds calculation
+  const _projMat = new THREE.Matrix4();
+  const _vLocal = new THREE.Vector3();
+  const _vWorld = new THREE.Vector3();
+  const _vNdc = new THREE.Vector3();
+  const _fitCam = new THREE.PerspectiveCamera(camera.fov, camera.aspect, camera.near, camera.far);
+
+  function collectSubjectWorldPoints() {
+    const roots = [primary.root, ...extraInstances.map((i) => i.root)];
+    const pts = [];
+    for (let r = 0; r < roots.length; r++) {
+      roots[r].updateMatrixWorld(true);
+      roots[r].traverse((obj) => {
+        if (!obj.visible || !obj.isMesh || obj.name === "contactShadow") return;
+        const posAttr = obj.geometry?.attributes?.position;
+        if (!posAttr) return;
+        const mw = obj.matrixWorld;
+        const count = posAttr.count;
+        // Stride only if a single mesh has an extreme vertex count; our character meshes are ~200-1200 verts each
+        const step = count > 2000 ? Math.ceil(count / 1000) : 1;
+        for (let i = 0; i < count; i += step) {
+          _vLocal.fromBufferAttribute(posAttr, i).applyMatrix4(mw);
+          pts.push(_vLocal.x, _vLocal.y, _vLocal.z);
+        }
+      });
+    }
+    return pts;
+  }
+
+  function projectPointsForView(pts, yaw, pitch, dist, targetX, targetY, targetZ) {
+    _fitCam.fov = camera.fov;
+    _fitCam.aspect = camera.aspect;
+    _fitCam.near = camera.near;
+    _fitCam.far = camera.far;
+    _fitCam.updateProjectionMatrix();
+
+    const cosP = Math.cos(pitch);
+    _fitCam.position.set(
+      targetX + Math.sin(yaw) * cosP * dist,
+      targetY + Math.sin(pitch) * dist,
+      targetZ + Math.cos(yaw) * cosP * dist,
+    );
+    _fitCam.lookAt(targetX, targetY, targetZ);
+    _fitCam.updateMatrixWorld(true);
+    _projMat.multiplyMatrices(_fitCam.projectionMatrix, _fitCam.matrixWorldInverse);
+
+    let minX = Infinity;
+    let maxX = -Infinity;
+    let minY = Infinity;
+    let maxY = -Infinity;
+    for (let i = 0; i < pts.length; i += 3) {
+      _vNdc.set(pts[i], pts[i + 1], pts[i + 2]).applyMatrix4(_projMat);
+      if (_vNdc.x < minX) minX = _vNdc.x;
+      if (_vNdc.x > maxX) maxX = _vNdc.x;
+      if (_vNdc.y < minY) minY = _vNdc.y;
+      if (_vNdc.y > maxY) maxY = _vNdc.y;
+    }
+    return {
+      minX,
+      maxX,
+      minY,
+      maxY,
+      topClearancePct: ((1 - maxY) * 0.5) * 100,
+      bottomClearancePct: ((minY + 1) * 0.5) * 100,
+      leftClearancePct: ((minX + 1) * 0.5) * 100,
+      rightClearancePct: ((1 - maxX) * 0.5) * 100,
+      distance: dist,
+      targetY,
+    };
+  }
+
+  function getProjectedBounds() {
+    applyCamera();
+    const pts = collectSubjectWorldPoints();
+    return projectPointsForView(
+      pts,
+      camState.yaw,
+      camState.pitch,
+      camState.dist,
+      camState.targetX,
+      camState.targetY,
+      camState.targetZ,
+    );
+  }
+
+  function fitCameraToCharacter(immediate = false) {
+    const pts = collectSubjectWorldPoints();
+    if (pts.length === 0) return;
+
+    // 1. Compute exact vertical & horizontal world midpoint for centered framing
+    let minWY = Infinity;
+    let maxWY = -Infinity;
+    let minWX = Infinity;
+    let maxWX = -Infinity;
+    for (let i = 0; i < pts.length; i += 3) {
+      const wx = pts[i];
+      const wy = pts[i + 1];
+      if (wx < minWX) minWX = wx;
+      if (wx > maxWX) maxWX = wx;
+      if (wy < minWY) minWY = wy;
+      if (wy > maxWY) maxWY = wy;
+    }
+
+    const targetX = extraInstances.length ? (minWX + maxWX) * 0.5 : 0;
+    let targetY = (minWY + maxWY) * 0.5;
+    const targetZ = 0;
+
+    const maxNdcY = 1 - 2 * MIN_VERTICAL_CLEARANCE;     // +0.80
+    const maxNdcX = 1 - 2 * MIN_HORIZONTAL_CLEARANCE;   // +0.90
+
+    // Evaluate across all 4 canonical views so character scale stays consistent across Front, Side, Rear & 3/4!
+    const canonicalViews = [
+      CAMERA_PRESETS.front,
+      CAMERA_PRESETS.side,
+      CAMERA_PRESETS.rear,
+      CAMERA_PRESETS.threeQuarter,
+    ];
+
+    const fitsAllViews = (d, ty) => {
+      for (let i = 0; i < canonicalViews.length; i++) {
+        const v = canonicalViews[i];
+        const b = projectPointsForView(pts, v.yaw, v.pitch, d, targetX, ty, targetZ);
+        if (b.minY < -maxNdcY || b.maxY > maxNdcY || b.minX < -maxNdcX || b.maxX > maxNdcX) {
+          return false;
+        }
+      }
+      return true;
+    };
+
+    // Binary search for tightest distance that satisfies >=10% vertical & >=5% horizontal clearance across all views
+    let lo = CAMERA_FIT_MIN_DIST;
+    let hi = CAMERA_FIT_MAX_DIST;
+    for (let iter = 0; iter < CAMERA_FIT_ITERATIONS; iter++) {
+      const mid = (lo + hi) * 0.5;
+      if (fitsAllViews(mid, targetY)) hi = mid;
+      else lo = mid;
+    }
+
+    // Refine targetY slightly using worst-case vertical skew across canonical views so top & bottom margins balance cleanly
+    let worstMinY = Infinity;
+    let worstMaxY = -Infinity;
+    for (let i = 0; i < canonicalViews.length; i++) {
+      const v = canonicalViews[i];
+      const b = projectPointsForView(pts, v.yaw, v.pitch, hi, targetX, targetY, targetZ);
+      if (b.minY < worstMinY) worstMinY = b.minY;
+      if (b.maxY > worstMaxY) worstMaxY = b.maxY;
+    }
+    const ndcSkewY = (worstMaxY + worstMinY) * 0.5;
+    if (Math.abs(ndcSkewY) > 0.01) {
+      const halfSpanWorld = (maxWY - minWY) * 0.5;
+      targetY += ndcSkewY * halfSpanWorld * 0.65;
+      // Re-solve distance with centered targetY
+      lo = CAMERA_FIT_MIN_DIST;
+      hi = CAMERA_FIT_MAX_DIST;
+      for (let iter = 0; iter < CAMERA_FIT_ITERATIONS; iter++) {
+        const mid = (lo + hi) * 0.5;
+        if (fitsAllViews(mid, targetY)) hi = mid;
+        else lo = mid;
+      }
+    }
+
+    const fittedDist = hi * CAMERA_FIT_SAFETY_MARGIN;
+    camState.targetX = targetX;
+    camState.targetY = targetY;
+    camState.targetZ = targetZ;
+    camState.targetDist = fittedDist;
+    if (immediate) {
+      camState.dist = fittedDist;
+      applyCamera();
+    }
+  }
+
   function setCameraPreset(presetKey, immediate = false) {
     const p = CAMERA_PRESETS[presetKey] || CAMERA_PRESETS.threeQuarter;
     camState.turntable = false;
     camState.targetYaw = p.yaw;
     camState.targetPitch = p.pitch;
-    camState.targetDist = extraInstances.length ? Math.max(4.25, p.dist) : p.dist;
-    camState.targetX = 0;
-    camState.targetY = p.targetY;
-    camState.targetZ = 0;
+    fitCameraToCharacter(immediate);
     if (immediate) {
       camState.yaw = camState.targetYaw;
       camState.pitch = camState.targetPitch;
@@ -247,11 +440,11 @@ function mountRibbonRigCanvas(canvasHost, onStateTick) {
 
   function applyCamera() {
     const cosP = Math.cos(camState.pitch);
-    const x = Math.sin(camState.yaw) * cosP * camState.dist;
+    const x = camState.targetX + Math.sin(camState.yaw) * cosP * camState.dist;
     const y = camState.targetY + Math.sin(camState.pitch) * camState.dist;
-    const z = Math.cos(camState.yaw) * cosP * camState.dist;
+    const z = camState.targetZ + Math.cos(camState.yaw) * cosP * camState.dist;
     camera.position.set(x, y, z);
-    camera.lookAt(0, camState.targetY, 0);
+    camera.lookAt(camState.targetX, camState.targetY, camState.targetZ);
   }
 
   const dom = renderer.domElement;
@@ -287,8 +480,7 @@ function mountRibbonRigCanvas(canvasHost, onStateTick) {
 
   const syncTheme = () => {
     const light = isLightTheme();
-    discMat.color.setHex(light ? 0xd9d2be : 0x1b3026);
-    ringMat.color.setHex(light ? 0x2f7556 : 0x67f2b8);
+    discMat.color.setHex(light ? 0xd9d2be : 0x1e352b);
     hemiLight.intensity = light ? 0.65 : 0.4;
   };
   const themeObs = new MutationObserver(syncTheme);
@@ -300,6 +492,7 @@ function mountRibbonRigCanvas(canvasHost, onStateTick) {
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
     renderer.setSize(w, h, false);
+    fitCameraToCharacter(true);
   });
   resizeObs.observe(canvasHost);
 
@@ -348,6 +541,24 @@ function mountRibbonRigCanvas(canvasHost, onStateTick) {
     }
   }
 
+  // Auto-recalculate projected-bounds framing whenever equipment or body config changes
+  for (const methodName of ["equip", "unequip", "unequipSlot", "unequipAll", "equipAll", "equipPreset", "replaceWeapon", "replaceArmor"]) {
+    const orig = primary.equipment[methodName];
+    if (typeof orig === "function") {
+      primary.equipment[methodName] = (...args) => {
+        const res = orig(...args);
+        fitCameraToCharacter(true);
+        return res;
+      };
+    }
+  }
+  const origApplyBody = primary.rig.applyBodyConfig;
+  primary.rig.applyBodyConfig = (cfgId) => {
+    origApplyBody(cfgId);
+    fitCameraToCharacter(true);
+  };
+
+  fitCameraToCharacter(true);
   applyCamera();
   renderOneFrame(0.016);
   onStateTick?.(primary.animator.getState(1));
@@ -371,8 +582,7 @@ function mountRibbonRigCanvas(canvasHost, onStateTick) {
     sharedMaterials.dispose();
     discGeom.dispose();
     discMat.dispose();
-    ringGeom.dispose();
-    ringMat.dispose();
+    platformAlphaTex.dispose();
     try { renderer.dispose(); } catch {}
     try { renderer.forceContextLoss(); } catch {}
     try { dom.remove(); } catch {}
@@ -385,6 +595,8 @@ function mountRibbonRigCanvas(canvasHost, onStateTick) {
     scene,
     camera,
     setCameraPreset,
+    getProjectedBounds,
+    fitCamera: fitCameraToCharacter,
     setCameraFocus(x, y, z, dist, yaw, pitch) {
       camState.turntable = false;
       camState.targetX = x;
