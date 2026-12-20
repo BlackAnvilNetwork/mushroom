@@ -886,6 +886,18 @@ function buildDiamondGeometry(THREE, w, h) {
   return geo;
 }
 
+// Battle Arena platform tops, in stage px (mirrors PLATFORMS in arena-3d.js).
+// mapArenaCoord maps stage (sx, sy) -> local (sx / 44, -sy / 44), so a platform
+// top at stage y sits at local y = -sy / 44.
+export const ARENA_VFX_COORD_SCALE = 44;
+export const ARENA_PLATFORMS = Object.freeze([
+  Object.freeze({ id: "main", x: 74, y: 424, w: 812 }),
+  Object.freeze({ id: "left", x: 108, y: 310, w: 214 }),
+  Object.freeze({ id: "right", x: 638, y: 310, w: 214 }),
+  Object.freeze({ id: "apex", x: 364, y: 204, w: 232 }),
+]);
+export const ARENA_GROUND_EPSILON = 0.03; // local units above the platform top
+
 // ============================================================================
 // 3D TAPERED RIBBON TRAIL BUILDER
 // ============================================================================
@@ -952,6 +964,8 @@ export class CombatVFX3D {
     this.vfxEnabled = options.vfxEnabled !== false;
     this.groundPlaneTilt = Number(options.groundPlaneTilt) || 0;
     this.arenaMode = Boolean(options.arenaMode);
+    this.arenaPlatforms = Array.isArray(options.arenaPlatforms) && options.arenaPlatforms.length ? options.arenaPlatforms : null;
+    this._arenaLocalArrows = [];
     // Playback speed multiplier for ONLY the 3D VFX simulation (effects, shaders,
     // particles, lights, trails, mood). 1 = authored speed (Combat Lab default).
     const ts = Number(options.vfxTimeScale);
@@ -1089,6 +1103,11 @@ export class CombatVFX3D {
     }
     this.weaponTrails.clear();
     this.particles.length = 0;
+    for (const a of this._arenaLocalArrows || []) {
+      this.root.remove(a.mesh);
+      if (a.ribbon) { this.root.remove(a.ribbon); a.ribbon.geometry.dispose(); a.ribbonMat?.dispose(); }
+    }
+    if (this._arenaLocalArrows) this._arenaLocalArrows.length = 0;
     this.sparkMesh.count = 0;
     this.orbMesh.count = 0;
     this.shardMesh.count = 0;
@@ -1159,7 +1178,7 @@ export class CombatVFX3D {
         x: origin.x + (Math.random() - 0.5) * (opts.spread ?? 0.3),
         y: origin.y + (Math.random() - 0.5) * (opts.spreadY ?? opts.spread ?? 0.3),
         z: origin.z + (Math.random() - 0.5) * (opts.spread ?? 0.3),
-        floorY: opts.floorY ?? (origin.y < 0 ? origin.y - 0.9 : 0.03),
+        floorY: opts.floorY ?? (this.arenaMode ? this._arenaGround(origin, 0.03).y : (origin.y < 0 ? origin.y - 0.9 : 0.03)),
         minZ: origin.z - 3.2,
         maxZ: origin.z + 3.2,
         vx: (opts.dirX ?? Math.cos(theta) * Math.cos(phi)) * spd + (Math.random() - 0.5) * (opts.jitter ?? 1.2),
@@ -1379,13 +1398,53 @@ ${fs}`;
     }
   }
 
+  // ------------------------------------------------------------------------
+  // Battle Arena ground anchoring. Ground effects (floor rings, runes, cracks,
+  // snare lines, spikes, cyclone / pillar bases, stuck arrows) belong on the
+  // platform surface under the effect, NOT at the fighter's current y (which is
+  // mid-air while jumping / juggled) and NOT at body height.
+  // ------------------------------------------------------------------------
+  _arenaPlatformUnder(sx, sy) {
+    const plats = this.arenaPlatforms || ARENA_PLATFORMS;
+    const within = (p, pad) => sx >= p.x - pad && sx <= p.x + p.w + pad;
+    // Highest platform top at or below the point (stage y grows downward).
+    let best = null;
+    for (const p of plats) {
+      if (!within(p, 6)) continue;
+      if (p.y >= sy - 4 && (!best || p.y < best.y)) best = p;
+    }
+    if (best) return best;
+    // Below every platform under this x (e.g. falling past the main floor):
+    // use the lowest platform spanning x, else the main floor.
+    for (const p of plats) if (within(p, 6) && (!best || p.y > best.y)) best = p;
+    return best || plats[0];
+  }
+
+  // Returns a copy of a local-space position dropped onto the platform surface.
+  _arenaGround(pos, eps = ARENA_GROUND_EPSILON) {
+    if (!this.arenaMode || !pos) return pos;
+    const S = ARENA_VFX_COORD_SCALE;
+    const plat = this._arenaPlatformUnder(pos.x * S, -pos.y * S);
+    return new this.THREE.Vector3(pos.x, -plat.y / S + eps, pos.z);
+  }
+
+  // Stage-space platform top (stage px) under a stage point, for arrows.
+  _arenaPlatformTopStage(sx, sy) {
+    return this._arenaPlatformUnder(sx, sy).y;
+  }
+
   // Crisp dual-tone expanding shockwave ring (ground plane).
   _arenaRing(pos, pal, maxRadius = 2.8, duration = 0.45, yOffset = 0.04, vertical = false) {
     const THREE = this.THREE;
     const mat = createCrispRingMaterial(THREE, pal);
     const mesh = new THREE.Mesh(new THREE.PlaneGeometry(maxRadius * 2, maxRadius * 2), mat);
     if (!vertical) mesh.rotation.x = -Math.PI / 2 + this.groundPlaneTilt;
-    mesh.position.set(pos.x, pos.y + (vertical ? 0 : yOffset), pos.z);
+    if (!vertical && this.arenaMode) {
+      const g = this._arenaGround(pos, Math.max(0.02, yOffset));
+      mesh.position.set(g.x, g.y, g.z);
+    } else {
+      mesh.position.set(pos.x, pos.y + (vertical ? 0 : yOffset), pos.z);
+    }
     this._addEffect(mesh, duration, (age, dur) => {
       const p = age / dur;
       mat.uniforms.uProgress.value = p;
@@ -1399,7 +1458,8 @@ ${fs}`;
     const mat = createCrispRuneMaterial(THREE, pal);
     const mesh = new THREE.Mesh(new THREE.PlaneGeometry(size, size), mat);
     mesh.rotation.x = -Math.PI / 2 + this.groundPlaneTilt;
-    mesh.position.set(pos.x, pos.y + 0.035, pos.z);
+    const gp = this._arenaGround(pos, 0.035);
+    mesh.position.set(gp.x, gp.y, gp.z);
     this._addEffect(mesh, duration, (age, dur) => {
       const p = age / dur;
       mat.uniforms.uTime.value = this.time;
@@ -1500,7 +1560,8 @@ ${fs}`;
     const mat = createGroundCrackMaterial(THREE, pal, pal.boost);
     const mesh = new THREE.Mesh(new THREE.PlaneGeometry(radius * 2, radius * 2), mat);
     mesh.rotation.x = -Math.PI / 2 + this.groundPlaneTilt;
-    mesh.position.set(pos.x, pos.y + 0.025, pos.z);
+    const gc = this._arenaGround(pos, 0.025);
+    mesh.position.set(gc.x, gc.y, gc.z);
     this._addEffect(mesh, duration, (age, dur) => {
       const p = age / dur;
       mat.uniforms.uTime.value = this.time;
@@ -1783,6 +1844,7 @@ ${fs}`;
 
   // 6. RUNE CIRCLE SUMMON (Self-Drawing Floor Circle + 3 Floating Rotating Glyph Rings)
   _fxRuneCircleSummon(targetPos, duration = 2.2) {
+    targetPos = this._arenaGround(targetPos, 0);
     const THREE = this.THREE;
     const pal = getPalette("arcane");
     const group = new THREE.Group();
@@ -2095,6 +2157,7 @@ ${fs}`;
 
   // 13. OVERGROWTH (Ranger Ultimate: Surging 3D Giant Glowing Mushrooms + Erupting Roots + Pollen)
   _fxOvergrowth(targetPos, duration = 2.1) {
+    targetPos = this._arenaGround(targetPos, 0);
     const THREE = this.THREE;
     const pal = getPalette("mycelium");
     const group = new THREE.Group();
@@ -2190,6 +2253,7 @@ ${fs}`;
 
   // 15. ICE SHATTER (Faceted 3D Crystal Prison + Tumbling Ice Shards + Frost Veins)
   _fxIceShatter(targetPos, duration = 1.5) {
+    targetPos = this._arenaGround(targetPos, 0);
     const THREE = this.THREE;
     const group = new THREE.Group();
     group.position.set(targetPos.x, targetPos.y, targetPos.z);
@@ -2395,6 +2459,7 @@ ${fs}`;
   // Clean stylized energy cyclone: 3 thin sweeping tapered crescent wind-blades
   // orbiting the fighter at tilted angles + crisp rising diamond sparks.
   _arenaCyclone(pos, element = "fire", duration = 1.4) {
+    pos = this._arenaGround(pos, 0);
     const THREE = this.THREE;
     const pal = this._arenaPaletteFor(element);
     const group = new THREE.Group();
@@ -2465,8 +2530,13 @@ ${fs}`;
     const pal = this._arenaPaletteFor(element);
     const mid = new THREE.Vector3().lerpVectors(casterPos, targetPos, 0.6);
     mid.y += 0.85;
-    this._arenaImpact(mid, pal, 1.15);
+    // Mid-air burst at body height: stars + needles only (no horizontal floor ring floating in the air).
+    this._arenaStar(mid, pal, 2.2 * 1.15, 0.22, 4, Math.random() * 0.6);
+    this._arenaStar(mid, pal, 1.5 * 1.15, 0.18, 8, 0.39);
+    this._arenaNeedles(mid, pal, Math.round(16 * 1.15));
     this._arenaRing(new THREE.Vector3(mid.x, targetPos.y + 0.85, mid.z), pal, 3.0, 0.42, 0, true);
+    // Floor shockwave ring on the platform beneath the burst.
+    this._arenaRing(new THREE.Vector3(mid.x, targetPos.y, mid.z), pal, 2.8, 0.45, 0.04);
     // Faceted diamond shards flying outward on straight lines
     const group = new THREE.Group();
     group.position.copy(mid);
@@ -2505,6 +2575,8 @@ ${fs}`;
   // Root snare replacement: racing ground energy lines + sharp upward crystal
   // spikes around the target (no helical coil / beehive cage).
   _arenaRootSnare(casterPos, targetPos, duration = 1.6) {
+    casterPos = this._arenaGround(casterPos, 0);
+    targetPos = this._arenaGround(targetPos, 0);
     const THREE = this.THREE;
     const pal = this._arenaPaletteFor("mycelium");
     const group = new THREE.Group();
@@ -2570,6 +2642,7 @@ ${fs}`;
   // Sleek vertical energy lance / pillar: tapered core spear + 2 rising spiral
   // energy ribbons + sharp concentric ground rune rings.
   _arenaPillar(targetPos, element = "divine", duration = 1.4, opts = {}) {
+    targetPos = this._arenaGround(targetPos, 0);
     if (this.arenaMode) this._enforceLightColumnCap();
     const THREE = this.THREE;
     const pal = this._arenaPaletteFor(element);
@@ -2707,6 +2780,109 @@ ${fs}`;
     this.mood.cameraShake = Math.max(this.mood.cameraShake, 0.45);
   }
 
+  // Arena drives CombatVFX3D from a stub runtime without simulated projectiles,
+  // so arrow volleys are flown here ballistically in stage px: straight across,
+  // gravity drop, stop on a fighter or stick into the platform top beneath.
+  _arenaLaunchArrows(runtime, fighter, casterPos, count = 5) {
+    const THREE = this.THREE;
+    const S = ARENA_VFX_COORD_SCALE;
+    const facing = fighter?.facing || 1;
+    const sx0 = fighter?.x ?? casterPos.x * S;
+    const sy0 = (fighter?.y ?? -casterPos.y * S) - 36;
+    const enemies = [];
+    if (runtime?.fighters) {
+      for (const f of runtime.fighters.values()) {
+        if (f.id === fighter?.id || (fighter?.side && f.side === fighter.side) || (f.hp != null && f.hp <= 0)) continue;
+        if (Math.sign((f.x - sx0) || facing) !== Math.sign(facing)) continue;
+        enemies.push(f);
+      }
+    }
+    const pal = this._arrowPalette();
+    for (let i = 0; i < count; i++) {
+      const k = count === 1 ? 0 : (i / (count - 1)) - 0.5;
+      const mesh = this._buildArrowMesh(pal);
+      this.root.add(mesh);
+      this._arenaLocalArrows.push({
+        mesh, pal, ownerId: fighter?.id,
+        x: sx0 + facing * 26,
+        y: sy0 + (i - (count - 1) / 2) * 8,
+        vx: 620 * facing,
+        vy: k * 0.24 * 620 * 0.35,
+        delay: i * 0.04,
+        age: 0,
+        trail: [],
+        ribbon: null,
+        ribbonMat: null,
+        enemies,
+      });
+    }
+  }
+
+  _stepArenaLocalArrows(dt) {
+    const list = this._arenaLocalArrows;
+    if (!list || !list.length) return;
+    const S = ARENA_VFX_COORD_SCALE;
+    for (let i = list.length - 1; i >= 0; i--) {
+      const a = list[i];
+      a.age += dt;
+      if (a.age < a.delay) { a.mesh.visible = false; continue; }
+      a.mesh.visible = true;
+      a.vy += 150 * dt;
+      const px = a.x;
+      const py = a.y;
+      a.x += a.vx * dt;
+      a.y += a.vy * dt;
+      let ended = null;
+      // Fighter hit: segment passes within body box.
+      for (const f of a.enemies) {
+        const minX = Math.min(px, a.x) - 22;
+        const maxX = Math.max(px, a.x) + 22;
+        if (f.x >= minX && f.x <= maxX && a.y >= f.y - 70 && a.y <= f.y + 4) { ended = "hit"; break; }
+      }
+      if (!ended) {
+        // Platform top crossing (only where a platform actually spans this x).
+        const plats = this.arenaPlatforms || ARENA_PLATFORMS;
+        for (const p of plats) {
+          if (a.x < p.x || a.x > p.x + p.w) continue;
+          if (py <= p.y + 0.5 && a.y >= p.y) { a.y = p.y; ended = "ground"; break; }
+        }
+      }
+      if (!ended && (a.x < -40 || a.x > 1000 || a.y > 560 || a.age > 3)) ended = "gone";
+      const pos = this.mapCoord(a.x, a.y, a.ownerId);
+      a.mesh.position.copy(pos);
+      this._orientArrow(a.mesh, a.vx, a.vy);
+      if (!ended) {
+        a.trail.push(pos.clone());
+        if (a.trail.length > 9) a.trail.shift();
+        if (a.trail.length >= 3) {
+          if (a.ribbon) { this.root.remove(a.ribbon); a.ribbon.geometry.dispose(); }
+          else a.ribbonMat = createCrispBeamMaterial(this.THREE, a.pal);
+          a.ribbon = new this.THREE.Mesh(buildRibbonGeometry(this.THREE, a.trail, 0.06), a.ribbonMat);
+          this.root.add(a.ribbon);
+        }
+        continue;
+      }
+      list.splice(i, 1);
+      this.root.remove(a.mesh);
+      a.mesh.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); });
+      if (a.ribbon) { this.root.remove(a.ribbon); a.ribbon.geometry.dispose(); a.ribbonMat?.dispose(); }
+      if (ended === "ground") {
+        const stuck = this._buildArrowMesh(a.pal);
+        // Tip of the arrow rests on the platform top.
+        stuck.position.copy(this.mapCoord(a.x, a.y, a.ownerId));
+        this._orientArrow(stuck, a.vx, a.vy);
+        this._addEffect(stuck, 1.4, (age, dur) => {
+          const fade = age / dur > 0.7 ? (1 - age / dur) / 0.3 : 1;
+          stuck.traverse((o) => { if (o.material) { o.material.transparent = true; o.material.opacity = fade; } });
+        });
+        this._arenaNeedles(stuck.position, a.pal, 6, { speed: 4, upBias: 2 });
+      } else if (ended === "hit") {
+        this._arenaStar(pos, a.pal, 1.3, 0.18, 4, Math.random());
+        this._arenaNeedles(pos, a.pal, 6, { speed: 5 });
+      }
+    }
+  }
+
   // ---- Ballistic arrows -----------------------------------------------------
   _arrowPalette() {
     return this._arenaCastPalette || ARENA_VFX_PALETTES[1];
@@ -2788,7 +2964,8 @@ ${fs}`;
       if (end && end.grounded && L) {
         // Stick into the ground/platform, oriented along the impact velocity.
         const stuck = this._buildArrowMesh(v.pal);
-        stuck.position.copy(this.mapCoord(end.x, end.y, v.ownerId));
+        const topStage = this._arenaPlatformTopStage(end.x, end.y - 1);
+        stuck.position.copy(this.mapCoord(end.x, topStage, v.ownerId));
         this._orientArrow(stuck, end.vx ?? L.vx, end.vy ?? L.vy);
         this._addEffect(stuck, 1.4, (age, dur) => {
           const fade = age / dur > 0.7 ? (1 - age / dur) / 0.3 : 1;
@@ -2874,7 +3051,7 @@ ${fs}`;
         case "meteor_call":           this._fxMeteorCall(targetPos); break;
         case "mycelium_root_snare":   if (this.arenaMode) this._arenaRootSnare(casterPos, targetPos); else this._fxMyceliumRootSnare(casterPos, targetPos); break;
         case "spore_cloud_burst":     if (this.arenaMode) this._arenaShardBurst(casterPos, targetPos, "mycelium"); else this._fxSporeCloudBurst(casterPos, targetPos); break;
-        case "piercing_arrow_volley": if (this.arenaMode) { this._arenaStar(new THREE.Vector3(casterPos.x + (fighter?.facing || 1) * 0.5, casterPos.y + 0.95, casterPos.z), this._arrowPalette(), 1.0, 0.2, 4); } else this._fxPiercingArrowVolley(casterPos, targetPos); break;
+        case "piercing_arrow_volley": if (this.arenaMode) { if (!Array.isArray(runtime?.projectiles)) this._arenaLaunchArrows(runtime, fighter, casterPos, 5); this._arenaStar(new THREE.Vector3(casterPos.x + (fighter?.facing || 1) * 0.5, casterPos.y + 0.95, casterPos.z), this._arrowPalette(), 1.0, 0.2, 4); } else this._fxPiercingArrowVolley(casterPos, targetPos); break;
         case "overgrowth":            this._fxOvergrowth(targetPos); break;
         case "flame_whirl":           if (this.arenaMode) this._arenaCyclone(casterPos, "fire", 1.55); else this._fxFlameWhirl(casterPos); break;
         case "ice_shatter":           this._fxIceShatter(targetPos); break;
@@ -2885,7 +3062,7 @@ ${fs}`;
         case "shield_bash_shockwave":
           this._spawnShockwave(targetPos, "divine", 3.2, 0.65, 0.05);
           this._spawnGroundCrack(targetPos, "physical", 2.4, 1.5);
-          this.emitParticles("orb", new THREE.Vector3(targetPos.x, 0.2, targetPos.z), 36, { element: "physical", speedMin: 1.5, speedMax: 4.5, gravity: 2.5 });
+          this.emitParticles("orb", new THREE.Vector3(targetPos.x, this.arenaMode ? this._arenaGround(targetPos, 0).y + 0.2 : 0.2, targetPos.z), 36, { element: "physical", speedMin: 1.5, speedMax: 4.5, gravity: 2.5 });
           this.mood.cameraShake = Math.max(this.mood.cameraShake, 0.3);
           break;
         default: {
@@ -2901,7 +3078,7 @@ ${fs}`;
           else if (atk === "projectile") {
             const mv = move;
             const isArrow = /arrow|thorn[_ -]?shot|bow/.test(`${mv?.id || ""} ${mv?.name || ""}`.toLowerCase()) || (mv?.weaponId === "longbow" && String(mv?.id || "").startsWith("gen_"));
-            if (this.arenaMode && isArrow) this._arenaStar(new THREE.Vector3(casterPos.x + (fighter?.facing || 1) * 0.5, casterPos.y + 0.95, casterPos.z), this._arrowPalette(), 1.0, 0.2, 4);
+            if (this.arenaMode && isArrow) { if (!Array.isArray(runtime?.projectiles)) this._arenaLaunchArrows(runtime, fighter, casterPos, mv?.rules?.projectile?.count || 1); this._arenaStar(new THREE.Vector3(casterPos.x + (fighter?.facing || 1) * 0.5, casterPos.y + 0.95, casterPos.z), this._arrowPalette(), 1.0, 0.2, 4); }
             else if (this.arenaMode) this._arenaBolts(casterPos, targetPos, elem, 0.95, 3);
             else this._fxArcaneBoltBarrage(casterPos, targetPos, 0.95);
           }
@@ -2922,7 +3099,7 @@ ${fs}`;
         // Add subtle 3D arc depth in Z so sword swings sweep dramatically around the 3D character!
         const arcZ = Math.sin((ev.angle || 0) * 1.4) * 0.65;
         wp.z += arcZ;
-        wp.y = Math.max(0.22, wp.y + 0.15);
+        wp.y = this.arenaMode ? wp.y + 0.15 : Math.max(0.22, wp.y + 0.15);
         if (tr.points.length === 0 || tr.points[tr.points.length - 1].distanceToSquared(wp) > 1e-4) tr.points.push(wp);
         if (tr.points.length > 20) tr.points.shift();
         tr.lastUpdate = this.time;
@@ -3027,6 +3204,7 @@ ${fs}`;
   }
 
   _advance(dt) {
+    if (this.arenaMode) this._stepArenaLocalArrows(Math.min(0.05, Math.max(0.001, dt)));
     const clampedDt = Math.min(0.05, Math.max(0.001, dt));
     this.time += clampedDt;
 
