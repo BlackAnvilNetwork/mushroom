@@ -285,6 +285,96 @@ export function isStoryContender(sig) {
 }
 
 // ---------------------------------------------------------------------------
+// Strict 36-Hour Freshness Cap (no post older than 36h ever enters the arena)
+// ---------------------------------------------------------------------------
+
+export const ARENA_MAX_AGE_HOURS = 36;
+export const ARENA_MAX_AGE_MS = ARENA_MAX_AGE_HOURS * 60 * 60 * 1000;
+
+/**
+ * Parse a post timestamp (ISO string, YYYY-MM-DD, or finite epoch ms) to epoch ms.
+ * Mirrors signal-hygiene.js parseTimestampMs. Returns null when unparseable.
+ */
+function parseArenaTimestampMs(ts) {
+  if (ts === null || ts === undefined) return null;
+  if (typeof ts === "number") return Number.isFinite(ts) && ts > 0 ? ts : null;
+  if (typeof ts !== "string") return null;
+  const trimmed = ts.trim();
+  if (!trimmed) return null;
+  if (/^\d+$/.test(trimmed)) {
+    const n = Number(trimmed);
+    return Number.isFinite(n) && n > 0 ? n : null;
+  }
+  const normalized = /^\d{4}-\d{2}-\d{2}$/.test(trimmed) ? trimmed + "T00:00:00Z" : trimmed;
+  const ms = Date.parse(normalized);
+  return Number.isFinite(ms) && ms > 0 ? ms : null;
+}
+
+/**
+ * The post's own publication timestamp. Canonical field across the repo is
+ * `timestamp` (adapters normalize publishedAt / published_at into it); the
+ * aliases are only consulted when `timestamp` is absent.
+ */
+export function arenaPostTimestampMs(sig) {
+  if (!sig || typeof sig !== "object") return null;
+  for (const key of ["timestamp", "publishedAt", "published_at", "ts", "date"]) {
+    const v = sig[key];
+    if (v === null || v === undefined || v === "") continue;
+    return parseArenaTimestampMs(v);
+  }
+  return null;
+}
+
+/**
+ * True only when the post has a valid timestamp and is at most 36h old relative
+ * to nowMs (exactly 36.0h is allowed; > 36h is not). Posts with a missing or
+ * unparseable timestamp cannot prove freshness and are excluded (fail closed).
+ */
+export function isWithinArenaMaxAge(sig, nowMs = Date.now()) {
+  const tsMs = arenaPostTimestampMs(sig);
+  if (tsMs === null) return false;
+  const now = Number.isFinite(nowMs) ? nowMs : Date.now();
+  return now - tsMs <= ARENA_MAX_AGE_MS;
+}
+
+function contenderWithinArenaMaxAge(c, nowMs) {
+  if (!c || typeof c !== "object") return false;
+  const src = c.signal && typeof c.signal === "object" ? c.signal : c;
+  if (arenaPostTimestampMs(src) !== null) return isWithinArenaMaxAge(src, nowMs);
+  return isWithinArenaMaxAge(c, nowMs);
+}
+
+/**
+ * Retire contenders already in a live session whose posts have since aged past
+ * 36h (or whose pulse-refreshed signal is stale). They are removed from the
+ * session entirely so they cannot be re-promoted from the bench or respawned.
+ */
+export function pruneArenaStaleContenders(state, nowMs = Date.now()) {
+  if (!state || !Array.isArray(state.contenders)) return [];
+  const kept = [];
+  const removed = [];
+  for (const c of state.contenders) {
+    if (contenderWithinArenaMaxAge(c, nowMs)) {
+      kept.push(c);
+    } else {
+      removed.push(c);
+      if (c && typeof c === "object") {
+        c.alive = false;
+        c.pulseDeparted = true;
+        c.staleRetired = true;
+      }
+    }
+  }
+  if (!removed.length) return removed;
+  state.contenders = kept;
+  if (state._eliminatedIds) for (const c of removed) state._eliminatedIds.delete(c.id);
+  normalizeTerritories(state.contenders);
+  if (state.contenders.filter((c) => c.alive).length < 2) state.finished = true;
+  syncChampion(state);
+  return removed;
+}
+
+// ---------------------------------------------------------------------------
 // Level Tiers (1..6, supporting > 100 PWR up to 220+ PWR)
 // ---------------------------------------------------------------------------
 
@@ -805,7 +895,11 @@ export function buildContenders(signals = [], opts = {}) {
     sampleLimit = 500,
   } = opts;
 
-  const pool = Array.isArray(signals) ? signals.slice(0, sampleLimit) : [];
+  // Strict 36h max-age cap, applied BEFORE sampleLimit so stale posts can never
+  // occupy sample slots, and with no fallback/backfill if the fresh pool is small.
+  const pool = Array.isArray(signals)
+    ? signals.filter((sig) => isWithinArenaMaxAge(sig, nowMs)).slice(0, sampleLimit)
+    : [];
   const lightMarketIndex =
     !getSignalMarketMatch && (Array.isArray(markets) || Array.isArray(marketIndex?.markets))
       ? buildLightweightMarketIndex(Array.isArray(markets) ? markets : marketIndex.markets)
@@ -1018,7 +1112,7 @@ export function createArenaState(signalsOrContenders = [], opts = {}) {
 
   const contenders =
     Array.isArray(inputList) && inputList.length > 0 && isPrebuiltContender(inputList[0])
-      ? inputList.map((c, idx) => ({
+      ? inputList.filter((c) => contenderWithinArenaMaxAge(c, nowMs)).map((c, idx) => ({
           ...c,
           slotIndex: idx,
           unlockedEvidence: Array.isArray(c.unlockedEvidence) ? c.unlockedEvidence.slice() : [],
@@ -1123,6 +1217,7 @@ function computeZoneRadius(remaining, initialCount) {
 
 export function stepArenaRound(state, opts = {}) {
   if (!state || !Array.isArray(state.contenders)) return null;
+  pruneArenaStaleContenders(state, opts?.nowMs ?? state._ctx?.nowMs ?? Date.now());
   let alive = state.contenders.filter((c) => c.alive);
   // Optional: restrict the duel to the warriors currently on the arena stage so a
   // clash KO always slays a visible Top-10 fighter (bench warriors stay waiting
@@ -1374,8 +1469,10 @@ export function canInjectWave(state, newSignals = [], opts = {}) {
   let reinforceCount = 0;
   let freshCount = 0;
 
+  const nowMs = opts.nowMs ?? state._ctx?.nowMs ?? Date.now();
   for (const sig of newSignals) {
     if (!isStoryContender(sig)) continue;
+    if (!isWithinArenaMaxAge(sig, nowMs)) continue;
     const normTitle = normalizeTitleKey(sig.title);
     const id = String(sig.id || "");
     if ((id && seenIds.has(id)) || seenTitles.has(normTitle)) continue;
@@ -1416,6 +1513,13 @@ export function injectWave(state, newSignals = [], opts = {}) {
       : state._ctx?.lightMarketIndex ?? null;
   const rankSignal = opts.rankSignal ?? state._ctx?.rankSignal ?? null;
 
+  // Track the latest clock so later steps/waves age contenders correctly.
+  if (state._ctx && Number.isFinite(nowMs)) {
+    state._ctx.nowMs = Math.max(Number(state._ctx.nowMs) || 0, nowMs);
+  }
+  // Retire any contender already in the arena whose post is now > 36h old.
+  pruneArenaStaleContenders(state, nowMs);
+
   if (!state._seenIds) state._seenIds = new Set(state.contenders.map((c) => c.id));
   if (!state._seenTitles) state._seenTitles = new Set(state.contenders.map((c) => normalizeTitleKey(c.title)));
 
@@ -1441,6 +1545,11 @@ export function injectWave(state, newSignals = [], opts = {}) {
     const scrap = isTickerOrTelemetryScrap(sig);
     if (scrap.rejected) {
       skipped.push({ id: sig?.id || null, title: sig?.title || "", reason: scrap.reason });
+      continue;
+    }
+
+    if (!isWithinArenaMaxAge(sig, nowMs)) {
+      skipped.push({ id: sig?.id || null, title: sig?.title || "", reason: "stale_over_36h" });
       continue;
     }
 
