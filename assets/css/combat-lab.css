@@ -1,0 +1,428 @@
+/* Mushroom Procedural 3D Combat Lab Modal */
+.clab-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 9990;
+  background: rgba(5, 8, 15, 0.84);
+  backdrop-filter: blur(8px);
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 12px;
+}
+
+.clab-backdrop.is-open {
+  display: flex;
+}
+
+.clab-modal {
+  width: min(1420px, 98vw);
+  max-height: 95vh;
+  background: #0b101b;
+  color: #e2e8f0;
+  border: 1px solid rgba(148, 163, 184, 0.24);
+  border-radius: 14px;
+  box-shadow: 0 28px 90px rgba(0, 0, 0, 0.72);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  font-family: "Outfit", system-ui, -apple-system, sans-serif;
+}
+
+.clab-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 16px;
+  background: linear-gradient(90deg, rgba(15, 23, 42, 0.96), rgba(20, 28, 48, 0.94));
+  border-bottom: 1px solid rgba(148, 163, 184, 0.18);
+}
+
+.clab-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.clab-title {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+.clab-badge {
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 0.68rem;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(56, 189, 248, 0.14);
+  color: #7dd3fc;
+  border: 1px solid rgba(56, 189, 248, 0.34);
+}
+
+.clab-close {
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  background: rgba(30, 41, 59, 0.7);
+  color: #f8fafc;
+  border-radius: 8px;
+  padding: 5px 12px;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+
+.clab-close:hover {
+  background: rgba(239, 68, 68, 0.28);
+  border-color: rgba(248, 113, 113, 0.6);
+}
+
+.clab-body {
+  display: grid;
+  grid-template-columns: 272px minmax(520px, 1fr) 268px;
+  gap: 10px;
+  padding: 10px;
+  overflow: auto;
+  flex: 1;
+}
+
+@media (max-width: 1120px) {
+  .clab-body {
+    grid-template-columns: 1fr;
+  }
+}
+
+.clab-panel {
+  background: rgba(13, 19, 33, 0.9);
+  border: 1px solid rgba(148, 163, 184, 0.16);
+  border-radius: 10px;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.clab-panel h3 {
+  margin: 2px 0 0;
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: #94a3b8;
+}
+
+.clab-field {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.clab-field label {
+  font-size: 0.74rem;
+  color: #cbd5e1;
+  display: flex;
+  justify-content: space-between;
+}
+
+.clab-select,
+.clab-input {
+  width: 100%;
+  background: #070b14;
+  color: #f1f5f9;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  border-radius: 7px;
+  padding: 5px 8px;
+  font-size: 0.78rem;
+  font-family: inherit;
+}
+
+.clab-row {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.clab-btn {
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  background: rgba(30, 41, 59, 0.85);
+  color: #f1f5f9;
+  border-radius: 7px;
+  padding: 5px 10px;
+  font-size: 0.75rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.clab-btn:hover {
+  background: rgba(51, 65, 85, 0.95);
+}
+
+.clab-btn.is-primary {
+  background: linear-gradient(135deg, #2563eb, #0ea5e9);
+  border-color: rgba(125, 211, 252, 0.65);
+  color: #ffffff;
+}
+
+.clab-btn.is-active {
+  background: rgba(16, 185, 129, 0.22);
+  border-color: rgba(52, 211, 153, 0.65);
+  color: #a7f3d0;
+}
+
+/* Full-Bleed Real 3D Three.js Stage + Non-Overlapping Floating HUD */
+.clab-stage-wrap {
+  position: relative;
+  border-radius: 10px;
+  overflow: hidden;
+  border: 1px solid rgba(148, 163, 184, 0.26);
+  background: #060913;
+  height: 465px;
+  min-height: 400px;
+}
+
+.clab-stage-3d-mount {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.clab-3d-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+}
+
+.clab-3d-canvas:active {
+  cursor: grabbing;
+}
+
+.clab-hud-card {
+  position: absolute;
+  top: 12px;
+  width: 210px;
+  padding: 8px 10px;
+  border-radius: 9px;
+  background: rgba(8, 12, 24, 0.72);
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.clab-hud-card.is-left {
+  left: 12px;
+}
+
+.clab-hud-card.is-right {
+  right: 12px;
+}
+
+.clab-hud-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+}
+
+.clab-hud-name {
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: #f8fafc;
+}
+
+.clab-hud-state {
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 0.62rem;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(56, 189, 248, 0.18);
+  color: #7dd3fc;
+}
+
+.clab-hud-bar {
+  height: 7px;
+  border-radius: 999px;
+  background: rgba(30, 41, 59, 0.9);
+  overflow: hidden;
+}
+
+.clab-hud-bar.is-thin {
+  height: 4px;
+}
+
+.clab-hud-bar-fill {
+  height: 100%;
+  width: 100%;
+  transition: width 80ms linear;
+}
+
+.clab-hud-bar-fill.is-hero {
+  background: linear-gradient(90deg, #0ea5e9, #38bdf8);
+}
+
+.clab-hud-bar-fill.is-energy {
+  background: linear-gradient(90deg, #eab308, #fde047);
+}
+
+.clab-hud-bar-fill.is-target {
+  background: linear-gradient(90deg, #ef4444, #f97316);
+}
+
+.clab-hud-statuses {
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 0.62rem;
+  color: #fbbf24;
+  letter-spacing: 0.04em;
+}
+
+.clab-hud-telemetry {
+  position: absolute;
+  left: 12px;
+  bottom: 10px;
+  padding: 4px 10px;
+  border-radius: 7px;
+  background: rgba(8, 12, 24, 0.72);
+  backdrop-filter: blur(6px);
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 0.67rem;
+  color: #cbd5e1;
+  pointer-events: none;
+}
+
+.clab-hud-cams {
+  position: absolute;
+  right: 12px;
+  bottom: 10px;
+  display: flex;
+  gap: 5px;
+}
+
+.clab-cam-btn {
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  background: rgba(8, 12, 24, 0.78);
+  backdrop-filter: blur(6px);
+  color: #e2e8f0;
+  border-radius: 6px;
+  padding: 3px 8px;
+  font-size: 0.68rem;
+  cursor: pointer;
+}
+
+.clab-cam-btn:hover {
+  background: rgba(56, 189, 248, 0.25);
+  border-color: rgba(125, 211, 252, 0.6);
+}
+
+.clab-phase-bar {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 4px;
+}
+
+.clab-phase-pill {
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 0.68rem;
+  text-align: center;
+  padding: 4px 4px;
+  border-radius: 6px;
+  background: rgba(30, 41, 59, 0.7);
+  color: #94a3b8;
+  border: 1px solid rgba(148, 163, 184, 0.16);
+}
+
+.clab-phase-pill.is-active {
+  background: rgba(56, 189, 248, 0.22);
+  color: #e0f2fe;
+  border-color: rgba(56, 189, 248, 0.7);
+}
+
+.clab-phase-pill.is-hit {
+  background: rgba(244, 63, 94, 0.28);
+  color: #ffe4e6;
+  border-color: rgba(251, 113, 133, 0.8);
+}
+
+.clab-slider {
+  width: 100%;
+  accent-color: #38bdf8;
+}
+
+.clab-val-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.clab-val-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.7rem;
+  padding: 4px 7px;
+  border-radius: 6px;
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid rgba(148, 163, 184, 0.16);
+}
+
+.clab-val-item.is-ok {
+  border-color: rgba(52, 211, 153, 0.35);
+}
+
+.clab-val-item.is-fail {
+  border-color: rgba(248, 113, 113, 0.55);
+}
+
+.clab-val-ok {
+  color: #34d399;
+  font-weight: 600;
+}
+
+.clab-val-fail {
+  color: #f87171;
+  font-weight: 600;
+}
+
+.clab-log {
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 0.67rem;
+  line-height: 1.4;
+  background: #060a12;
+  border: 1px solid rgba(148, 163, 184, 0.16);
+  border-radius: 8px;
+  padding: 7px 9px;
+  max-height: 105px;
+  overflow-y: auto;
+  color: #94a3b8;
+  white-space: pre-wrap;
+}
+
+.clab-saved-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 120px;
+  overflow-y: auto;
+}
+
+.clab-saved-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 4px 7px;
+  border-radius: 6px;
+  background: rgba(30, 41, 59, 0.6);
+  font-size: 0.72rem;
+}
+
+.clab-meta {
+  font-size: 0.72rem;
+  color: #94a3b8;
+  line-height: 1.35;
+}

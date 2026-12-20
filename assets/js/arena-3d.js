@@ -21,6 +21,27 @@ import { selectAttackVfxStyle, selectMagicImpactVfxStyle, selectMagicVfxStyle } 
 import { mountSignalMarketStrip } from "./prediction-markets-ui.js";
 import { emitEvent, triggerRecalc } from "./live-motion.js";
 import { registerThreeDisposer, unregisterThreeDisposer } from "./three-visuals.js";
+import { openCombatLab } from "./combat-lab.js";
+import {
+  getCharacterProfile,
+  SIGNATURE_MOVES_BY_ID,
+  generateMove,
+  CombatVFXRenderer,
+  CombatVFX3D,
+  CLASS_KITS,
+  UNIVERSAL_KO_MOVE_ID,
+  resolveClassArchetype,
+  getClassKit,
+  getClassMoves,
+  selectClassAbility,
+  describeClassAbility,
+  getMoveStatusEffect,
+  STATUS_EFFECT_META,
+  isFinisherMove,
+  isUltimateFinisherMove,
+  getFinisherVfxDurationSec,
+  computeFinisherRingOutSchedule,
+} from "./combat/index.js";
 
 function el(tag, attrs = {}, children = []) {
   const node = document.createElement(tag);
@@ -116,28 +137,20 @@ function ribbonHash(str) {
   return h >>> 0;
 }
 
-// Deterministic: explicit metadata > desk/class role > stable hash of the story id.
+// Deterministic: explicit metadata > canonical class/role resolver > varied squad balance.
 function pickRibbonArchetype(contender, fighter) {
-  const explicit = [contender?.archetype, contender?.ribbonArchetype, contender?.warriorArchetype]
+  const explicit = [contender?.archetype, contender?.ribbonArchetype, contender?.warriorArchetype, contender?.classId]
     .find((v) => RIBBON_ARCHETYPES.includes(v));
   if (explicit) return explicit;
-  const desk = String(contender?.desk || "").toLowerCase();
-  const meta = [contender?.class, contender?.role, contender?.weapon, contender?.warriorClass, desk]
-    .filter(Boolean).join(" ").toLowerCase();
-  let preferred = null;
-  for (const [arch, re] of RIBBON_ARCHETYPE_RULES) {
-    if (re.test(meta)) { preferred = arch; break; }
-  }
+  const resolved = resolveClassArchetype(contender, contender?.id ?? fighter?.id ?? "fighter");
+  // If no explicit class was supplied on a generic news story, ensure all 3 classes appear on stage!
+  const hasExplicitRole = Boolean(contender?.class || contender?.className || contender?.role || contender?.warriorClass);
   const h = ribbonHash(contender?.id ?? fighter?.id ?? "fighter");
-  if (!preferred) return RIBBON_ARCHETYPES[h % 3];
-  // Market-backed stories (Poly/Kalshi mana casters) lean Arcane Mage.
-  if (contender?.marketBacked && (contender.marketBonus || 0) >= 12) preferred = "arcaneSage";
-  // Keep every desk's line-up varied but repeatable: ~1 in 3 fighters takes an alternate class.
-  if (h % 3 === 0) {
-    const idx = RIBBON_ARCHETYPES.indexOf(preferred);
+  if (!hasExplicitRole && h % 3 === 0) {
+    const idx = RIBBON_ARCHETYPES.indexOf(resolved);
     return RIBBON_ARCHETYPES[(idx + 1 + ((h >>> 4) % 2)) % 3];
   }
-  return preferred;
+  return resolved;
 }
 
 // Start fetching Three.js + the ribbon engine the moment this module evaluates (i.e. as soon as
@@ -170,7 +183,201 @@ function loadRibbonModules() {
 }
 if (arenaWebGLAvailable) loadRibbonModules();
 
+// Alpha-preserving offline HDR Selective Bloom + ACES Filmic post-processing for Battle Arena 3D layer
+class ArenaHDRBloomPipeline {
+  constructor(THREE, renderer, width, height) {
+    this.THREE = THREE;
+    this.renderer = renderer;
+    this.enabled = true;
+    const isWebGL2 = Boolean(renderer.capabilities?.isWebGL2);
+    const rtType = isWebGL2 ? THREE.HalfFloatType : THREE.UnsignedByteType;
+    const rtOpts = {
+      type: rtType,
+      minFilter: THREE.LinearFilter,
+      magFilter: THREE.LinearFilter,
+      format: THREE.RGBAFormat,
+    };
+    const w = Math.max(2, Math.floor(width));
+    const h = Math.max(2, Math.floor(height));
+    const hw = Math.max(2, Math.floor(w / 2));
+    const hh = Math.max(2, Math.floor(h / 2));
+    const qw = Math.max(2, Math.floor(w / 4));
+    const qh = Math.max(2, Math.floor(h / 4));
+
+    this.hdrRT = new THREE.WebGLRenderTarget(w, h, { ...rtOpts, depthBuffer: true, stencilBuffer: false });
+    this.bloomHalfA = new THREE.WebGLRenderTarget(hw, hh, { ...rtOpts, depthBuffer: false });
+    this.bloomHalfB = new THREE.WebGLRenderTarget(hw, hh, { ...rtOpts, depthBuffer: false });
+    this.bloomQtrA = new THREE.WebGLRenderTarget(qw, qh, { ...rtOpts, depthBuffer: false });
+    this.bloomQtrB = new THREE.WebGLRenderTarget(qw, qh, { ...rtOpts, depthBuffer: false });
+
+    this.quadScene = new THREE.Scene();
+    this.quadCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+    const quadGeo = new THREE.PlaneGeometry(2, 2);
+
+    this.brightMat = new THREE.ShaderMaterial({
+      uniforms: { tDiffuse: { value: null }, uThreshold: { value: 1.28 }, uKnee: { value: 0.30 } },
+      vertexShader: "varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }",
+      fragmentShader: `
+        uniform sampler2D tDiffuse;
+        uniform float uThreshold;
+        uniform float uKnee;
+        varying vec2 vUv;
+        void main() {
+          vec3 col = texture2D(tDiffuse, vUv).rgb;
+          float lum = max(col.r, max(col.g, col.b));
+          float soft = clamp(lum - uThreshold + uKnee, 0.0, 2.0 * uKnee);
+          soft = (soft * soft) / (4.0 * uKnee + 0.0001);
+          float contrib = max(soft, lum - uThreshold) / max(lum, 0.0001);
+          gl_FragColor = vec4(col * clamp(contrib, 0.0, 2.2), 1.0);
+        }
+      `,
+    });
+
+    this.blurMat = new THREE.ShaderMaterial({
+      uniforms: {
+        tDiffuse: { value: null },
+        uTexelSize: { value: new THREE.Vector2(1 / hw, 1 / hh) },
+        uDirection: { value: new THREE.Vector2(1, 0) },
+      },
+      vertexShader: "varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }",
+      fragmentShader: `
+        uniform sampler2D tDiffuse;
+        uniform vec2 uTexelSize;
+        uniform vec2 uDirection;
+        varying vec2 vUv;
+        void main() {
+          vec2 stepUv = uTexelSize * uDirection * 1.45;
+          vec3 sum = texture2D(tDiffuse, vUv).rgb * 0.227027;
+          sum += (texture2D(tDiffuse, vUv + stepUv * 1.0).rgb + texture2D(tDiffuse, vUv - stepUv * 1.0).rgb) * 0.1945946;
+          sum += (texture2D(tDiffuse, vUv + stepUv * 2.0).rgb + texture2D(tDiffuse, vUv - stepUv * 2.0).rgb) * 0.1216216;
+          sum += (texture2D(tDiffuse, vUv + stepUv * 3.0).rgb + texture2D(tDiffuse, vUv - stepUv * 3.0).rgb) * 0.054054;
+          sum += (texture2D(tDiffuse, vUv + stepUv * 4.0).rgb + texture2D(tDiffuse, vUv - stepUv * 4.0).rgb) * 0.016216;
+          gl_FragColor = vec4(sum, 1.0);
+        }
+      `,
+    });
+
+    this.compositeMat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthTest: false,
+      depthWrite: false,
+      uniforms: {
+        tScene: { value: null },
+        tBloomHalf: { value: null },
+        tBloomQtr: { value: null },
+        uBloomStrength: { value: 0.36 },
+        uExposure: { value: 0.94 },
+        uTimeSlow: { value: 0.0 },
+      },
+      vertexShader: "varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }",
+      fragmentShader: `
+        uniform sampler2D tScene;
+        uniform sampler2D tBloomHalf;
+        uniform sampler2D tBloomQtr;
+        uniform float uBloomStrength;
+        uniform float uExposure;
+        uniform float uTimeSlow;
+        varying vec2 vUv;
+
+        vec3 ACESFilm(vec3 x) {
+          float a = 2.51, b = 0.03, c = 2.43, d = 0.59, e = 0.14;
+          return clamp((x * (a * x + b)) / (x * (c * x + d) + e), 0.0, 1.0);
+        }
+
+        void main() {
+          vec4 base = texture2D(tScene, vUv);
+          vec3 b1 = texture2D(tBloomHalf, vUv).rgb;
+          vec3 b2 = texture2D(tBloomQtr, vUv).rgb;
+          vec3 bloom = (b1 * 0.65 + b2 * 0.55) * uBloomStrength;
+          vec3 hdr = base.rgb + bloom;
+          if (uTimeSlow > 0.01) {
+            float l = dot(hdr, vec3(0.299, 0.587, 0.114));
+            hdr = mix(hdr, vec3(l) * vec3(1.10, 0.98, 0.76), uTimeSlow * 0.35);
+          }
+          vec3 mapped = ACESFilm(hdr * uExposure);
+          vec3 srgb = pow(max(mapped, vec3(0.0)), vec3(1.0 / 2.2));
+          float bloomLum = max(bloom.r, max(bloom.g, bloom.b));
+          float outA = clamp(max(base.a, clamp(bloomLum * 0.72, 0.0, 0.92)), 0.0, 1.0);
+          gl_FragColor = vec4(srgb, outA);
+        }
+      `,
+    });
+
+    this.quadMesh = new THREE.Mesh(quadGeo, this.compositeMat);
+    this.quadScene.add(this.quadMesh);
+  }
+
+  render(scene, camera, opts = {}) {
+    const r = this.renderer;
+    if (!this.enabled) {
+      r.setRenderTarget(null);
+      r.clear(true, true, true);
+      r.render(scene, camera);
+      return;
+    }
+    const prevToneMapping = r.toneMapping;
+    r.toneMapping = this.THREE.NoToneMapping;
+
+    r.setRenderTarget(this.hdrRT);
+    r.setClearColor(0x000000, 0);
+    r.clear(true, true, true);
+    r.render(scene, camera);
+
+    this.brightMat.uniforms.tDiffuse.value = this.hdrRT.texture;
+    this.quadMesh.material = this.brightMat;
+    r.setRenderTarget(this.bloomHalfA);
+    r.render(this.quadScene, this.quadCam);
+
+    this.quadMesh.material = this.blurMat;
+    this.blurMat.uniforms.uTexelSize.value.set(1 / this.bloomHalfA.width, 1 / this.bloomHalfA.height);
+    this.blurMat.uniforms.tDiffuse.value = this.bloomHalfA.texture;
+    this.blurMat.uniforms.uDirection.value.set(1, 0);
+    r.setRenderTarget(this.bloomHalfB);
+    r.render(this.quadScene, this.quadCam);
+
+    this.blurMat.uniforms.tDiffuse.value = this.bloomHalfB.texture;
+    this.blurMat.uniforms.uDirection.value.set(0, 1);
+    r.setRenderTarget(this.bloomHalfA);
+    r.render(this.quadScene, this.quadCam);
+
+    this.blurMat.uniforms.uTexelSize.value.set(1 / this.bloomQtrA.width, 1 / this.bloomQtrA.height);
+    this.blurMat.uniforms.tDiffuse.value = this.bloomHalfA.texture;
+    this.blurMat.uniforms.uDirection.value.set(1, 0);
+    r.setRenderTarget(this.bloomQtrB);
+    r.render(this.quadScene, this.quadCam);
+
+    this.blurMat.uniforms.tDiffuse.value = this.bloomQtrB.texture;
+    this.blurMat.uniforms.uDirection.value.set(0, 1);
+    r.setRenderTarget(this.bloomQtrA);
+    r.render(this.quadScene, this.quadCam);
+
+    this.compositeMat.uniforms.tScene.value = this.hdrRT.texture;
+    this.compositeMat.uniforms.tBloomHalf.value = this.bloomHalfA.texture;
+    this.compositeMat.uniforms.tBloomQtr.value = this.bloomQtrA.texture;
+    this.compositeMat.uniforms.uBloomStrength.value = opts.bloomStrength ?? 0.78;
+    this.compositeMat.uniforms.uTimeSlow.value = opts.timeSlow ?? 0;
+    this.quadMesh.material = this.compositeMat;
+    r.setRenderTarget(null);
+    r.setClearColor(0x000000, 0);
+    r.clear(true, true, true);
+    r.render(this.quadScene, this.quadCam);
+
+    r.toneMapping = prevToneMapping;
+  }
+
+  dispose() {
+    for (const rt of [this.hdrRT, this.bloomHalfA, this.bloomHalfB, this.bloomQtrA, this.bloomQtrB]) {
+      try { rt?.dispose(); } catch {}
+    }
+    try { this.brightMat?.dispose(); } catch {}
+    try { this.blurMat?.dispose(); } catch {}
+    try { this.compositeMat?.dispose(); } catch {}
+    try { this.quadMesh?.geometry?.dispose(); } catch {}
+  }
+}
+
 function createArenaRibbonStage() {
+  const VFX_SCALE = 44; // matches average 3D ribbon fighter scale (px / 1.4m)
   const stage = {
     status: "loading", // loading | ready | failed | disposed
     THREE: null,
@@ -179,6 +386,9 @@ function createArenaRibbonStage() {
     camera: null,
     materials: null,
     envRT: null,
+    vfx3d: null,
+    bloomPipeline: null,
+    fighterDepthZ: new Map(), // fighterId -> world z
     records: new Map(), // fighterId -> record
     materialLibCreates: 0,
     geometryCacheCreates: 0,
@@ -304,6 +514,32 @@ function createArenaRibbonStage() {
       }
       stage.cellW = STAGE_W * STAGE_SCALE;
       stage.cellH = STAGE_H * STAGE_SCALE;
+      // Mount studio-grade 3D GLSL VFX engine scaled to Battle Arena fighter proportions!
+      const mapArenaCoord = (sx, sy, fighterId = null) => {
+        const zWorld = fighterId != null && stage.fighterDepthZ.has(fighterId)
+          ? stage.fighterDepthZ.get(fighterId) + 52
+          : 780;
+        return new THREE.Vector3(sx / VFX_SCALE, -sy / VFX_SCALE, zWorld / VFX_SCALE);
+      };
+      try {
+        stage.vfx3d = new CombatVFX3D(THREE, scene, mapArenaCoord, {
+          vfxEnabled: true,
+          groundPlaneTilt: 0.38,
+          arenaMode: true,
+          maxTotalLightIntensity: 13.5,
+          maxActiveLightColumns: 1,
+        });
+        stage.vfx3d.root.scale.setScalar(VFX_SCALE);
+      } catch (err) {
+        console.warn("[arena] CombatVFX3D init failed:", err);
+        stage.vfx3d = null;
+      }
+      try {
+        stage.bloomPipeline = new ArenaHDRBloomPipeline(THREE, renderer, stage.cellW, stage.cellH);
+      } catch (err) {
+        console.warn("[arena] HDRBloomPipeline unavailable, using direct ACES render:", err);
+        stage.bloomPipeline = null;
+      }
       stage.status = "ready";
     } catch (err) {
       stage.status = "failed";
@@ -540,20 +776,147 @@ function createArenaRibbonStage() {
     rec.facingYaw += (targetYaw - rec.facingYaw) * Math.min(1, dt * 12);
     rec.pivot.rotation.y = rec.facingYaw;
 
-    // Defeat: graceful collapse/tilt fallback (away from facing direction).
-    let tilt = 0;
-    if (f.koState === "slain") tilt = Math.min(1, f.koTimer / 0.5) * 1.3;
-    else if (f.koState === "launched") tilt = f.koTimer * 9;
-    else if (f.hitstun > 0.3) tilt = -0.16 * Math.min(1, f.hitstun);
-    rec.pivot.rotation.z = (f.facing >= 0 ? 1 : -1) * tilt;
+    // Defeat: finisher impact shudder, dramatic 3D tumbling ring-out spin, or graceful collapse.
+    let tiltZ = 0;
+    let tiltX = 0;
+    if (f.koState === "finisher_hold") {
+      const holdP = Math.min(1, f.koTimer / Math.max(0.15, f.finisherHoldDuration || 1.1));
+      const shudder = Math.sin(f.koTimer * 48) * (0.14 + holdP * 0.16);
+      tiltZ = (f.facing >= 0 ? -1 : 1) * (0.34 + holdP * 0.22) + shudder;
+      tiltX = -0.12 - holdP * 0.14;
+    } else if (f.koState === "slain") {
+      tiltZ = (f.facing >= 0 ? 1 : -1) * Math.min(1, f.koTimer / 0.5) * 1.3;
+    } else if (f.koState === "launched") {
+      const spinDir = f.launchSpinDir || (f.vx >= 0 ? 1 : -1);
+      tiltZ = -spinDir * f.koTimer * 11.5;
+      tiltX = f.koTimer * 5.2;
+    } else if (f.hitstun > 0.3) {
+      tiltZ = (f.facing >= 0 ? 1 : -1) * (-0.16 * Math.min(1, f.hitstun));
+    }
+    rec.pivot.rotation.z = tiltZ;
+    rec.pivot.rotation.x = tiltX;
 
     try { rec.instance.animator?.update?.(dt); } catch {}
   }
 
+  function triggerAbilityVfx(attacker, target, ability, allFighters, opts = {}) {
+    if (stage.status !== "ready" || !stage.vfx3d || !attacker || !ability?.move) return;
+    const runtimeFighters = new Map();
+    const attackerSide = "A";
+    runtimeFighters.set(attacker.id, {
+      id: attacker.id,
+      side: attackerSide,
+      characterId: attacker.archetypeId || attacker.ribbonArchetype || "paladinChampion",
+      x: attacker.x,
+      y: attacker.y,
+      facing: attacker.facing || 1,
+      element: ability.element || "physical",
+      activeMove: { move: ability.move },
+    });
+    if (target && target.id !== attacker.id) {
+      runtimeFighters.set(target.id, {
+        id: target.id,
+        side: "B",
+        characterId: target.archetypeId || target.ribbonArchetype || "paladinChampion",
+        x: target.x,
+        y: target.y,
+        facing: target.facing || -1,
+        element: target.combatElement || "physical",
+      });
+    }
+    // Include nearby enemies for multi-target chain_lightning / gravity_well!
+    if (allFighters && typeof allFighters.values === "function") {
+      let extra = 0;
+      for (const f of allFighters.values()) {
+        if (!f || f.koState || f.id === attacker.id || f.id === target?.id) continue;
+        if (Math.hypot(f.x - (target?.x ?? attacker.x), f.y - (target?.y ?? attacker.y)) <= 240 && extra < 3) {
+          runtimeFighters.set(f.id, {
+            id: f.id,
+            side: "B",
+            characterId: f.archetypeId || f.ribbonArchetype || "paladinChampion",
+            x: f.x,
+            y: f.y,
+            facing: f.facing || -1,
+            element: f.combatElement || "physical",
+          });
+          extra += 1;
+        }
+      }
+    }
+    const rt = { fighters: runtimeFighters };
+
+    if (opts.isFinishingKo && !opts.deferDefeatVfx) {
+      stage.vfx3d.handleEvent({
+        type: "defeat",
+        fighterId: target ? target.id : attacker.id,
+        element: ability.element || "divine",
+      }, rt);
+    }
+
+    if (ability.moveId === "blink_step" && opts.fromX != null) {
+      stage.vfx3d.handleEvent({
+        type: "teleport",
+        fighterId: attacker.id,
+        fromX: opts.fromX,
+        fromY: opts.fromY ?? attacker.y,
+        toX: attacker.x,
+        toY: attacker.y,
+      }, rt);
+      return;
+    }
+
+    if (ability.moveId === "perfect_parry") {
+      stage.vfx3d.handleEvent({
+        type: "perfectParry",
+        fighterId: attacker.id,
+        x: attacker.x,
+        y: attacker.y,
+      }, rt);
+      return;
+    }
+
+    if (ability.isHeal) {
+      stage.vfx3d.handleEvent({
+        type: "heal",
+        fighterId: attacker.id,
+        element: "mycelium",
+      }, rt);
+      return;
+    }
+
+    stage.vfx3d.handleEvent({
+      type: "moveStart",
+      fighterId: attacker.id,
+      element: ability.element || "physical",
+    }, rt);
+    stage.vfx3d.handleEvent({
+      type: "phaseChange",
+      phase: "execution",
+      fighterId: attacker.id,
+      element: ability.element || "physical",
+    }, rt);
+    if (target && (!opts.isFinishingKo || opts.deferDefeatVfx)) {
+      stage.vfx3d.handleEvent({
+        type: "hit",
+        fighterId: attacker.id,
+        targetId: target.id,
+        x: target.x,
+        y: target.y,
+        element: ability.element || "physical",
+        damage: opts.damage || 22,
+      }, rt);
+    }
+  }
+
+  function clearVfx() {
+    try { stage.vfx3d?.clear(); } catch {}
+  }
+
   // ONE WebGL render for the whole stage per paint (fighters depth-sorted by stage y).
-  function renderAll(sortedFighters) {
+  function renderAll(sortedFighters, dt = 1 / 60) {
     const { renderer, scene, camera } = stage;
     let depth = 0;
+    stage.fighterDepthZ.clear();
     for (const f of sortedFighters) {
       const rec = stage.records.get(f.id);
       if (!rec || rec.fighter !== f) continue;
@@ -564,9 +927,19 @@ function createArenaRibbonStage() {
       const px = size * 0.80; // character height in stage px
       const sc = px / 1.40;
       const bob = f.onGround && !f.koState ? Math.abs(Math.sin(f.walkPhase)) * 4.2 : 0;
-      const lunge = f.attackAnim > 0 ? f.facing * Math.sin((f.attackAnim / 0.24) * Math.PI) * 12 : 0;
+      const lunge = f.attackAnim > 0 ? f.facing * Math.sin(clamp(f.attackAnim / 0.28, 0, 1) * Math.PI) * 12 : 0;
+      const zPos = depth * 120;
+      let holdJitterX = 0;
+      let holdJitterY = 0;
+      if (f.koState === "finisher_hold") {
+        const holdP = Math.min(1, f.koTimer / Math.max(0.15, f.finisherHoldDuration || 1.1));
+        const amp = 2.8 + holdP * 5.2;
+        holdJitterX = Math.sin(f.koTimer * 68) * amp;
+        holdJitterY = Math.cos(f.koTimer * 54) * (amp * 0.65);
+      }
       rec.pivot.scale.setScalar(sc);
-      rec.pivot.position.set(f.x + lunge, -(f.y - bob), depth * 120);
+      rec.pivot.position.set(f.x + lunge + holdJitterX, -(f.y - bob + holdJitterY), zPos);
+      stage.fighterDepthZ.set(f.id, zPos);
       depth += 1;
       rec.drawn = true;
     }
@@ -574,10 +947,18 @@ function createArenaRibbonStage() {
       if (rec.inScene && !rec.drawn) { scene.remove(rec.pivot); rec.inScene = false; }
       rec.drawn = false;
     }
+    if (stage.vfx3d) stage.vfx3d.update(dt);
     if (stage.batcher) stage.batcher.update();
     renderer.setViewport(0, 0, stage.cellW, stage.cellH);
-    renderer.clear(true, true, true);
-    renderer.render(scene, camera);
+    if (stage.bloomPipeline) {
+      stage.bloomPipeline.render(scene, camera, {
+        bloomStrength: 0.36,
+        timeSlow: stage.vfx3d?.mood?.timeSlowTint || 0,
+      });
+    } else {
+      renderer.clear(true, true, true);
+      renderer.render(scene, camera);
+    }
     stage.lastCalls = renderer.info.render.calls;
     stage.lastTriangles = renderer.info.render.triangles;
   }
@@ -586,6 +967,10 @@ function createArenaRibbonStage() {
     if (stage.status === "disposed") return;
     for (const rec of stage.records.values()) release(rec);
     stage.records.clear();
+    try { stage.vfx3d?.dispose?.(); } catch {}
+    stage.vfx3d = null;
+    try { stage.bloomPipeline?.dispose?.(); } catch {}
+    stage.bloomPipeline = null;
     try { stage.batcher?.dispose?.(); } catch {}
     stage.batcher = null;
     stage.status = "disposed";
@@ -600,6 +985,8 @@ function createArenaRibbonStage() {
   stage.init = init;
   stage.sync = sync;
   stage.driveAnimation = driveAnimation;
+  stage.triggerAbilityVfx = triggerAbilityVfx;
+  stage.clearVfx = clearVfx;
   stage.renderAll = renderAll;
   stage.dispose = dispose;
   init();
@@ -847,6 +1234,7 @@ export function renderAttentionArenaSection({
   }, autoBattle ? "Auto-Brawl: ON" : "Auto-Brawl: OFF");
   const btnClash = el("button", { type: "button", class: "vi-arena-btn is-primary", "data-arena-clash": "1" }, "Next Clash / Challenger ⚔");
   const btnReset = el("button", { type: "button", class: "vi-arena-btn" }, "Reset");
+  const btnCombatLab = el("button", { type: "button", class: "vi-arena-btn is-lab", "data-open-combat-lab": "1" }, "Combat Lab ⚙");
 
   const filterDesks = [
     ["all", "All Signals"],
@@ -874,6 +1262,7 @@ export function renderAttentionArenaSection({
       statusPill,
       btnClash,
       btnAuto,
+      btnCombatLab,
       btnReset,
     ]),
   ]);
@@ -891,6 +1280,7 @@ export function renderAttentionArenaSection({
   vsBar.append(vsLeft, vsCenter, vsRight);
 
   const stageWrap = el("div", { class: "vi-smash-stage-wrap", "aria-label": "2.5D Top-10 Mushroom Warrior Smash Stage" });
+  const castBanner = el("div", { class: "vi-arena-cast-banner", "aria-live": "polite" });
   const canvas = el("canvas", { class: "vi-smash-canvas" });
   const tetherSvg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   tetherSvg.setAttribute("class", "vi-smash-tethers");
@@ -902,6 +1292,7 @@ export function renderAttentionArenaSection({
     el("span", {}, [el("i", { style: "background:" + SEG_COLORS.surge.css }), "SPD = Velocity"]),
     el("span", {}, [el("i", { style: "background:" + SEG_COLORS.conquest.css }), "👑 = #1 Summit Leader"]),
   ]);
+  // Cast banner intentionally not mounted: the stage shows only numeric damage popups.
   stageWrap.append(canvas, tetherSvg, cardLayer, stageLegend);
 
   // Bottom Top-10 Smash Fighter Roster Strip
@@ -940,6 +1331,8 @@ export function renderAttentionArenaSection({
   const popups = [];
   const blastEffects = [];
   const lootOrbs = [];
+  const combatVfx = new CombatVFXRenderer({ vfxEnabled: true, showHitboxes: false, showWeaponPath: false });
+  const combatVfxStubRuntime = { zones: [], projectiles: [], fighters: new Map() };
   let latestTethers = []; // Computed in updateFollowingCards, drawn batched on 2D canvas
 
   // Cached stage dimensions & DPR (updated only on mount + ResizeObserver, never in hot loop)
@@ -1010,6 +1403,8 @@ export function renderAttentionArenaSection({
   let selectedId = persistedSelectedId;
   let hoveredId = null;
   let activeClash = null;
+  let activeFinisherSpotlight = null;
+  let finisherGlobalCooldownUntil = 0;
   let lastShownDuel = session.state.combatLog[0] || null;
   let shakeTime = 0;
   let shakeAmp = 0;
@@ -1039,7 +1434,29 @@ export function renderAttentionArenaSection({
     const sx = clamp(slot.x, 118, STAGE_W - 118);
     const sy = fromRespawn ? 112 : slot.y;
     const tint = RANK_TINTS[rankIdx % RANK_TINTS.length];
+    const archetypeId = pickRibbonArchetype(contender, { rank: rankIdx + 1 });
+    const combatProfile = getCharacterProfile(archetypeId);
+    const classKit = getClassKit(archetypeId);
+    const kitMoves = getClassMoves(archetypeId);
+    const procMove = generateMove({ characterId: archetypeId, weaponId: combatProfile.defaultWeaponId, element: combatProfile.elementalAffinity.primary, seed: 1000 + (ribbonHash(contender.id) % 900) }).move;
+    const moveDeck = kitMoves.length ? kitMoves : [...combatProfile.signatureMoveIds.map((id) => SIGNATURE_MOVES_BY_ID[id]).filter(Boolean), procMove];
     return {
+      archetypeId,
+      classKit,
+      combatProfile,
+      combatWeaponId: classKit.defaultWeaponId,
+      combatElement: combatProfile.elementalAffinity.primary,
+      combatMoves: moveDeck,
+      combatMoveIndex: 0,
+      energy: 48 + (rankIdx % 3) * 16,
+      maxEnergy: combatProfile.maxEnergy || 100,
+      cooldowns: new Map(),
+      lastMoveId: null,
+      abilityIndex: 0,
+      activeAbilityName: "",
+      activeAbilityUntil: 0,
+      activeAbilityElement: combatProfile.elementalAffinity.primary,
+      statuses: new Map(),
       id: contender.id,
       rank: rankIdx + 1,
       tint,
@@ -1078,6 +1495,8 @@ export function renderAttentionArenaSection({
   }
 
   function launchOrSlayDeparting(f, label = "FELL FROM TOP 10!") {
+    const koAbility = describeClassAbility(f.archetypeId || "paladinChampion", SIGNATURE_MOVES_BY_ID[UNIVERSAL_KO_MOVE_ID]);
+    if (koAbility) ribbonStage.triggerAbilityVfx(f, f, koAbility, fighters, { isFinishingKo: true });
     const nearEdge = f.x < 260 || f.x > STAGE_W - 260;
     const useRingOut = nearEdge || (f.rank % 2 === 0);
     if (useRingOut) {
@@ -1088,7 +1507,6 @@ export function renderAttentionArenaSection({
       f.vx = dir * 690;
       f.vy = -440;
       spawnParticles(f.x, f.y - 32, "#fde047", 18, 300);
-      spawnPopup(f.x, f.y - 76, label, "#fde047", true);
     } else {
       f.koState = "slain";
       f.koTimer = 0;
@@ -1097,7 +1515,6 @@ export function renderAttentionArenaSection({
       f.vy = -120;
       spawnParticles(f.x, f.y - 34, "#f87171", 22, 260);
       spawnParticles(f.x, f.y - 34, "#fde047", 12, 200);
-      spawnPopup(f.x, f.y - 76, "SLAIN · " + label, "#f87171", true);
     }
   }
 
@@ -1320,9 +1737,7 @@ export function renderAttentionArenaSection({
         if (swap) {
           pendingChallengerPopups.delete(c.id);
           nf.respawnHalo = 1.8;
-          spawnPopup(nf.x, nf.y - 24, "CHALLENGER IN · #" + nf.rank + " " + contenderLabel(c), "#34d399", false);
         } else if (!isInitialSpawn) {
-          spawnPopup(nf.x, nf.y - 24, "NEW TOP 10 · #" + nf.rank, "#34d399", false);
         }
       }
     });
@@ -1352,17 +1767,25 @@ export function renderAttentionArenaSection({
     }
   }
 
-  function spawnPopup(x, y, text, color = "#fde047", big = false) {
+  // On-screen combat feedback is purely numeric: crisp damage digits, green heal digits,
+  // and crit digits framed by a classic spiky crimson starburst cloud. No word callouts.
+  let damagePopupSeq = 0;
+  function spawnDamagePopup(x, y, amount, kind = "hit") {
+    const crit = kind === "crit";
+    const life = crit ? 1.35 : 1.0;
+    const jitter = ((damagePopupSeq++ * 37) % 5 - 2) * 7;
     popups.push({
-      x: clamp(x, 85, STAGE_W - 85),
-      y: clamp(y, 38, STAGE_H - 40),
-      vy: big ? -46 : -34,
-      text,
-      color,
-      big,
-      life: big ? 1.45 : 0.9,
-      maxLife: big ? 1.45 : 0.9,
+      x: clamp(x + jitter, 70, STAGE_W - 70),
+      y: clamp(y, 48, STAGE_H - 40),
+      kind,
+      text: (kind === "heal" ? "+" : "") + Math.max(0, Math.round(Number(amount) || 0)),
+      age: 0,
+      life,
+      maxLife: life,
+      seed: (damagePopupSeq * 0.6180339887) % 1,
+      drift: jitter >= 0 ? 6 : -6,
     });
+    if (popups.length > 28) popups.splice(0, popups.length - 28);
   }
 
   function spawnSlash(x, y, facing, color, crit = false, style = "crescent") {
@@ -1415,7 +1838,167 @@ export function renderAttentionArenaSection({
     }
   }
 
-  function applyHit(attacker, defender, dmg, isCrit, isFinishingKo = false) {
+  let castBannerHideAt = 0;
+  stageWrap.style.position = "relative";
+  function showCastBanner(attacker, ability, statusMeta = null) {
+    if (!attacker || !ability) return;
+    const kit = attacker.classKit || getClassKit(attacker.archetypeId);
+    const statusText = statusMeta ? " · " + statusMeta.label : "";
+    castBanner.replaceChildren(
+      el("span", { class: "vi-cast-class", style: "color:" + kit.accent }, kit.icon + " " + kit.name),
+      el("span", { class: "vi-cast-sep" }, "·"),
+      el("strong", { class: "vi-cast-move" }, ability.name),
+      statusMeta ? el("span", { class: "vi-cast-status", style: "color:" + statusMeta.color + ";background:" + statusMeta.bg }, statusMeta.label) : null,
+    );
+    castBanner.classList.add("is-visible");
+    castBannerHideAt = performance.now() + 2600;
+  }
+
+  function applyStatusEffect(target, statusMeta) {
+    if (!target || !statusMeta || target.koState) return;
+    if (!target.statuses) target.statuses = new Map();
+    target.statuses.set(statusMeta.id, {
+      meta: statusMeta,
+      remaining: statusMeta.durationSec || 2.0,
+    });
+  }
+
+  function executeClassAbility(attacker, target, abilityOverride = null, opts = {}) {
+    if (!attacker || attacker.koState) return null;
+    const dist = target ? Math.hypot(target.x - attacker.x, target.y - attacker.y) : 140;
+    let nearbyEnemyCount = 0;
+    for (const other of fighters.values()) {
+      if (other.id !== attacker.id && !other.koState && Math.hypot(other.x - attacker.x, other.y - attacker.y) < 175) {
+        nearbyEnemyCount += 1;
+      }
+    }
+    const activeFinisherCount = (activeFinisherSpotlight && clock < activeFinisherSpotlight.endsAt) ? 1 : 0;
+    const finisherCooldownRemaining = Math.max(0, finisherGlobalCooldownUntil - clock);
+    const ability = abilityOverride || selectClassAbility(attacker, {
+      distance: dist,
+      targetHpRatio: target ? (target.hp / Math.max(1, target.maxHp)) : 0.7,
+      targetDmgPct: target ? (target.dmgPct || 0) : 0,
+      nearbyEnemyCount,
+      incomingThreat: attacker.hitFlash > 0 || attacker.hitstun > 0 || nearbyEnemyCount >= 2,
+      isFinishingKo: Boolean(opts.isFinishingKo),
+      activeFinisherCount,
+      maxConcurrentFinishers: 1,
+      finisherCooldownRemaining,
+      forceUltimate: Boolean(opts.forceUltimate),
+    });
+    if (!ability) return null;
+
+    if (isUltimateFinisherMove(ability.moveId)) {
+      const fxDur = getFinisherVfxDurationSec(ability.moveId);
+      activeFinisherSpotlight = {
+        moveId: ability.moveId,
+        attackerId: attacker.id,
+        targetId: target?.id || null,
+        endsAt: clock + fxDur,
+        isUltimate: true,
+      };
+      finisherGlobalCooldownUntil = clock + fxDur + 2.8;
+    }
+
+    const nowSec = performance.now() / 1000;
+    attacker.energy = Math.max(0, (attacker.energy || 0) - (opts.free ? 0 : ability.energyCost));
+    if (!attacker.cooldowns) attacker.cooldowns = new Map();
+    attacker.cooldowns.set(ability.moveId, ability.cooldownSec);
+    attacker.lastMoveId = ability.moveId;
+    attacker.abilityIndex = (attacker.abilityIndex || 0) + 1;
+    attacker.activeAbilityName = ability.name;
+    attacker.activeAbilityUntil = nowSec + 2.6;
+    attacker.activeAbilityElement = ability.element;
+    attacker.ribbonAttackKind = ability.animationKind;
+    attacker.attackAnim = ability.isUltimate ? 0.42 : 0.28;
+    attacker.attackCd = Math.max(0.9, Math.min(2.1, ability.cooldownSec * 0.55));
+    if (target) attacker.facing = target.x >= attacker.x ? 1 : -1;
+
+    // 1. Heal Sustain (Forest Ranger: heal_spores)
+    if (ability.isHeal) {
+      const healAmt = Math.round(attacker.maxHp * 0.22);
+      attacker.hp = Math.min(attacker.maxHp, attacker.hp + healAmt);
+      attacker.dmgPct = Math.max(0, Math.round(attacker.dmgPct - 18));
+      attacker.statuses?.delete("burn");
+      attacker.statuses?.delete("rooted");
+      ribbonStage.triggerAbilityVfx(attacker, attacker, ability, fighters, {});
+      spawnDamagePopup(attacker.x, attacker.y - 72, healAmt, "heal");
+      showCastBanner(attacker, ability, null);
+      hudDirtyAt = 0;
+      return ability;
+    }
+
+    // 2. Reactive Defense (Paladin Champion: perfect_parry)
+    if (ability.isDefense) {
+      applyStatusEffect(attacker, STATUS_EFFECT_META.parry);
+      ribbonStage.triggerAbilityVfx(attacker, target || attacker, ability, fighters, {});
+      if (target && !target.koState && dist <= 130) {
+        const riposteDmg = Math.max(10, Math.round(attacker.stats.atk * 0.48));
+        applyHit(attacker, target, riposteDmg, true, false, ability);
+      }
+      showCastBanner(attacker, ability, STATUS_EFFECT_META.parry);
+      hudDirtyAt = 0;
+      return ability;
+    }
+
+    // 3. Mobility Reposition (Arcane Sage: blink_step, Forest Ranger: dash_trail)
+    if (ability.isMobility) {
+      const fromX = attacker.x;
+      const fromY = attacker.y;
+      const awayDir = target ? (attacker.x >= target.x ? 1 : -1) : attacker.facing;
+      const jumpDist = ability.moveId === "blink_step" ? 135 : 95;
+      attacker.x = clamp(attacker.x + awayDir * jumpDist, 118, STAGE_W - 118);
+      attacker.vx = awayDir * 120;
+      ribbonStage.triggerAbilityVfx(attacker, target || attacker, ability, fighters, { fromX, fromY });
+      showCastBanner(attacker, ability, null);
+      hudDirtyAt = 0;
+      return ability;
+    }
+
+    // 4. Offensive / Zone / Control / Ultimate Cast
+    if (target && !target.koState) {
+      const isCrit = Boolean(opts.isFinishingKo) || ability.isUltimate || (Math.random() * 100 < attacker.stats.critPct);
+      let dmg = Math.max(8, Math.round(attacker.stats.atk * 0.42 * ability.damageMultiplier * (isCrit ? 1.32 : 1)));
+      if (target.statuses?.has("shocked")) dmg = Math.round(dmg * 1.18);
+      if (target.statuses?.has("parry")) {
+        dmg = Math.max(4, Math.round(dmg * 0.45));
+      }
+      applyHit(attacker, target, dmg, isCrit, Boolean(opts.isFinishingKo), ability);
+
+      // Multi-target / AoE secondary splashes (Gravity Well pull, Chain Lightning jump, Flame Whirl, Overgrowth, Meteor Call)
+      const isMulti = ability.moveId === "gravity_well" || ability.moveId === "chain_lightning" || ability.moveId === "flame_whirl" || ability.moveId === "overgrowth" || ability.moveId === "meteor_call" || ability.moveId === "spore_cloud_burst";
+      if (isMulti) {
+        let splashHits = 0;
+        for (const other of fighters.values()) {
+          if (other.id === attacker.id || other.id === target.id || other.koState || splashHits >= 2) continue;
+          const od = Math.hypot(other.x - target.x, other.y - target.y);
+          if (od <= 175) {
+            const splashDmg = Math.max(5, Math.round(dmg * 0.55));
+            other.hp = Math.max(12, other.hp - splashDmg);
+            other.dmgPct = Math.min(999, Math.round(other.dmgPct + splashDmg * 0.7));
+            other.hitFlash = 0.14;
+            if (ability.moveId === "gravity_well") {
+              other.vx = Math.sign(target.x - other.x) * 240;
+              other.vy = -120;
+            }
+            spawnDamagePopup(other.x + (splashHits - 0.5) * 10, other.y - 62, splashDmg, "hit");
+            if (ability.statusEffect) applyStatusEffect(other, ability.statusEffect);
+            splashHits += 1;
+          }
+        }
+      }
+      if (ability.isUltimate) {
+        hitFreeze = Math.max(hitFreeze, 0.055);
+        shakeTime = Math.max(shakeTime, 0.24);
+        shakeAmp = Math.max(shakeAmp, 6.8);
+      }
+      showCastBanner(attacker, ability, ability.statusEffect);
+    }
+    hudDirtyAt = 0;
+    return ability;
+  }
+
+  function applyHit(attacker, defender, dmg, isCrit, isFinishingKo = false, ability = null) {
     const dir = defender.x >= attacker.x ? 1 : -1;
     defender.hitFlash = 0.18;
     defender.hitstun = isFinishingKo ? 1.2 : 0.2;
@@ -1425,24 +2008,75 @@ export function renderAttentionArenaSection({
     const kbScale = (0.72 + defender.dmgPct / 170) * attacker.stats.knockback;
     const attackSequence = Number.isInteger(attacker.vfxSequence) ? attacker.vfxSequence++ : 0;
     const attackStyle = selectAttackVfxStyle(attacker.id, attackSequence, isCrit || isFinishingKo);
+    const resolvedAbility = ability || describeClassAbility(attacker.archetypeId || "paladinChampion", attacker.combatMoves?.[attacker.combatMoveIndex++ % Math.max(1, attacker.combatMoves?.length || 1)] || SIGNATURE_MOVES_BY_ID.claymore_arc_slash);
+    const chosenMove = resolvedAbility?.move || null;
+    const isFinisher = Boolean(chosenMove && isFinisherMove(chosenMove.id));
+    const useRingOut = isFinisher
+      ? true
+      : ((session.state.round % 2 === 1) || defender.x < 280 || defender.x > STAGE_W - 280);
+    const deferToFinisherThrow = Boolean(isFinishingKo && isFinisher && useRingOut);
+
+    if (chosenMove) {
+      ribbonStage.triggerAbilityVfx(attacker, defender, resolvedAbility, fighters, {
+        isFinishingKo,
+        deferDefeatVfx: deferToFinisherThrow,
+        damage: dmg,
+      });
+      combatVfx.handleEvent({
+        type: (isFinishingKo && !deferToFinisherThrow) ? "defeat" : "hit",
+        fighterId: attacker.id,
+        character: attacker.archetypeId || attacker.combatProfile?.id || "paladinChampion",
+        weaponId: resolvedAbility.weaponId || attacker.combatWeaponId,
+        moveId: chosenMove.id,
+        element: chosenMove.element || attacker.combatElement || "physical",
+        damage: dmg,
+        impactPoint: { x: defender.x, y: defender.y - 32 },
+        vfxSpec: (isFinishingKo && !deferToFinisherThrow) ? SIGNATURE_MOVES_BY_ID.defeat_dissolve.vfxSpec : chosenMove.vfxSpec,
+      }, combatVfxStubRuntime);
+      if (!isFinishingKo && resolvedAbility.statusEffect) {
+        applyStatusEffect(defender, resolvedAbility.statusEffect);
+      }
+    }
 
     if (isFinishingKo) {
-      // Alternate between dramatic Smash Ring-Out Launch KO and Slain-on-Stage Spore Defeat!
-      const useRingOut = (session.state.round % 2 === 1) || defender.x < 280 || defender.x > STAGE_W - 280;
+      spawnDamagePopup(defender.x, defender.y - 70, dmg, "crit");
       hitFreeze = 0.085;
       shakeTime = 0.28;
-      shakeAmp = 9.5;
+      shakeAmp = 8.5;
       spawnSlash(attacker.x, attacker.y, dir, "#fde047", true, attackStyle);
       spawnLootOrbs(defender.x, defender.y - 28, attacker.id, attacker.desk.css, 7);
 
-      if (useRingOut) {
+      if (deferToFinisherThrow) {
+        // Phase A — Impact Hold inside peak of the finisher VFX;
+        // Phase B launches the warrior out of the ring right before the effect dies (~78% lifetime).
+        const schedule = computeFinisherRingOutSchedule(chosenMove.id);
+        const nearerEdgeDir = defender.x < STAGE_W * 0.5 ? -1 : 1;
+        const throwDir = (defender.x < 260 || defender.x > STAGE_W - 260) ? nearerEdgeDir : dir;
+        defender.koState = "finisher_hold";
+        defender.koTimer = 0;
+        defender.finisherHoldDuration = schedule.holdDurationSec;
+        defender.finisherEffectDuration = schedule.effectDurationSec;
+        defender.finisherMoveId = chosenMove.id;
+        defender.finisherMoveName = chosenMove.name;
+        defender.finisherElement = chosenMove.element || "divine";
+        defender.finisherThrowDir = throwDir;
+        defender.finisherAnchorX = defender.x;
+        defender.finisherAnchorY = defender.y;
+        defender.vx = 0;
+        defender.vy = 0;
+        defender.hitFlash = schedule.holdDurationSec;
+        defender.hitstun = schedule.holdDurationSec + 0.45;
+        if (activeClash && activeClash.loserId === defender.id) {
+          activeClash.minEndElapsed = Math.max(activeClash.minEndElapsed || 1.7, activeClash.elapsed + schedule.holdDurationSec + 1.15);
+        }
+      } else if (useRingOut) {
         defender.koState = "launched";
         defender.koTimer = 0;
         defender.onGround = false;
+        defender.launchSpinDir = dir;
         defender.vx = dir * (690 + Math.random() * 110);
-        defender.vy = -460 - Math.random() * 90;
+        defender.vy = -500 - Math.random() * 90;
         spawnParticles(defender.x, defender.y - 34, "#fde047", 22, 330);
-        spawnPopup(defender.x, defender.y - 78, "RING-OUT KO!", "#fde047", true);
       } else {
         defender.koState = "slain";
         defender.koTimer = 0;
@@ -1450,7 +2084,6 @@ export function renderAttentionArenaSection({
         defender.vy = -130;
         spawnParticles(defender.x, defender.y - 34, "#f87171", 26, 290);
         spawnParticles(defender.x, defender.y - 34, "#fde047", 14, 220);
-        spawnPopup(defender.x, defender.y - 78, "SLAIN · DROPPED OUT!", "#f87171", true);
       }
     } else {
       defender.vx = dir * (155 + 125 * kbScale);
@@ -1461,10 +2094,8 @@ export function renderAttentionArenaSection({
       if (isCrit) {
         shakeTime = Math.max(shakeTime, 0.1);
         shakeAmp = Math.max(shakeAmp, 4);
-        spawnPopup(defender.x, defender.y - 68, "CRIT -" + dmg, "#fde047", false);
-      } else {
-        spawnPopup(defender.x, defender.y - 62, "-" + dmg, attacker.desk.css, false);
       }
+      spawnDamagePopup(defender.x, defender.y - 66, dmg, isCrit ? "crit" : "hit");
     }
     hudDirtyAt = 0;
   }
@@ -1576,6 +2207,8 @@ export function renderAttentionArenaSection({
         const lvEl = el("span", { class: "vi-smash-lv" });
         const pillEl = el("span", { class: "vi-smash-mini-pill" });
         const titleEl = el("div", { class: "vi-smash-slot-title" });
+        const classTagEl = el("span", { class: "vi-smash-class-tag" });
+        const statusRowEl = el("div", { class: "vi-smash-status-row" });
         const dmgNumEl = el("span", { class: "vi-smash-dmg-num" });
         const dmgWrapEl = el("div", { class: "vi-smash-dmg is-mini" }, [dmgNumEl]);
         const hpFillEl = el("span", { class: "vi-smash-hp-fill" });
@@ -1594,8 +2227,9 @@ export function renderAttentionArenaSection({
           el("div", { class: "vi-smash-slot-top" }, [
             el("div", { class: "vi-smash-avatar-wrap is-mini" }, [imgEl, crownEl]),
             el("div", { class: "vi-smash-slot-id" }, [
-              el("div", { class: "vi-smash-slot-meta" }, [rankEl, lvEl, pillEl]),
+              el("div", { class: "vi-smash-slot-meta" }, [rankEl, lvEl, classTagEl, pillEl]),
               titleEl,
+              statusRowEl,
             ]),
             dmgWrapEl,
           ]),
@@ -1603,8 +2237,8 @@ export function renderAttentionArenaSection({
         ]);
 
         entry = {
-          slot, crownEl, imgEl, rankEl, lvEl, pillEl, titleEl, dmgWrapEl, dmgNumEl, hpFillEl,
-          lastClass: "", lastAccent: "", lastRank: "", lastLv: "", lastPill: "", lastTitle: "",
+          slot, crownEl, imgEl, rankEl, lvEl, classTagEl, statusRowEl, pillEl, titleEl, dmgWrapEl, dmgNumEl, hpFillEl,
+          lastClass: "", lastAccent: "", lastRank: "", lastLv: "", lastClassKey: "", lastStatusKey: "", lastPill: "", lastTitle: "",
           lastDmgClass: "", lastDmg: -1, lastHp: -1, lastChamp: null, lastSrc: ROSTER_GLYPHS[sprKey] || ROSTER_GLYPHS.geopolitics,
         };
         hudSlotEls.set(c.id, entry);
@@ -1652,6 +2286,30 @@ export function renderAttentionArenaSection({
       if (entry.lastTitle !== nextTitle) {
         entry.titleEl.textContent = nextTitle;
         entry.lastTitle = nextTitle;
+      }
+      const kit = f?.classKit || getClassKit(pickRibbonArchetype(c, { rank: idx + 1 }));
+      const classKey = kit.id;
+      if (entry.lastClassKey !== classKey) {
+        entry.classTagEl.textContent = kit.icon + " " + kit.shortName;
+        entry.classTagEl.style.color = kit.accent;
+        entry.lastClassKey = classKey;
+      }
+      const nowSecHud = performance.now() / 1000;
+      const activeCast = f && f.activeAbilityName && nowSecHud < f.activeAbilityUntil ? f.activeAbilityName : "";
+      const activeStatuses = f?.statuses ? [...f.statuses.values()].map((s) => s.meta) : [];
+      const statusKey = activeCast + "|" + activeStatuses.map((m) => m.id).join(",");
+      if (entry.lastStatusKey !== statusKey) {
+        entry.statusRowEl.replaceChildren();
+        if (activeCast) {
+          entry.statusRowEl.append(el("span", { class: "vi-smash-cast-pill" }, activeCast));
+        }
+        for (const sm of activeStatuses.slice(0, 2)) {
+          entry.statusRowEl.append(el("span", {
+            class: "vi-smash-status-badge",
+            style: "color:" + sm.color + ";background:" + sm.bg,
+          }, sm.label));
+        }
+        entry.lastStatusKey = statusKey;
       }
       const nextDmgClass = "vi-smash-dmg is-mini" + (dmgPct >= 80 ? " is-danger" : dmgPct >= 40 ? " is-warn" : "");
       if (entry.lastDmgClass !== nextDmgClass) {
@@ -1963,7 +2621,35 @@ export function renderAttentionArenaSection({
         ),
       );
 
-      champCol.append(champHead, champTitle, mathLine, segBar, evTags);
+      const selFighter = fighters.get(focused.id);
+      const selKit = selFighter?.classKit || getClassKit(pickRibbonArchetype(focused, { rank: rankNum }));
+      const abilityBar = el("div", { class: "vi-arena-ability-bar", "aria-label": selKit.name + " class abilities" }, [
+        el("span", { class: "vi-ability-role-pill", style: "color:" + selKit.accent }, selKit.icon + " " + selKit.name + " · " + selKit.role),
+        el("div", { class: "vi-ability-btns" }, selKit.moveIds.map((moveId) => {
+          const mv = SIGNATURE_MOVES_BY_ID[moveId];
+          if (!mv) return null;
+          const desc = describeClassAbility(selKit.id, mv);
+          return el("button", {
+            type: "button",
+            class: "vi-ability-btn" + (desc?.isUltimate ? " is-ult" : ""),
+            title: mv.name + " (" + (mv.element || "physical") + ") — Cast now on Battle Arena",
+            onClick: () => {
+              const caster = fighters.get(focused.id);
+              if (!caster || caster.koState) return;
+              let nearest = null;
+              let bestD = Infinity;
+              for (const other of fighters.values()) {
+                if (other.id === caster.id || other.koState) continue;
+                const d = Math.hypot(other.x - caster.x, other.y - caster.y);
+                if (d < bestD) { bestD = d; nearest = other; }
+              }
+              executeClassAbility(caster, nearest || caster, desc, { free: true });
+              renderSmashHud();
+            },
+          }, mv.name);
+        })),
+      ]);
+      champCol.append(champHead, champTitle, abilityBar, mathLine, segBar, evTags);
 
       // Preserve canonical bordered Polymarket / Kalshi Related Markets box!
       if (focused.pmMatch?.matches?.length) {
@@ -2087,17 +2773,14 @@ export function renderAttentionArenaSection({
             wF.y = lF.y;
           }
           activeClash.koTriggered = true;
-          wF.attackAnim = 0.36;
-          wF.ribbonAttackKind = wF.ribbonArchetype === "arcaneSage" ? "cast" : "melee";
-          applyHit(wF, lF, Math.max(30, wF.stats.atk), true, true);
+          executeClassAbility(wF, lF, null, { isFinishingKo: true, free: true });
           if (activeClash.entry.leveledUp) {
-            spawnPopup(wF.x, wF.y - 92, "LEVEL UP! LV " + activeClash.entry.newLevel, "#fde047", true);
           }
           renderVsBar();
           renderDeck();
           renderSmashHud();
         }
-      } else if (activeClash.elapsed > 1.7) {
+      } else if (activeClash.elapsed > (activeClash.minEndElapsed || 1.7)) {
         activeClash = null;
         syncFightersFromSession();
         renderVsBar();
@@ -2113,12 +2796,41 @@ export function renderAttentionArenaSection({
       if (f.hitstun > 0) f.hitstun = Math.max(0, f.hitstun - dt);
       if (f.dropThroughTimer > 0) f.dropThroughTimer = Math.max(0, f.dropThroughTimer - dt);
 
+      // Phase A — Impact Hold inside peak of the Finisher VFX;
+      // Phase B — Ring-Out Throw RIGHT BEFORE the finisher effect fades out!
+      if (f.koState === "finisher_hold") {
+        f.koTimer += dt;
+        f.x = f.finisherAnchorX ?? f.x;
+        f.y = f.finisherAnchorY ?? f.y;
+        f.vx = 0;
+        f.vy = 0;
+        const holdDur = f.finisherHoldDuration || 1.15;
+        if (f.koTimer >= holdDur) {
+          const throwDir = f.finisherThrowDir || (f.x < STAGE_W / 2 ? -1 : 1);
+          f.koState = "launched";
+          f.koTimer = 0;
+          f.onGround = false;
+          f.launchSpinDir = throwDir;
+          f.vx = throwDir * (660 + Math.random() * 95);
+          f.vy = -560 - Math.random() * 75;
+          shakeTime = Math.max(shakeTime, 0.26);
+          shakeAmp = Math.max(shakeAmp, 9.2);
+          spawnParticles(f.x, f.y - 34, "#fde047", 24, 340);
+          const koAbility = describeClassAbility(f.archetypeId || "paladinChampion", SIGNATURE_MOVES_BY_ID[UNIVERSAL_KO_MOVE_ID]);
+          if (koAbility) {
+            ribbonStage.triggerAbilityVfx(f, f, koAbility, fighters, { isFinishingKo: true });
+          }
+          hudDirtyAt = 0;
+        }
+        continue;
+      }
+
       // Ring-Out Launch KO trajectory into blast zone!
       if (f.koState === "launched") {
         f.koTimer += dt;
         f.x += f.vx * dt;
         f.y += f.vy * dt;
-        f.vy += GRAVITY * 0.45 * dt;
+        f.vy += GRAVITY * 0.56 * dt;
         if (Math.random() < 0.78) {
           particles.push({
             x: f.x, y: f.y - 28,
@@ -2130,8 +2842,8 @@ export function renderAttentionArenaSection({
             maxLife: 0.3,
           });
         }
-        if (f.x < 24 || f.x > STAGE_W - 24 || f.y < 14 || f.y > STAGE_H - 10 || f.koTimer > 0.8) {
-          spawnBlastPillar(f.x, f.y, f.tint);
+        if (f.x < -36 || f.x > STAGE_W + 36 || f.y < -48 || f.y > STAGE_H + 30 || f.koTimer > 1.15) {
+          spawnBlastPillar(clamp(f.x, 12, STAGE_W - 12), clamp(f.y, 12, STAGE_H - 12), f.tint);
           f.koState = "gone";
           fighters.delete(f.id);
           const card = cardEls.get(f.id);
@@ -2169,6 +2881,28 @@ export function renderAttentionArenaSection({
       const damageRecoveryPerSecond = Math.max(2, f.dmgPct * damageRecoveryRate);
       f.hp = Math.min(f.maxHp, f.hp + healthRegenPerSecond * dt);
       f.dmgPct = Math.max(0, f.dmgPct - damageRecoveryPerSecond * dt);
+      f.energy = Math.min(f.maxEnergy || 100, (f.energy || 0) + 14 * dt);
+      if (f.cooldowns) {
+        for (const [mid, cd] of f.cooldowns.entries()) {
+          if (cd - dt <= 0) f.cooldowns.delete(mid);
+          else f.cooldowns.set(mid, cd - dt);
+        }
+      }
+      let statusSpeedMult = 1.0;
+      if (f.statuses && f.statuses.size) {
+        for (const [sid, stObj] of f.statuses.entries()) {
+          stObj.remaining -= dt;
+          if (sid === "burn") {
+            f.hp = Math.max(12, f.hp - f.maxHp * (stObj.meta.dpsRatio || 0.03) * dt);
+          }
+          if (stObj.meta.speedMult != null) statusSpeedMult = Math.min(statusSpeedMult, stObj.meta.speedMult);
+          if (stObj.remaining <= 0) f.statuses.delete(sid);
+        }
+      }
+      if (castBannerHideAt && performance.now() > castBannerHideAt) {
+        castBanner.classList.remove("is-visible");
+        castBannerHideAt = 0;
+      }
 
       const isLocked = activeClash && !activeClash.koTriggered && (f.id === activeClash.winnerId || f.id === activeClash.loserId);
       if (f.hitstun <= 0 && !isLocked) {
@@ -2230,7 +2964,17 @@ export function renderAttentionArenaSection({
             } else if (f.x > STAGE_W - 116 && f.vx > 0) {
               f.vx -= 950 * dt;
             } else {
-              const desiredVx = (Math.abs(gdx) > 58 ? Math.sign(gdx) * f.stats.spd * 0.85 : 0) + sepVx;
+              const kitAI = f.classKit?.tacticalAI;
+              const idealMin = kitAI?.kiteRange || 0;
+              const absDx = Math.abs(dx);
+              let moveDir = 0;
+              if (idealMin > 0 && absDx < idealMin && Math.abs(dy) < 64) {
+                // Ranged Ranger / Sage kites away from close melee pressure!
+                moveDir = -Math.sign(dx || 1) * 0.88;
+              } else if (Math.abs(gdx) > (idealMin > 0 ? Math.max(58, idealMin + 35) : 58)) {
+                moveDir = Math.sign(gdx) * 0.85;
+              }
+              const desiredVx = (moveDir * f.stats.spd + sepVx) * statusSpeedMult;
               f.vx += (clamp(desiredVx, -260, 260) - f.vx) * Math.min(1, dt * 6.5);
             }
 
@@ -2246,35 +2990,11 @@ export function renderAttentionArenaSection({
             }
 
             if (f.attackCd <= 0 && !target.koState) {
-              if (distSq < 5776) {
-                f.attackCd = 1.05 + Math.random() * 0.7;
-                f.attackAnim = 0.24;
-                f.ribbonAttackKind = "melee";
-                const isCrit = Math.random() * 100 < f.stats.critPct;
-                const dmg = Math.max(7, Math.round((f.stats.atk * 0.4) * (isCrit ? 1.45 : 1)));
-                applyHit(f, target, dmg, isCrit, false);
-              } else if (distSq > 22500 && distSq < 136900 && Math.abs(dy) < 60 && (f.contender.marketBacked || f.stats.critPct >= 24) && Math.random() < 0.025) {
-                f.attackCd = 1.7 + Math.random() * 0.7;
-                f.attackAnim = 0.22;
-                f.ribbonAttackKind = "cast";
-                const spellSequence = f.magicVfxSequence++;
-                const spellColor = f.contender.marketBacked ? "#34d399" : f.tint;
-                const spellVx = f.facing * 420;
-                const spellVy = (target.y - f.y) * 0.4;
-                projectiles.push({
-                  ownerId: f.id,
-                  x: f.x + f.facing * 26,
-                  y: f.y - 36,
-                  vx: spellVx,
-                  vy: spellVy,
-                  rotation: Math.atan2(spellVy, spellVx),
-                  color: spellColor,
-                  style: selectMagicVfxStyle(f.id, spellSequence),
-                  impactStyle: selectMagicImpactVfxStyle(f.id, spellSequence),
-                  trailTimer: 0,
-                  dmg: Math.max(9, Math.round(f.stats.atk * 0.38)),
-                  life: 1.05,
-                });
+              const kitRange = f.classKit?.tacticalAI?.engageRange || 110;
+              const dist = Math.sqrt(distSq);
+              const needsHeal = f.archetypeId === "rangerHero" && (f.hp / Math.max(1, f.maxHp)) <= 0.56;
+              if (needsHeal || (dist <= kitRange && Math.abs(dy) < 115)) {
+                executeClassAbility(f, target);
               }
             }
           }
@@ -2370,7 +3090,7 @@ export function renderAttentionArenaSection({
     }
     for (let i = popups.length - 1; i >= 0; i -= 1) {
       const p = popups[i];
-      p.y += p.vy * dt;
+      p.age = (p.age || 0) + dt;
       p.life -= dt;
       if (p.life <= 0) popups.splice(i, 1);
     }
@@ -2534,6 +3254,179 @@ export function renderAttentionArenaSection({
     g.restore();
   }
 
+  const DAMAGE_FONT = '"Arial Black", "Arial Bold", Impact, Haettenschweiler, "Trebuchet MS", sans-serif';
+
+  function damagePopupScale(p) {
+    const a = p.age || 0;
+    if (p.kind === "crit") {
+      // Punchy pop-in overshoot 0.45 -> 1.22 -> 1.0
+      if (a < 0.09) return 0.45 + (1.22 - 0.45) * (1 - Math.pow(1 - a / 0.09, 3));
+      if (a < 0.24) { const u = (a - 0.09) / 0.15; return 1.22 - 0.22 * (u * u * (3 - 2 * u)); }
+      return 1;
+    }
+    if (a < 0.08) return 0.55 + 0.65 * (1 - Math.pow(1 - a / 0.08, 3));
+    if (a < 0.2) { const u = (a - 0.08) / 0.12; return 1.2 - 0.2 * (u * u * (3 - 2 * u)); }
+    return 1;
+  }
+
+  function damagePopupRise(p) {
+    const a = p.age || 0;
+    if (p.kind === "crit") {
+      // Brief hang so the crit reads, then crisp upward float.
+      if (a < 0.5) return -a * 8;
+      const u = a - 0.5;
+      return -4 - u * 46;
+    }
+    return -a * 34 - 4 * Math.sin(Math.min(1, a / 0.2) * Math.PI);
+  }
+
+  // Deterministic asymmetric jagged comic starburst cloud: sharp uneven outer spikes,
+  // tucked inner valleys, slightly wider than tall. Straight-edged shards (not a rigid star).
+  const critCloudShapeCache = new Map();
+  function critCloudShape(seed) {
+    const key = Math.round((seed || 0) * 1000);
+    let shape = critCloudShapeCache.get(key);
+    if (shape) return shape;
+    const spikes = 12;
+    const rnd = (k) => { const v = Math.sin(k * 127.1 + key * 0.7317 + 3.17) * 43758.5453; return v - Math.floor(v); };
+    shape = [];
+    for (let i = 0; i < spikes; i += 1) {
+      const step = (Math.PI * 2) / spikes;
+      const baseAng = i * step - Math.PI / 2;
+      const ang = baseAng + (rnd(i * 3 + 1) - 0.5) * step * 0.42;
+      const horiz = Math.abs(Math.cos(baseAng));
+      // Long / short spikes alternate irregularly, like hand-drawn comic bursts.
+      const longSpike = rnd(i * 3 + 2) > 0.42;
+      let r = longSpike ? 0.9 + rnd(i * 3 + 3) * 0.16 : 0.7 + rnd(i * 3 + 3) * 0.1;
+      r += horiz * 0.1;
+      shape.push({ a: ang, r, outer: true });
+      const vAng = baseAng + step * (0.42 + rnd(i * 3 + 4) * 0.16);
+      const vr = 0.5 + rnd(i * 3 + 5) * 0.1;
+      shape.push({ a: vAng, r: vr, outer: false });
+    }
+    critCloudShapeCache.set(key, shape);
+    return shape;
+  }
+
+  function traceSpikyCritCloud(ctx, rx, ry, seed) {
+    const shape = critCloudShape(seed);
+    ctx.beginPath();
+    shape.forEach((q, i) => {
+      const x = Math.cos(q.a) * rx * q.r;
+      const y = Math.sin(q.a) * ry * q.r;
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    });
+    ctx.closePath();
+  }
+
+  function drawSpacedDigits(ctx, text, spacing, mode) {
+    const chars = Array.from(text);
+    const widths = chars.map((c) => ctx.measureText(c).width);
+    const total = widths.reduce((a, b) => a + b, 0) + spacing * Math.max(0, chars.length - 1);
+    let x = -total / 2;
+    const prevAlign = ctx.textAlign;
+    ctx.textAlign = "left";
+    for (let i = 0; i < chars.length; i += 1) {
+      if (mode === "stroke") ctx.strokeText(chars[i], x, 0);
+      else ctx.fillText(chars[i], x, 0);
+      x += widths[i] + spacing;
+    }
+    ctx.textAlign = prevAlign;
+    return total;
+  }
+
+  function measureSpacedDigits(ctx, text, spacing) {
+    const chars = Array.from(text);
+    return chars.reduce((a, c) => a + ctx.measureText(c).width, 0) + spacing * Math.max(0, chars.length - 1);
+  }
+
+  function drawDamagePopup(ctx, p) {
+    const t = clamp(p.life / p.maxLife, 0, 1);
+    const crit = p.kind === "crit";
+    const fade = crit ? Math.min(1, t / 0.28) : Math.min(1, t / 0.32);
+    const scale = damagePopupScale(p);
+    const y = p.y + damagePopupRise(p);
+    const x = p.x + (p.drift || 0) * (p.age || 0) * 0.6;
+    ctx.save();
+    ctx.globalAlpha = fade;
+    ctx.translate(x, y);
+    ctx.scale(scale, scale);
+    ctx.lineJoin = "round";
+
+    if (crit) {
+      const fontPx = 27;
+      ctx.font = "900 " + fontPx + "px " + DAMAGE_FONT;
+      const spacing = 3.2;
+      const textW = measureSpacedDigits(ctx, p.text, spacing);
+      const rx = Math.max(40, textW * 0.5 + 22);
+      const ry = 31;
+      ctx.save();
+      ctx.shadowColor = "rgba(18, 4, 2, 0.6)";
+      ctx.shadowBlur = 7;
+      ctx.shadowOffsetY = 2.5;
+      traceSpikyCritCloud(ctx, rx, ry, p.seed || 0);
+      const grad = ctx.createRadialGradient(0, -2, 3, 0, 0, rx);
+      grad.addColorStop(0, "#dc5c35");
+      grad.addColorStop(0.38, "#d85832");
+      grad.addColorStop(0.7, "#c03e22");
+      grad.addColorStop(1, "#8c2414");
+      ctx.fillStyle = grad;
+      ctx.fill();
+      ctx.restore();
+      traceSpikyCritCloud(ctx, rx, ry, p.seed || 0);
+      ctx.lineWidth = 2.6;
+      ctx.strokeStyle = "#3a0c08";
+      ctx.stroke();
+      // Subtle inner highlight streaks radiating from behind the digits.
+      ctx.save();
+      traceSpikyCritCloud(ctx, rx * 0.96, ry * 0.96, p.seed || 0);
+      ctx.clip();
+      ctx.globalAlpha = fade * 0.22;
+      ctx.strokeStyle = "#f08a5a";
+      ctx.lineWidth = 2.2;
+      ctx.lineCap = "round";
+      for (let i = 0; i < 9; i += 1) {
+        const ang = (i / 9) * Math.PI * 2 + (p.seed || 0) * 2.1 + 0.2;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(ang) * 10, Math.sin(ang) * 7);
+        ctx.lineTo(Math.cos(ang) * rx * 0.72, Math.sin(ang) * ry * 0.72);
+        ctx.stroke();
+      }
+      ctx.restore();
+      ctx.font = "900 " + fontPx + "px " + DAMAGE_FONT;
+      ctx.lineWidth = 6.2;
+      ctx.strokeStyle = "#110b08";
+      drawSpacedDigits(ctx, p.text, spacing, "stroke");
+      const fg = ctx.createLinearGradient(0, -fontPx * 0.55, 0, fontPx * 0.55);
+      fg.addColorStop(0, "#fff655");
+      fg.addColorStop(0.5, "#ffd018");
+      fg.addColorStop(1, "#e59b00");
+      ctx.fillStyle = fg;
+      drawSpacedDigits(ctx, p.text, spacing, "fill");
+    } else {
+      const fontPx = 19;
+      const spacing = 1.2;
+      ctx.font = "900 " + fontPx + "px " + DAMAGE_FONT;
+      ctx.lineWidth = 4.6;
+      ctx.strokeStyle = "#0b0806";
+      drawSpacedDigits(ctx, p.text, spacing, "stroke");
+      const fg = ctx.createLinearGradient(0, -fontPx * 0.55, 0, fontPx * 0.55);
+      if (p.kind === "heal") {
+        fg.addColorStop(0, "#d9ffe0");
+        fg.addColorStop(0.5, "#5ee87a");
+        fg.addColorStop(1, "#22b84a");
+      } else {
+        fg.addColorStop(0, "#fffdf2");
+        fg.addColorStop(0.55, "#fff1c2");
+        fg.addColorStop(1, "#f6cf62");
+      }
+      ctx.fillStyle = fg;
+      drawSpacedDigits(ctx, p.text, spacing, "fill");
+    }
+    ctx.restore();
+  }
+
   function drawScene() {
     if (!ctx) return;
     if (canvasTargetW <= 1 || canvasTargetH <= 1) syncCanvasSize();
@@ -2641,7 +3534,8 @@ export function renderAttentionArenaSection({
     const revealT = ribbonReady ? (reduced ? 1 : clamp((performance.now() - ribbonRevealStart) / 380, 0, 1)) : 0;
     const reveal = 1 - Math.pow(1 - revealT, 3);
     if (ribbonReady) {
-      ribbonStage.renderAll(sortedFighters);
+      const renderDt = reduced ? 0 : Math.min(0.05, Math.max(0.008, (performance.now() - (ribbonLastTs || performance.now())) / 1000 || 1 / 60));
+      ribbonStage.renderAll(sortedFighters, renderDt);
       ctx.save();
       ctx.globalAlpha = reveal;
       ctx.drawImage(ribbonStage.renderer.domElement, 0, 0, STAGE_W, STAGE_H);
@@ -2683,7 +3577,7 @@ export function renderAttentionArenaSection({
 
       ctx.save();
       if (f.koState === "slain") {
-        ctx.globalAlpha = clamp(1 - f.koTimer / 0.65, 0.1, 1);
+        ctx.globalAlpha = f.koState === "finisher_hold" ? 1 : clamp(1 - f.koTimer / 0.65, 0.1, 1);
       }
       const bob = f.onGround ? Math.abs(Math.sin(f.walkPhase)) * 4.2 : 0;
       const lunge = f.attackAnim > 0 ? f.facing * Math.sin((f.attackAnim / 0.24) * Math.PI) * 12 : 0;
@@ -2807,299 +3701,20 @@ export function renderAttentionArenaSection({
       }
     }
 
-    // LAYER 4: Varied melee silhouettes, spell shapes, impact glyphs, and particles.
-    for (const projectile of projectiles) {
-      const fade = clamp(projectile.life / 1.05, 0, 1);
-      const glow = getGlowSprite("#ffffff", projectile.color);
-      ctx.save();
-      ctx.translate(projectile.x, projectile.y);
-      ctx.rotate(projectile.rotation || 0);
-      ctx.globalCompositeOperation = "lighter";
-      ctx.globalAlpha = 0.68 + fade * 0.28;
-      ctx.drawImage(glow, -19, -19, 38, 38);
-      ctx.strokeStyle = projectile.color;
-      ctx.fillStyle = projectile.color;
-      ctx.lineCap = "round";
-      ctx.lineJoin = "round";
-
-      switch (projectile.style) {
-        case "ember-bolt":
-          ctx.lineWidth = 5;
-          ctx.beginPath();
-          ctx.moveTo(-29, 0);
-          ctx.quadraticCurveTo(-12, -7, 5, 0);
-          ctx.stroke();
-          ctx.beginPath();
-          ctx.moveTo(11, 0);
-          ctx.lineTo(-1, -7);
-          ctx.lineTo(2, 0);
-          ctx.lineTo(-1, 7);
-          ctx.closePath();
-          ctx.fill();
-          break;
-        case "rune-shard":
-          ctx.lineWidth = 2;
-          ctx.beginPath();
-          ctx.moveTo(0, -14);
-          ctx.lineTo(10, 0);
-          ctx.lineTo(0, 14);
-          ctx.lineTo(-10, 0);
-          ctx.closePath();
-          ctx.fill();
-          ctx.strokeStyle = "#ffffff";
-          ctx.stroke();
-          break;
-        case "spore-wisp":
-          for (let i = 0; i < 3; i += 1) {
-            const orbit = projectile.life * 8 + i * (Math.PI * 2 / 3);
-            ctx.beginPath();
-            ctx.arc(Math.cos(orbit) * 10, Math.sin(orbit) * 7, 3.2, 0, Math.PI * 2);
-            ctx.fill();
-          }
-          ctx.beginPath();
-          ctx.arc(0, 0, 5.5, 0, Math.PI * 2);
-          ctx.fillStyle = "#ffffff";
-          ctx.fill();
-          break;
-        case "sun-lance":
-          ctx.lineWidth = 4;
-          ctx.beginPath();
-          ctx.moveTo(-33, 0);
-          ctx.lineTo(13, 0);
-          ctx.stroke();
-          ctx.beginPath();
-          ctx.moveTo(15, 0);
-          ctx.lineTo(4, -5);
-          ctx.lineTo(7, 0);
-          ctx.lineTo(4, 5);
-          ctx.closePath();
-          ctx.fill();
-          break;
-        case "arc-orb":
-        default:
-          ctx.lineWidth = 2;
-          ctx.beginPath();
-          ctx.ellipse(0, 0, 12, 8, 0, 0, Math.PI * 2);
-          ctx.stroke();
-          ctx.fillStyle = "#ffffff";
-          ctx.beginPath();
-          ctx.arc(0, 0, 4.5, 0, Math.PI * 2);
-          ctx.fill();
-          break;
-      }
-      ctx.restore();
-    }
-
-    for (const effect of magicEffects) {
-      const progress = 1 - effect.life / effect.maxLife;
-      const fade = clamp(effect.life / effect.maxLife, 0, 1);
-      const radius = 8 + progress * (effect.critical ? 34 : 25);
-      ctx.save();
-      ctx.translate(effect.x, effect.y);
-      ctx.rotate(effect.rotation);
-      ctx.globalCompositeOperation = "lighter";
-      ctx.globalAlpha = fade;
-      ctx.strokeStyle = effect.color;
-      ctx.fillStyle = effect.color;
-      ctx.lineCap = "round";
-      ctx.lineJoin = "round";
-
-      switch (effect.style) {
-        case "sigil":
-          for (let ring = 0; ring < 2; ring += 1) {
-            ctx.lineWidth = ring === 0 ? 2.4 : 1.2;
-            ctx.beginPath();
-            ctx.arc(0, 0, radius * (ring === 0 ? 0.72 : 1), ring ? -0.75 : 0, ring ? 2.35 : Math.PI * 2);
-            ctx.stroke();
-          }
-          for (let i = 0; i < 6; i += 1) {
-            ctx.save();
-            ctx.rotate(i * Math.PI / 3);
-            ctx.strokeRect(radius * 0.78, -3, 6, 6);
-            ctx.restore();
-          }
-          break;
-        case "shardburst":
-          for (let i = 0; i < 6; i += 1) {
-            ctx.save();
-            ctx.rotate(i * Math.PI / 3);
-            ctx.translate(radius * 0.72, 0);
-            ctx.beginPath();
-            ctx.moveTo(0, -5);
-            ctx.lineTo(10, 0);
-            ctx.lineTo(0, 5);
-            ctx.lineTo(-2, 0);
-            ctx.closePath();
-            ctx.fill();
-            ctx.restore();
-          }
-          break;
-        case "bloom":
-          for (let i = 0; i < 6; i += 1) {
-            ctx.save();
-            ctx.rotate(i * Math.PI / 3);
-            ctx.globalAlpha = fade * 0.72;
-            ctx.beginPath();
-            ctx.ellipse(0, -radius * 0.58, 5.5, radius * 0.48, 0, 0, Math.PI * 2);
-            ctx.stroke();
-            ctx.restore();
-          }
-          ctx.beginPath();
-          ctx.arc(0, 0, 4 + progress * 4, 0, Math.PI * 2);
-          ctx.fill();
-          break;
-        case "thunder":
-          ctx.lineWidth = 2.6;
-          for (let side = -1; side <= 1; side += 2) {
-            ctx.beginPath();
-            ctx.moveTo(side * 5, -radius);
-            ctx.lineTo(side * -2, -radius * 0.28);
-            ctx.lineTo(side * 5, radius * 0.05);
-            ctx.lineTo(side * -4, radius);
-            ctx.stroke();
-          }
-          break;
-        case "nova":
-        default:
-          ctx.lineWidth = effect.critical ? 3 : 2;
-          ctx.beginPath();
-          ctx.arc(0, 0, radius * 0.55, 0, Math.PI * 2);
-          ctx.stroke();
-          for (let i = 0; i < 8; i += 1) {
-            const angle = i * Math.PI / 4;
-            ctx.beginPath();
-            ctx.moveTo(Math.cos(angle) * radius * 0.48, Math.sin(angle) * radius * 0.48);
-            ctx.lineTo(Math.cos(angle) * radius, Math.sin(angle) * radius);
-            ctx.stroke();
-          }
-          break;
-      }
-      ctx.restore();
-    }
-
-    for (const slash of slashes) {
-      const fade = slash.life / slash.maxLife;
-      const progress = 1 - fade;
-      const radius = (slash.crit ? 34 : 23) * (0.84 + progress * 0.24);
-      ctx.save();
-      ctx.translate(slash.x, slash.y);
-      ctx.scale(slash.facing, 1);
-      ctx.globalCompositeOperation = "lighter";
-      ctx.globalAlpha = fade;
-      ctx.strokeStyle = slash.color;
-      ctx.fillStyle = slash.color;
-      ctx.lineWidth = slash.crit ? 5.5 : 3.2;
-      ctx.lineCap = "round";
-      ctx.lineJoin = "round";
-
-      switch (slash.style) {
-        case "crosscut":
-          ctx.beginPath();
-          ctx.moveTo(-radius * 0.72, -radius * 0.72);
-          ctx.lineTo(radius * 0.72, radius * 0.72);
-          ctx.moveTo(-radius * 0.55, radius * 0.55);
-          ctx.lineTo(radius * 0.55, -radius * 0.55);
-          ctx.stroke();
-          break;
-        case "thrust":
-          ctx.beginPath();
-          ctx.moveTo(-radius * 0.85, -radius * 0.34);
-          ctx.lineTo(radius * 1.12, 0);
-          ctx.lineTo(-radius * 0.85, radius * 0.34);
-          ctx.stroke();
-          ctx.beginPath();
-          ctx.moveTo(-radius * 0.6, 0);
-          ctx.lineTo(radius * 0.92, 0);
-          ctx.stroke();
-          break;
-        case "spin":
-        case "ringburst":
-          ctx.beginPath();
-          ctx.ellipse(0, 0, radius * 1.12, radius * 0.68, progress * 0.8, -0.2, Math.PI * 1.65);
-          ctx.stroke();
-          ctx.beginPath();
-          ctx.ellipse(0, 0, radius * 0.74, radius * 0.45, -progress * 0.6, 0.2, Math.PI * 1.38);
-          ctx.stroke();
-          break;
-        case "shatter":
-          ctx.beginPath();
-          ctx.moveTo(-radius, radius * 0.35);
-          ctx.lineTo(-radius * 0.35, -radius * 0.48);
-          ctx.lineTo(0, radius * 0.1);
-          ctx.lineTo(radius * 0.38, -radius * 0.72);
-          ctx.lineTo(radius, radius * 0.22);
-          ctx.stroke();
-          break;
-        case "starbreak":
-          ctx.beginPath();
-          ctx.moveTo(-radius, 0);
-          ctx.lineTo(radius, 0);
-          ctx.moveTo(-radius * 0.62, -radius * 0.62);
-          ctx.lineTo(radius * 0.62, radius * 0.62);
-          ctx.moveTo(-radius * 0.62, radius * 0.62);
-          ctx.lineTo(radius * 0.62, -radius * 0.62);
-          ctx.stroke();
-          break;
-        case "crescent":
-        default:
-          ctx.beginPath();
-          ctx.arc(0, 0, radius, -1.1, 1.05);
-          ctx.stroke();
-          break;
-      }
-
-      if (slash.crit) {
-        ctx.strokeStyle = "#ffffff";
-        ctx.lineWidth = 2.1;
-        ctx.beginPath();
-        ctx.arc(2, 0, radius * 0.76, -0.9, 0.85);
-        ctx.stroke();
-      }
-      ctx.restore();
-    }
-
-    for (const o of lootOrbs) {
-      ctx.fillStyle = o.color;
-      ctx.beginPath();
-      ctx.arc(o.x, o.y, 4.5, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = "#ffffff";
-      ctx.beginPath();
-      ctx.arc(o.x, o.y, 2, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    for (const p of particles) {
-      ctx.globalAlpha = clamp(p.life / p.maxLife, 0, 1);
-      ctx.fillStyle = p.color;
-      ctx.beginPath();
-      ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    ctx.globalAlpha = 1;
-
-    for (const b of blastEffects) {
-      const t = b.life / b.maxLife;
-      const r = 165 * (1.2 - t * 0.4);
-      const blastSpr = getGlowSprite("#fde047", b.color);
-      ctx.globalAlpha = t;
-      ctx.drawImage(blastSpr, b.x - r, b.y - r, r * 2, r * 2);
-    }
-    ctx.globalAlpha = 1;
+    // LAYER 4: Legacy 2D combat VFX (projectile strokes, slash X-marks / swirl ovals / crescents,
+    // magic impact rings / lightning zigzags / sigils, loot orbs, 2D CombatVFXRenderer fallback,
+    // hit/KO spark particles and ring-out blast glows) removed: all combat VFX now come solely
+    // from the 3D CombatVFX3D GLSL engine composited with the ribbon stage above. Only floating
+    // combat text popups remain on the 2D overlay.
 
     if (popups.length) {
       ctx.textAlign = "center";
-      ctx.lineWidth = 3.2;
-      ctx.strokeStyle = light ? "rgba(255,255,255,0.92)" : "rgba(6, 10, 18, 0.92)";
-      for (const p of popups) {
-        const t = clamp(p.life / p.maxLife, 0, 1);
-        ctx.globalAlpha = Math.min(1, t * 1.4);
-        ctx.font = (p.big ? "800 14px" : "700 10.5px") + " ui-monospace, SFMono-Regular, Menlo, monospace";
-        ctx.strokeText(p.text, p.x, p.y);
-        ctx.fillStyle = p.color;
-        ctx.fillText(p.text, p.x, p.y);
-      }
+      ctx.textBaseline = "middle";
+      ctx.lineJoin = "round";
+      ctx.miterLimit = 2;
+      for (const p of popups) drawDamagePopup(ctx, p);
       ctx.globalAlpha = 1;
+      ctx.textBaseline = "alphabetic";
     }
 
     ctx.restore();
@@ -3165,6 +3780,46 @@ export function renderAttentionArenaSection({
   // CONTROLS, POINTER INTERACTION & LIVE 1-MIN SWEEP SYNC
   // =========================================================================
   btnClash.addEventListener("click", () => triggerClash());
+  btnCombatLab.addEventListener("click", () => openCombatLab());
+
+  try {
+    if (typeof window !== "undefined") {
+      window.__arenaController = {
+        getFighters: () => [...fighters.values()].map((f) => ({
+          id: f.id,
+          rank: f.rank,
+          archetypeId: f.archetypeId,
+          className: f.classKit?.name,
+          x: f.x,
+          y: f.y,
+          hp: f.hp,
+          maxHp: f.maxHp,
+          energy: f.energy,
+          activeAbilityName: f.activeAbilityName,
+          statuses: f.statuses ? [...f.statuses.keys()] : [],
+        })),
+        castByArchetype: (archetypeId, moveId = null) => {
+          const caster = [...fighters.values()].find((f) => !f.koState && f.archetypeId === archetypeId) || [...fighters.values()].find((f) => !f.koState);
+          if (!caster) return null;
+          selectedId = caster.id;
+          persistedSelectedId = caster.id;
+          let target = null;
+          let bestD = Infinity;
+          for (const other of fighters.values()) {
+            if (other.id === caster.id || other.koState) continue;
+            const d = Math.hypot(other.x - caster.x, other.y - caster.y);
+            if (d < bestD) { bestD = d; target = other; }
+          }
+          const override = moveId && SIGNATURE_MOVES_BY_ID[moveId] ? describeClassAbility(caster.archetypeId, SIGNATURE_MOVES_BY_ID[moveId]) : null;
+          const res = executeClassAbility(caster, target || caster, override, { free: true });
+          renderDeck();
+          renderSmashHud();
+          return res ? { fighterId: caster.id, archetypeId: caster.archetypeId, moveId: res.moveId, moveName: res.name } : null;
+        },
+        clearVfx: () => ribbonStage.clearVfx(),
+      };
+    }
+  } catch {}
 
   btnAuto.addEventListener("click", () => {
     autoBattle = !autoBattle;
@@ -3179,6 +3834,7 @@ export function renderAttentionArenaSection({
     activeClash = null;
     lastShownDuel = null;
     session = getOrCreateSession(deskFilter, true);
+    ribbonStage.clearVfx();
     fighters.clear();
     for (const entry of cardEls.values()) entry.root.remove();
     cardEls.clear();
@@ -3198,6 +3854,7 @@ export function renderAttentionArenaSection({
       activeClash = null;
       session = getOrCreateSession(deskFilter, false);
       lastShownDuel = session.state.combatLog[0] || null;
+      ribbonStage.clearVfx();
       fighters.clear();
       for (const entry of cardEls.values()) entry.root.remove();
       cardEls.clear();
@@ -3514,6 +4171,32 @@ export function renderAttentionArenaSection({
     ribbonStage.dispose();
   };
   registerThreeDisposer(disposer);
+
+  stageWrap.__arenaDebug = {
+    getFighters: () => Array.from(fighters.values()),
+    getSpotlight: () => activeFinisherSpotlight,
+    triggerLethalFinisher: (moveId) => {
+      const alive = Array.from(fighters.values()).filter((f) => !f.koState);
+      if (alive.length < 2) return null;
+      let attacker = alive.find((f) => f.classKit?.moveIds?.includes(moveId)) || alive[0];
+      let target = alive.find((f) => f.id !== attacker.id) || alive[1];
+      if (!attacker || !target) return null;
+      const move = SIGNATURE_MOVES_BY_ID[moveId];
+      if (!move) return null;
+      const ability = describeClassAbility(attacker.archetypeId || "paladinChampion", move);
+      // Position cleanly in center-right arena so both the finisher and the ring-out throw arc read clearly
+      attacker.x = 420;
+      attacker.y = 398;
+      attacker.facing = 1;
+      target.x = 560;
+      target.y = 398;
+      target.facing = -1;
+      activeFinisherSpotlight = null;
+      finisherGlobalCooldownUntil = 0;
+      executeClassAbility(attacker, target, ability, { isFinishingKo: true, free: true, forceUltimate: true });
+      return { attackerId: attacker.id, targetId: target.id, moveId };
+    },
+  };
 
   return section;
 }

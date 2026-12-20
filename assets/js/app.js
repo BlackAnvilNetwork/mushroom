@@ -1,3 +1,4 @@
+import { openCombatLab, closeCombatLab, isCombatLabOpen } from "./combat-lab.js";
 import { ADAPTERS } from "./adapters.js";
 import { extractBulkContext, loadAllBulkDesks } from "./bulk-live.js";
 import { isFresh, SignalCache } from "./cache.js";
@@ -3406,6 +3407,8 @@ function bindShell() {
       render();
     } else if (next === "radio") {
       applyHashParams(false);
+    } else if (next === "combat-lab") {
+      openCombatLab();
     }
   });
   document.addEventListener("keydown", (event) => {
@@ -3415,6 +3418,10 @@ function bindShell() {
       openCommandPalette("");
     }
     if (event.key === "Escape") {
+      if (isCombatLabOpen()) {
+        closeCombatLab();
+        return;
+      }
       if (isMarketCorrelationModalOpen()) {
         closeMarketCorrelationModal();
         return;
@@ -3447,6 +3454,10 @@ function bindShell() {
   document.querySelector("#detail").addEventListener("click", (event) => {
     if (event.target.id === "detail") event.currentTarget.close();
   });
+}
+
+if (location.hash.replace(/^#/, "").split("&")[0] === "combat-lab") {
+  setTimeout(() => openCombatLab(), 150);
 }
 
 boot().catch((error) => {
