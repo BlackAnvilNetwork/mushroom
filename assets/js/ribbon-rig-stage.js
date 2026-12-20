@@ -170,7 +170,7 @@ function mountRibbonRigCanvas(canvasHost, onStateTick) {
   const discGeom = new THREE.PlaneGeometry(PLATFORM_RADIUS * 2, PLATFORM_RADIUS * 2);
   discGeom.rotateX(-Math.PI * 0.5);
   const discMat = new THREE.MeshStandardMaterial({
-    color: isLightTheme() ? 0xd9d2be : 0x1e352b,
+    color: isLightTheme() ? 0xd9d2be : 0x1b1d22,
     roughness: 0.90,
     metalness: 0.0,
     alphaMap: platformAlphaTex,
@@ -480,7 +480,7 @@ function mountRibbonRigCanvas(canvasHost, onStateTick) {
 
   const syncTheme = () => {
     const light = isLightTheme();
-    discMat.color.setHex(light ? 0xd9d2be : 0x1e352b);
+    discMat.color.setHex(light ? 0xd9d2be : 0x1b1d22);
     hemiLight.intensity = light ? 0.65 : 0.4;
   };
   const themeObs = new MutationObserver(syncTheme);

@@ -25,7 +25,7 @@ const TRACKED_JOINTS = [
   "rightAnkle",
 ];
 
-const BASE_PELVIS_Y = 0.28;
+const BASE_PELVIS_Y = 0.36;
 const CAP_JAUNTY_TILT_Z = 0.065; // subtle ~3.7 deg organic charm tilt
 
 function lerp(a, b, t) {
@@ -160,10 +160,10 @@ export function createRibbonAnimator(THREE, rig, equipment, materialLibrary) {
       j.leftWrist.rotation.set(0, 0, 0);
 
       if (equipment.slotMap?.has("weapon")) {
-        // Heroic weapon-ready stance: holds gripR cleanly forward & outward so +Y blade clears arm and cap!
-        j.rightShoulder.rotation.set(-0.50 + breath * 0.03, -0.18, -0.36);
-        j.rightElbow.rotation.set(-0.50 - breath * 0.04, 0, 0);
-        j.rightWrist.rotation.set(0.86, -0.14, 0.34);
+        // Concept Art 1 Knight stance: holds broadsword naturally downward-forward beside right leg (never touches cap!)
+        j.rightShoulder.rotation.set(0.18 + breath * 0.02, -0.14, -0.32);
+        j.rightElbow.rotation.set(-0.28 - breath * 0.03, 0, 0);
+        j.rightWrist.rotation.set(2.05, 0.12, 0.28);
       } else {
         j.rightShoulder.rotation.set(-0.08 + breath * 0.03, 0, -0.24);
         j.rightElbow.rotation.set(-0.34 - breath * 0.04, 0, 0);

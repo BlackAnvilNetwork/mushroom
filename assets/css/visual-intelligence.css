@@ -2755,7 +2755,7 @@ html[data-theme="light"] #theme:hover {
   border-radius: 12px;
   overflow: hidden;
   border: 1px solid rgba(92, 224, 158, 0.22);
-  background: radial-gradient(circle at 50% 44%, #2f4a40 0%, #0c1512 78%);
+  background: radial-gradient(circle at 50% 44%, #23262d 0%, #0a0b0e 78%);
   cursor: grab;
   user-select: none;
 }

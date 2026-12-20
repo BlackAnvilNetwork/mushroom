@@ -1,19 +1,30 @@
 /**
- * Chibi Organic Mushroom Adventurer — Simplified, Solid, Fully Opaque
- * Procedural 3D Volumetric SVG-Ribbon Anatomy, 17-Joint Skeleton & 13 Sockets.
+ * Chibi-Heroic Mushroom Adventurer — Art-Direction Silhouette,
+ * 17-Joint Articulated Skeleton, 13 Ball Joint Covers, Rounded Mitts & Standardized Sockets.
  *
- * Uses smooth closed 360° revolved SVG-Bezier ribbon shells (buildLatheRibbonStrip)
- * for seamless, plush, opaque mushroom anatomy (cap, cheeks, pear torso, chubby
- * limbs) paired with flush mathematically-seated cream cap spots, radiating
- * underside gills, a soft botanical neck veil, and an expressive cute face.
+ * Proportions calibrated directly to the Concept Art Turnaround Sheets:
+ *   - Wide organic conical-domed red-orange mushroom cap (~45% of silhouette), tilted back ~6.5 deg
+ *   - 36 3D sculpted warm-beige radial underside gills over dark-umber gill ceiling
+ *   - Smooth warm ivory chibi head with 2 big glossy dark-brown oval eyes (512px texture, 1 round highlight)
+ *   - Tapered heroic torso, articulated arms, distinct separated legs & grounded feet (y = 0)
  *
- * Coordinate System:
- *   +Y = Up (feet planted cleanly at y = 0.00, cap crown at y ~ 1.40)
- *   +Z = Forward (character faces +Z)
- *   +X = Character Left, -X = Character Right
+ * Coordinate System: +Y = Up (feet at y = 0.00, cap apex at y ~ 1.40), +Z = Forward, +X = Left, -X = Right
  */
 
 import { buildRibbonMesh, sampleSvgPath2D } from "./ribbon-geometry.js";
+
+// Named Tunable Skeleton & Silhouette Constants
+export const CHARACTER_HEIGHT = 1.40;
+const CAP_TILT_BACK_RAD = -0.115;         // ~6.6 deg backward tilt so both eyes stay clearly illuminated
+const CAP_LIFT_Y = 0.028;                 // lifted slightly to clear the face cleanly
+const CAP_DOME_PATH = "M 0.43 0.21 C 0.52 0.20 0.53 0.27 0.49 0.36 C 0.40 0.56 0.20 0.72 0.012 0.73";
+const CAP_DOME_THICKNESS = 0.032;
+const CAP_SCALE_X = 1.03;
+const CAP_SCALE_Z = 0.99;
+const CAP_GILL_COUNT = 36;
+const EYE_OFFSET_X = 0.074;
+const EYE_OFFSET_Y = 0.122;
+const EYE_OFFSET_Z = 0.158;
 
 export const BODY_CONFIGS = {
   standard: {
@@ -23,28 +34,28 @@ export const BODY_CONFIGS = {
     headScale: [1.0, 1.0, 1.0],
     armScale: [1.0, 1.0, 1.0],
     legScale: [1.0, 1.0, 1.0],
-    shoulderOffsetX: 0.22,
-    hipOffsetX: 0.11,
+    shoulderOffsetX: 0.195,
+    hipOffsetX: 0.092,
   },
   heavy: {
     id: "heavy",
     label: "Chonky",
-    torsoScale: [1.16, 0.98, 1.16],
-    headScale: [1.1, 0.97, 1.1],
-    armScale: [1.14, 0.98, 1.14],
-    legScale: [1.14, 0.96, 1.14],
-    shoulderOffsetX: 0.255,
-    hipOffsetX: 0.128,
+    torsoScale: [1.12, 0.98, 1.12],
+    headScale: [1.06, 0.98, 1.06],
+    armScale: [1.10, 0.98, 1.10],
+    legScale: [1.10, 0.98, 1.10],
+    shoulderOffsetX: 0.218,
+    hipOffsetX: 0.104,
   },
   agile: {
     id: "agile",
     label: "Nimble",
-    torsoScale: [0.9, 1.06, 0.92],
-    headScale: [0.96, 1.04, 0.96],
-    armScale: [0.9, 1.05, 0.9],
-    legScale: [0.92, 1.06, 0.92],
-    shoulderOffsetX: 0.198,
-    hipOffsetX: 0.1,
+    torsoScale: [0.92, 1.04, 0.94],
+    headScale: [0.96, 1.03, 0.96],
+    armScale: [0.92, 1.04, 0.92],
+    legScale: [0.94, 1.04, 0.94],
+    shoulderOffsetX: 0.180,
+    hipOffsetX: 0.084,
   },
 };
 
@@ -64,34 +75,23 @@ export const SOCKET_NAMES = [
   "rightFoot",
 ];
 
-export const CHARACTER_HEIGHT = 1.38;
-
+// 13 Bend-Joint Ball Covers (radius = 1.05x thicker connected limb)
 export const BALL_COVER_SPECS = {
-  leftShoulder:  { limbRadius: 0.072, offset: [0, 0, 0],     scale: [1, 1, 1] },
-  rightShoulder: { limbRadius: 0.072, offset: [0, 0, 0],     scale: [1, 1, 1] },
-  leftElbow:     { limbRadius: 0.072, offset: [0, 0, 0],     scale: [1, 1, 1] },
-  rightElbow:    { limbRadius: 0.072, offset: [0, 0, 0],     scale: [1, 1, 1] },
-  leftWrist:     { limbRadius: 0.056, offset: [0, 0, 0],     scale: [1, 1, 1] },
-  rightWrist:    { limbRadius: 0.056, offset: [0, 0, 0],     scale: [1, 1, 1] },
-  leftHip:       { limbRadius: 0.088, offset: [0, 0, 0],     scale: [1, 1, 1] },
-  rightHip:      { limbRadius: 0.088, offset: [0, 0, 0],     scale: [1, 1, 1] },
-  leftKnee:      { limbRadius: 0.088, offset: [0, 0, 0],     scale: [1, 1, 1] },
-  rightKnee:     { limbRadius: 0.088, offset: [0, 0, 0],     scale: [1, 1, 1] },
-  leftAnkle:     { limbRadius: 0.072, offset: [0, 0, 0],     scale: [1, 1, 1] },
-  rightAnkle:    { limbRadius: 0.072, offset: [0, 0, 0],     scale: [1, 1, 1] },
-  neck:          { limbRadius: 0.155, offset: [0, 0.015, 0], scale: [1, 0.85, 0.96] },
+  leftShoulder:  { limbRadius: 0.052, offset: [0, 0, 0],     scale: [1, 1, 1] },
+  rightShoulder: { limbRadius: 0.052, offset: [0, 0, 0],     scale: [1, 1, 1] },
+  leftElbow:     { limbRadius: 0.050, offset: [0, 0, 0],     scale: [1, 1, 1] },
+  rightElbow:    { limbRadius: 0.050, offset: [0, 0, 0],     scale: [1, 1, 1] },
+  leftWrist:     { limbRadius: 0.044, offset: [0, 0, 0],     scale: [1, 1, 1] },
+  rightWrist:    { limbRadius: 0.044, offset: [0, 0, 0],     scale: [1, 1, 1] },
+  leftHip:       { limbRadius: 0.064, offset: [0, 0, 0],     scale: [1, 1, 1] },
+  rightHip:      { limbRadius: 0.064, offset: [0, 0, 0],     scale: [1, 1, 1] },
+  leftKnee:      { limbRadius: 0.062, offset: [0, 0, 0],     scale: [1, 1, 1] },
+  rightKnee:     { limbRadius: 0.062, offset: [0, 0, 0],     scale: [1, 1, 1] },
+  leftAnkle:     { limbRadius: 0.054, offset: [0, 0, 0],     scale: [1, 1, 1] },
+  rightAnkle:    { limbRadius: 0.054, offset: [0, 0, 0],     scale: [1, 1, 1] },
+  neck:          { limbRadius: 0.118, offset: [0, 0.015, 0], scale: [1, 0.85, 0.96] },
 };
 
-// Bottom-to-top SVG Bezier profile of the plush oversized mushroom cap dome
-const CAP_DOME_PATH = "M 0.48 0.22 C 0.57 0.20 0.60 0.28 0.57 0.37 C 0.51 0.58 0.26 0.76 0.008 0.76";
-const CAP_DOME_THICKNESS = 0.036;
-const CAP_SCALE_X = 1.02;
-const CAP_SCALE_Z = 0.99;
-
-/**
- * Evaluate exact outer surface point & outward normal on the cap dome at
- * normalized profile parameter t (0 = rolled brim, 1 = apex) and azimuth angle.
- */
 function evalCapSurface(samples, t, angle) {
   const idx = Math.max(1, Math.min(samples.length - 2, Math.round(t * (samples.length - 1))));
   const p = samples[idx];
@@ -100,12 +100,10 @@ function evalCapSurface(samples, t, angle) {
   const dr = next.x - prev.x;
   const dy = next.y - prev.y;
   const len = Math.hypot(dr, dy) || 1;
-  // Outward normal in (r, y) plane for bottom-to-top profile
   const nr = dy / len;
   const ny = -dr / len;
 
-  // Seat spot base slightly (-0.006) inside the outer dome surface so it is 100% flush!
-  const outerOffset = CAP_DOME_THICKNESS * 0.5 - 0.006;
+  const outerOffset = CAP_DOME_THICKNESS * 0.5 - 0.005;
   const rSurf = p.x + nr * outerOffset;
   const ySurf = p.y + ny * outerOffset;
 
@@ -117,17 +115,12 @@ function evalCapSurface(samples, t, angle) {
   return { x, y: ySurf, z, tilt };
 }
 
-/**
- * Data-driven anatomical ribbon descriptors for our Chibi Mushroom Adventurer.
- * Clean, solid, fully opaque volumetric 3D SVG-ribbon geometry.
- */
 export function getAnatomicalRibbonDefs() {
   const defs = [];
 
   // =========================================================================
-  // 1. OVERSIZED SMOOTH VELVETY MUSHROOM CAP (parentSegment: 'head')
-  //    Continuous 360° revolved organic SVG-Bezier dome + flush cream spots
-  //    + 20 warm honey-cream underside gill ribbons
+  // 1. ICONIC RED-ORANGE CONICAL-DOMED MUSHROOM CAP (parentSegment: 'capAnchor')
+  //    Organic dome + rolled lip + 10 varied cream spots + 36 sculpted radial gills
   // =========================================================================
   defs.push(
     {
@@ -137,54 +130,70 @@ export function getAnatomicalRibbonDefs() {
       width: 0.08,
       thickness: CAP_DOME_THICKNESS,
       crossSection: "curved-shell",
-      curvature: 0.15,
+      curvature: 0.14,
       depth: 0,
-      segments: 20,
-      radialSegments: 44,
+      segments: 22,
+      radialSegments: 48,
       radiusScaleX: CAP_SCALE_X,
       radiusScaleZ: CAP_SCALE_Z,
-      waveAmp: 0.011,
+      waveAmp: 0.010,
       waveFreq: 5,
       wavePhase: 0.4,
       material: "capPrimary",
-      parentSegment: "head",
+      parentSegment: "capAnchor",
       attachment: { position: [0, 0, 0] },
     },
-    // Soft plush rim lip ribbon adding subtle sculptural fullness along the cap edge
     {
       id: "cap-rim-contour",
       kind: "lathe",
-      path: "M 0.52 0.215 Q 0.59 0.245 0.575 0.305",
+      path: "M 0.455 0.205 Q 0.530 0.232 0.515 0.285",
       width: 0.05,
-      thickness: 0.032,
+      thickness: 0.028,
       crossSection: "curved-shell",
-      curvature: 0.15,
+      curvature: 0.14,
       depth: 0,
       segments: 6,
-      radialSegments: 44,
+      radialSegments: 48,
       radiusScaleX: CAP_SCALE_X,
       radiusScaleZ: CAP_SCALE_Z,
-      waveAmp: 0.011,
+      waveAmp: 0.010,
       waveFreq: 5,
       wavePhase: 0.4,
       material: "capSecondary",
-      parentSegment: "head",
+      parentSegment: "capAnchor",
+      attachment: { position: [0, 0, 0] },
+    },
+    // Recessed dark-umber underside ceiling behind the radial gills for crisp gill groove contrast
+    {
+      id: "cap-gill-ceiling",
+      kind: "lathe",
+      path: "M 0.105 0.265 Q 0.305 0.305 0.455 0.222",
+      width: 0.04,
+      thickness: 0.014,
+      crossSection: "curved-shell",
+      segments: 8,
+      radialSegments: 36,
+      radiusScaleX: CAP_SCALE_X,
+      radiusScaleZ: CAP_SCALE_Z,
+      material: "gillGroove",
+      parentSegment: "capAnchor",
       attachment: { position: [0, 0, 0] },
     },
   );
 
-  // 9 organic sculpted cream mushroom spots seated 100% flush on the exact cap normal
+  // 10 varied-size organic warm cream spots seated 100% flush on the cap dome
   const capSamples = sampleSvgPath2D(CAP_DOME_PATH, 40);
   const spotSpecs = [
-    { angle: 0.34, t: 0.56, r: 0.068 },
-    { angle: 1.15, t: 0.72, r: 0.056 },
-    { angle: 1.94, t: 0.48, r: 0.072 },
-    { angle: 2.68, t: 0.74, r: 0.052 },
-    { angle: 3.38, t: 0.52, r: 0.070 },
-    { angle: 4.18, t: 0.68, r: 0.060 },
-    { angle: 4.96, t: 0.46, r: 0.066 },
-    { angle: 5.64, t: 0.70, r: 0.055 },
-    { angle: 0.86, t: 0.36, r: 0.048 },
+    { angle: 0.28, t: 0.62, r: 0.072 },
+    { angle: -0.45, t: 0.46, r: 0.058 },
+    { angle: 1.05, t: 0.42, r: 0.062 },
+    { angle: 1.78, t: 0.66, r: 0.056 },
+    { angle: 2.52, t: 0.44, r: 0.068 },
+    { angle: 3.24, t: 0.64, r: 0.062 },
+    { angle: 3.98, t: 0.46, r: 0.060 },
+    { angle: 4.76, t: 0.68, r: 0.054 },
+    { angle: 5.42, t: 0.42, r: 0.064 },
+    { angle: 0.88, t: 0.78, r: 0.044 },
   ];
   for (let i = 0; i < spotSpecs.length; i++) {
     const sp = spotSpecs[i];
@@ -192,14 +201,14 @@ export function getAnatomicalRibbonDefs() {
     defs.push({
       id: `cap-spot-${i}`,
       kind: "lathe",
-      path: `M ${sp.r.toFixed(3)} 0.000 Q ${(sp.r * 0.62).toFixed(3)} 0.016 0.004 0.019`,
+      path: `M ${sp.r.toFixed(3)} 0.000 Q ${(sp.r * 0.62).toFixed(3)} 0.014 0.004 0.016`,
       width: 0.04,
-      thickness: 0.018,
+      thickness: 0.014,
       crossSection: "curved-shell",
       segments: 5,
       radialSegments: 20,
       material: "capSpot",
-      parentSegment: "head",
+      parentSegment: "capAnchor",
       attachment: {
         position: [surf.x, surf.y, surf.z],
         order: "YXZ",
@@ -208,183 +217,94 @@ export function getAnatomicalRibbonDefs() {
     });
   }
 
-  // 20 warm honey-cream underside gill ribbons radiating cleanly under the cap
-  for (let i = 0; i < 20; i++) {
-    const angle = (i / 20) * Math.PI * 2;
+  // 36 sculpted warm-beige radial underside gills arching from head top out to the cap lip
+  for (let i = 0; i < CAP_GILL_COUNT; i++) {
+    const angle = (i / CAP_GILL_COUNT) * Math.PI * 2;
     defs.push({
       id: `cap-gill-${i}`,
       kind: "sweep",
-      path: "M 0.17 0.28 Q 0.35 0.30 0.51 0.235",
-      width: [0.032, 0.042, 0.020],
-      thickness: 0.015,
+      path: "M 0.145 0.258 Q 0.310 0.292 0.462 0.214",
+      width: [0.016, 0.022, 0.014],
+      thickness: 0.024,
       crossSection: "beveled",
       curvature: 0.08,
       depth: 0,
       segments: 10,
       material: "capGill",
-      parentSegment: "head",
+      parentSegment: "capAnchor",
       attachment: { position: [0, 0, 0], rotation: [0, angle, 0] },
     });
   }
 
   // =========================================================================
-  // 2. SMOOTH, SOLID, OPAQUE CREAM HEAD & ADORABLE EXPRESSIVE FACE (parent: 'head')
-  // =========================================================================
-  defs.push({
-    id: "head-stem-shell",
-    kind: "lathe",
-    path: "M 0.155 -0.04 C 0.242 0.02 0.248 0.16 0.185 0.29",
-    width: 0.08,
-    thickness: 0.042,
-    crossSection: "curved-shell",
-    curvature: 0.12,
-    depth: 0,
-    segments: 14,
-    radialSegments: 36,
-    radiusScaleX: 1.04,
-    radiusScaleZ: 1.0,
-    material: "stemSkin",
-    parentSegment: "head",
-    attachment: { position: [0, 0, 0] },
-  });
-
-  // Expressive Cute Face sitting cleanly on the silky-smooth cream cheek surface
-  for (const side of ["left", "right"]) {
-    const s = side === "left" ? 1 : -1;
-    defs.push(
-      {
-        id: `face-eye-${side}`,
-        kind: "sweep",
-        path: `M ${(s * 0.084).toFixed(3)} 0.086 Q ${(s * 0.082).toFixed(3)} 0.126 ${(s * 0.080).toFixed(3)} 0.164`,
-        width: [0.024, 0.062, 0.024],
-        thickness: 0.028,
-        crossSection: "lenticular",
-        curvature: 0.22,
-        depth: 0.244,
-        depthProfile: [-0.008, 0.012, -0.01],
-        segments: 12,
-        material: "eyeDark",
-        parentSegment: "head",
-        attachment: { position: [0, 0, 0] },
-      },
-      {
-        id: `face-catchlight-main-${side}`,
-        kind: "sweep",
-        path: `M ${(s * 0.082 - 0.012).toFixed(3)} 0.132 L ${(s * 0.082 - 0.012).toFixed(3)} 0.152`,
-        width: [0.010, 0.022, 0.010],
-        thickness: 0.014,
-        crossSection: "lenticular",
-        curvature: 0.1,
-        depth: 0.264,
-        segments: 6,
-        material: "eyeCatchlight",
-        parentSegment: "head",
-        attachment: { position: [0, 0, 0] },
-      },
-      {
-        id: `face-catchlight-sub-${side}`,
-        kind: "sweep",
-        path: `M ${(s * 0.082 + 0.014).toFixed(3)} 0.100 L ${(s * 0.082 + 0.014).toFixed(3)} 0.111`,
-        width: [0.006, 0.012, 0.006],
-        thickness: 0.010,
-        crossSection: "lenticular",
-        curvature: 0.1,
-        depth: 0.262,
-        segments: 4,
-        material: "eyeCatchlight",
-        parentSegment: "head",
-        attachment: { position: [0, 0, 0] },
-      },
-      {
-        id: `face-blush-${side}`,
-        kind: "sweep",
-        path: `M ${(s * 0.115).toFixed(3)} 0.064 Q ${(s * 0.145).toFixed(3)} 0.062 ${(s * 0.175).toFixed(3)} 0.068`,
-        width: [0.014, 0.032, 0.014],
-        thickness: 0.014,
-        crossSection: "lenticular",
-        curvature: 0.18,
-        depth: 0.230,
-        depthProfile: [0.004, -0.006, -0.028],
-        segments: 8,
-        material: "cheekBlush",
-        parentSegment: "head",
-        attachment: { position: [0, 0, 0] },
-      },
-      {
-        id: `face-brow-${side}`,
-        kind: "sweep",
-        path: `M ${(s * 0.056).toFixed(3)} 0.182 Q ${(s * 0.084).toFixed(3)} 0.194 ${(s * 0.112).toFixed(3)} 0.180`,
-        width: [0.008, 0.014, 0.008],
-        thickness: 0.012,
-        crossSection: "beveled",
-        curvature: 0.15,
-        depth: 0.236,
-        depthProfile: [0.004, 0.002, -0.014],
-        segments: 8,
-        material: "browCocoa",
-        parentSegment: "head",
-        attachment: { position: [0, 0, 0] },
-      },
-    );
-  }
-
-  defs.push({
-    id: "face-smile",
-    kind: "sweep",
-    path: "M -0.034 0.066 Q 0 0.046 0.034 0.066",
-    width: [0.008, 0.014, 0.008],
-    thickness: 0.013,
-    crossSection: "beveled",
-    curvature: 0.12,
-    depth: 0.252,
-    depthProfile: [-0.006, 0.005, -0.006],
-    segments: 10,
-    material: "browCocoa",
-    parentSegment: "head",
-    attachment: { position: [0, 0, 0] },
-  });
-
-  // =========================================================================
-  // 3. SOFT BOTANICAL NECK VEIL / ANNULUS COLLAR (parentSegment: 'neck')
-  // =========================================================================
-  defs.push({
-    id: "neck-veil-collar",
-    kind: "lathe",
-    path: "M 0.215 -0.015 Q 0.205 0.030 0.155 0.055",
-    width: 0.05,
-    thickness: 0.024,
-    crossSection: "curved-shell",
-    curvature: 0.15,
-    depth: 0,
-    segments: 6,
-    radialSegments: 36,
-    radiusScaleX: 1.04,
-    radiusScaleZ: 0.99,
-    waveAmp: 0.012,
-    waveFreq: 8,
-    material: "stemSoft",
-    parentSegment: "neck",
-    attachment: { position: [0, 0, 0] },
-  });
-
-  // =========================================================================
-  // 4. SMOOTH, SOLID, OPAQUE PEAR-SHAPED MUSHROOM-STEM TORSO & PELVIS
-  //    Clean continuous 360° volumetric shells — zero vertical rib gaps!
+  // 2. SMOOTH WARM IVORY CHIBI HEAD & SUBTLE CUTE MOUTH (parent: 'head')
+  //    (2 large glossy 512px oval brown eyes are built as clean SphereGeometry domes below)
   // =========================================================================
   defs.push(
     {
-      id: "torso-stem-shell",
+      id: "head-stem-shell",
       kind: "lathe",
-      path: "M 0.195 -0.04 C 0.270 0.04 0.258 0.20 0.175 0.34",
-      width: 0.08,
-      thickness: 0.045,
+      path: "M 0.115 -0.02 C 0.175 0.02 0.180 0.16 0.145 0.27",
+      width: 0.06,
+      thickness: 0.036,
       crossSection: "curved-shell",
       curvature: 0.12,
       depth: 0,
-      segments: 16,
+      segments: 14,
       radialSegments: 36,
-      radiusScaleX: 1.03,
-      radiusScaleZ: 0.96,
+      radiusScaleX: 1.05,
+      radiusScaleZ: 0.98,
+      material: "stemSkin",
+      parentSegment: "head",
+      attachment: { position: [0, 0, 0] },
+    },
+    {
+      id: "face-smile",
+      kind: "sweep",
+      path: "M -0.018 0.056 Q 0 0.048 0.018 0.056",
+      width: [0.004, 0.007, 0.004],
+      thickness: 0.008,
+      crossSection: "beveled",
+      curvature: 0.08,
+      depth: 0.182,
+      depthProfile: [-0.003, 0.003, -0.003],
+      segments: 8,
+      material: "browCocoa",
+      parentSegment: "head",
+      attachment: { position: [0, 0, 0] },
+    },
+  );
+
+  // =========================================================================
+  // 3. CLEAN NECK & TAPERED HEROIC CHIBI TORSO & PELVIS (NO FAT BARREL!)
+  // =========================================================================
+  defs.push(
+    {
+      id: "neck-stem-core",
+      kind: "lathe",
+      path: "M 0.118 -0.02 Q 0.122 0.015 0.112 0.045",
+      width: 0.04,
+      thickness: 0.020,
+      crossSection: "curved-shell",
+      segments: 5,
+      radialSegments: 24,
+      material: "stemSoft",
+      parentSegment: "neck",
+      attachment: { position: [0, 0, 0] },
+    },
+    {
+      id: "torso-stem-shell",
+      kind: "lathe",
+      path: "M 0.132 -0.02 C 0.136 0.06 0.172 0.18 0.156 0.29",
+      width: 0.06,
+      thickness: 0.036,
+      crossSection: "curved-shell",
+      curvature: 0.10,
+      depth: 0,
+      segments: 14,
+      radialSegments: 32,
+      radiusScaleX: 1.06,
+      radiusScaleZ: 0.90,
       material: "stemSkin",
       parentSegment: "torso",
       attachment: { position: [0, 0, 0] },
@@ -392,84 +312,65 @@ export function getAnatomicalRibbonDefs() {
     {
       id: "pelvis-base-shell",
       kind: "lathe",
-      path: "M 0.012 -0.062 C 0.160 -0.058 0.252 0.01 0.242 0.10",
-      width: 0.08,
-      thickness: 0.042,
+      path: "M 0.012 -0.055 C 0.110 -0.050 0.148 -0.005 0.142 0.065",
+      width: 0.05,
+      thickness: 0.032,
       crossSection: "curved-shell",
-      curvature: 0.12,
+      curvature: 0.10,
       depth: 0,
-      segments: 12,
-      radialSegments: 32,
-      radiusScaleX: 1.02,
-      radiusScaleZ: 0.95,
-      material: "stemSkin",
+      segments: 8,
+      radialSegments: 28,
+      radiusScaleX: 1.05,
+      radiusScaleZ: 0.92,
+      material: "stemSoft",
       parentSegment: "pelvis",
       attachment: { position: [0, 0, 0] },
     },
   );
 
   // =========================================================================
-  // 5-7. SMOOTH, SOLID, OPAQUE PLUMP CHIBI ARMS & CUTE MITTEN HANDS
+  // 4. ARTICULATED HEROIC ARMS (parent: left/right Shoulder, Elbow)
   // =========================================================================
   for (const side of ["left", "right"]) {
-    const sign = side === "left" ? 1 : -1;
     const shSeg = `${side}Shoulder`;
     const elSeg = `${side}Elbow`;
-    const wrSeg = `${side}Wrist`;
 
     defs.push(
-      // Smooth solid upper arm
       {
         id: `${side}-uarm-shell`,
         kind: "lathe",
-        path: "M 0.054 -0.165 C 0.068 -0.10 0.072 -0.01 0.048 0.042",
-        width: 0.06,
-        thickness: 0.028,
+        path: "M 0.044 -0.158 C 0.052 -0.095 0.054 -0.015 0.042 0.032",
+        width: 0.05,
+        thickness: 0.022,
         crossSection: "curved-shell",
-        curvature: 0.12,
+        curvature: 0.10,
         depth: 0,
         segments: 10,
-        radialSegments: 24,
+        radialSegments: 22,
         material: "stemSkin",
         parentSegment: shSeg,
         attachment: { position: [0, 0, 0] },
       },
-      // Smooth solid forearm overlapping elbow cleanly
       {
         id: `${side}-farm-shell`,
         kind: "lathe",
-        path: "M 0.046 -0.145 C 0.058 -0.095 0.064 -0.035 0.054 0.018",
-        width: 0.06,
-        thickness: 0.026,
+        path: "M 0.038 -0.145 C 0.046 -0.095 0.050 -0.032 0.044 0.016",
+        width: 0.05,
+        thickness: 0.020,
         crossSection: "curved-shell",
-        curvature: 0.12,
+        curvature: 0.10,
         depth: 0,
         segments: 10,
-        radialSegments: 24,
+        radialSegments: 22,
         material: "stemSkin",
         parentSegment: elSeg,
-        attachment: { position: [0, 0, 0] },
-      },
-
-      {
-        id: `${side}-hand-thumb`,
-        kind: "sweep",
-        path: `M ${(-sign * 0.026).toFixed(3)} -0.022 Q ${(-sign * 0.048).toFixed(3)} -0.042 ${(-sign * 0.042).toFixed(3)} -0.066`,
-        width: [0.026, 0.030, 0.020],
-        thickness: 0.024,
-        crossSection: "tubular",
-        curvature: 0.1,
-        depth: 0.034,
-        segments: 8,
-        material: "stemSoft",
-        parentSegment: wrSeg,
         attachment: { position: [0, 0, 0] },
       },
     );
   }
 
   // =========================================================================
-  // 8-10. SMOOTH, SOLID, OPAQUE STURDY CHIBI LEGS & BIG ADORABLE FEET
+  // 5. DISTINCT SEPARATED HEROIC LEGS & GROUNDED FEET (sole at y = 0.00)
   // =========================================================================
   for (const side of ["left", "right"]) {
     const sign = side === "left" ? 1 : -1;
@@ -481,14 +382,14 @@ export function getAnatomicalRibbonDefs() {
       {
         id: `${side}-thigh-shell`,
         kind: "lathe",
-        path: "M 0.068 -0.125 C 0.084 -0.085 0.088 -0.03 0.072 0.028",
-        width: 0.06,
-        thickness: 0.030,
+        path: "M 0.054 -0.165 C 0.064 -0.105 0.068 -0.035 0.058 0.024",
+        width: 0.05,
+        thickness: 0.026,
         crossSection: "curved-shell",
-        curvature: 0.12,
+        curvature: 0.10,
         depth: 0,
         segments: 10,
-        radialSegments: 24,
+        radialSegments: 22,
         material: "stemSkin",
         parentSegment: hipSeg,
         attachment: { position: [0, 0, 0] },
@@ -496,25 +397,24 @@ export function getAnatomicalRibbonDefs() {
       {
         id: `${side}-shin-shell`,
         kind: "lathe",
-        path: "M 0.058 -0.105 C 0.068 -0.075 0.074 -0.035 0.068 0.018",
-        width: 0.06,
-        thickness: 0.028,
+        path: "M 0.046 -0.145 C 0.054 -0.095 0.058 -0.035 0.054 0.018",
+        width: 0.05,
+        thickness: 0.024,
         crossSection: "curved-shell",
-        curvature: 0.12,
+        curvature: 0.10,
         depth: 0,
         segments: 10,
-        radialSegments: 24,
+        radialSegments: 22,
         material: "stemSkin",
         parentSegment: kneeSeg,
         attachment: { position: [0, 0, 0] },
       },
-      // Big adorable rounded mushroom-root chibi foot (sole planted at world y = 0.00)
       {
         id: `${side}-foot-sole`,
         kind: "sweep",
-        path: "M -0.065 -0.048 Q 0.03 -0.048 0.145 -0.048",
-        width: [0.105, 0.138, 0.112],
-        thickness: 0.034,
+        path: "M -0.055 -0.042 Q 0.028 -0.042 0.128 -0.042",
+        width: [0.088, 0.114, 0.094],
+        thickness: 0.028,
         crossSection: "lenticular",
         curvature: 0.08,
         depth: 0,
@@ -522,22 +422,22 @@ export function getAnatomicalRibbonDefs() {
         segments: 12,
         material: "stemShade",
         parentSegment: ankleSeg,
-        attachment: { position: [sign * 0.008, 0, 0] },
+        attachment: { position: [sign * 0.006, 0, 0] },
       },
       {
         id: `${side}-foot-dome`,
         kind: "sweep",
-        path: "M -0.055 -0.012 C 0.02 0.018 0.095 -0.004 0.142 -0.042",
-        width: [0.098, 0.132, 0.096],
-        thickness: 0.042,
+        path: "M -0.048 -0.010 C 0.02 0.016 0.085 -0.004 0.125 -0.036",
+        width: [0.082, 0.108, 0.080],
+        thickness: 0.036,
         crossSection: "lenticular",
-        curvature: 0.26,
+        curvature: 0.24,
         depth: 0,
         plane: "yz",
         segments: 12,
         material: "stemSkin",
         parentSegment: ankleSeg,
-        attachment: { position: [sign * 0.008, 0, 0] },
+        attachment: { position: [sign * 0.006, 0, 0] },
       },
     );
   }
@@ -545,11 +445,6 @@ export function getAnatomicalRibbonDefs() {
   return defs;
 }
 
-/**
- * Construct a complete volumetric 3D ribbon Chibi Mushroom Adventurer rig
- * with 17 explicit hierarchical joints, all 13 standardized sockets, and
- * parametric bodyConfig support.
- */
 export function createRibbonCharacterRig(THREE, materialLibrary, options = {}) {
   const root = new THREE.Group();
   root.name = options.name || "RibbonMushroomAdventurer";
@@ -578,52 +473,59 @@ export function createRibbonCharacterRig(THREE, materialLibrary, options = {}) {
     group.name = `joint_${name}`;
   }
 
-  // Compact, adorable chibi proportions (total height ~1.40m, feet planted at y = 0.00)
-  joints.pelvis.position.set(0, 0.28, 0);
+  // Heroic chibi-knight proportions (standing height ~1.40, feet grounded cleanly at y = 0.00)
+  joints.pelvis.position.set(0, 0.36, 0);
   root.add(joints.pelvis);
 
   joints.torso.position.set(0, 0.04, 0);
   joints.pelvis.add(joints.torso);
 
-  joints.neck.position.set(0, 0.30, 0);
+  joints.neck.position.set(0, 0.28, 0);
   joints.torso.add(joints.neck);
 
   joints.head.position.set(0, 0.03, 0);
   joints.neck.add(joints.head);
 
-  // Left chibi arm (+X)
-  joints.leftShoulder.position.set(0.22, 0.24, 0.01);
+  // Subtle backward-tilted cap anchor child on head so both eyes stay illuminated!
+  const capAnchor = new THREE.Group();
+  capAnchor.name = "capAnchor";
+  capAnchor.position.set(0, CAP_LIFT_Y, 0);
+  capAnchor.rotation.set(CAP_TILT_BACK_RAD, 0, 0);
+  joints.head.add(capAnchor);
+
+  // Left arm (+X)
+  joints.leftShoulder.position.set(0.195, 0.24, 0.01);
   joints.torso.add(joints.leftShoulder);
   joints.leftElbow.position.set(0, -0.155, 0);
   joints.leftShoulder.add(joints.leftElbow);
-  joints.leftWrist.position.set(0, -0.135, 0);
+  joints.leftWrist.position.set(0, -0.142, 0);
   joints.leftElbow.add(joints.leftWrist);
 
-  // Right chibi arm (-X)
-  joints.rightShoulder.position.set(-0.22, 0.24, 0.01);
+  // Right arm (-X)
+  joints.rightShoulder.position.set(-0.195, 0.24, 0.01);
   joints.torso.add(joints.rightShoulder);
   joints.rightElbow.position.set(0, -0.155, 0);
   joints.rightShoulder.add(joints.rightElbow);
-  joints.rightWrist.position.set(0, -0.135, 0);
+  joints.rightWrist.position.set(0, -0.142, 0);
   joints.rightElbow.add(joints.rightWrist);
 
-  // Left chibi leg (+X)
-  joints.leftHip.position.set(0.11, -0.015, 0);
+  // Left leg (+X): pelvis 0.36 - 0.01 - 0.16 - 0.14 = 0.05 -> sole bottom at y = 0.00!
+  joints.leftHip.position.set(0.092, -0.01, 0);
   joints.pelvis.add(joints.leftHip);
-  joints.leftKnee.position.set(0, -0.11, 0);
+  joints.leftKnee.position.set(0, -0.16, 0);
   joints.leftHip.add(joints.leftKnee);
-  joints.leftAnkle.position.set(0, -0.09, 0);
+  joints.leftAnkle.position.set(0, -0.14, 0);
   joints.leftKnee.add(joints.leftAnkle);
 
-  // Right chibi leg (-X)
-  joints.rightHip.position.set(-0.11, -0.015, 0);
+  // Right leg (-X)
+  joints.rightHip.position.set(-0.092, -0.01, 0);
   joints.pelvis.add(joints.rightHip);
-  joints.rightKnee.position.set(0, -0.11, 0);
+  joints.rightKnee.position.set(0, -0.16, 0);
   joints.rightHip.add(joints.rightKnee);
-  joints.rightAnkle.position.set(0, -0.09, 0);
+  joints.rightAnkle.position.set(0, -0.14, 0);
   joints.rightKnee.add(joints.rightAnkle);
 
-  // All 13 standardized attachment sockets parented to their exact joints
+  // All 13 standardized attachment sockets + gripR + shieldMount + forearm bracer sockets
   const sockets = {};
   const addSocket = (name, parent, pos, rot = [0, 0, 0]) => {
     const s = new THREE.Object3D();
@@ -636,51 +538,73 @@ export function createRibbonCharacterRig(THREE, materialLibrary, options = {}) {
   };
 
   addSocket("head", joints.head, [0, 0.22, 0]);
-  addSocket("face", joints.head, [0, 0.12, 0.25]);
-  addSocket("back", joints.torso, [0, 0.18, -0.24]);
-  addSocket("chest", joints.torso, [0, 0.14, 0]);
-  addSocket("leftShoulder", joints.leftShoulder, [0.02, 0.02, 0]);
-  addSocket("rightShoulder", joints.rightShoulder, [-0.02, 0.02, 0]);
-  addSocket("leftHand", joints.leftWrist, [0.015, -0.048, 0.034]);
+  addSocket("face", joints.head, [0, 0.12, 0.18]);
+  addSocket("back", joints.torso, [0, 0.16, -0.17]);
+  addSocket("chest", joints.torso, [0, 0.13, 0]);
+  addSocket("leftShoulder", joints.leftShoulder, [0.012, 0.015, 0]);
+  addSocket("rightShoulder", joints.rightShoulder, [-0.012, 0.015, 0]);
+  addSocket("leftHand", joints.leftWrist, [0.012, -0.044, 0.032]);
 
-  // Exact Weapon Socket: Object3D "gripR" as child of RIGHT HAND joint at palm (weapons mount at 0,0,0 identity!)
+  // Exact Weapon Socket: Object3D "gripR" as child of RIGHT HAND joint at palm
   const gripR = new THREE.Object3D();
   gripR.name = "gripR";
-  gripR.position.set(-0.006, -0.048, 0.036);
+  gripR.position.set(-0.005, -0.046, 0.032);
   gripR.rotation.set(0, 0, 0);
   gripR.userData = { socketName: "gripR" };
   joints.rightWrist.add(gripR);
   sockets.gripR = gripR;
   sockets.rightHand = gripR;
 
-  // Exact Shield Socket: Object3D "shieldMount" as child of LEFT FOREARM joint, centered on forearm,
-  // facing forward (+Z), tilted 10 deg outward
+  // Exact Shield Socket: Object3D "shieldMount" as child of LEFT FOREARM joint, facing +Z, tilted 10 deg outward
   const shieldMount = new THREE.Object3D();
   shieldMount.name = "shieldMount";
-  shieldMount.position.set(0.072, -0.072, 0.048);
+  shieldMount.position.set(0.062, -0.072, 0.044);
   shieldMount.rotation.set(0, (Math.PI * 10) / 180, 0);
   shieldMount.userData = { socketName: "shieldMount", tiltDeg: 10 };
   joints.leftElbow.add(shieldMount);
   sockets.shieldMount = shieldMount;
+
   addSocket("leftForearm", joints.leftElbow, [0, -0.072, 0]);
   addSocket("rightForearm", joints.rightElbow, [0, -0.072, 0]);
   addSocket("waist", joints.pelvis, [0, 0.04, 0]);
-  addSocket("leftHip", joints.pelvis, [0.24, 0.02, 0]);
-  addSocket("rightHip", joints.pelvis, [-0.24, 0.02, 0]);
-  addSocket("leftFoot", joints.leftAnkle, [0.008, 0, 0]);
-  addSocket("rightFoot", joints.rightAnkle, [-0.008, 0, 0]);
+  addSocket("leftHip", joints.pelvis, [0.16, 0.02, 0]);
+  addSocket("rightHip", joints.pelvis, [-0.16, 0.02, 0]);
+  addSocket("leftFoot", joints.leftAnkle, [0.006, 0, 0]);
+  addSocket("rightFoot", joints.rightAnkle, [-0.006, 0, 0]);
 
-  // Attach anatomical volumetric ribbon meshes to their parent joints
+  // Attach anatomical volumetric ribbon meshes
   const ribbonDefs = getAnatomicalRibbonDefs();
   const anatomicalMeshes = [];
   for (const def of ribbonDefs) {
-    const targetJoint = joints[def.parentSegment] || joints.root;
+    const targetParent =
+      def.parentSegment === "capAnchor" ? capAnchor : (joints[def.parentSegment] || joints.root);
     const mesh = buildRibbonMesh(THREE, def, materialLibrary);
-    targetJoint.add(mesh);
+    targetParent.add(mesh);
     anatomicalMeshes.push(mesh);
   }
 
-  // ---- 13 Ball Joint Covers (radius = 1.05x thicker connected limb, parented directly to joint) ----
+  // ---- Two Large Expressive Glossy Oval Brown Eyes (512px CanvasTexture, ONE round white highlight) ----
+  const eyeGeo = new THREE.SphereGeometry(1, 24, 18);
+  // Rotate sphere UVs so the front pole (+Z) maps cleanly to texture center (u=0.5, v=0.5)
+  const eyeMat = materialLibrary.get("eyeGlossy");
+  const eyes = {};
+  for (const side of ["left", "right"]) {
+    const sign = side === "left" ? 1 : -1;
+    const eyeMesh = new THREE.Mesh(eyeGeo, eyeMat);
+    eyeMesh.name = `eye_${side}`;
+    // Scale into large adorable oval eye dome matching Concept Art 1/2/3
+    eyeMesh.scale.set(0.044, 0.056, 0.024);
+    eyeMesh.position.set(sign * EYE_OFFSET_X, EYE_OFFSET_Y, EYE_OFFSET_Z);
+    // Rotate -PI/2 around Y so sphere UV center u=0.5 faces +Z forward!
+    eyeMesh.rotation.set(0, -Math.PI * 0.5 + sign * 0.22, 0);
+    eyeMesh.castShadow = false;
+    eyeMesh.receiveShadow = false;
+    joints.head.add(eyeMesh);
+    anatomicalMeshes.push(eyeMesh);
+    eyes[side] = eyeMesh;
+  }
+
+  // ---- 13 Ball Joint Covers (radius = 1.05x thicker connected limb) ----
   const jointCovers = {};
   const skinMat = materialLibrary.get("stemSkin");
   for (const [jointName, spec] of Object.entries(BALL_COVER_SPECS)) {
@@ -707,7 +631,7 @@ export function createRibbonCharacterRig(THREE, materialLibrary, options = {}) {
   }
 
   function resetAllJointCovers() {
-    for (const [name, entry] of Object.entries(jointCovers)) {
+    for (const entry of Object.values(jointCovers)) {
       entry.mesh.material = materialLibrary.get(entry.baseMaterialKey);
     }
   }
@@ -725,7 +649,7 @@ export function createRibbonCharacterRig(THREE, materialLibrary, options = {}) {
     const mitt = new THREE.Mesh(mittGeo, mittMat);
     mitt.name = `mitt_${side}`;
     mitt.scale.set(1, 0.9, 0.75);
-    mitt.position.set(0, -0.048, 0.010);
+    mitt.position.set(0, -0.044, 0.008);
     mitt.castShadow = true;
     mitt.receiveShadow = true;
     mitt.userData = { roundedMitt: true, side, width: 0.07 * H };
@@ -734,7 +658,7 @@ export function createRibbonCharacterRig(THREE, materialLibrary, options = {}) {
 
     const thumb = new THREE.Mesh(thumbGeo, mittMat);
     thumb.name = `thumb_${side}`;
-    thumb.position.set(-sign * 0.036, -0.038, 0.032);
+    thumb.position.set(-sign * 0.034, -0.036, 0.030);
     thumb.castShadow = true;
     thumb.receiveShadow = true;
     thumb.userData = { roundedThumb: true, side, diameter: 0.03 * H };
@@ -759,31 +683,31 @@ export function createRibbonCharacterRig(THREE, materialLibrary, options = {}) {
     joints.rightHip.position.x = -cfg.hipOffsetX;
     joints.leftHip.scale.set(...cfg.legScale);
     joints.rightHip.scale.set(...cfg.legScale);
-    return cfg;
   }
-
-  applyBodyConfig(options.bodyConfig || "standard");
 
   function getGeometryStats() {
     let ribbonCount = 0;
     let triangleCount = 0;
     root.traverse((obj) => {
-      if (obj.isMesh && obj.geometry) {
+      if (obj.isMesh && obj.geometry && obj.name !== "contactShadow") {
         ribbonCount++;
         const idx = obj.geometry.getIndex();
-        if (idx) triangleCount += Math.floor(idx.count / 3);
-        else if (obj.geometry.attributes.position) {
-          triangleCount += Math.floor(obj.geometry.attributes.position.count / 3);
-        }
+        const pos = obj.geometry.attributes?.position;
+        if (idx) triangleCount += idx.count / 3;
+        else if (pos) triangleCount += pos.count / 3;
       }
     });
-    return { ribbonCount, triangleCount };
+    return { ribbonCount, triangleCount: Math.round(triangleCount) };
   }
+
+  applyBodyConfig(options.bodyConfig || "standard");
 
   return {
     root,
     height: CHARACTER_HEIGHT,
     joints,
+    capAnchor,
+    eyes,
     sockets,
     gripR,
     shieldMount,
