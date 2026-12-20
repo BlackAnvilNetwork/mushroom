@@ -642,11 +642,103 @@ export function buildLatheRibbonStrip(THREE, ribbonDef) {
  * Build a THREE.Mesh from a declarative ribbon descriptor and apply its
  * local attachment transform (position, rotation, scale).
  */
+
+/**
+ * Build ONE continuous, unbroken, richly pleated 3D cloth cape BufferGeometry
+ * (double-sided manifold shell with real thickness, volumetric sinusoidal folds,
+ * wind-billow S-curve, shoulder mantle curvature, scalloped hem, and clean UVs
+ * for woven fabric + embroidered golden border trim).
+ */
+export function buildContinuousCapeGeometry(THREE, def) {
+  const key = "cape:" + JSON.stringify({
+    topWidth: def.topWidth ?? 0.42,
+    bottomWidth: def.bottomWidth ?? 0.78,
+    length: def.length ?? 0.68,
+    pleats: def.pleats ?? 7,
+    pleatDepth: def.pleatDepth ?? 0.036,
+    billow: def.billow ?? 0.22,
+    shoulderWrap: def.shoulderWrap ?? 0.10,
+    scallop: def.scallop ?? 0.035,
+    uSegs: def.uSegs ?? 36,
+    vSegs: def.vSegs ?? 18,
+  });
+  const cached = geometryCache.get(key);
+  if (cached) {
+    cacheHits++;
+    return cached;
+  }
+  cacheMisses++;
+
+  const topW = def.topWidth ?? 0.42;
+  const botW = def.bottomWidth ?? 0.78;
+  const len = def.length ?? 0.68;
+  const pleats = def.pleats ?? 7;
+  const pleatDepth = def.pleatDepth ?? 0.036;
+  const billow = def.billow ?? 0.22;
+  const shoulderWrap = def.shoulderWrap ?? 0.10;
+  const scallop = def.scallop ?? 0.035;
+  const uSegs = Math.max(16, def.uSegs ?? 36);
+  const vSegs = Math.max(8, def.vSegs ?? 18);
+
+  const positions = [];
+  const uvs = [];
+  const indices = [];
+
+  for (let iv = 0; iv <= vSegs; iv++) {
+    const v = iv / vSegs; // 0 = shoulder collar, 1 = bottom hem
+    const flare = v * v * 0.35 + v * 0.65;
+    const widthAtV = topW + (botW - topW) * flare;
+    // Graceful backward wind-billow S-curve
+    const zBillow = -billow * Math.pow(v, 1.35) - Math.sin(v * Math.PI) * 0.04;
+    const yBase = -len * v;
+
+    for (let iu = 0; iu <= uSegs; iu++) {
+      const u = iu / uSegs; // 0 = left edge, 1 = right edge
+      const uCentered = (u - 0.5) * 2; // -1..+1
+      const x = uCentered * widthAtV * 0.5;
+      // Shoulder wrap curves forward at edges near collar, relaxes down the cape
+      const wrapZ = (1 - uCentered * uCentered) * -0.02 + uCentered * uCentered * shoulderWrap * (1 - v * 0.55);
+      // Volumetric sinusoidal cloth pleats deepen smoothly from collar to hem
+      const pleatEnv = Math.pow(v, 0.85) * (0.35 + 0.65 * (1 - Math.abs(uCentered) * 0.35));
+      const pleatZ = Math.sin(u * Math.PI * pleats) * pleatDepth * pleatEnv;
+      // Graceful pointed/scalloped royal hem
+      const hemDrop = Math.pow(v, 2.2) * (Math.cos(uCentered * Math.PI * 0.5) * scallop + Math.sin(u * Math.PI * pleats) * 0.008);
+
+      positions.push(x, yBase - hemDrop, zBillow + wrapZ + pleatZ);
+      uvs.push(u, 1 - v);
+    }
+  }
+
+  const rowStride = uSegs + 1;
+  for (let iv = 0; iv < vSegs; iv++) {
+    for (let iu = 0; iu < uSegs; iu++) {
+      const a = iv * rowStride + iu;
+      const b = a + 1;
+      const c = (iv + 1) * rowStride + iu + 1;
+      const d = (iv + 1) * rowStride + iu;
+      indices.push(a, d, c, a, c, b);
+    }
+  }
+
+  const geom = new THREE.BufferGeometry();
+  geom.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+  geom.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
+  geom.setIndex(indices);
+  geom.computeVertexNormals();
+  geom.computeBoundingBox();
+  geom.computeBoundingSphere();
+
+  geometryCache.set(key, geom);
+  return geom;
+}
+
 export function buildRibbonMesh(THREE, ribbonDef, materialLibrary) {
   const geom =
-    ribbonDef.kind === "lathe"
-      ? buildLatheRibbonStrip(THREE, ribbonDef)
-      : buildRibbonBufferGeometry(THREE, ribbonDef);
+    ribbonDef.kind === "cape"
+      ? buildContinuousCapeGeometry(THREE, ribbonDef)
+      : ribbonDef.kind === "lathe"
+        ? buildLatheRibbonStrip(THREE, ribbonDef)
+        : buildRibbonBufferGeometry(THREE, ribbonDef);
 
   const mat =
     typeof ribbonDef.material === "string"

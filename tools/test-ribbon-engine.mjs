@@ -6,6 +6,7 @@ import {
   sampleSvgPath2D,
   buildRibbonBufferGeometry,
   buildLatheRibbonStrip,
+  buildContinuousCapeGeometry,
   getGeometryCacheStats,
   clearGeometryCache,
   createMaterialLibrary,
@@ -106,7 +107,7 @@ test("All 10 modular equipment assets attach, detach, replace, and clear without
   const inst = createRibbonCharacterInstance(THREE);
   const { rig, equipment } = inst;
 
-  assert.equal(EQUIPMENT_IDS.length, 10);
+  assert.ok(EQUIPMENT_IDS.length >= 19, 'Expected 19 handcrafted equipment variants');
   const baseRibbonCount = rig.getGeometryStats().ribbonCount;
 
   // Equip all 10 (with sword) -> verify children attached to sockets
@@ -126,7 +127,16 @@ test("All 10 modular equipment assets attach, detach, replace, and clear without
   assert.equal(rig.sockets.leftFoot.children.length, 1);
   assert.equal(rig.sockets.rightFoot.children.length, 1);
 
-  // Replace weapon: sword -> staff cleanly swaps rightHand socket without leaking
+  // Continuous pleated cape generates a single unbroken 3D mesh with positive X/Y/Z volume
+  const capeGeom = buildContinuousCapeGeometry(THREE, { pleats: 8 });
+  const capeSize = new THREE.Vector3();
+  capeGeom.boundingBox.getSize(capeSize);
+  assert.ok(capeSize.x > 0.6 && capeSize.y > 0.5 && capeSize.z > 0.15);
+
+  // Replace weapon: sword -> claymore -> staff cleanly swaps rightHand socket without leaking
+  equipment.replaceWeapon('claymore');
+  assert.equal(equipment.isEquipped('claymore'), true);
+  assert.equal(equipment.isEquipped('sword'), false);
   equipment.replaceWeapon("staff");
   assert.equal(equipment.isEquipped("sword"), false);
   assert.equal(equipment.isEquipped("staff"), true);

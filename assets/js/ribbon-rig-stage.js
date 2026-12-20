@@ -10,6 +10,7 @@ import * as THREE from "../vendor/three.module.min.js";
 import { registerThreeDisposer, unregisterThreeDisposer } from "./three-visuals.js";
 import {
   BODY_CONFIGS,
+  LOADOUT_PRESETS,
   EQUIPMENT_CATALOG,
   createMaterialLibrary,
   createRibbonCharacterInstance,
@@ -132,24 +133,24 @@ function mountRibbonRigCanvas(canvasHost, onStateTick) {
     const wantExtra = count >= 3;
     if (wantExtra && extraInstances.length === 0) {
       const leftBuddy = createRibbonCharacterInstance(THREE, {
-        name: "NimbleMushroomAdventurer",
+        name: "ArcaneSageMushroom",
         materialLibrary: sharedMaterials,
         bodyConfig: "agile",
-        initialEquip: ["staff", "cape", "halo", "boots"],
+        initialEquip: LOADOUT_PRESETS.arcaneSage.items,
         initialAnimation: "walk",
       });
-      leftBuddy.root.position.set(-1.18, 0, -0.28);
+      leftBuddy.root.position.set(-1.46, 0, -0.22);
       leftBuddy.root.rotation.y = 0.24;
       scene.add(leftBuddy.root);
 
       const rightBuddy = createRibbonCharacterInstance(THREE, {
-        name: "ChonkyMushroomAdventurer",
+        name: "PaladinChampionMushroom",
         materialLibrary: sharedMaterials,
         bodyConfig: "heavy",
-        initialEquip: ["sword", "shield", "helmet", "chestArmor", "shoulderArmor", "boots"],
-        initialAnimation: "attack",
+        initialEquip: LOADOUT_PRESETS.paladinChampion.items,
+        initialAnimation: "walk",
       });
-      rightBuddy.root.position.set(1.18, 0, -0.28);
+      rightBuddy.root.position.set(1.46, 0, -0.22);
       rightBuddy.root.rotation.y = -0.24;
       scene.add(rightBuddy.root);
 
@@ -375,9 +376,11 @@ export function renderRibbonRigStageSection() {
       btn.classList.toggle("is-active", st.animation === k);
     }
     const eq = new Set(st.equippedIds);
-    buttons.weapon.none.classList.toggle("is-active", !eq.has("sword") && !eq.has("staff"));
-    buttons.weapon.sword.classList.toggle("is-active", eq.has("sword"));
-    buttons.weapon.staff.classList.toggle("is-active", eq.has("staff"));
+    const hasWep = eq.has("sword") || eq.has("claymore") || eq.has("staff") || eq.has("astralStaff");
+    buttons.weapon.none.classList.toggle("is-active", !hasWep);
+    for (const wid of ["sword", "claymore", "staff", "astralStaff"]) {
+      if (buttons.weapon[wid]) buttons.weapon[wid].classList.toggle("is-active", eq.has(wid));
+    }
 
     for (const [id, btn] of Object.entries(buttons.gear)) {
       btn.classList.toggle("is-active", eq.has(id));
@@ -456,22 +459,30 @@ export function renderRibbonRigStageSection() {
       syncButtonStates();
       updateReadout(ctrl.getState());
     }),
-    makeBtn(
-      "Equip All (10)",
-      () => {
-        ctrl?.primary.equipment.equipAll("sword");
-        syncButtonStates();
-        updateReadout(ctrl.getState());
-      },
-      "is-accent",
-    ),
+    makeBtn("Ranger Hero", () => {
+      ctrl?.primary.equipment.equipPreset("rangerHero");
+      syncButtonStates();
+      updateReadout(ctrl.getState());
+    }, "is-accent"),
+    makeBtn("Paladin Champion", () => {
+      ctrl?.primary.equipment.equipPreset("paladinChampion");
+      syncButtonStates();
+      updateReadout(ctrl.getState());
+    }, "is-accent"),
+    makeBtn("Arcane Sage", () => {
+      ctrl?.primary.equipment.equipPreset("arcaneSage");
+      syncButtonStates();
+      updateReadout(ctrl.getState());
+    }, "is-accent"),
   ]);
 
   const weaponRow = el("div", { class: "rr-btn-row" });
   for (const [id, label] of [
-    ["none", "No Weapon"],
-    ["sword", "Sword"],
-    ["staff", "Staff"],
+    ["none", "None"],
+    ["sword", "Runeblade"],
+    ["claymore", "Claymore"],
+    ["staff", "Spore Staff"],
+    ["astralStaff", "Astral Staff"],
   ]) {
     const b = makeBtn(label, () => {
       ctrl?.primary.equipment.replaceWeapon(id);
@@ -484,14 +495,21 @@ export function renderRibbonRigStageSection() {
 
   const gearRow = el("div", { class: "rr-btn-row" });
   const gearLabels = {
-    shield: "Buckler Shield",
+    shield: "Oak Kite",
+    aegis: "Runic Aegis",
     helmet: "Brass Goggles",
-    chestArmor: "Adventurer Tunic",
+    paladinHelm: "Paladin Crown",
+    chestArmor: "Ranger Tunic",
+    paladinCuirass: "Paladin Plate",
+    cyberExo: "Cyber-Exo",
     shoulderArmor: "Leaf Pauldrons",
-    boots: "Leather Boots",
-    backpack: "Forager Pack",
-    cape: "Explorer Cloak",
-    halo: "Spore Halo",
+    wingedPauldrons: "Winged Plate",
+    boots: "Ranger Boots",
+    sabatons: "Sabatons",
+    cape: "Emerald Cape",
+    royalCape: "Crimson Mantle",
+    backpack: "Expedition Pack",
+    halo: "Filigree Halo",
   };
   for (const [id, label] of Object.entries(gearLabels)) {
     const meta = EQUIPMENT_CATALOG[id];
@@ -543,7 +561,7 @@ export function renderRibbonRigStageSection() {
     el("header", { class: "v2-card-head rr-head" }, [
       el("div", { class: "rr-title-wrap" }, [
         el("span", { class: "v2-kicker" }, "Procedural 3D Volumetric SVG-Ribbon Character Engine"),
-        el("h2", { class: "rr-title" }, "Mushroom Adventurer · Sculptural Ribbon Geometry · 17 Joints · 13 Sockets · 10 Modular Gear Assets"),
+        el("h2", { class: "rr-title" }, "Mushroom Adventurer · Sculptural Ribbon Geometry · 17 Joints · 13 Sockets · 19 Handcrafted Gear Variants"),
       ]),
       el("span", { class: "v2-pill is-good" }, "Three.js r170 · Zero-Alloc Loop"),
     ]),

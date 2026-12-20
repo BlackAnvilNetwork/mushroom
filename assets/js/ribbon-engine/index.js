@@ -8,6 +8,7 @@ export {
   buildCrossSectionRing,
   buildRibbonBufferGeometry,
   buildLatheRibbonStrip,
+  buildContinuousCapeGeometry,
   buildRibbonMesh,
   getGeometryCacheStats,
   clearGeometryCache,
@@ -23,6 +24,7 @@ export {
 } from "./ribbon-skeleton.js";
 
 export {
+  LOADOUT_PRESETS,
   EQUIPMENT_CATALOG,
   EQUIPMENT_IDS,
   buildEquipmentPartGroup,
