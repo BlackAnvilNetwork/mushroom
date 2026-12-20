@@ -391,3 +391,161 @@ test("All 3 concept-art archetypes (Knight, Forest Ranger, Purple Arcane Mage) e
 
   inst.dispose();
 });
+
+// ---------------------------------------------------------------------------
+// Knight grip fix + procedural animation library + facial expressions
+// ---------------------------------------------------------------------------
+import { ANIMATION_STATES, EXPRESSIONS } from "../assets/js/ribbon-engine/index.js";
+
+function snapshotJoints(rig) {
+  const out = [];
+  for (const n of ["pelvis", "torso", "head", "leftShoulder", "rightShoulder", "leftHip", "rightHip", "leftKnee", "rightKnee"]) {
+    const j = rig.joints[n];
+    out.push(j.rotation.x, j.rotation.y, j.rotation.z, j.position.y);
+  }
+  return out;
+}
+function allFinite(rig) {
+  let ok = true;
+  rig.root.traverse((o) => {
+    for (const v of [o.position.x, o.position.y, o.position.z, o.rotation.x, o.rotation.y, o.rotation.z, o.quaternion.w]) {
+      if (!Number.isFinite(v)) ok = false;
+    }
+  });
+  return ok;
+}
+
+test("Knight broadsword grip is rotated in-hand and kite shield is held forward without arm clipping", () => {
+  const inst = createRibbonCharacterInstance(THREE);
+  inst.equipment.equipPreset("paladinChampion");
+  for (let i = 0; i < 60; i++) inst.animator.update(0.016);
+  inst.root.updateMatrixWorld(true);
+  const sword = inst.rig.gripR.children[0];
+  const swordInner = sword.children.find((c) => c.userData?.gripAdjust);
+  assert.ok(swordInner, "claymore has an inner gripAdjust group");
+  assert.ok(Math.abs(swordInner.rotation.x) > 0.2, "broadsword is rotated within the grip");
+  assert.deepEqual(sword.position.toArray(), [0, 0, 0], "socket group stays at gripR origin");
+  const q = new THREE.Quaternion();
+  swordInner.getWorldQuaternion(q);
+  const blade = new THREE.Vector3(0, 1, 0).applyQuaternion(q);
+  assert.ok(blade.y < -0.4, `blade points downward, got y=${blade.y.toFixed(3)}`);
+  assert.ok(blade.z > 0.3, `blade points slightly forward, got z=${blade.z.toFixed(3)}`);
+
+  const shield = inst.rig.shieldMount.children[0];
+  const shieldInner = shield.children.find((c) => c.userData?.gripAdjust);
+  assert.ok(shieldInner, "aegis has an inner gripAdjust group");
+  assert.ok(shieldInner.position.z > 0.1, "shield shifted forward (+Z)");
+  const shBox = new THREE.Box3().setFromObject(shield);
+  const armMeshes = [];
+  inst.rig.joints.leftShoulder.traverse((o) => {
+    if (o.isMesh && !o.name.startsWith("ae-")) armMeshes.push(o);
+  });
+  const v = new THREE.Vector3();
+  let inside = 0;
+  for (const m of armMeshes) {
+    const p = m.geometry.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      v.fromBufferAttribute(p, i).applyMatrix4(m.matrixWorld);
+      if (shBox.containsPoint(v)) inside++;
+    }
+  }
+  assert.equal(inside, 0, "no left-arm vertices inside the shield bounding box");
+  inst.dispose();
+});
+
+test("Procedural animation library: idle/walk/run loops and jump/attack/cast/hit/victory one-shots are finite, distinct and recover grounded", () => {
+  for (const s of ["idle", "walk", "run", "jump", "attack", "cast", "hit", "victory"]) {
+    assert.ok(ANIMATION_STATES.includes(s), `ANIMATION_STATES lists ${s}`);
+  }
+  for (const preset of ["paladinChampion"]) {
+    const inst = createRibbonCharacterInstance(THREE);
+    inst.equipment.equipPreset(preset);
+    const A = inst.animator;
+    const signatures = {};
+    for (const st of ["idle", "walk", "run", "jump", "attack", "attack_slash", "cast", "attack_cast", "hit", "hurt", "victory"]) {
+      A.setState("idle");
+      for (let i = 0; i < 90; i++) A.update(1 / 60);
+      assert.equal(A.setState(st), true, `setState(${st}) accepted`);
+      let maxPelvis = -Infinity;
+      const samples = [];
+      for (let i = 0; i < 30; i++) {
+        A.update(1 / 60);
+        assert.ok(allFinite(inst.rig), `${st} finite at frame ${i}`);
+        maxPelvis = Math.max(maxPelvis, inst.rig.joints.pelvis.position.y);
+        if (i === 14 || i === 26) samples.push(...snapshotJoints(inst.rig).map((x) => Number(x.toFixed(2))));
+      }
+      signatures[st] = samples.join(",");
+      for (let i = 0; i < 240; i++) A.update(1 / 60);
+      assert.ok(allFinite(inst.rig), `${st} finite after recovery`);
+      assert.equal(A.isOneShotActive(), false, `${st} one-shot finished`);
+      const py = inst.rig.joints.pelvis.position.y;
+      assert.ok(py > 0.33 && py < 0.41, `${st} recovered grounded (pelvis y=${py.toFixed(3)})`);
+      if (st === "jump") assert.ok(maxPelvis > 0.5, `jump leaves the ground (max pelvis ${maxPelvis.toFixed(3)})`);
+      if (st === "victory") assert.ok(maxPelvis > 0.42, `victory hops (max pelvis ${maxPelvis.toFixed(3)})`);
+    }
+    const distinct = new Set(["idle", "walk", "run", "jump", "attack", "cast", "hit", "victory"].map((s) => signatures[s]));
+    assert.equal(distinct.size, 8, "all 8 core states produce distinct joint transforms");
+    // Aliases resolve to the same underlying motion (compare canonical state names)
+    for (const [alias, canon] of [["attack_slash", "attack"], ["attack_cast", "cast"], ["hurt", "hit"]]) {
+      A.setState(alias);
+      assert.equal(A.getState().animation, canon, `${alias} -> ${canon}`);
+      for (let i = 0; i < 200; i++) A.update(1 / 60);
+    }
+
+    // triggerOneShot returns to the looping state it interrupted
+    A.setState("run");
+    for (let i = 0; i < 30; i++) A.update(1 / 60);
+    assert.equal(A.triggerOneShot("jump", 0.8), true);
+    assert.equal(A.isOneShotActive(), true);
+    for (let i = 0; i < 90; i++) A.update(1 / 60);
+    assert.equal(A.getState().animation, "run", "returns to run after jump");
+
+    // Crossfade: a state change never snaps (first frame moves only part-way)
+    A.setState("idle");
+    for (let i = 0; i < 60; i++) A.update(1 / 60);
+    const before = inst.rig.joints.rightShoulder.rotation.x;
+    A.setState("victory");
+    A.update(1 / 60);
+    const after = inst.rig.joints.rightShoulder.rotation.x;
+    assert.ok(Math.abs(after - before) < 0.6, "crossfade avoids snapping on transition");
+
+    // Legacy API still works after extended states
+    A.setAnimation("walk");
+    A.update(0.25);
+    assert.equal(A.getState().animation, "walk");
+    inst.dispose();
+  }
+});
+
+test("Five facial expressions swap cleanly across espresso and violet eye variants", () => {
+  assert.deepEqual([...EXPRESSIONS], ["neutral", "happy", "surprised", "angry", "hurt"]);
+  const inst = createRibbonCharacterInstance(THREE);
+  const rig = inst.rig;
+  assert.equal(typeof rig.setExpression, "function");
+  assert.equal(rig.getExpression(), "neutral");
+  for (const variant of ["espresso", "violet"]) {
+    rig.setEyeVariant(variant);
+    const seen = new Set();
+    for (const ex of EXPRESSIONS) {
+      rig.setExpression(ex);
+      assert.equal(rig.getExpression(), ex);
+      assert.equal(rig.getEyeVariant(), variant, "expression keeps the eye variant");
+      const vis = rig.expressionRoot.children.filter((c) => c.visible).map((c) => c.name).sort();
+      seen.add(vis.join("|"));
+      const closed = ex === "happy" || ex === "hurt";
+      assert.equal(rig.eyes.left.visible, !closed, `${ex}: glossy eye visibility`);
+      assert.equal(rig.eyes.right.visible, !closed, `${ex}: glossy eye visibility`);
+      for (const c of rig.expressionRoot.children) {
+        if (c.visible) assert.equal(c.userData.expressionPart, ex, `${c.name} belongs to ${ex}`);
+      }
+      if (ex !== "neutral") assert.ok(vis.some((n) => n.startsWith("expr_mouth_")), `${ex} shows a mouth`);
+    }
+    assert.equal(seen.size, 5, "each expression shows a distinct set of face parts");
+  }
+  rig.setExpression("happy");
+  rig.setEyeVariant("espresso");
+  assert.equal(rig.getExpression(), "happy", "changing eye variant keeps the expression");
+  rig.setExpression("bogus");
+  assert.equal(rig.getExpression(), "neutral", "unknown expression falls back to neutral");
+  inst.dispose();
+});

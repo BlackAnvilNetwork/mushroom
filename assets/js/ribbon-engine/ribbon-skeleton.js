@@ -12,6 +12,7 @@
  */
 
 import { buildRibbonMesh, sampleSvgPath2D } from "./ribbon-geometry.js";
+import { getExpressionTexture } from "./ribbon-materials.js";
 
 // Named Tunable Skeleton & Silhouette Constants
 export const CHARACTER_HEIGHT = 1.40;
@@ -465,6 +466,8 @@ export function getAnatomicalRibbonDefs() {
   return defs;
 }
 
+export const EXPRESSIONS = Object.freeze(["neutral", "happy", "surprised", "angry", "hurt"]);
+
 export function createRibbonCharacterRig(THREE, materialLibrary, options = {}) {
   const root = new THREE.Group();
   root.name = options.name || "RibbonMushroomAdventurer";
@@ -735,9 +738,125 @@ export function createRibbonCharacterRig(THREE, materialLibrary, options = {}) {
     }
   }
 
+  // =========================================================================
+  // Swappable facial expressions: neutral / happy / surprised / angry / hurt
+  // Lightweight pre-built mouth + eye-stroke + brow meshes toggled by visibility
+  // (zero per-frame allocations). Mouth glyphs use cached 512px expression
+  // textures from ribbon-materials.js.
+  // =========================================================================
+  let currentEyeVariant = "espresso";
+  let currentExpression = "neutral";
+  const faceSmileMesh = anatomicalMeshes.find((m) => m.name === "face-smile") || null;
+  const expressionRoot = new THREE.Group();
+  expressionRoot.name = "facialExpressions";
+  joints.head.add(expressionRoot);
+
+  const cocoaMat = materialLibrary.get("browCocoa");
+  const mouthMats = {};
+  for (const ex of ["happy", "surprised", "angry", "hurt"]) {
+    const tex = getExpressionTexture(THREE, ex);
+    mouthMats[ex] = new THREE.MeshStandardMaterial({
+      color: tex ? 0xffffff : 0x4a2c1c,
+      map: tex || null,
+      transparent: Boolean(tex),
+      alphaTest: tex ? 0.35 : 0,
+      depthWrite: true,
+      roughness: 0.6,
+      metalness: 0.0,
+      emissive: tex ? 0x000000 : 0x4a2c1c,
+      emissiveIntensity: 0.2,
+    });
+  }
+
+  const MOUTH_Y = 0.0455;
+  const MOUTH_Z = 0.2035;
+  const mouthPlanes = {};
+  const mouthSizes = { happy: [0.052, 0.044], surprised: [0.040, 0.044], angry: [0.044, 0.034], hurt: [0.052, 0.036] };
+  for (const [ex, [w, h]] of Object.entries(mouthSizes)) {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mouthMats[ex]);
+    m.name = `expr_mouth_${ex}`;
+    m.position.set(0, MOUTH_Y - (ex === "happy" ? 0.006 : 0), MOUTH_Z);
+    m.visible = false;
+    m.userData = { expressionPart: ex };
+    expressionRoot.add(m);
+    mouthPlanes[ex] = m;
+  }
+
+  function strokeTube(points, radius) {
+    const curve = new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p)));
+    return new THREE.TubeGeometry(curve, 14, radius, 6, false);
+  }
+
+  // Eye strokes sit just in front of the cheek at the eye positions.
+  const eyeStrokes = { happy: [], hurt: [], angry: [] };
+  const EYE_FRONT_Z = EYE_OFFSET_Z + 0.030;
+  for (const side of ["left", "right"]) {
+    const sign = side === "left" ? 1 : -1;
+    const ex0 = sign * EYE_OFFSET_X;
+    const ey0 = EYE_OFFSET_Y;
+    // happy: joyful ^ ^ closed squint arc
+    const happy = new THREE.Mesh(
+      strokeTube([
+        [ex0 - 0.036, ey0 - 0.014, EYE_FRONT_Z],
+        [ex0 - 0.018, ey0 + 0.016, EYE_FRONT_Z + 0.004],
+        [ex0, ey0 + 0.026, EYE_FRONT_Z + 0.005],
+        [ex0 + 0.018, ey0 + 0.016, EYE_FRONT_Z + 0.004],
+        [ex0 + 0.036, ey0 - 0.014, EYE_FRONT_Z],
+      ], 0.0075),
+      cocoaMat,
+    );
+    happy.name = `expr_eye_happy_${side}`;
+    // hurt: tight > < wince (left eye '>', right eye '<')
+    const dir = side === "left" ? 1 : -1;
+    const hurt = new THREE.Mesh(
+      strokeTube([
+        [ex0 - dir * 0.026, ey0 + 0.030, EYE_FRONT_Z],
+        [ex0 + dir * 0.022, ey0, EYE_FRONT_Z + 0.005],
+        [ex0 - dir * 0.026, ey0 - 0.030, EYE_FRONT_Z],
+      ], 0.007),
+      cocoaMat,
+    );
+    hurt.name = `expr_eye_hurt_${side}`;
+    // angry: fierce angled brow sloping down toward the nose
+    const brow = new THREE.Mesh(new THREE.BoxGeometry(0.070, 0.013, 0.010), cocoaMat);
+    brow.name = `expr_brow_angry_${side}`;
+    brow.position.set(ex0, ey0 + 0.066, EYE_OFFSET_Z + 0.022);
+    brow.rotation.z = sign * 0.42;
+    for (const [k, m] of [["happy", happy], ["hurt", hurt], ["angry", brow]]) {
+      m.visible = false;
+      m.userData = { expressionPart: k };
+      expressionRoot.add(m);
+      eyeStrokes[k].push(m);
+    }
+  }
+
+  const EYE_BASE_SCALE = [0.024, 0.054, 0.040];
+
+  function applyExpression(name) {
+    const ex = EXPRESSIONS.includes(name) ? name : "neutral";
+    currentExpression = ex;
+    if (faceSmileMesh) faceSmileMesh.visible = ex === "neutral";
+    for (const [k, m] of Object.entries(mouthPlanes)) m.visible = k === ex;
+    for (const [k, list] of Object.entries(eyeStrokes)) for (const m of list) m.visible = k === ex;
+    const showGlossyEyes = ex !== "happy" && ex !== "hurt";
+    for (const side of ["left", "right"]) {
+      const e = eyes[side];
+      if (!e) continue;
+      e.visible = showGlossyEyes;
+      const k = ex === "surprised" ? 1.16 : 1;
+      const squash = ex === "angry" ? 0.86 : 1;
+      e.scale.set(EYE_BASE_SCALE[0] * k, EYE_BASE_SCALE[1] * k * squash, EYE_BASE_SCALE[2] * k);
+    }
+    return ex;
+  }
+
+  function setExpression(name = "neutral") {
+    return applyExpression(name);
+  }
+
   function setEyeVariant(variant = "espresso") {
-    const matKey = variant === "violet" ? "eyeViolet" : "eyeGlossy";
-    const mat = materialLibrary.get(matKey);
+    currentEyeVariant = variant === "violet" ? "violet" : "espresso";
+    const mat = materialLibrary.get(currentEyeVariant === "violet" ? "eyeViolet" : "eyeGlossy");
     if (eyes.left) eyes.left.material = mat;
     if (eyes.right) eyes.right.material = mat;
   }
@@ -757,6 +876,10 @@ export function createRibbonCharacterRig(THREE, materialLibrary, options = {}) {
     resetAllJointCovers,
     setBaseCapVisible,
     setEyeVariant,
+    setExpression,
+    getExpression: () => currentExpression,
+    getEyeVariant: () => currentEyeVariant,
+    expressionRoot,
     anatomicalMeshes,
     applyBodyConfig,
     getBodyConfig: () => currentBodyConfig,

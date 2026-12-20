@@ -14,7 +14,7 @@ export {
   clearGeometryCache,
 } from "./ribbon-geometry.js";
 
-export { MATERIAL_PRESETS, createMaterialLibrary } from "./ribbon-materials.js";
+export { MATERIAL_PRESETS, createMaterialLibrary, getExpressionTexture, EXPRESSION_TEXTURE_NAMES } from "./ribbon-materials.js";
 
 export {
   CHARACTER_HEIGHT,
@@ -23,6 +23,7 @@ export {
   SOCKET_NAMES,
   getAnatomicalRibbonDefs,
   createRibbonCharacterRig,
+  EXPRESSIONS,
 } from "./ribbon-skeleton.js";
 
 export {
@@ -35,7 +36,7 @@ export {
   createEquipmentManager,
 } from "./ribbon-equipment.js";
 
-export { createRibbonAnimator } from "./ribbon-animator.js";
+export { createRibbonAnimator, ANIMATION_STATES } from "./ribbon-animator.js";
 
 import { createMaterialLibrary } from "./ribbon-materials.js";
 import { createRibbonCharacterRig } from "./ribbon-skeleton.js";

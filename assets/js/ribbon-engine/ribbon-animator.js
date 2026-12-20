@@ -41,11 +41,35 @@ function smoothstep(t) {
   return c * c * (3 - 2 * c);
 }
 
+const EXT_ONLY_STATES = new Set(["run", "jump", "cast", "hit", "victory"]);
+const LOOP_STATES = new Set(["idle", "walk", "run"]);
+const ONE_SHOT_DEFAULTS = { jump: 1.1, attack: 1.1, cast: 1.2, hit: 0.7, victory: 1.4 };
+const ANIM_ALIASES = { attack_slash: "attack", attack_cast: "cast", hurt: "hit" };
+export const ANIMATION_STATES = Object.freeze(["idle", "walk", "run", "jump", "attack", "attack_slash", "cast", "attack_cast", "hit", "hurt", "victory"]);
+
 export function createRibbonAnimator(THREE, rig, equipment, materialLibrary) {
   let animation = "idle";
   let phase = 0;
   let attackProgress = 0;
   let pickupProgress = 0;
+
+  // ---- Extended procedural state machine (smooth cross-faded) ----
+  let resumeLoop = "idle";      // looping state to return to after a one-shot
+  let oneShot = null;           // active one-shot name
+  let oneShotT = 0;
+  let oneShotDur = 1;
+  let extActive = false;        // true while an extended state owns the pose
+  let blendRate = 12;
+  let extPhase = 0;
+  const poseTarget = {};
+  const poseCurrent = {};
+  for (const n of TRACKED_JOINTS) {
+    poseTarget[n] = [0, 0, 0];
+    poseCurrent[n] = [0, 0, 0];
+  }
+  const pelvisTarget = [0, BASE_PELVIS_Y, 0];
+  const pelvisCurrent = [0, BASE_PELVIS_Y, 0];
+  let poseSynced = false;
 
   const worldItem = {
     id: null,
@@ -129,17 +153,371 @@ export function createRibbonAnimator(THREE, rig, equipment, materialLibrary) {
 
     animation = "pickup";
     pickupProgress = 0;
+    oneShot = null;
+    extActive = false;
+    poseSynced = false;
     return worldItem;
   }
 
   function setAnimation(nextAnim) {
+    const canon = ANIM_ALIASES[nextAnim] || nextAnim;
+    if (EXT_ONLY_STATES.has(canon) || (canon !== nextAnim)) {
+      setState(nextAnim);
+      return;
+    }
     if (nextAnim !== "idle" && nextAnim !== "walk" && nextAnim !== "attack" && nextAnim !== "pickup") return;
+    oneShot = null;
+    extActive = false;
+    resumeLoop = nextAnim === "walk" ? "walk" : "idle";
     animation = nextAnim;
     if (nextAnim === "attack") attackProgress = 0;
     if (nextAnim === "pickup") pickupProgress = 0;
   }
 
+
+  // =========================================================================
+  // Extended procedural animation library
+  // =========================================================================
+  function weaponKind() {
+    if (!equipment.slotMap?.has("weapon")) return "none";
+    const id = (equipment.slotMap.get("weapon")?.id || "").toLowerCase();
+    return id.includes("staff") ? "staff" : "sword";
+  }
+  function hasShield() {
+    return Boolean(equipment.slotMap?.has("shield"));
+  }
+
+  function stanceArms(P, breath, kind) {
+    P.leftShoulder = [0.08 + breath * 0.025, 0.08, 0.26];
+    P.leftElbow = [-0.30 - breath * 0.035, 0, 0];
+    P.leftWrist = [0, 0, 0];
+    if (kind === "staff") {
+      P.rightShoulder = [-0.18 + breath * 0.02, -0.08, -0.36];
+      P.rightElbow = [-0.42 - breath * 0.02, 0, 0];
+      P.rightWrist = [0.56, 0.04, 0.28];
+    } else if (kind === "sword") {
+      P.rightShoulder = [0.16 + breath * 0.02, -0.14, -0.30];
+      P.rightElbow = [-0.26 - breath * 0.03, 0, 0];
+      P.rightWrist = [2.08, 0.14, 0.26];
+    } else {
+      P.rightShoulder = [-0.06 + breath * 0.025, -0.08, -0.26];
+      P.rightElbow = [-0.32 - breath * 0.035, 0, 0];
+      P.rightWrist = [0.08, 0, 0];
+    }
+  }
+
+  function stanceLegs(P) {
+    P.leftHip = [-0.02, 0.14, 0.09];
+    P.leftKnee = [0.04, 0, 0];
+    P.leftAnkle = [-0.02, 0, -0.09];
+    P.rightHip = [-0.02, -0.14, -0.09];
+    P.rightKnee = [0.04, 0, 0];
+    P.rightAnkle = [-0.02, 0, 0.09];
+  }
+
+  function computeExtendedPose(state, t, P, pel) {
+    const kind = weaponKind();
+    pel[0] = 0; pel[1] = BASE_PELVIS_Y; pel[2] = 0;
+    if (state === "idle") {
+      const breath = Math.sin(t * 2.4);
+      const sway = Math.sin(t * 1.2);
+      pel[1] = BASE_PELVIS_Y + breath * 0.01;
+      P.pelvis = [0, sway * 0.04, 0];
+      P.torso = [breath * 0.025, sway * 0.05, 0];
+      P.neck = [-breath * 0.02, 0, 0];
+      P.head = [Math.sin(t * 1.6) * 0.04, Math.sin(t * 0.95) * 0.1, CAP_JAUNTY_TILT_Z + sway * 0.02];
+      stanceArms(P, breath, kind);
+      stanceLegs(P);
+    } else if (state === "walk" || state === "run") {
+      const run = state === "run";
+      const w = t * (run ? 9.4 : 6.2);
+      const sinW = Math.sin(w);
+      const cosW = Math.cos(w);
+      const bob = Math.abs(sinW) * (run ? 0.06 : 0.038);
+      pel[1] = BASE_PELVIS_Y + bob - (run ? 0.012 : 0);
+      P.pelvis = [run ? 0.1 : 0.05, -sinW * (run ? 0.18 : 0.14), cosW * 0.07];
+      P.torso = [run ? 0.24 : 0.08, sinW * (run ? 0.26 : 0.20), -cosW * 0.05];
+      P.neck = [-0.04 - (run ? 0.12 : 0), -sinW * 0.08, 0];
+      P.head = [-0.03 + Math.abs(cosW) * (run ? 0.07 : 0.04), -sinW * 0.10, CAP_JAUNTY_TILT_Z + cosW * 0.06];
+      const amp = run ? 0.86 : 0.58;
+      const lHip = sinW * amp;
+      const rHip = -sinW * amp;
+      const kneeAmp = run ? 1.0 : 0.65;
+      const lKnee = Math.max(0.06, -cosW * kneeAmp + (run ? 0.42 : 0.16));
+      const rKnee = Math.max(0.06, cosW * kneeAmp + (run ? 0.42 : 0.16));
+      P.leftHip = [lHip, 0, 0.05];
+      P.leftKnee = [lKnee, 0, 0];
+      P.leftAnkle = [-lHip * 0.35 - lKnee * 0.35, 0, 0];
+      P.rightHip = [rHip, 0, -0.05];
+      P.rightKnee = [rKnee, 0, 0];
+      P.rightAnkle = [-rHip * 0.35 - rKnee * 0.35, 0, 0];
+      const armAmp = run ? 0.8 : 0.56;
+      // Left arm swings opposite the left leg; shield arm stays braced for Knight
+      const shieldBrace = hasShield() ? 0.45 : 1;
+      P.leftShoulder = [-sinW * armAmp * shieldBrace + (hasShield() ? 0.22 : 0), 0, 0.22 + (hasShield() ? 0.08 : 0)];
+      P.leftElbow = [-0.32 - Math.max(0, sinW) * 0.36 * shieldBrace - (hasShield() ? 0.25 : 0), 0, 0];
+      P.leftWrist = [0.05, 0, 0];
+      if (kind === "staff") {
+        // upright staff carry: small swing, staff stays vertical via wrist
+        P.rightShoulder = [-0.18 + sinW * armAmp * 0.35, -0.08, -0.36];
+        P.rightElbow = [-0.42, 0, 0];
+        P.rightWrist = [0.56, 0.04, 0.28];
+      } else if (kind === "sword") {
+        P.rightShoulder = [0.16 + sinW * armAmp * 0.45, -0.14, -0.30];
+        P.rightElbow = [-0.26 - Math.max(0, -sinW) * 0.3, 0, 0];
+        P.rightWrist = [2.08, 0.14, 0.26];
+      } else {
+        P.rightShoulder = [sinW * armAmp, 0, -0.22];
+        P.rightElbow = [-0.32 - Math.max(0, -sinW) * 0.36, 0, 0];
+        P.rightWrist = [0.14, 0, 0];
+      }
+    } else if (state === "jump") {
+      const p = clamp01(oneShotT / oneShotDur);
+      let py = 0, crouch = 0, knee = 0.04, armUp = 0, tuck = 0, squash = 0;
+      if (p < 0.18) { // anticipation crouch
+        const k = smoothstep(p / 0.18);
+        crouch = k; knee = lerp(0.04, 0.95, k);
+      } else if (p < 0.40) { // launch stretch
+        const k = smoothstep((p - 0.18) / 0.22);
+        crouch = 1 - k; knee = lerp(0.95, 0.05, k); armUp = k;
+        py = Math.sin(k * Math.PI * 0.5) * 0.26;
+      } else if (p < 0.70) { // mid-air knee tuck
+        const k = (p - 0.40) / 0.30;
+        py = 0.26 + Math.sin(k * Math.PI) * 0.10;
+        tuck = Math.sin(k * Math.PI);
+        armUp = 1;
+        knee = 0.05 + tuck * 1.25;
+      } else if (p < 0.86) { // landing squash
+        const k = smoothstep((p - 0.70) / 0.16);
+        py = 0.26 * (1 - k);
+        squash = k; knee = lerp(0.3, 0.9, k); armUp = 1 - k;
+      } else { // recover
+        const k = smoothstep((p - 0.86) / 0.14);
+        squash = 1 - k; knee = lerp(0.9, 0.04, k);
+      }
+      pel[1] = BASE_PELVIS_Y - crouch * 0.11 - squash * 0.10 + py;
+      P.pelvis = [crouch * 0.12 + squash * 0.08, 0, 0];
+      P.torso = [crouch * 0.22 + squash * 0.18 - armUp * 0.06, 0, 0];
+      P.neck = [-crouch * 0.1, 0, 0];
+      P.head = [-armUp * 0.12 + squash * 0.1, 0, CAP_JAUNTY_TILT_Z];
+      P.leftHip = [-0.02 - tuck * 0.95 - crouch * 0.55 - squash * 0.5, 0.1, 0.09];
+      P.rightHip = [-0.02 - tuck * 0.95 - crouch * 0.55 - squash * 0.5, -0.1, -0.09];
+      P.leftKnee = [knee + tuck * 0.3, 0, 0];
+      P.rightKnee = [knee + tuck * 0.3, 0, 0];
+      P.leftAnkle = [-0.02 + tuck * 0.5 - py * 0.6, 0, -0.09];
+      P.rightAnkle = [-0.02 + tuck * 0.5 - py * 0.6, 0, 0.09];
+      P.leftShoulder = [0.08 - crouch * 0.5 - armUp * 2.55, 0.08, 0.26 + armUp * 0.35 + crouch * 0.3];
+      P.rightShoulder = [0.0 - crouch * 0.5 - armUp * 2.45, -0.08, -0.26 - armUp * 0.35 - crouch * 0.3];
+      P.leftElbow = [-0.30, 0, 0];
+      P.rightElbow = [-0.30, 0, 0];
+      P.leftWrist = [0, 0, 0];
+      P.rightWrist = kind === "sword" ? [lerp(2.08, 0.2, armUp), 0.14 * (1 - armUp), 0.26 * (1 - armUp)] : kind === "staff" ? [0.56, 0.04, 0.28] : [0.08, 0, 0];
+    } else if (state === "attack") {
+      const p = clamp01(oneShotT / oneShotDur);
+      let torsoY = 0, torsoX = 0, rShX = 0, rShZ = -0.24, rElX = -0.35, rWrX = 0.1, lShX = 0.2, lElX = -0.5, crouch = 0;
+      if (p < 0.32) {
+        const k = smoothstep(p / 0.32);
+        torsoY = lerp(0, -0.52, k); torsoX = lerp(0, -0.10, k);
+        rShX = lerp(-0.08, -2.05, k); rShZ = lerp(-0.24, -0.55, k); rElX = lerp(-0.34, -0.78, k); rWrX = lerp(0.1, -0.3, k);
+        lShX = lerp(0.1, -0.45, k); lElX = lerp(-0.28, -0.85, k); crouch = lerp(0, 0.025, k);
+      } else if (p < 0.58) {
+        const k = smoothstep((p - 0.32) / 0.26);
+        torsoY = lerp(-0.52, 0.62, k); torsoX = lerp(-0.10, 0.22, k);
+        rShX = lerp(-2.05, 0.70, k); rShZ = lerp(-0.55, 0.18, k); rElX = lerp(-0.78, -0.10, k); rWrX = lerp(-0.3, 0.48, k);
+        lShX = lerp(-0.45, 0.36, k); lElX = lerp(-0.85, -0.40, k); crouch = lerp(0.025, 0.045, k);
+      } else {
+        const k = smoothstep((p - 0.58) / 0.42);
+        torsoY = lerp(0.62, 0, k); torsoX = lerp(0.22, 0, k);
+        rShX = lerp(0.70, -0.08, k); rShZ = lerp(0.18, -0.24, k); rElX = lerp(-0.10, -0.34, k); rWrX = lerp(0.48, 0.1, k);
+        lShX = lerp(0.36, 0.1, k); lElX = lerp(-0.40, -0.28, k); crouch = lerp(0.045, 0, k);
+      }
+      pel[1] = BASE_PELVIS_Y - crouch;
+      P.pelvis = [crouch * 0.8, torsoY * 0.35, 0];
+      P.torso = [torsoX, torsoY, 0];
+      P.neck = [-torsoX * 0.35, -torsoY * 0.35, 0];
+      P.head = [-torsoX * 0.25, -torsoY * 0.42, CAP_JAUNTY_TILT_Z];
+      P.rightShoulder = [rShX, 0, rShZ];
+      P.rightElbow = [rElX, 0, 0];
+      P.rightWrist = [kind === "sword" ? rWrX + 1.2 : rWrX, 0, 0];
+      const brace = hasShield() ? smoothstep(Math.min(1, p / 0.32)) * (p > 0.85 ? 1 - smoothstep((p - 0.85) / 0.15) : 1) : 0;
+      P.leftShoulder = [lShX + brace * 0.35, 0, 0.28 - brace * 0.12];
+      P.leftElbow = [lElX - brace * 0.25, 0, 0];
+      P.leftWrist = [0, 0, 0];
+      P.leftHip = [-0.22 - crouch * 2.5, 0, 0.08];
+      P.leftKnee = [0.34 + crouch * 4.5, 0, 0];
+      P.leftAnkle = [-0.12 - crouch * 2.0, 0, 0];
+      P.rightHip = [0.22 - crouch * 2.0, 0, -0.08];
+      P.rightKnee = [0.30 + crouch * 4.0, 0, 0];
+      P.rightAnkle = [-0.18 - crouch * 2.0, 0, 0];
+    } else if (state === "cast") {
+      const p = clamp01(oneShotT / oneShotDur);
+      let raise = 0, thrust = 0;
+      if (p < 0.35) raise = smoothstep(p / 0.35);
+      else if (p < 0.55) { raise = 1; thrust = smoothstep((p - 0.35) / 0.20); }
+      else if (p < 0.75) { raise = 1; thrust = 1; }
+      else { const k = smoothstep((p - 0.75) / 0.25); raise = 1 - k; thrust = 1 - k; }
+      pel[1] = BASE_PELVIS_Y - thrust * 0.015;
+      pel[2] = thrust * 0.03;
+      P.pelvis = [0, -raise * 0.15 + thrust * 0.2, 0];
+      P.torso = [-raise * 0.08 + thrust * 0.14, -raise * 0.18 + thrust * 0.22, 0];
+      P.neck = [raise * 0.05, 0, 0];
+      P.head = [-raise * 0.16 - thrust * 0.04, 0, CAP_JAUNTY_TILT_Z];
+      P.rightShoulder = [lerp(kind === "staff" ? -0.18 : 0.1, -1.35, raise) + thrust * 0.35, -0.08, -0.34 + raise * 0.1];
+      P.rightElbow = [lerp(-0.35, -1.25, raise) + thrust * 1.05, 0, 0];
+      P.rightWrist = kind === "staff" ? [0.56 - thrust * 0.5, 0.04, 0.28] : [0.2, 0, 0];
+      P.leftShoulder = [-raise * 0.55 - thrust * 0.35, 0.08, 0.30 + thrust * 0.2];
+      P.leftElbow = [-0.35 - raise * 0.3, 0, 0];
+      P.leftWrist = [0, 0, 0];
+      stanceLegs(P);
+    } else if (state === "hit") {
+      const p = clamp01(oneShotT / oneShotDur);
+      const k = p < 0.25 ? smoothstep(p / 0.25) : 1 - smoothstep((p - 0.25) / 0.75);
+      const flail = Math.sin(p * Math.PI * 3) * k;
+      pel[1] = BASE_PELVIS_Y - k * 0.03;
+      pel[2] = -k * 0.07;
+      P.pelvis = [-k * 0.12, 0, flail * 0.05];
+      P.torso = [-k * 0.38, k * 0.12, flail * 0.08];
+      P.neck = [-k * 0.1, 0, 0];
+      P.head = [-k * 0.30, k * 0.1, CAP_JAUNTY_TILT_Z + flail * 0.1];
+      P.leftShoulder = [-k * 0.7 + flail * 0.3, 0, 0.26 + k * 0.55];
+      P.leftElbow = [-0.30 - k * 0.3, 0, 0];
+      P.leftWrist = [0, 0, 0];
+      P.rightShoulder = [-k * 0.6 - flail * 0.3, 0, -0.26 - k * 0.55];
+      P.rightElbow = [-0.32 - k * 0.3, 0, 0];
+      P.rightWrist = kind === "sword" ? [2.08 - k * 0.6, 0.14, 0.26] : kind === "staff" ? [0.56, 0.04, 0.28] : [0.08, 0, 0];
+      P.leftHip = [-0.02 - k * 0.25, 0.14, 0.09];
+      P.leftKnee = [0.04 + k * 0.35, 0, 0];
+      P.leftAnkle = [-0.02, 0, -0.09];
+      P.rightHip = [-0.02 + k * 0.3, -0.14, -0.09];
+      P.rightKnee = [0.04 + k * 0.2, 0, 0];
+      P.rightAnkle = [-0.02, 0, 0.09];
+    } else if (state === "victory") {
+      const p = clamp01(oneShotT / oneShotDur);
+      const hop = Math.abs(Math.sin(p * Math.PI * 2));
+      const env = Math.sin(Math.min(1, p * 1.15) * Math.PI);
+      const up = smoothstep(Math.min(1, p / 0.2)) * (p > 0.85 ? 1 - smoothstep((p - 0.85) / 0.15) : 1);
+      pel[1] = BASE_PELVIS_Y + hop * 0.14 * env - (1 - hop) * 0.03 * env;
+      P.pelvis = [0, 0, Math.sin(p * Math.PI * 4) * 0.06 * env];
+      P.torso = [-0.08 * up, 0, 0];
+      P.neck = [0, 0, 0];
+      P.head = [-0.14 * up, 0, CAP_JAUNTY_TILT_Z];
+      P.leftShoulder = [lerp(0.08, -2.7, up), 0.08, lerp(0.26, 0.55, up)];
+      P.rightShoulder = [lerp(0.0, -2.7, up), -0.08, lerp(-0.26, -0.55, up)];
+      P.leftElbow = [-0.30 + up * 0.1, 0, 0];
+      P.rightElbow = [-0.30 + up * 0.1, 0, 0];
+      P.leftWrist = [0, 0, 0];
+      P.rightWrist = kind === "sword" ? [lerp(2.08, 0.1, up), 0.14 * (1 - up), 0.26 * (1 - up)] : kind === "staff" ? [0.56, 0.04, 0.28] : [0.08, 0, 0];
+      P.leftHip = [-0.02 - hop * 0.35 * env, 0.14, 0.09];
+      P.rightHip = [-0.02 - hop * 0.35 * env, -0.14, -0.09];
+      P.leftKnee = [0.04 + hop * 0.6 * env, 0, 0];
+      P.rightKnee = [0.04 + hop * 0.6 * env, 0, 0];
+      P.leftAnkle = [-0.02 + hop * 0.3 * env, 0, -0.09];
+      P.rightAnkle = [-0.02 + hop * 0.3 * env, 0, 0.09];
+    }
+  }
+
+  function syncPoseFromRig() {
+    const j = rig.joints;
+    for (const n of TRACKED_JOINTS) {
+      const r = j[n].rotation;
+      poseCurrent[n][0] = r.x; poseCurrent[n][1] = r.y; poseCurrent[n][2] = r.z;
+    }
+    pelvisCurrent[0] = j.pelvis.position.x;
+    pelvisCurrent[1] = j.pelvis.position.y;
+    pelvisCurrent[2] = j.pelvis.position.z;
+    poseSynced = true;
+  }
+
+  function applyExtended(dt) {
+    const j = rig.joints;
+    if (!poseSynced) syncPoseFromRig();
+    extPhase += dt;
+    let state;
+    if (oneShot) {
+      oneShotT += dt;
+      state = oneShot;
+      if (oneShotT >= oneShotDur) {
+        oneShot = null;
+        animation = resumeLoop;
+        state = resumeLoop;
+      }
+    } else {
+      state = animation;
+    }
+    if (state === "pickup") return;
+    for (const n of TRACKED_JOINTS) { poseTarget[n][0] = 0; poseTarget[n][1] = 0; poseTarget[n][2] = 0; }
+    computeExtendedPose(state, extPhase, poseProxy, pelvisTarget);
+    const a = 1 - Math.exp(-blendRate * dt);
+    for (const n of TRACKED_JOINTS) {
+      const c = poseCurrent[n];
+      const tg = poseTarget[n];
+      c[0] += (tg[0] - c[0]) * a;
+      c[1] += (tg[1] - c[1]) * a;
+      c[2] += (tg[2] - c[2]) * a;
+      j[n].rotation.set(c[0], c[1], c[2]);
+    }
+    for (let i = 0; i < 3; i++) pelvisCurrent[i] += (pelvisTarget[i] - pelvisCurrent[i]) * a;
+    j.pelvis.position.set(pelvisCurrent[0], pelvisCurrent[1], pelvisCurrent[2]);
+
+    const capes = equipment.getAnimatedNodes("capePivot");
+    const moving = state === "walk" || state === "run";
+    const base = state === "run" ? 0.42 : state === "walk" ? 0.12 : state === "jump" ? 0.2 : 0.0;
+    const amp = state === "run" ? 0.10 : state === "idle" ? 0.025 : 0.05;
+    const freq = state === "run" ? 9.4 : state === "walk" ? 6.2 : 2.4;
+    for (let i = 0; i < capes.length; i++) {
+      capes[i].rotation.x = base + Math.sin(extPhase * freq) * amp;
+    }
+    void moving;
+  }
+
+  // proxy mapping names -> poseTarget arrays
+  const poseProxy = {};
+  for (const n of TRACKED_JOINTS) {
+    Object.defineProperty(poseProxy, n, {
+      set(v) { const t = poseTarget[n]; t[0] = v[0]; t[1] = v[1]; t[2] = v[2]; },
+      get() { return poseTarget[n]; },
+    });
+  }
+
+  function setState(name, opts = {}) {
+    const canon = ANIM_ALIASES[name] || name;
+    if (!LOOP_STATES.has(canon) && !ONE_SHOT_DEFAULTS[canon]) return false;
+    syncPoseFromRig();
+    if (typeof opts.blendRate === "number" && opts.blendRate > 0) blendRate = opts.blendRate;
+    if (LOOP_STATES.has(canon)) {
+      animation = canon;
+      resumeLoop = canon;
+      oneShot = null;
+      extActive = canon === "run" ? true : extActive;
+      if (canon === "run") extActive = true;
+      return true;
+    }
+    // one-shot
+    if (!extActive && (animation === "walk")) resumeLoop = "walk";
+    else if (LOOP_STATES.has(animation)) resumeLoop = animation;
+    oneShot = canon;
+    oneShotT = 0;
+    oneShotDur = typeof opts.duration === "number" && opts.duration > 0 ? opts.duration : (typeof opts === "number" ? opts : ONE_SHOT_DEFAULTS[canon]);
+    animation = canon;
+    extActive = true;
+    return true;
+  }
+
+  function triggerOneShot(name, duration) {
+    const opts = typeof duration === "number" ? { duration } : (duration || {});
+    const canon = ANIM_ALIASES[name] || name;
+    if (!ONE_SHOT_DEFAULTS[canon]) return false;
+    return setState(canon, opts);
+  }
+
   function update(dt) {
+    if (extActive) {
+      const safeDt0 = Math.min(0.05, Math.max(0, dt || 0));
+      phase += safeDt0;
+      applyExtended(safeDt0);
+      return;
+    }
+
     const safeDt = Math.min(0.05, Math.max(0, dt || 0));
     phase += safeDt;
     const j = rig.joints;
@@ -409,6 +787,12 @@ export function createRibbonAnimator(THREE, rig, equipment, materialLibrary) {
 
   return {
     setAnimation,
+    setState,
+    triggerOneShot,
+    setBlendRate: (r) => { if (typeof r === "number" && r > 0) blendRate = r; },
+    getBlendRate: () => blendRate,
+    isOneShotActive: () => Boolean(oneShot),
+    getLoopState: () => resumeLoop,
     startPickup,
     clearWorldItem,
     resetJoints,

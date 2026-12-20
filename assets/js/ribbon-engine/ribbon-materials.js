@@ -1017,3 +1017,100 @@ export function createMaterialLibrary(THREE, overrides = {}, options = {}) {
     },
   };
 }
+
+// ===========================================================================
+// Facial expression textures (512px, cached). Each expression is a small
+// pre-generated canvas drawing (mouth / closed-eye strokes) used by the
+// lightweight expression decals on the chibi face. In non-DOM environments
+// (Node tests) the cache stores `null` and the decals fall back to flat color.
+// ===========================================================================
+export const EXPRESSION_TEXTURE_NAMES = Object.freeze(["neutral", "happy", "surprised", "angry", "hurt"]);
+const expressionTextureCache = new Map();
+
+function drawExpressionGlyph(ctx, size, expression) {
+  ctx.clearRect(0, 0, size, size);
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  const cocoa = "#4a2c1c";
+  const inner = "#8e2f3a";
+  const cx = size / 2;
+  const cy = size / 2;
+  if (expression === "neutral") {
+    // tiny cute short-curve smile
+    ctx.strokeStyle = cocoa;
+    ctx.lineWidth = size * 0.07;
+    ctx.beginPath();
+    ctx.moveTo(cx - size * 0.22, cy - size * 0.05);
+    ctx.quadraticCurveTo(cx, cy + size * 0.14, cx + size * 0.22, cy - size * 0.05);
+    ctx.stroke();
+  } else if (expression === "happy") {
+    // cute open D smiling mouth
+    ctx.fillStyle = cocoa;
+    ctx.beginPath();
+    ctx.moveTo(cx - size * 0.30, cy - size * 0.14);
+    ctx.quadraticCurveTo(cx, cy - size * 0.06, cx + size * 0.30, cy - size * 0.14);
+    ctx.quadraticCurveTo(cx + size * 0.24, cy + size * 0.36, cx, cy + size * 0.36);
+    ctx.quadraticCurveTo(cx - size * 0.24, cy + size * 0.36, cx - size * 0.30, cy - size * 0.14);
+    ctx.fill();
+    ctx.fillStyle = inner;
+    ctx.beginPath();
+    ctx.ellipse(cx, cy + size * 0.22, size * 0.15, size * 0.09, 0, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (expression === "surprised") {
+    // cute open O mouth
+    ctx.fillStyle = cocoa;
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, size * 0.17, size * 0.22, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = inner;
+    ctx.beginPath();
+    ctx.ellipse(cx, cy + size * 0.04, size * 0.10, size * 0.13, 0, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (expression === "angry") {
+    // tiny serious frown
+    ctx.strokeStyle = cocoa;
+    ctx.lineWidth = size * 0.075;
+    ctx.beginPath();
+    ctx.moveTo(cx - size * 0.22, cy + size * 0.10);
+    ctx.quadraticCurveTo(cx, cy - size * 0.12, cx + size * 0.22, cy + size * 0.10);
+    ctx.stroke();
+  } else if (expression === "hurt") {
+    // gritted grimace
+    ctx.fillStyle = cocoa;
+    ctx.beginPath();
+    ctx.moveTo(cx - size * 0.28, cy - size * 0.08);
+    ctx.lineTo(cx + size * 0.28, cy - size * 0.08);
+    ctx.quadraticCurveTo(cx + size * 0.22, cy + size * 0.16, cx, cy + size * 0.16);
+    ctx.quadraticCurveTo(cx - size * 0.22, cy + size * 0.16, cx - size * 0.28, cy - size * 0.08);
+    ctx.fill();
+    ctx.strokeStyle = "#f4e6cf";
+    ctx.lineWidth = size * 0.035;
+    ctx.beginPath();
+    ctx.moveTo(cx - size * 0.25, cy - size * 0.005);
+    ctx.lineTo(cx + size * 0.25, cy - size * 0.005);
+    ctx.stroke();
+  }
+}
+
+/**
+ * Returns a cached 512px CanvasTexture for a facial expression glyph
+ * ("neutral" | "happy" | "surprised" | "angry" | "hurt"), or null without a DOM.
+ */
+export function getExpressionTexture(THREE, expression = "neutral") {
+  const key = EXPRESSION_TEXTURE_NAMES.includes(expression) ? expression : "neutral";
+  if (expressionTextureCache.has(key)) return expressionTextureCache.get(key);
+  let tex = null;
+  if (typeof document !== "undefined") {
+    const c = makeCanvas(EYE_TEX_SIZE);
+    if (c) {
+      drawExpressionGlyph(c.getContext("2d"), EYE_TEX_SIZE, key);
+      tex = finalizeTex(THREE, c, { repeatX: 1, repeatY: 1, srgb: true, clamp: true });
+    }
+  }
+  expressionTextureCache.set(key, tex);
+  return tex;
+}
+
+export function getExpressionTextureCacheSize() {
+  return expressionTextureCache.size;
+}

@@ -176,6 +176,11 @@ export const EQUIPMENT_CATALOG = {
       {
         socket: "gripR",
         offset: { position: [0, 0, 0], rotation: [0, 0, 0] },
+        // Held-properly grip: rotate the broadsword ~20 deg around the hilt (local X)
+        // so the leather grip stays in the fist with the knuckles along the crossguard
+        // while the blade swings from "mostly forward" to cleanly DOWNWARD and
+        // slightly forward-outward, matching the Knight concept art.
+        gripAdjust: { rotation: [0.35, 0, 0] },
         ribbons: [
           // Dark brown leather-wrapped hilt centered at origin y = 0 (-0.095 .. +0.095)
           {
@@ -522,6 +527,10 @@ export const EQUIPMENT_CATALOG = {
       {
         socket: "shieldMount",
         offset: { position: [0, 0, 0], rotation: [0, 0, 0] },
+        // Held slightly forward (+Z) and outward (+X) of the left forearm with a
+        // ~10 deg defensive yaw so the kite shield sits cleanly in front of the
+        // forearm, bicep and pauldron with zero clipping.
+        gripAdjust: { position: [0.035, 0.0, 0.19], rotation: [0, -0.175, 0] },
         ribbons: [
           // Bold dark gunmetal steel medieval kite shield plate (height = 0.56 <= 0.5H = 0.70)
           {
@@ -2606,13 +2615,28 @@ export function buildEquipmentPartGroup(THREE, itemId, partIndex, materialLibrar
   if (part.offset?.position) group.position.set(...part.offset.position);
   if (part.offset?.rotation) group.rotation.set(...part.offset.rotation);
 
+  // Optional inner grip/hold correction: the outer socket group keeps its
+  // canonical identity transform (handle centered at the socket origin) while
+  // the sculpted meshes are re-oriented inside it so the item sits properly in
+  // the hand (Knight broadsword blade down & forward-outward, kite shield held
+  // forward of the left forearm).
+  let content = group;
+  if (part.gripAdjust) {
+    content = new THREE.Group();
+    content.name = `${group.name}_gripAdjust`;
+    if (part.gripAdjust.position) content.position.set(...part.gripAdjust.position);
+    if (part.gripAdjust.rotation) content.rotation.set(...part.gripAdjust.rotation);
+    content.userData = { gripAdjust: true, itemId };
+    group.add(content);
+  }
+
   if (typeof part.builder === "function") {
     const built = part.builder(THREE, materialLibrary);
-    if (built) group.add(built);
+    if (built) content.add(built);
   } else if (Array.isArray(part.ribbons)) {
     for (const rDef of part.ribbons) {
       const mesh = buildRibbonMesh(THREE, rDef, materialLibrary);
-      group.add(mesh);
+      content.add(mesh);
     }
   }
   return group;
