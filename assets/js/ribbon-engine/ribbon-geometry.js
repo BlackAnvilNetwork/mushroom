@@ -670,11 +670,12 @@ export function buildContinuousCapeGeometry(THREE, def) {
   const pleatDepth = def.pleatDepth ?? CAPE_DEFAULT_PLEAT_DEPTH;
   const shoulderWrap = def.shoulderWrap ?? CAPE_DEFAULT_SHOULDER_WRAP;
   const scallop = def.scallop ?? CAPE_DEFAULT_SCALLOP;
+  const tatter = def.tatter ?? 0;
   const uSegs = Math.max(16, def.uSegs ?? 40);
   const vSegs = Math.max(10, def.vSegs ?? 20);
 
   const key = "cape_v2:" + JSON.stringify({
-    topW, botW, len, flareDeg, curveDepth, pleats, pleatDepth, shoulderWrap, scallop, uSegs, vSegs,
+    topW, botW, len, flareDeg, curveDepth, pleats, pleatDepth, shoulderWrap, scallop, tatter, uSegs, vSegs,
   });
   const cached = geometryCache.get(key);
   if (cached) {
@@ -714,8 +715,17 @@ export function buildContinuousCapeGeometry(THREE, def) {
       const pleatZ = Math.sin(u * Math.PI * pleats) * pleatDepth * pleatEnv;
       // Subtle curved hem contour whose lowest center point lands exactly at y = -len
       const hemDrop = Math.pow(v, 2.0) * Math.cos(uCentered * Math.PI * 0.5) * scallop;
+      // Optional heroic tattered V-notches along bottom hem (upward only, never lowers below -len)
+      let tatterLift = 0;
+      if (tatter > 0 && v > 0.80) {
+        const edgeEnv = Math.pow((v - 0.80) / 0.20, 1.6);
+        const n1 = Math.max(0, 1 - Math.abs(u - 0.22) * 18);
+        const n2 = Math.max(0, 1 - Math.abs(u - 0.78) * 18);
+        const n3 = Math.max(0, 1 - Math.abs(u - 0.58) * 24) * 0.7;
+        tatterLift = (n1 + n2 + n3) * tatter * edgeEnv;
+      }
 
-      positions.push(x, yBase - hemDrop, zGravity + zBackArch + wrapZ + pleatZ);
+      positions.push(x, yBase - hemDrop + tatterLift, zGravity + zBackArch + wrapZ + pleatZ);
       uvs.push(u, 1 - v);
     }
   }

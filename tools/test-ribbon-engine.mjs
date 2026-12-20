@@ -267,7 +267,7 @@ test("Production rigging spec: gripR, shieldMount (<=0.5H, 10 deg), 13 ball cove
   assert.ok(Math.abs(skinLum - mittLum) / skinLum >= 0.10, `Mitt must be >=10% darker/lighter than body (skin=${skinLum}, mitt=${mittLum})`);
 
   // 5. Single canonical EQUIPMENT_TABLE + ONE Map (slot -> item) + preset clear-all + armored joint cover sync
-  assert.equal(EQUIPMENT_TABLE.length, 19);
+  assert.ok(EQUIPMENT_TABLE.length >= 30, `Expected >= 30 equipment entries (19 base + Ranger + Mage), got ${EQUIPMENT_TABLE.length}`);
   for (const row of EQUIPMENT_TABLE) {
     assert.ok(row.id && row.displayName && row.slot);
   }
@@ -345,5 +345,43 @@ test("Step 2 cape spec: shoulder width = torso width, hem = 1.2x shoulder, hem 0
     const flareDeg = (Math.atan2(deltaZ, dropLen) * 180) / Math.PI;
     assert.ok(flareDeg <= 5.0, `${capeId} outward flare (${flareDeg.toFixed(2)} deg) must be <= 5 deg`);
   }
+  inst.dispose();
+});
+
+test("All 3 concept-art archetypes (Knight, Forest Ranger, Purple Arcane Mage) equip cleanly, swap cap/eyes, and restore on switch", () => {
+  clearGeometryCache();
+  const inst = createRibbonCharacterInstance(THREE);
+  const { rig, equipment } = inst;
+
+  // 1. Mushroom Knight (paladinChampion)
+  assert.equal(equipment.equipPreset("paladinChampion"), true);
+  assert.equal(rig.capAnchor.visible, true);
+  assert.equal(rig.eyes.left.material.userData.materialKey, "eyeGlossy");
+  assert.equal(equipment.slotMap.get("weapon")?.id, "claymore");
+  assert.equal(rig.sockets.leftThigh.children.length, 1);
+  assert.equal(rig.sockets.rightThigh.children.length, 1);
+
+  // 2. Forest Ranger (rangerHero)
+  assert.equal(equipment.equipPreset("rangerHero"), true);
+  assert.equal(rig.capAnchor.visible, true);
+  assert.equal(rig.eyes.left.material.userData.materialKey, "eyeGlossy");
+  assert.equal(equipment.slotMap.get("weapon")?.id, "rangerLanternStaff");
+  assert.equal(equipment.slotMap.get("cape")?.id, "rangerCloak");
+  assert.equal(rig.gripR.children.length, 1);
+
+  // 3. Purple Arcane Mage (arcaneSage) — hides red base cap & switches eyes to violet
+  assert.equal(equipment.equipPreset("arcaneSage"), true);
+  assert.equal(rig.capAnchor.visible, false);
+  assert.equal(rig.eyes.left.material.userData.materialKey, "eyeViolet");
+  assert.equal(equipment.slotMap.get("head")?.id, "mageWizardCap");
+  assert.equal(equipment.slotMap.get("weapon")?.id, "mageAmethystStaff");
+  assert.equal(rig.gripR.children.length, 1);
+
+  // 4. Switching back to naked restores red base cap & warm espresso eyes
+  assert.equal(equipment.equipPreset("naked"), true);
+  assert.equal(rig.capAnchor.visible, true);
+  assert.equal(rig.eyes.left.material.userData.materialKey, "eyeGlossy");
+  assert.equal(equipment.slotMap.size, 0);
+
   inst.dispose();
 });

@@ -14,6 +14,9 @@
  *   - skin:     warm ivory-cream (#efe0c8), roughness 0.74, metalness 0 (mitts ~15% darker #cbb99e)
  */
 
+import { createPainterlyTextures, createPainterlyMaterials } from "./archetypes/painterly-textures.js";
+
+
 // Tunable Material Constants
 const CAPE_BUMP_SCALE = 0.010;            // strictly <= 0.02 (anti-moire)
 const CAP_CLEARCOAT = 0.10;               // strictly <= 0.15
@@ -449,6 +452,17 @@ export const MATERIAL_PRESETS = {
     textureKind: "eyeGlossy",
     allowDarkTrim: true,
   },
+  eyeViolet: {
+    color: 0xf0f0f0,
+    emissive: 0x3f2078,
+    emissiveIntensity: 0.28,
+    roughness: 0.12,
+    metalness: 0.0,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.06,
+    physical: true,
+    allowDarkTrim: true,
+  },
   eyeDark: {
     color: 0x241208,
     emissive: 0x241208,
@@ -795,7 +809,113 @@ export function createMaterialLibrary(THREE, overrides = {}, options = {}) {
     materials.set(key, mat);
   }
 
+  // ---- Wire 512px Painterly Storybook PBR Textures & Materials (Knight, Ranger, Mage) ----
+  const hasCanvas =
+    (typeof document !== "undefined" && typeof document.createElement === "function") ||
+    typeof OffscreenCanvas !== "undefined";
+
+  let painterlyTextures = null;
+  let painterlyMats = null;
+
+  if (hasCanvas) {
+    painterlyTextures = createPainterlyTextures(THREE, Math.max(1, options.maxAnisotropy ?? 4));
+    painterlyMats = createPainterlyMaterials(THREE, painterlyTextures);
+
+    // Upgrade core ribbon-engine materials to use the 512px painterly PBR maps
+    const upgradeMap = (key, texMap, roughMap, bumpMap, bumpScale, extra = {}) => {
+      const m = materials.get(key);
+      if (!m) return;
+      if (texMap) {
+        m.map = texMap;
+        m.color.setHex(extra.color ?? 0xffffff);
+      }
+      if (roughMap) {
+        m.roughnessMap = roughMap;
+        m.roughness = extra.roughness ?? 1.0;
+      }
+      if (bumpMap) {
+        m.bumpMap = bumpMap;
+        m.bumpScale = bumpScale ?? 0.010;
+      }
+      if (extra.emissiveMap) m.emissiveMap = extra.emissiveMap;
+      if (extra.emissive !== undefined) m.emissive.setHex(extra.emissive);
+      if (extra.emissiveIntensity !== undefined) m.emissiveIntensity = extra.emissiveIntensity;
+      m.needsUpdate = true;
+    };
+
+    upgradeMap("capPrimary", null, painterlyTextures.capRedRoughness, painterlyTextures.capRedBump, 0.012);
+    upgradeMap("capSecondary", null, painterlyTextures.capRedRoughness, painterlyTextures.capRedBump, 0.012);
+    upgradeMap("etchedSteel", painterlyTextures.steel, painterlyTextures.steelRoughness, painterlyTextures.steelBump, 0.010);
+    upgradeMap("armorSteel", painterlyTextures.steel, painterlyTextures.steelRoughness, painterlyTextures.steelBump, 0.010);
+    upgradeMap("darkSteel", painterlyTextures.steel, painterlyTextures.steelRoughness, painterlyTextures.steelBump, 0.010, { color: 0xc8ced6 });
+    upgradeMap("filigreeGold", painterlyTextures.gold, painterlyTextures.goldRoughness, painterlyTextures.goldBump, 0.008);
+    upgradeMap("armorGold", painterlyTextures.gold, painterlyTextures.goldRoughness, painterlyTextures.goldBump, 0.008);
+    upgradeMap("royalCrimson", painterlyTextures.clothCrimson, painterlyTextures.clothRoughness, painterlyTextures.clothBump, 0.010);
+    upgradeMap("wovenFabricCrimson", painterlyTextures.clothCrimson, painterlyTextures.clothRoughness, painterlyTextures.clothBump, 0.010);
+    upgradeMap("clothCrimson", painterlyTextures.clothCrimson, painterlyTextures.clothRoughness, painterlyTextures.clothBump, 0.010);
+    upgradeMap("capeFabric", painterlyTextures.clothCrimson, painterlyTextures.clothRoughness, painterlyTextures.clothBump, 0.010);
+    upgradeMap("clothForest", painterlyTextures.clothOlive, painterlyTextures.clothRoughness, painterlyTextures.clothBump, 0.010);
+    upgradeMap("tunicForest", painterlyTextures.clothOlive, painterlyTextures.clothRoughness, painterlyTextures.clothBump, 0.010);
+    upgradeMap("stitchedLeather", painterlyTextures.leather, painterlyTextures.leatherRoughness, painterlyTextures.leatherBump, 0.014);
+    upgradeMap("leatherBrown", painterlyTextures.leather, painterlyTextures.leatherRoughness, painterlyTextures.leatherBump, 0.014);
+    upgradeMap("leatherWarm", painterlyTextures.leather, painterlyTextures.leatherRoughness, painterlyTextures.leatherBump, 0.014, { color: 0xead8c8 });
+    upgradeMap("leatherDark", painterlyTextures.leather, painterlyTextures.leatherRoughness, painterlyTextures.leatherBump, 0.014, { color: 0x8a6a4c });
+    upgradeMap("eyeGlossy", painterlyTextures.eyeEspresso, null, null, 0, {
+      color: 0xffffff,
+      emissive: 0x3a1b0a,
+      emissiveMap: painterlyTextures.eyeEspresso,
+      emissiveIntensity: 0.25,
+    });
+    upgradeMap("eyeViolet", painterlyTextures.eyeViolet, null, null, 0, {
+      color: 0xffffff,
+      emissive: 0x3f2078,
+      emissiveMap: painterlyTextures.eyeViolet,
+      emissiveIntensity: 0.28,
+    });
+
+    // Register all painterly material keys so ranger-gear & mage-gear share them directly
+    for (const [k, pMat] of Object.entries(painterlyMats)) {
+      if (k === "textures" || k === "dispose" || !pMat || !pMat.isMaterial) continue;
+      if (k === "eyeViolet") continue; // keep opaque sphere-safe eyeViolet above
+      pMat.name = pMat.name || `ribbon_painterly_${k}`;
+      pMat.userData = { ...(pMat.userData || {}), materialKey: k };
+      materials.set(k, pMat);
+    }
+  } else {
+    // Headless Node.js fallback materials for all painterly keys so unit tests run cleanly
+    const fallbacks = {
+      capRed: 0xe2452f,
+      capPurple: 0x6c42b8,
+      gills: 0xd9be97,
+      steel: 0x4c535e,
+      gold: 0xc9963b,
+      leather: 0x6e4a2e,
+      leatherRedStrap: 0x8f3a29,
+      clothOlive: 0x556b38,
+      clothPurple: 0x5b3a94,
+      clothCream: 0xe8dcc4,
+      tabardRune: 0xe8dcc4,
+      cloakLeafEmblem: 0x556b38,
+      oakWood: 0x5a3922,
+      darkIron: 0x363b42,
+      amberCrystal: 0xffbe3b,
+      amberHalo: 0xffd466,
+      leafGreen: 0x55b338,
+      eyeEspresso: 0x2a1408,
+    };
+    for (const [k, hex] of Object.entries(fallbacks)) {
+      if (!materials.has(k)) {
+        const fm = new THREE.MeshStandardMaterial({ color: hex, roughness: 0.65, metalness: 0.1 });
+        fm.name = `ribbon_fallback_${k}`;
+        fm.userData = { materialKey: k };
+        materials.set(k, fm);
+      }
+    }
+  }
+
   return {
+    textures: painterlyTextures,
+    painterly: painterlyMats,
     get(key) {
       return materials.get(key) || materials.get("stemSkin");
     },
@@ -803,8 +923,20 @@ export function createMaterialLibrary(THREE, overrides = {}, options = {}) {
       return [...materials.values()];
     },
     dispose() {
-      for (const m of materials.values()) m.dispose();
+      const disposed = new Set();
+      for (const m of materials.values()) {
+        if (!disposed.has(m)) {
+          disposed.add(m);
+          m.dispose();
+        }
+      }
       materials.clear();
+      if (painterlyMats && typeof painterlyMats.dispose === "function") {
+        painterlyMats.dispose();
+      }
+      if (painterlyTextures && typeof painterlyTextures.dispose === "function") {
+        painterlyTextures.dispose();
+      }
     },
   };
 }

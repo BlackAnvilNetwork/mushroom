@@ -167,12 +167,27 @@ export function getAnatomicalRibbonDefs() {
     {
       id: "cap-gill-ceiling",
       kind: "lathe",
-      path: "M 0.105 0.265 Q 0.305 0.305 0.455 0.222",
+      path: "M 0.010 0.252 Q 0.240 0.318 0.458 0.228",
       width: 0.04,
-      thickness: 0.014,
+      thickness: 0.018,
       crossSection: "curved-shell",
-      segments: 8,
+      segments: 10,
       radialSegments: 36,
+      radiusScaleX: CAP_SCALE_X,
+      radiusScaleZ: CAP_SCALE_Z,
+      material: "gillGroove",
+      parentSegment: "capAnchor",
+      attachment: { position: [0, 0, 0] },
+    },
+    {
+      id: "cap-gill-crown-seal",
+      kind: "lathe",
+      path: "M 0.125 0.195 L 0.150 0.258",
+      width: 0.04,
+      thickness: 0.022,
+      crossSection: "curved-shell",
+      segments: 5,
+      radialSegments: 32,
       radiusScaleX: CAP_SCALE_X,
       radiusScaleZ: CAP_SCALE_Z,
       material: "gillGroove",
@@ -223,7 +238,7 @@ export function getAnatomicalRibbonDefs() {
     defs.push({
       id: `cap-gill-${i}`,
       kind: "sweep",
-      path: "M 0.145 0.258 Q 0.310 0.292 0.462 0.214",
+      path: "M 0.125 0.236 Q 0.305 0.286 0.462 0.214",
       width: [0.016, 0.022, 0.014],
       thickness: 0.024,
       crossSection: "beveled",
@@ -571,6 +586,8 @@ export function createRibbonCharacterRig(THREE, materialLibrary, options = {}) {
   addSocket("rightHip", joints.pelvis, [-0.16, 0.02, 0]);
   addSocket("leftFoot", joints.leftAnkle, [0.006, 0, 0]);
   addSocket("rightFoot", joints.rightAnkle, [-0.006, 0, 0]);
+  addSocket("leftThigh", joints.leftHip, [0, 0, 0]);
+  addSocket("rightThigh", joints.rightHip, [0, 0, 0]);
 
   // Attach anatomical volumetric ribbon meshes
   const ribbonDefs = getAnatomicalRibbonDefs();
@@ -702,6 +719,23 @@ export function createRibbonCharacterRig(THREE, materialLibrary, options = {}) {
 
   applyBodyConfig(options.bodyConfig || "standard");
 
+  function setBaseCapVisible(visible) {
+    const show = Boolean(visible);
+    capAnchor.visible = show;
+    for (const m of anatomicalMeshes) {
+      if (typeof m.name === "string" && m.name.startsWith("cap-")) {
+        m.visible = show;
+      }
+    }
+  }
+
+  function setEyeVariant(variant = "espresso") {
+    const matKey = variant === "violet" ? "eyeViolet" : "eyeGlossy";
+    const mat = materialLibrary.get(matKey);
+    if (eyes.left) eyes.left.material = mat;
+    if (eyes.right) eyes.right.material = mat;
+  }
+
   return {
     root,
     height: CHARACTER_HEIGHT,
@@ -715,6 +749,8 @@ export function createRibbonCharacterRig(THREE, materialLibrary, options = {}) {
     hands,
     setJointCoverMaterial,
     resetAllJointCovers,
+    setBaseCapVisible,
+    setEyeVariant,
     anatomicalMeshes,
     applyBodyConfig,
     getBodyConfig: () => currentBodyConfig,

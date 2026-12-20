@@ -203,9 +203,9 @@ function mountRibbonRigCanvas(canvasHost, onStateTick) {
       const leftBuddy = createRibbonCharacterInstance(THREE, {
         name: "ArcaneSageMushroom",
         materialLibrary: sharedMaterials,
-        bodyConfig: "agile",
+        bodyConfig: "standard",
         initialEquip: LOADOUT_PRESETS.arcaneSage.items,
-        initialAnimation: "walk",
+        initialAnimation: "idle",
       });
       leftBuddy.root.position.set(-1.46, 0, -0.22);
       leftBuddy.root.rotation.y = 0.24;
@@ -215,9 +215,9 @@ function mountRibbonRigCanvas(canvasHost, onStateTick) {
       const rightBuddy = createRibbonCharacterInstance(THREE, {
         name: "PaladinChampionMushroom",
         materialLibrary: sharedMaterials,
-        bodyConfig: "heavy",
+        bodyConfig: "standard",
         initialEquip: LOADOUT_PRESETS.paladinChampion.items,
-        initialAnimation: "walk",
+        initialAnimation: "idle",
       });
       rightBuddy.root.position.set(1.46, 0, -0.22);
       rightBuddy.root.rotation.y = -0.24;

@@ -19,6 +19,24 @@
 
 import { buildRibbonMesh } from "./ribbon-geometry.js";
 import { CHARACTER_HEIGHT } from "./ribbon-skeleton.js";
+import {
+  buildRangerScarf,
+  buildRangerCloak,
+  buildRangerTunicAndBelt,
+  buildRangerBracers,
+  buildRangerBoots,
+  buildOakLanternStaff,
+} from "./archetypes/ranger-gear.js";
+import {
+  buildMageWizardCap,
+  buildMageCloak,
+  buildMageMantle,
+  buildMageRobes,
+  buildMageBelt,
+  buildMageSleeve,
+  buildMageBoot,
+  buildMageStaff,
+} from "./archetypes/mage-gear.js";
 
 // Step 2 — Cape Proportions & Placement Constants
 const CAPE_ATTACH_OFFSET_Y = 0.11;        // back socket world Y = 0.50 -> cape collar world Y = 0.61
@@ -34,8 +52,8 @@ const CAPE_FLARE_DEG = 3.2;               // strictly <= 5 deg outward flare
 export const LOADOUT_PRESETS = {
   rangerHero: {
     id: "rangerHero",
-    label: "Ranger Hero",
-    items: ["sword", "shield", "helmet", "chestArmor", "shoulderArmor", "boots", "cape", "backpack"],
+    label: "Forest Ranger",
+    items: ["rangerLanternStaff", "rangerCloak", "rangerTunic", "rangerShoulders", "rangerBoots"],
   },
   paladinChampion: {
     id: "paladinChampion",
@@ -44,8 +62,8 @@ export const LOADOUT_PRESETS = {
   },
   arcaneSage: {
     id: "arcaneSage",
-    label: "Arcane Sage",
-    items: ["astralStaff", "helmet", "cyberExo", "shoulderArmor", "boots", "royalCape", "halo"],
+    label: "Arcane Mage",
+    items: ["mageWizardCap", "mageCloak", "mageRobes", "mageSleeves", "mageBoots", "mageAmethystStaff"],
   },
 };
 
@@ -1245,6 +1263,19 @@ export const EQUIPMENT_CATALOG = {
             material: "filigreeGold",
             parentSegment: "leftShoulder",
           },
+          // Dark charcoal/gunmetal armored upper-arm sleeve (no bare white stem)
+          {
+            id: "wp-l-uarm-sleeve",
+            kind: "lathe",
+            path: "M 0.056 -0.178 C 0.060 -0.115 0.061 -0.052 0.058 -0.020",
+            width: 0.036,
+            thickness: 0.012,
+            crossSection: "beveled",
+            segments: 6,
+            radialSegments: 20,
+            material: "darkSteel",
+            parentSegment: "leftShoulder",
+          },
         ],
       },
       {
@@ -1279,6 +1310,19 @@ export const EQUIPMENT_CATALOG = {
             material: "filigreeGold",
             parentSegment: "rightShoulder",
           },
+          // Dark charcoal/gunmetal armored upper-arm sleeve (no bare white stem)
+          {
+            id: "wp-r-uarm-sleeve",
+            kind: "lathe",
+            path: "M 0.056 -0.178 C 0.060 -0.115 0.061 -0.052 0.058 -0.020",
+            width: 0.036,
+            thickness: 0.012,
+            crossSection: "beveled",
+            segments: 6,
+            radialSegments: 20,
+            material: "darkSteel",
+            parentSegment: "rightShoulder",
+          },
         ],
       },
       {
@@ -1288,7 +1332,7 @@ export const EQUIPMENT_CATALOG = {
           {
             id: "wp-l-bracer",
             kind: "lathe",
-            path: "M 0.058 -0.048 L 0.064 0.036",
+            path: "M 0.058 -0.062 L 0.062 0.068",
             width: 0.028,
             thickness: 0.010,
             crossSection: "beveled",
@@ -1318,7 +1362,7 @@ export const EQUIPMENT_CATALOG = {
           {
             id: "wp-r-bracer",
             kind: "lathe",
-            path: "M 0.058 -0.048 L 0.064 0.036",
+            path: "M 0.058 -0.062 L 0.062 0.068",
             width: 0.028,
             thickness: 0.010,
             crossSection: "beveled",
@@ -1448,7 +1492,7 @@ export const EQUIPMENT_CATALOG = {
     category: "armor",
     slot: "boots",
     slotGroup: "boots",
-    sockets: ["leftFoot", "rightFoot"],
+    sockets: ["leftFoot", "rightFoot", "leftThigh", "rightThigh"],
     jointCoverMaterials: {
       leftHip: "etchedSteel",
       rightHip: "etchedSteel",
@@ -1544,6 +1588,99 @@ export const EQUIPMENT_CATALOG = {
           },
         ],
       },
+      // Dark gunmetal articulated thigh cuisses & gold-trimmed knee cops (no bare white thighs)
+      {
+        socket: "leftThigh",
+        offset: { position: [0, 0, 0], rotation: [0, 0, 0] },
+        ribbons: [
+          {
+            id: "sb-l-cuisse",
+            kind: "lathe",
+            path: "M 0.068 -0.168 C 0.076 -0.108 0.078 -0.036 0.072 0.024",
+            width: 0.04,
+            thickness: 0.014,
+            crossSection: "beveled",
+            segments: 6,
+            radialSegments: 22,
+            material: "darkSteel",
+            parentSegment: "leftThigh",
+          },
+          {
+            id: "sb-l-knee-cop",
+            kind: "lathe",
+            path: "M 0.072 -0.175 Q 0.082 -0.150 0.073 -0.125",
+            width: 0.026,
+            thickness: 0.014,
+            crossSection: "beveled",
+            startAngle: -Math.PI * 0.55,
+            endAngle: Math.PI * 0.55,
+            segments: 4,
+            radialSegments: 18,
+            material: "etchedSteel",
+            parentSegment: "leftThigh",
+          },
+          {
+            id: "sb-l-knee-gold",
+            kind: "lathe",
+            path: "M 0.077 -0.130 L 0.078 -0.120",
+            width: 0.014,
+            thickness: 0.010,
+            crossSection: "beveled",
+            startAngle: -Math.PI * 0.55,
+            endAngle: Math.PI * 0.55,
+            segments: 2,
+            radialSegments: 18,
+            material: "filigreeGold",
+            parentSegment: "leftThigh",
+          },
+        ],
+      },
+      {
+        socket: "rightThigh",
+        offset: { position: [0, 0, 0], rotation: [0, 0, 0] },
+        ribbons: [
+          {
+            id: "sb-r-cuisse",
+            kind: "lathe",
+            path: "M 0.068 -0.168 C 0.076 -0.108 0.078 -0.036 0.072 0.024",
+            width: 0.04,
+            thickness: 0.014,
+            crossSection: "beveled",
+            segments: 6,
+            radialSegments: 22,
+            material: "darkSteel",
+            parentSegment: "rightThigh",
+          },
+          {
+            id: "sb-r-knee-cop",
+            kind: "lathe",
+            path: "M 0.072 -0.175 Q 0.082 -0.150 0.073 -0.125",
+            width: 0.026,
+            thickness: 0.014,
+            crossSection: "beveled",
+            startAngle: -Math.PI * 0.55,
+            endAngle: Math.PI * 0.55,
+            segments: 4,
+            radialSegments: 18,
+            material: "etchedSteel",
+            parentSegment: "rightThigh",
+          },
+          {
+            id: "sb-r-knee-gold",
+            kind: "lathe",
+            path: "M 0.077 -0.130 L 0.078 -0.120",
+            width: 0.014,
+            thickness: 0.010,
+            crossSection: "beveled",
+            startAngle: -Math.PI * 0.55,
+            endAngle: Math.PI * 0.55,
+            segments: 2,
+            radialSegments: 18,
+            material: "filigreeGold",
+            parentSegment: "rightThigh",
+          },
+        ],
+      },
     ],
   },
 
@@ -1631,11 +1768,12 @@ export const EQUIPMENT_CATALOG = {
             flareDeg: CAPE_FLARE_DEG,
             curveDepth: 0.036,
             pleats: 7,
-            pleatDepth: 0.018,
-            shoulderWrap: 0.036,
+            pleatDepth: 0.020,
+            shoulderWrap: 0.048,
             scallop: 0.008,
-            uSegs: 42,
-            vSegs: 20,
+            tatter: 0.028,
+            uSegs: 48,
+            vSegs: 22,
             material: "royalCrimson",
             parentSegment: "back",
           },
@@ -1784,6 +1922,255 @@ export const EQUIPMENT_CATALOG = {
       },
     ],
   },
+
+  // =========================================================================
+  // FOREST RANGER ARCHETYPE GEAR (from archetypes/ranger-gear.js)
+  // =========================================================================
+  rangerLanternStaff: {
+    id: "rangerLanternStaff",
+    name: "Gnarled Oak Lantern Staff",
+    category: "weapon",
+    slot: "weapon",
+    slotGroup: "weapon",
+    sockets: ["gripR"],
+    parts: [
+      {
+        socket: "gripR",
+        offset: { position: [-0.04, 0.14, 0.06], rotation: [0, Math.PI, -0.24] },
+        builder: (THREE, materialLibrary) => buildOakLanternStaff(THREE, materialLibrary),
+      },
+    ],
+  },
+  rangerCloak: {
+    id: "rangerCloak",
+    name: "Forest Ranger Hooded Cloak",
+    category: "accessory",
+    slot: "cape",
+    slotGroup: "cape",
+    sockets: ["back"],
+    parts: [
+      {
+        socket: "back",
+        offset: { position: [0, 0, 0], rotation: [0, 0, 0] },
+        animatedTag: "capePivot",
+        builder: (THREE, materialLibrary) => buildRangerCloak(THREE, materialLibrary),
+      },
+    ],
+  },
+  rangerTunic: {
+    id: "rangerTunic",
+    name: "Forest Ranger Tunic & Scarf",
+    category: "armor",
+    slot: "chest",
+    slotGroup: "chest",
+    sockets: ["chest"],
+    parts: [
+      {
+        socket: "chest",
+        offset: { position: [0, 0, 0], rotation: [0, 0, 0] },
+        builder: (THREE, materialLibrary) => {
+          const g = new THREE.Group();
+          g.name = "ranger_tunic_bundle";
+          const tunicParts = buildRangerTunicAndBelt(THREE, materialLibrary);
+          tunicParts.chest.scale.set(0.80, 0.96, 0.78);
+          const scarf = buildRangerScarf(THREE, materialLibrary);
+          scarf.scale.set(0.92, 0.94, 0.92);
+          g.add(tunicParts.chest, scarf);
+          return g;
+        },
+      },
+    ],
+  },
+  rangerShoulders: {
+    id: "rangerShoulders",
+    name: "Ranger Sleeves & Bracers",
+    category: "armor",
+    slot: "shoulders",
+    slotGroup: "shoulders",
+    sockets: ["leftShoulder", "rightShoulder", "leftForearm", "rightForearm"],
+    jointCoverMaterials: {
+      leftShoulder: "clothOlive",
+      rightShoulder: "clothOlive",
+      leftElbow: "clothOlive",
+      rightElbow: "clothOlive",
+    },
+    parts: [
+      {
+        socket: "leftShoulder",
+        offset: { position: [0, 0, 0], rotation: [0, 0, 0] },
+        builder: (THREE, materialLibrary) => buildRangerTunicAndBelt(THREE, materialLibrary).shoulders.left,
+      },
+      {
+        socket: "rightShoulder",
+        offset: { position: [0, 0, 0], rotation: [0, 0, 0] },
+        builder: (THREE, materialLibrary) => buildRangerTunicAndBelt(THREE, materialLibrary).shoulders.right,
+      },
+      {
+        socket: "leftForearm",
+        offset: { position: [0, 0, 0], rotation: [0, 0, 0] },
+        builder: (THREE, materialLibrary) => buildRangerBracers(THREE, materialLibrary).left,
+      },
+      {
+        socket: "rightForearm",
+        offset: { position: [0, 0, 0], rotation: [0, 0, 0] },
+        builder: (THREE, materialLibrary) => buildRangerBracers(THREE, materialLibrary).right,
+      },
+    ],
+  },
+  rangerBoots: {
+    id: "rangerBoots",
+    name: "Laced Leather Ranger Boots",
+    category: "armor",
+    slot: "boots",
+    slotGroup: "boots",
+    sockets: ["leftFoot", "rightFoot"],
+    jointCoverMaterials: {
+      leftAnkle: "leatherDark",
+      rightAnkle: "leatherDark",
+    },
+    parts: [
+      {
+        socket: "leftFoot",
+        offset: { position: [0, 0, 0], rotation: [0, 0, 0] },
+        builder: (THREE, materialLibrary) => buildRangerBoots(THREE, materialLibrary).left,
+      },
+      {
+        socket: "rightFoot",
+        offset: { position: [0, 0, 0], rotation: [0, 0, 0] },
+        builder: (THREE, materialLibrary) => buildRangerBoots(THREE, materialLibrary).right,
+      },
+    ],
+  },
+
+  // =========================================================================
+  // PURPLE ARCANE MAGE ARCHETYPE GEAR (from archetypes/mage-gear.js)
+  // =========================================================================
+  mageWizardCap: {
+    id: "mageWizardCap",
+    name: "Curled Purple Wizard Cap",
+    category: "armor",
+    slot: "head",
+    slotGroup: "head",
+    sockets: ["head"],
+    hideBaseCap: true,
+    eyeVariant: "violet",
+    parts: [
+      {
+        socket: "head",
+        offset: { position: [0, 0.085, 0], rotation: [-0.08, 0, 0] },
+        builder: (_THREE, materialLibrary) => buildMageWizardCap(materialLibrary),
+      },
+    ],
+  },
+  mageCloak: {
+    id: "mageCloak",
+    name: "Royal Purple Embroidered Cloak",
+    category: "accessory",
+    slot: "cape",
+    slotGroup: "cape",
+    sockets: ["back"],
+    parts: [
+      {
+        socket: "back",
+        offset: { position: [0, 0.04, 0.075], rotation: [0, 0, 0] },
+        animatedTag: "capePivot",
+        builder: (_THREE, materialLibrary) => buildMageCloak(materialLibrary),
+      },
+    ],
+  },
+  mageRobes: {
+    id: "mageRobes",
+    name: "Arcane Mantle, Robes & Belt",
+    category: "armor",
+    slot: "chest",
+    slotGroup: "chest",
+    sockets: ["chest", "waist"],
+    parts: [
+      {
+        socket: "chest",
+        offset: { position: [0, 0, 0], rotation: [0, 0, 0] },
+        builder: (THREE, materialLibrary) => {
+          const g = new THREE.Group();
+          g.name = "mage_mantle_and_robes";
+          const mantle = buildMageMantle(materialLibrary);
+          mantle.position.y = -0.105;
+          mantle.scale.set(0.94, 0.90, 0.94);
+          g.add(mantle, buildMageRobes(materialLibrary));
+          return g;
+        },
+      },
+      {
+        socket: "waist",
+        offset: { position: [0, 0, 0], rotation: [0, 0, 0] },
+        builder: (_THREE, materialLibrary) => buildMageBelt(materialLibrary),
+      },
+    ],
+  },
+  mageSleeves: {
+    id: "mageSleeves",
+    name: "Arcane Mage Cuffed Sleeves",
+    category: "armor",
+    slot: "shoulders",
+    slotGroup: "shoulders",
+    sockets: ["leftForearm", "rightForearm"],
+    jointCoverMaterials: {
+      leftShoulder: "clothPurple",
+      rightShoulder: "clothPurple",
+      leftElbow: "clothPurple",
+      rightElbow: "clothPurple",
+    },
+    parts: [
+      {
+        socket: "leftForearm",
+        offset: { position: [0, 0, 0], rotation: [0, 0, 0] },
+        builder: (_THREE, materialLibrary) => buildMageSleeve("left", materialLibrary),
+      },
+      {
+        socket: "rightForearm",
+        offset: { position: [0, 0, 0], rotation: [0, 0, 0] },
+        builder: (_THREE, materialLibrary) => buildMageSleeve("right", materialLibrary),
+      },
+    ],
+  },
+  mageBoots: {
+    id: "mageBoots",
+    name: "Arcane Cuffed Leather Boots",
+    category: "armor",
+    slot: "boots",
+    slotGroup: "boots",
+    sockets: ["leftFoot", "rightFoot"],
+    jointCoverMaterials: {
+      leftAnkle: "leatherDark",
+      rightAnkle: "leatherDark",
+    },
+    parts: [
+      {
+        socket: "leftFoot",
+        offset: { position: [0, 0, 0], rotation: [0, 0, 0] },
+        builder: (_THREE, materialLibrary) => buildMageBoot("left", materialLibrary),
+      },
+      {
+        socket: "rightFoot",
+        offset: { position: [0, 0, 0], rotation: [0, 0, 0] },
+        builder: (_THREE, materialLibrary) => buildMageBoot("right", materialLibrary),
+      },
+    ],
+  },
+  mageAmethystStaff: {
+    id: "mageAmethystStaff",
+    name: "Amethyst Crystal Staff",
+    category: "weapon",
+    slot: "weapon",
+    slotGroup: "weapon",
+    sockets: ["gripR"],
+    parts: [
+      {
+        socket: "gripR",
+        offset: { position: [-0.04, 0.02, 0.04], rotation: [0, 0, -0.06] },
+        builder: (_THREE, materialLibrary) => buildMageStaff(materialLibrary),
+      },
+    ],
+  },
 };
 
 /**
@@ -1809,7 +2196,18 @@ export const EQUIPMENT_TABLE = [
   { id: "cape",            displayName: "Emerald Cape",    slot: "cape" },
   { id: "royalCape",       displayName: "Crimson Mantle",  slot: "cape" },
   { id: "backpack",        displayName: "Expedition Pack", slot: "backpack" },
-  { id: "halo",            displayName: "Filigree Halo",   slot: "halo" },
+  { id: "halo",               displayName: "Filigree Halo",    slot: "halo" },
+  { id: "rangerLanternStaff", displayName: "Oak Lantern Staff",slot: "weapon" },
+  { id: "rangerCloak",        displayName: "Ranger Cloak",     slot: "cape" },
+  { id: "rangerTunic",        displayName: "Ranger Tunic",     slot: "chest" },
+  { id: "rangerShoulders",    displayName: "Ranger Sleeves",   slot: "shoulders" },
+  { id: "rangerBoots",        displayName: "Laced Boots",      slot: "boots" },
+  { id: "mageWizardCap",      displayName: "Wizard Cap",       slot: "head" },
+  { id: "mageCloak",          displayName: "Arcane Cloak",     slot: "cape" },
+  { id: "mageRobes",          displayName: "Arcane Robes",     slot: "chest" },
+  { id: "mageSleeves",        displayName: "Arcane Sleeves",   slot: "shoulders" },
+  { id: "mageBoots",          displayName: "Arcane Boots",     slot: "boots" },
+  { id: "mageAmethystStaff",  displayName: "Amethyst Staff",   slot: "weapon" },
 ];
 
 export const EQUIPMENT_BY_ID = new Map(EQUIPMENT_TABLE.map((row) => [row.id, row]));
@@ -1830,9 +2228,14 @@ export function buildEquipmentPartGroup(THREE, itemId, partIndex, materialLibrar
   if (part.offset?.position) group.position.set(...part.offset.position);
   if (part.offset?.rotation) group.rotation.set(...part.offset.rotation);
 
-  for (const rDef of part.ribbons) {
-    const mesh = buildRibbonMesh(THREE, rDef, materialLibrary);
-    group.add(mesh);
+  if (typeof part.builder === "function") {
+    const built = part.builder(THREE, materialLibrary);
+    if (built) group.add(built);
+  } else if (Array.isArray(part.ribbons)) {
+    for (const rDef of part.ribbons) {
+      const mesh = buildRibbonMesh(THREE, rDef, materialLibrary);
+      group.add(mesh);
+    }
   }
   return group;
 }
@@ -1855,6 +2258,18 @@ export function createEquipmentManager(THREE, rig, materialLibrary) {
       for (const [jointName, matKey] of Object.entries(overrides)) {
         rig.setJointCoverMaterial(jointName, matKey);
       }
+    }
+    let hideBaseCap = false;
+    let eyeVariant = "espresso";
+    for (const entry of slotMap.values()) {
+      if (entry.def.hideBaseCap) hideBaseCap = true;
+      if (entry.def.eyeVariant) eyeVariant = entry.def.eyeVariant;
+    }
+    if (typeof rig.setBaseCapVisible === "function") {
+      rig.setBaseCapVisible(!hideBaseCap);
+    }
+    if (typeof rig.setEyeVariant === "function") {
+      rig.setEyeVariant(eyeVariant);
     }
   }
 

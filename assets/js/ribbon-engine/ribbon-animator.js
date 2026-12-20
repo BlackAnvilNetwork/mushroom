@@ -160,10 +160,19 @@ export function createRibbonAnimator(THREE, rig, equipment, materialLibrary) {
       j.leftWrist.rotation.set(0, 0, 0);
 
       if (equipment.slotMap?.has("weapon")) {
-        // Concept Art 1 Knight stance: holds broadsword naturally downward-forward beside right leg (never touches cap!)
-        j.rightShoulder.rotation.set(0.18 + breath * 0.02, -0.14, -0.32);
-        j.rightElbow.rotation.set(-0.28 - breath * 0.03, 0, 0);
-        j.rightWrist.rotation.set(2.05, 0.12, 0.28);
+        const wId = equipment.slotMap.get("weapon")?.id || "";
+        const isStaff = wId.toLowerCase().includes("staff");
+        if (isStaff) {
+          // Concept Art 2 & 3 Ranger/Mage stance: holds tall staff upright beside right side (lantern/crystal high, zero cap clipping!)
+          j.rightShoulder.rotation.set(-0.18 + breath * 0.02, -0.06, -0.34);
+          j.rightElbow.rotation.set(-0.42 - breath * 0.02, 0, 0);
+          j.rightWrist.rotation.set(0.56, 0.04, 0.28);
+        } else {
+          // Concept Art 1 Knight stance: holds broadsword naturally downward-forward beside right leg (never touches cap!)
+          j.rightShoulder.rotation.set(0.18 + breath * 0.02, -0.14, -0.32);
+          j.rightElbow.rotation.set(-0.28 - breath * 0.03, 0, 0);
+          j.rightWrist.rotation.set(2.05, 0.12, 0.28);
+        }
       } else {
         j.rightShoulder.rotation.set(-0.08 + breath * 0.03, 0, -0.24);
         j.rightElbow.rotation.set(-0.34 - breath * 0.04, 0, 0);
