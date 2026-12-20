@@ -485,6 +485,13 @@ export function createRibbonAnimator(THREE, rig, equipment, materialLibrary) {
     syncPoseFromRig();
     if (typeof opts.blendRate === "number" && opts.blendRate > 0) blendRate = opts.blendRate;
     if (LOOP_STATES.has(canon)) {
+      // A looping locomotion request never cuts an active one-shot (attack/cast/jump/hit/victory)
+      // short: it only retargets the state the one-shot blends back into when it finishes.
+      // Pass { force: true } to explicitly cancel the active one-shot.
+      if (oneShot && oneShotT < oneShotDur && opts.force !== true) {
+        resumeLoop = canon;
+        return true;
+      }
       animation = canon;
       resumeLoop = canon;
       oneShot = null;

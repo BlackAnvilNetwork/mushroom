@@ -38,6 +38,8 @@ export {
 
 export { createRibbonAnimator, ANIMATION_STATES } from "./ribbon-animator.js";
 
+export { optimizeRigForArena, mergeStaticBoneMeshes, createRigDrawBatch, createArenaDrawBatcher } from "./ribbon-merge.js";
+
 import { createMaterialLibrary } from "./ribbon-materials.js";
 import { createRibbonCharacterRig } from "./ribbon-skeleton.js";
 import { createEquipmentManager } from "./ribbon-equipment.js";

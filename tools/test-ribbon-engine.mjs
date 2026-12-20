@@ -395,7 +395,7 @@ test("All 3 concept-art archetypes (Knight, Forest Ranger, Purple Arcane Mage) e
 // ---------------------------------------------------------------------------
 // Knight grip fix + procedural animation library + facial expressions
 // ---------------------------------------------------------------------------
-import { ANIMATION_STATES, EXPRESSIONS } from "../assets/js/ribbon-engine/index.js";
+import { ANIMATION_STATES, EXPRESSIONS, optimizeRigForArena } from "../assets/js/ribbon-engine/index.js";
 
 function snapshotJoints(rig) {
   const out = [];
@@ -548,4 +548,135 @@ test("Five facial expressions swap cleanly across espresso and violet eye varian
   rig.setExpression("bogus");
   assert.equal(rig.getExpression(), "neutral", "unknown expression falls back to neutral");
   inst.dispose();
+});
+
+test("Locomotion setState(idle/walk/run) never cuts an active one-shot short and retargets the return loop", () => {
+  for (const preset of ["paladinChampion", "rangerHero", "arcaneSage"]) {
+    for (const shot of ["attack", "cast"]) {
+      for (const loco of ["walk", "run", "idle"]) {
+        const inst = createRibbonCharacterInstance(THREE);
+        inst.equipment.equipPreset(preset);
+        const A = inst.animator;
+        A.setState("idle");
+        for (let i = 0; i < 30; i++) A.update(1 / 60);
+        assert.equal(A.triggerOneShot(shot, 0.6), true);
+        for (let i = 0; i < 10; i++) A.update(1 / 60); // ~0.17s into the one-shot
+        assert.equal(A.isOneShotActive(), true);
+        assert.equal(A.setState(loco), true);
+        assert.equal(A.isOneShotActive(), true, `${preset}: setState(${loco}) mid-${shot} keeps the one-shot alive`);
+        assert.equal(A.getLoopState(), loco, `${preset}: return loop retargeted to ${loco}`);
+        // Per-frame locomotion sync (as arena-3d.js does) must not cancel it either.
+        let activeFrames = 0;
+        for (let i = 0; i < 20; i++) {
+          A.setState(loco);
+          A.update(1 / 60);
+          if (A.isOneShotActive()) activeFrames++;
+        }
+        assert.equal(A.isOneShotActive(), true, `${preset}: ${shot} still playing ~0.5s in`);
+        assert.ok(activeFrames === 20);
+        for (let i = 0; i < 12; i++) { A.setState(loco); A.update(1 / 60); }
+        assert.equal(A.isOneShotActive(), false, `${preset}: ${shot} finishes on its own schedule`);
+        assert.equal(A.getState().animation, loco, `${preset}: returns to updated loop ${loco}`);
+        inst.dispose();
+      }
+    }
+  }
+
+  // Another one-shot still interrupts, and { force: true } explicitly cancels.
+  const inst = createRibbonCharacterInstance(THREE);
+  inst.equipment.equipPreset("paladinChampion");
+  const A = inst.animator;
+  A.triggerOneShot("attack", 1.0);
+  for (let i = 0; i < 5; i++) A.update(1 / 60);
+  A.triggerOneShot("hit", 0.5);
+  assert.equal(A.getState().animation, "hit", "a new one-shot interrupts the active one");
+  A.setState("walk");
+  assert.equal(A.isOneShotActive(), true);
+  A.setState("walk", { force: true });
+  assert.equal(A.isOneShotActive(), false, "{ force: true } cancels the active one-shot");
+  assert.equal(A.getState().animation, "walk");
+  inst.dispose();
+});
+
+test("optimizeRigForArena merges static meshes per rigid bone without changing geometry, expressions or animation", async () => {
+  
+  const EXPRESSIONS_LIST = ["neutral", "happy", "surprised", "angry", "hurt"];
+  const snap = (rig) => {
+    const out = [];
+    for (const j of Object.values(rig.joints)) out.push(...j.rotation.toArray().slice(0, 3), ...j.position.toArray().slice(0, 3));
+    rig.root.traverse((o) => { if (o.userData?.animatedTag) out.push(...o.rotation.toArray().slice(0, 3), ...o.position.toArray().slice(0, 3)); });
+    return out;
+  };
+  const sameSoup = (x, y, msg) => {
+    assert.equal(y.length, x.length, `${msg} (vertex count)`);
+    // Compare as multisets on a 0.01 grid (merge bake rounding can move a vertex across a rounding boundary).
+    const count = (arr) => {
+      const m = new Map();
+      for (const p of arr) {
+        const k = `${p[0]}|${Math.round(p[1] * 100)},${Math.round(p[2] * 100)},${Math.round(p[3] * 100)}`;
+        m.set(k, (m.get(k) || 0) + 1);
+      }
+      return m;
+    };
+    const mx = count(x); const my = count(y);
+    let mismatched = 0;
+    for (const [k, c] of mx) mismatched += Math.abs(c - (my.get(k) || 0));
+    for (const k of my.keys()) if (!mx.has(k)) mismatched += my.get(k);
+    assert.ok(mismatched <= x.length * 0.001, `${msg} (${mismatched} of ${x.length} vertices differ on the 0.01 grid)`);
+  };
+  const exprSig = (rig) => {
+    const out = [];
+    rig.expressionRoot.traverse((o) => { if (o.isMesh) out.push(`${o.name}:${o.visible}`); });
+    for (const e of Object.values(rig.eyes)) out.push(`${e.name}:${e.visible}:${e.material.name}:${e.scale.toArray().map((v) => v.toFixed(4)).join("/")}`);
+    return out.join("|");
+  };
+  const matKey = (m) => [m.name, m.type, m.color?.getHexString(), m.roughness, m.metalness, m.emissive?.getHexString(), m.side, m.map?.uuid].join(",");
+  // World-space triangle soup of visible non-expression meshes, as a multiset of rounded vertices.
+  const soup = (inst) => {
+    inst.root.updateMatrixWorld(true);
+    const pts = [];
+    const v = new THREE.Vector3();
+    inst.root.traverse((o) => {
+      if (!o.isMesh || o.userData?.arenaBatchDriver) return;
+      let vis = true; let p = o; while (p) { if (!p.visible) vis = false; p = p.parent; }
+      if (!vis) return;
+      const g = o.geometry;
+      const n = g.index ? g.index.count : g.attributes.position.count;
+      for (let i = 0; i < n; i++) {
+        const k = g.index ? g.index.getX(i) : i;
+        v.fromBufferAttribute(g.attributes.position, k).applyMatrix4(o.matrixWorld);
+        pts.push([matKey(o.material), v.x, v.y, v.z]);
+      }
+    });
+    const q3 = (v) => Math.round(v * 100);
+    return pts.sort((p, q) => (p[0] < q[0] ? -1 : p[0] > q[0] ? 1 : q3(p[1]) - q3(q[1]) || q3(p[2]) - q3(q[2]) || q3(p[3]) - q3(q[3])));
+  };
+  for (const preset of ["paladinChampion", "rangerHero", "arcaneSage"]) {
+    const a = createRibbonCharacterInstance(THREE);
+    a.equipment.equipPreset(preset);
+    const b = createRibbonCharacterInstance(THREE);
+    b.equipment.equipPreset(preset);
+    const st = optimizeRigForArena(b);
+    assert.ok(st.drawCallsAfter < st.drawCallsBefore * 0.5, `${preset}: merged meshes cut draw count (${st.drawCallsBefore} -> ${st.drawCallsAfter})`);
+    sameSoup(soup(a), soup(b), `${preset}: merged world-space triangles identical`);
+    for (const anim of ["idle", "walk", "run", "jump", "attack", "cast", "hit", "victory"]) {
+      a.animator.setState(anim, { force: true });
+      b.animator.setState(anim, { force: true });
+      for (let i = 0; i < 24; i++) {
+        a.animator.update(1 / 60);
+        b.animator.update(1 / 60);
+        const sa = snap(a.rig); const sb = snap(b.rig);
+        assert.equal(sb.length, sa.length);
+        for (let k = 0; k < sa.length; k++) assert.ok(Math.abs(sa[k] - sb[k]) < 1e-9, `${preset} ${anim}: joint/animated node mismatch`);
+      }
+      sameSoup(soup(a), soup(b), `${preset} ${anim}: posed merged triangles identical`);
+    }
+    for (const ex of EXPRESSIONS_LIST) {
+      a.rig.setExpression(ex);
+      b.rig.setExpression(ex);
+      assert.equal(exprSig(b.rig), exprSig(a.rig), `${preset}: expression ${ex} identical`);
+    }
+    a.dispose();
+    b.dispose();
+  }
 });

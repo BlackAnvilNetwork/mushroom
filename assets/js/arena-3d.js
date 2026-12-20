@@ -91,6 +91,494 @@ function spriteKeyForContender(c, rankIdx = 0) {
 }
 
 // ============================================================================
+// ============================================================================
+// 3D RIBBON CHARACTER FIGHTERS (paladinChampion / rangerHero / arcaneSage)
+// The arena stage itself stays the existing 2.5D canvas; each fighter's body is
+// rendered by the shared Three.js ribbon engine into a transparent offscreen
+// WebGL canvas and composited into the fighter layer, so HUD, cards, badges,
+// crowns, VFX and Related Markets UI are untouched. If WebGL or the ribbon
+// engine is unavailable, the original WebP warrior sprites are drawn instead.
+// ============================================================================
+const RIBBON_ARCHETYPES = ["paladinChampion", "rangerHero", "arcaneSage"];
+const RIBBON_ARCHETYPE_RULES = [
+  ["arcaneSage", /\b(mage|sage|wizard|caster|arcane|oracle|mystic|sorcer|prediction|poly)\b/],
+  ["rangerHero", /\b(ranger|scout|archer|rogue|hunter|cyber|tech|ninja)\b/],
+  ["paladinChampion", /\b(knight|paladin|tank|warrior|melee|vanguard|warden|guardian|champion|markets|macro|geopolitics)\b/],
+];
+
+function ribbonHash(str) {
+  let h = 2166136261;
+  const s = String(str ?? "");
+  for (let i = 0; i < s.length; i += 1) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+}
+
+// Deterministic: explicit metadata > desk/class role > stable hash of the story id.
+function pickRibbonArchetype(contender, fighter) {
+  const explicit = [contender?.archetype, contender?.ribbonArchetype, contender?.warriorArchetype]
+    .find((v) => RIBBON_ARCHETYPES.includes(v));
+  if (explicit) return explicit;
+  const desk = String(contender?.desk || "").toLowerCase();
+  const meta = [contender?.class, contender?.role, contender?.weapon, contender?.warriorClass, desk]
+    .filter(Boolean).join(" ").toLowerCase();
+  let preferred = null;
+  for (const [arch, re] of RIBBON_ARCHETYPE_RULES) {
+    if (re.test(meta)) { preferred = arch; break; }
+  }
+  const h = ribbonHash(contender?.id ?? fighter?.id ?? "fighter");
+  if (!preferred) return RIBBON_ARCHETYPES[h % 3];
+  // Market-backed stories (Poly/Kalshi mana casters) lean Arcane Mage.
+  if (contender?.marketBacked && (contender.marketBonus || 0) >= 12) preferred = "arcaneSage";
+  // Keep every desk's line-up varied but repeatable: ~1 in 3 fighters takes an alternate class.
+  if (h % 3 === 0) {
+    const idx = RIBBON_ARCHETYPES.indexOf(preferred);
+    return RIBBON_ARCHETYPES[(idx + 1 + ((h >>> 4) % 2)) % 3];
+  }
+  return preferred;
+}
+
+function createArenaRibbonStage() {
+  const stage = {
+    status: "loading", // loading | ready | failed | disposed
+    THREE: null,
+    renderer: null,
+    scene: null,
+    camera: null,
+    materials: null,
+    envRT: null,
+    records: new Map(), // fighterId -> record
+    materialLibCreates: 0,
+    geometryCacheCreates: 0,
+    geometryCache: null,
+    sharedMaterials: new Set(),
+    geoRefs: new Map(),
+    matRefs: new Map(),
+    fighterSpawns: 0,
+    fighterDisposes: 0,
+    multiDraw: false,
+    lastCalls: 0,
+    lastTriangles: 0,
+    cellW: 0,
+    cellH: 0,
+    lastRenderTs: 0,
+    frames: 0,
+  };
+
+  const STAGE_SCALE = 1.5; // supersample the shared stage render for crisp blits
+  const VIEW_HALF_W = 1.08;
+  const VIEW_TOP = 1.78;
+  const VIEW_BOTTOM = -0.11;
+
+  async function init() {
+    try {
+      const [THREE, roomMod, ribbon] = await Promise.all([
+        import("../vendor/three.module.min.js"),
+        import("../vendor/RoomEnvironment.js").catch(() => null),
+        import("./ribbon-engine/index.js"),
+      ]);
+      if (stage.status === "disposed") return;
+      const canvas = document.createElement("canvas");
+      const renderer = new THREE.WebGLRenderer({
+        canvas,
+        alpha: true,
+        antialias: true,
+        premultipliedAlpha: true,
+        preserveDrawingBuffer: true,
+        powerPreference: "high-performance",
+      });
+      // Offscreen layer is supersampled by STAGE_SCALE already; never let Retina/4K DPR multiply fill cost.
+      renderer.setPixelRatio(Math.min(1, Math.min(window.devicePixelRatio || 1, 1.5)));
+      renderer.setSize(STAGE_W * STAGE_SCALE, STAGE_H * STAGE_SCALE, false);
+      renderer.setClearColor(0x000000, 0);
+      renderer.shadowMap.enabled = false; // grounding uses the existing 2D contact ellipse + rank ring
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.0;
+      renderer.outputColorSpace = THREE.SRGBColorSpace;
+
+      const scene = new THREE.Scene();
+      if (roomMod?.RoomEnvironment) {
+        try {
+          const pmrem = new THREE.PMREMGenerator(renderer);
+          const room = new roomMod.RoomEnvironment();
+          stage.envRT = pmrem.fromScene(room, 0.04);
+          scene.environment = stage.envRT.texture;
+          scene.environmentIntensity = 0.6;
+          room.dispose?.();
+          pmrem.dispose();
+        } catch { /* environment optional */ }
+      }
+
+      const key = new THREE.DirectionalLight(0xfff4e4, 2.65);
+      key.position.set(-2.5, 3.6, 2.7);
+      key.castShadow = true;
+      key.shadow.mapSize.set(1024, 1024);
+      key.shadow.camera.near = 0.5;
+      key.shadow.camera.far = 14;
+      key.shadow.camera.left = -1.6;
+      key.shadow.camera.right = 1.6;
+      key.shadow.camera.top = 2.4;
+      key.shadow.camera.bottom = -1.2;
+      key.shadow.normalBias = 0.018;
+      scene.add(key);
+      const fill = new THREE.DirectionalLight(0xffdfb8, 0.95);
+      fill.position.set(0.8, -1.5, 2.4);
+      scene.add(fill);
+      const rim = new THREE.DirectionalLight(0x9cb8e8, 2.15);
+      rim.position.set(1.6, 2.8, -3.2);
+      scene.add(rim);
+      scene.add(new THREE.HemisphereLight(0xdbe8ff, 0x4a382a, 0.55));
+
+      // Front orthographic camera in STAGE pixel units: world (x, -y) == stage (x, y); feet land on fighter (x, y).
+      const camera = new THREE.OrthographicCamera(0, STAGE_W, 0, -STAGE_H, 1, 6000);
+      camera.position.set(0, 0, 3000);
+      camera.lookAt(0, 0, 0);
+      camera.updateMatrixWorld(true);
+
+      // Soft shadow receiver: only the cast shadow is visible (transparent elsewhere).
+      const shadowGeo = new THREE.PlaneGeometry(4, 4);
+      const shadowMat = new THREE.ShadowMaterial({ opacity: 0.34 });
+      const shadowPlane = new THREE.Mesh(shadowGeo, shadowMat);
+      shadowPlane.name = "arenaRibbonShadowReceiver";
+      shadowPlane.rotation.x = -Math.PI / 2;
+      shadowPlane.position.y = 0;
+      shadowPlane.receiveShadow = true;
+      shadowPlane.visible = false; // 2D contact ellipse + rank ring already ground each fighter
+      scene.add(shadowPlane);
+      stage.shadowPlane = shadowPlane;
+
+      // ONE shared material library (includes the painterly texture/material sets) for every fighter.
+      const createLib = ribbon.createRibbonMaterialLibrary || ribbon.createMaterialLibrary;
+      let maxAniso = 4;
+      try { maxAniso = renderer.capabilities.getMaxAnisotropy() || 4; } catch {}
+      stage.materials = createLib(THREE, {}, { maxAnisotropy: maxAniso });
+      stage.materialLibCreates += 1;
+      for (const m of stage.materials.all?.() || []) stage.sharedMaterials.add(m);
+      if (stage.materials.painterly) {
+        for (const m of Object.values(stage.materials.painterly)) if (m && m.isMaterial) stage.sharedMaterials.add(m);
+      }
+      // Geometry cache is the ribbon engine's module-level deterministic cache (shared by all instances).
+      if (typeof ribbon.createRibbonGeometryCache === "function") {
+        stage.geometryCache = ribbon.createRibbonGeometryCache();
+        stage.geometryCacheCreates += 1;
+      } else {
+        stage.geometryCache = { stats: ribbon.getGeometryCacheStats, shared: true };
+        stage.geometryCacheCreates += 1;
+      }
+
+      
+      Object.assign(stage, { THREE, renderer, scene, camera, ribbon });
+      try { stage.multiDraw = Boolean(renderer.capabilities.isWebGL2 && renderer.extensions.has("WEBGL_multi_draw")); } catch { stage.multiDraw = false; }
+      if (stage.multiDraw && typeof ribbon.createArenaDrawBatcher === "function") {
+        try { stage.batcher = ribbon.createArenaDrawBatcher(THREE, scene); } catch { stage.batcher = null; }
+      }
+      stage.cellW = STAGE_W * STAGE_SCALE;
+      stage.cellH = STAGE_H * STAGE_SCALE;
+      stage.status = "ready";
+    } catch (err) {
+      stage.status = "failed";
+      stage.error = String(err && err.message || err);
+      console.warn("[arena] 3D ribbon fighters unavailable, using sprite fallback:", err);
+    }
+  }
+
+  function collectResources(root, geos, mats) {
+    root.traverse((obj) => {
+      if (obj.geometry) geos.add(obj.geometry);
+      const m = obj.material;
+      if (Array.isArray(m)) { for (const mm of m) if (mm) mats.add(mm); }
+      else if (m) mats.add(m);
+    });
+  }
+
+  function spawn(fighter, archetype) {
+    const { THREE, ribbon } = stage;
+    const instance = ribbon.createRibbonCharacterInstance(THREE, {
+      name: "ArenaFighter_" + archetype,
+      materialLibrary: stage.materials,
+      bodyConfig: "standard",
+      initialAnimation: "idle",
+    });
+    try { instance.equipment.equipPreset(archetype); } catch (err) { console.warn("[arena] equipPreset failed", archetype, err); }
+    // Arena optimization: merge static meshes per rigid bone/animated frame, then batch the
+    // remaining per-bone meshes by material into one multi-draw BatchedMesh per material.
+    try {
+      if (typeof ribbon.optimizeRigForArena === "function") ribbon.optimizeRigForArena(instance);
+    } catch (err) { console.warn("[arena] rig optimization failed", err); }
+    const pivot = new THREE.Group(); // facing / KO tilt wrapper (animator owns joints, not root)
+    pivot.name = "arenaRibbonPivot";
+    pivot.add(instance.root);
+    instance.root.traverse((obj) => {
+      if (obj.isMesh && obj.name !== "arenaRibbonShadowReceiver") {
+        obj.castShadow = true;
+        obj.receiveShadow = true;
+      }
+    });
+    const geos = new Set();
+    const mats = new Set();
+    collectResources(instance.root, geos, mats);
+    for (const g of geos) stage.geoRefs.set(g, (stage.geoRefs.get(g) || 0) + 1);
+    for (const m of mats) stage.matRefs.set(m, (stage.matRefs.get(m) || 0) + 1);
+    stage.fighterSpawns += 1;
+    return {
+      id: fighter.id,
+      fighter,
+      archetype,
+      instance,
+      pivot,
+      geos,
+      mats,
+      inScene: false,
+      loco: null,
+      expr: null,
+      exprUntil: 0,
+      prevAttack: 0,
+      prevHit: 0,
+      prevAir: false,
+      prevVictory: false,
+      prevKo: null,
+      oneShot: null,
+      oneShotUntil: 0,
+      facingYaw: fighter.facing >= 0 ? 0.95 : -0.95,
+    };
+  }
+
+  function release(rec) {
+    try { stage.batcher?.removeFighter?.(rec); } catch {}
+    if (rec.inScene) { stage.scene.remove(rec.pivot); rec.inScene = false; }
+    try { rec.instance.animator?.clearWorldItem?.(); } catch {}
+    try { rec.instance.dispose?.(); } catch {}
+    for (const g of rec.geos) {
+      const n = (stage.geoRefs.get(g) || 1) - 1;
+      if (n <= 0) {
+        stage.geoRefs.delete(g);
+        // Ribbon geometries live in the engine's shared cache; everything else is per-fighter.
+        if (!g.userData?.ribbonCached && !isRibbonGeometry(g, rec)) { try { g.dispose(); } catch {} }
+      } else stage.geoRefs.set(g, n);
+    }
+    for (const m of rec.mats) {
+      const n = (stage.matRefs.get(m) || 1) - 1;
+      if (n <= 0) {
+        stage.matRefs.delete(m);
+        if (!stage.sharedMaterials.has(m)) { try { m.dispose(); } catch {} }
+      } else stage.matRefs.set(m, n);
+    }
+    rec.fighter.ribbon = null;
+    stage.fighterDisposes += 1;
+  }
+
+  function isRibbonGeometry(g, rec) {
+    let shared = false;
+    rec.instance.root.traverse((obj) => {
+      if (obj.geometry === g && obj.userData && obj.userData.ribbonId) shared = true;
+    });
+    return shared;
+  }
+
+  // Keep one ribbon character per live fighter; release characters whose fighter left the stage.
+  function sync(fighters) {
+    if (stage.status !== "ready") return;
+    for (const [id, rec] of stage.records) {
+      if (fighters.get(id) !== rec.fighter) {
+        release(rec);
+        stage.records.delete(id);
+      }
+    }
+    for (const f of fighters.values()) {
+      if (!stage.records.has(f.id)) {
+        const arch = pickRibbonArchetype(f.contender, f);
+        const rec = spawn(f, arch);
+        f.ribbon = rec;
+        f.ribbonArchetype = arch;
+        stage.records.set(f.id, rec);
+        if (stage.batcher) { try { stage.batcher.addFighter(rec, rec.instance); } catch (err) { console.warn("[arena] batch add failed", err); } }
+      }
+    }
+  }
+
+  function callAnim(animator, preferred, fallbackLegacy) {
+    if (typeof animator?.[preferred] === "function") return preferred;
+    return typeof animator?.[fallbackLegacy] === "function" ? fallbackLegacy : null;
+  }
+
+  function setLoco(rec, name) {
+    const a = rec.instance.animator;
+    if (rec.loco === name) return;
+    rec.loco = name;
+    try {
+      if (typeof a?.setState === "function") a.setState(name);
+      else if (typeof a?.setAnimation === "function") {
+        // Legacy abeb11b animator: idle | walk | attack | pickup
+        if (name === "walk" || name === "run") a.setAnimation("walk");
+        else if (name === "attack" || name === "cast") a.setAnimation("attack");
+        else a.setAnimation("idle");
+      }
+    } catch {}
+  }
+
+  function oneShot(rec, name, dur, now) {
+    const a = rec.instance.animator;
+    rec.oneShot = name;
+    rec.oneShotUntil = now + dur;
+    try {
+      if (typeof a?.triggerOneShot === "function") a.triggerOneShot(name, dur);
+      else if (typeof a?.setState === "function") a.setState(name);
+      else if (typeof a?.setAnimation === "function" && (name === "attack" || name === "cast")) a.setAnimation("attack");
+    } catch {}
+  }
+
+  function setExpression(rec, name, now, hold = 0) {
+    if (rec.expr === name && !hold) return;
+    rec.expr = name;
+    rec.exprUntil = hold ? now + hold : 0;
+    try { rec.instance.rig?.setExpression?.(name); } catch {}
+  }
+
+  function combatOneShotPlaying(rec) {
+    const a = rec.instance.animator;
+    try {
+      if (typeof a?.isOneShotActive === "function" && a.isOneShotActive()) {
+        const cur = typeof a.getAnimation === "function" ? a.getAnimation() : rec.oneShot;
+        return cur === "attack" || cur === "cast" || cur === "hit" || cur === "victory";
+      }
+    } catch {}
+    return false;
+  }
+
+  function driveAnimation(rec, f, dt, now, activeClash) {
+    const defeated = Boolean(f.koState);
+    const victorious = Boolean(activeClash && activeClash.koTriggered && activeClash.winnerId === f.id && !defeated);
+    const attacking = f.attackAnim > 0;
+    const hurt = f.hitFlash > 0 || f.hitstun > 0;
+    const air = !f.onGround && !defeated;
+    const speed = Math.abs(f.vx || 0);
+
+    if (defeated) {
+      if (rec.prevKo !== f.koState) {
+        rec.prevKo = f.koState;
+        oneShot(rec, "hit", 0.6, now);
+      }
+      setLoco(rec, "hit");
+      setExpression(rec, "hurt", now);
+    } else if (victorious) {
+      if (!rec.prevVictory) {
+        rec.prevVictory = true;
+        oneShot(rec, "victory", 1.4, now);
+      }
+      setLoco(rec, "victory");
+      setExpression(rec, "happy", now);
+    } else {
+      rec.prevVictory = false;
+      rec.prevKo = null;
+      if (attacking && rec.prevAttack <= 0) {
+        const cast = f.ribbonAttackKind === "cast" || (rec.archetype === "arcaneSage" && f.ribbonAttackKind !== "melee");
+        oneShot(rec, cast ? "cast" : "attack", 0.42, now);
+        setExpression(rec, "angry", now, 0.5);
+      } else if (hurt && rec.prevHit <= 0) {
+        oneShot(rec, "hit", 0.38, now);
+        setExpression(rec, "hurt", now, 0.45);
+      } else if (air && !rec.prevAir && !combatOneShotPlaying(rec)) {
+        // Don't let a take-off jump cut an in-progress attack/cast/hit/victory short.
+        oneShot(rec, "jump", 0.5, now);
+        setExpression(rec, speed > 200 ? "angry" : "surprised", now, 0.5);
+      }
+      const oneShotActive = rec.oneShot && now < rec.oneShotUntil && rec.oneShot !== "victory";
+      if (oneShotActive && (rec.oneShot === "attack" || rec.oneShot === "cast" || rec.oneShot === "hit")) {
+        setLoco(rec, rec.oneShot);
+      } else if (air) {
+        // "jump" is itself a one-shot in the ribbon animator: never let the airborne locomotion
+        // sync restart it or cut an active attack/cast/hit short; just retarget the return loop.
+        if (combatOneShotPlaying(rec)) {
+          try { rec.instance.animator?.setState?.("idle"); } catch {}
+        } else if (!(rec.instance.animator?.isOneShotActive?.() && rec.instance.animator?.getAnimation?.() === "jump")) {
+          setLoco(rec, "jump");
+        }
+      }
+      else if (speed > 150) setLoco(rec, "run");
+      else if (speed > 18) setLoco(rec, "walk");
+      else setLoco(rec, "idle");
+
+      if (rec.expr && rec.expr !== "neutral" && rec.exprUntil && now >= rec.exprUntil) setExpression(rec, "neutral", now);
+      else if (!rec.expr) setExpression(rec, "neutral", now);
+    }
+    rec.prevAttack = attacking ? f.attackAnim : 0;
+    rec.prevHit = hurt ? 1 : 0;
+    rec.prevAir = air;
+
+    // Smoothly turn toward facing (3/4 view so faces stay readable).
+    const targetYaw = (f.facing >= 0 ? 1 : -1) * 0.95;
+    rec.facingYaw += (targetYaw - rec.facingYaw) * Math.min(1, dt * 12);
+    rec.pivot.rotation.y = rec.facingYaw;
+
+    // Defeat: graceful collapse/tilt fallback (away from facing direction).
+    let tilt = 0;
+    if (f.koState === "slain") tilt = Math.min(1, f.koTimer / 0.5) * 1.3;
+    else if (f.koState === "launched") tilt = f.koTimer * 9;
+    else if (f.hitstun > 0.3) tilt = -0.16 * Math.min(1, f.hitstun);
+    rec.pivot.rotation.z = (f.facing >= 0 ? 1 : -1) * tilt;
+
+    try { rec.instance.animator?.update?.(dt); } catch {}
+  }
+
+  // ONE WebGL render for the whole stage per paint (fighters depth-sorted by stage y).
+  function renderAll(sortedFighters) {
+    const { renderer, scene, camera } = stage;
+    let depth = 0;
+    for (const f of sortedFighters) {
+      const rec = stage.records.get(f.id);
+      if (!rec || rec.fighter !== f) continue;
+      if (!rec.inScene) { scene.add(rec.pivot); rec.inScene = true; }
+      const isChamp = f.rank === 1;
+      const rankScale = isChamp ? 1.12 : (f.rank <= 3 ? 0.96 : 0.84);
+      const size = Math.round(78 * rankScale);
+      const px = size * 0.80; // character height in stage px
+      const sc = px / 1.40;
+      const bob = f.onGround && !f.koState ? Math.abs(Math.sin(f.walkPhase)) * 4.2 : 0;
+      const lunge = f.attackAnim > 0 ? f.facing * Math.sin((f.attackAnim / 0.24) * Math.PI) * 12 : 0;
+      rec.pivot.scale.setScalar(sc);
+      rec.pivot.position.set(f.x + lunge, -(f.y - bob), depth * 120);
+      depth += 1;
+      rec.drawn = true;
+    }
+    for (const rec of stage.records.values()) {
+      if (rec.inScene && !rec.drawn) { scene.remove(rec.pivot); rec.inScene = false; }
+      rec.drawn = false;
+    }
+    if (stage.batcher) stage.batcher.update();
+    renderer.setViewport(0, 0, stage.cellW, stage.cellH);
+    renderer.clear(true, true, true);
+    renderer.render(scene, camera);
+    stage.lastCalls = renderer.info.render.calls;
+    stage.lastTriangles = renderer.info.render.triangles;
+  }
+
+  function dispose() {
+    if (stage.status === "disposed") return;
+    for (const rec of stage.records.values()) release(rec);
+    stage.records.clear();
+    try { stage.batcher?.dispose?.(); } catch {}
+    stage.batcher = null;
+    stage.status = "disposed";
+    try { stage.shadowPlane?.geometry?.dispose(); stage.shadowPlane?.material?.dispose(); } catch {}
+    try { stage.envRT?.dispose?.(); } catch {}
+    try { stage.materials?.dispose?.(); } catch {}
+    try { stage.renderer?.dispose?.(); stage.renderer?.forceContextLoss?.(); } catch {}
+  }
+
+  // Read-only diagnostics handle for automated verification (renderer stats, fighter records).
+  try { if (typeof window !== "undefined") window.__arenaRibbonStage = stage; } catch {}
+  stage.init = init;
+  stage.sync = sync;
+  stage.driveAnimation = driveAnimation;
+  stage.renderAll = renderAll;
+  stage.dispose = dispose;
+  init();
+  return stage;
+}
+
 // SHARED SPRITE CACHE (5 custom transparent WebP Mushroom Warrior class skins)
 // ============================================================================
 const SPRITE_FILES = {
@@ -237,6 +725,8 @@ export function renderAttentionArenaSection({
   onInspectSignal = null,
 } = {}) {
   const sprites = ensureSpritesLoaded();
+  const ribbonStage = createArenaRibbonStage();
+  let ribbonLastTs = 0;
 
   let deskFilter = persistedDeskFilter;
   let autoBattle = persistedAutoBattle;
@@ -1609,6 +2099,7 @@ export function renderAttentionArenaSection({
           }
           activeClash.koTriggered = true;
           wF.attackAnim = 0.36;
+          wF.ribbonAttackKind = wF.ribbonArchetype === "arcaneSage" ? "cast" : "melee";
           applyHit(wF, lF, Math.max(30, wF.stats.atk), true, true);
           if (activeClash.entry.leveledUp) {
             spawnPopup(wF.x, wF.y - 92, "LEVEL UP! LV " + activeClash.entry.newLevel, "#fde047", true);
@@ -1769,12 +2260,14 @@ export function renderAttentionArenaSection({
               if (distSq < 5776) {
                 f.attackCd = 1.05 + Math.random() * 0.7;
                 f.attackAnim = 0.24;
+                f.ribbonAttackKind = "melee";
                 const isCrit = Math.random() * 100 < f.stats.critPct;
                 const dmg = Math.max(7, Math.round((f.stats.atk * 0.4) * (isCrit ? 1.45 : 1)));
                 applyHit(f, target, dmg, isCrit, false);
               } else if (distSq > 22500 && distSq < 136900 && Math.abs(dy) < 60 && (f.contender.marketBacked || f.stats.critPct >= 24) && Math.random() < 0.025) {
                 f.attackCd = 1.7 + Math.random() * 0.7;
                 f.attackAnim = 0.22;
+                f.ribbonAttackKind = "cast";
                 const spellSequence = f.magicVfxSequence++;
                 const spellColor = f.contender.marketBacked ? "#34d399" : f.tint;
                 const spellVx = f.facing * 420;
@@ -2134,10 +2627,26 @@ export function renderAttentionArenaSection({
     }
 
     // LAYER 3: All 10 Depth-Sorted Individual Mushroom Warriors!
+    if (ribbonStage.status === "ready") {
+      const nowMs = performance.now();
+      const ribbonDt = ribbonLastTs ? Math.min(0.05, Math.max(0, (nowMs - ribbonLastTs) / 1000)) : 0.016;
+      ribbonLastTs = nowMs;
+      ribbonStage.sync(fighters);
+      const animNow = nowMs / 1000;
+      for (const rec of ribbonStage.records.values()) {
+        ribbonStage.driveAnimation(rec, rec.fighter, reduced ? 0 : ribbonDt, animNow, activeClash);
+      }
+      ribbonStage.frames += 1;
+    }
     const sortedFighters = fighterRenderScratch;
     sortedFighters.length = 0;
     for (const fighter of fighters.values()) sortedFighters.push(fighter);
     sortedFighters.sort(compareFightersByY);
+    const ribbonReady = ribbonStage.status === "ready" && ribbonStage.records.size > 0;
+    if (ribbonReady) {
+      ribbonStage.renderAll(sortedFighters);
+      ctx.drawImage(ribbonStage.renderer.domElement, 0, 0, STAGE_W, STAGE_H);
+    }
     ctx.font = "800 9px ui-monospace, SFMono-Regular, Menlo, monospace";
     ctx.textAlign = "center";
 
@@ -2194,6 +2703,19 @@ export function renderAttentionArenaSection({
         ctx.drawImage(haloSpr, -hr, -size * 0.45 - hr, hr * 2, hr * 2);
       }
 
+      const ribbonRec = ribbonReady ? ribbonStage.records.get(f.id) : null;
+      if (ribbonRec && ribbonRec.fighter === f) {
+        if (f.hitFlash > 0) {
+          // Local additive hit flash (never touches the shared ribbon materials).
+          const flash = getGlowSprite("rgba(255, 255, 255, 0.55)");
+          ctx.save();
+          ctx.globalCompositeOperation = "lighter";
+          ctx.globalAlpha = 0.55;
+          ctx.drawImage(flash, -size * 0.42, -size * 0.95, size * 0.84, size * 0.95);
+          ctx.restore();
+        }
+        ctx.restore();
+      } else {
       ctx.scale(f.facing, 1);
 
       const img = sprites[f.spriteKey];
@@ -2216,6 +2738,7 @@ export function renderAttentionArenaSection({
         ctx.fillRect(-size * 0.14, -size * 0.56, size * 0.28, size * 0.48);
       }
       ctx.restore();
+      }
 
       // Individual #1-#10 Rank Crest pill right at the warrior's feet (cached text width!)
       if (!f.koState) {
@@ -2963,6 +3486,7 @@ export function renderAttentionArenaSection({
     themeObs?.disconnect();
     document.removeEventListener("visibilitychange", onVisibilityChange);
     window.removeEventListener("mushroom:signals-updated", onSignalsUpdated);
+    ribbonStage.dispose();
   };
   registerThreeDisposer(disposer);
 
