@@ -140,6 +140,36 @@ function pickRibbonArchetype(contender, fighter) {
   return preferred;
 }
 
+// Start fetching Three.js + the ribbon engine the moment this module evaluates (i.e. as soon as
+// the observatory loads arena-3d.js), instead of waiting for the arena section to be built.
+let ribbonModulesPromise = null;
+function probeWebGL() {
+  try {
+    if (typeof document === "undefined") return false;
+    const c = document.createElement("canvas");
+    const gl = c.getContext("webgl2") || c.getContext("webgl") || c.getContext("experimental-webgl");
+    if (!gl) return false;
+    try { gl.getExtension("WEBGL_lose_context")?.loseContext(); } catch {}
+    return true;
+  } catch {
+    return false;
+  }
+}
+const arenaWebGLAvailable = probeWebGL();
+function loadRibbonModules() {
+  if (!ribbonModulesPromise) {
+    ribbonModulesPromise = Promise.all([
+      import("../vendor/three.module.min.js"),
+      import("../vendor/RoomEnvironment.js").catch(() => null),
+      import("./ribbon-engine/index.js"),
+    ]);
+    // Mark handled so an early failure never surfaces as an unhandled rejection; init() still sees it.
+    ribbonModulesPromise.catch(() => {});
+  }
+  return ribbonModulesPromise;
+}
+if (arenaWebGLAvailable) loadRibbonModules();
+
 function createArenaRibbonStage() {
   const stage = {
     status: "loading", // loading | ready | failed | disposed
@@ -174,11 +204,8 @@ function createArenaRibbonStage() {
 
   async function init() {
     try {
-      const [THREE, roomMod, ribbon] = await Promise.all([
-        import("../vendor/three.module.min.js"),
-        import("../vendor/RoomEnvironment.js").catch(() => null),
-        import("./ribbon-engine/index.js"),
-      ]);
+      if (!arenaWebGLAvailable) throw new Error("WebGL unavailable");
+      const [THREE, roomMod, ribbon] = await loadRibbonModules();
       if (stage.status === "disposed") return;
       const canvas = document.createElement("canvas");
       const renderer = new THREE.WebGLRenderer({
@@ -589,8 +616,28 @@ const SPRITE_FILES = {
   hazards:     "assets/img/warriors/warrior-hazards.webp",
 };
 
+// Inline SVG roster glyphs (no network request) used for the Top 10 roster strip while the 3D
+// fighters are active; the legacy WebP portraits are only swapped in on sprite fallback.
+function rosterGlyph(body, accent) {
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 34 34">'
+    + '<circle cx="17" cy="17" r="15" fill="' + accent + '" fill-opacity="0.16"/>' + body + '</svg>';
+  return "data:image/svg+xml," + encodeURIComponent(svg);
+}
+const ROSTER_GLYPHS = {
+  geopolitics: rosterGlyph('<path d="M17 6l8 3v6c0 5.5-3.4 9.6-8 11-4.6-1.4-8-5.5-8-11V9z" fill="#cbd5e1" stroke="#64748b" stroke-width="1.4"/><path d="M17 9v14" stroke="#64748b" stroke-width="1.4"/>', "#94a3b8"),
+  markets:     rosterGlyph('<rect x="9" y="17" width="4" height="8" rx="1" fill="#34d399"/><rect x="15" y="12" width="4" height="13" rx="1" fill="#6ee7b7"/><rect x="21" y="8" width="4" height="17" rx="1" fill="#a7f3d0"/>', "#34d399"),
+  prediction:  rosterGlyph('<circle cx="17" cy="17" r="8.5" fill="none" stroke="#c4b5fd" stroke-width="2"/><circle cx="17" cy="17" r="3" fill="#a78bfa"/><path d="M17 5v4M17 25v4M5 17h4M25 17h4" stroke="#c4b5fd" stroke-width="2" stroke-linecap="round"/>', "#a78bfa"),
+  cyber:       rosterGlyph('<path d="M8 22c0-6 4-10 9-10s9 4 9 10" fill="#22d3ee" fill-opacity="0.85"/><path d="M6 22h22" stroke="#67e8f9" stroke-width="2.2" stroke-linecap="round"/><path d="M17 12v10" stroke="#0e7490" stroke-width="1.4"/>', "#22d3ee"),
+  hazards:     rosterGlyph('<path d="M17 6l11 19H6z" fill="#fb923c" fill-opacity="0.9"/><path d="M17 13v6" stroke="#431407" stroke-width="2.2" stroke-linecap="round"/><circle cx="17" cy="22" r="1.3" fill="#431407"/>', "#fb923c"),
+};
+
 const spriteCache = {};
+let spritesRequested = false;
+// Legacy WebP warrior sprites are a FALLBACK ONLY: they are requested lazily, and only when
+// WebGL is unavailable or the Three.js / ribbon-engine load actually fails. On a normal WebGL
+// load no warrior .webp is ever requested (the roster strip uses inline SVG glyphs instead).
 function ensureSpritesLoaded() {
+  spritesRequested = true;
   for (const [key, src] of Object.entries(SPRITE_FILES)) {
     if (spriteCache[key]) continue;
     const img = new Image();
@@ -724,9 +771,15 @@ export function renderAttentionArenaSection({
   nowMs = Date.now(),
   onInspectSignal = null,
 } = {}) {
-  const sprites = ensureSpritesLoaded();
   const ribbonStage = createArenaRibbonStage();
+  const sprites = arenaWebGLAvailable && ribbonStage.status !== "failed" ? spriteCache : ensureSpritesLoaded();
+  const legacySpriteFallback = () => {
+    if (ribbonStage.status !== "failed") return false;
+    if (!spritesRequested) ensureSpritesLoaded();
+    return true;
+  };
   let ribbonLastTs = 0;
+  let ribbonRevealStart = 0;
 
   let deskFilter = persistedDeskFilter;
   let autoBattle = persistedAutoBattle;
@@ -813,73 +866,10 @@ export function renderAttentionArenaSection({
     filterRow.append(b);
   }
 
-  let currentLeadSignal = null;
-  let currentLeadRenderKey = "";
-  const currentLeadTitle = el("button", {
-    type: "button",
-    class: "vi-arena-current-lead-title",
-    onClick: () => {
-      if (currentLeadSignal?.signal) onInspectSignal?.(currentLeadSignal.signal);
-    },
-  }, "Waiting for ranked updates…");
-  const currentLeadMeta = el("span", { class: "vi-arena-current-lead-meta" }, "No active contender in this view.");
-  const currentLeadSummary = el("p", { class: "vi-arena-current-lead-summary" });
-  const currentLead = el("div", {
-    class: "vi-arena-current-lead",
-    role: "group",
-    "aria-label": "Current number one ranked update",
-    "aria-live": "polite",
-  }, [
-    el("span", { class: "vi-arena-current-lead-label" }, "CURRENT #1 UPDATE"),
-    currentLeadTitle,
-    currentLeadMeta,
-    currentLeadSummary,
-  ]);
-
-  function renderCurrentLead(contender) {
-    if (!contender) {
-      if (currentLeadRenderKey === "empty") return;
-      currentLeadRenderKey = "empty";
-      currentLeadSignal = null;
-      currentLeadTitle.disabled = true;
-      currentLeadTitle.textContent = "Waiting for ranked updates…";
-      currentLeadTitle.removeAttribute("aria-label");
-      currentLeadMeta.textContent = "No active contender in this view.";
-      currentLeadSummary.textContent = "";
-      return;
-    }
-
-    const title = String(contender.title || contender.shortTitle || "Untitled update").replace(/\s+/g, " ").trim();
-    const source = String(contender.sourceLabel || contender.source || "Live source").trim();
-    const desk = String(contender.deskLabel || contender.desk || "Live").trim();
-    const power = Number.isFinite(Number(contender.effectivePower))
-      ? Math.round(Number(contender.effectivePower)) + " REL"
-      : "LIVE";
-    const summary = String(contender.summary || "").replace(/\s+/g, " ").trim();
-    const meta = [source, desk, power].filter(Boolean).join(" · ");
-    const renderKey = JSON.stringify([contender.id, title, meta, summary]);
-    if (renderKey === currentLeadRenderKey) return;
-
-    currentLeadRenderKey = renderKey;
-    currentLeadSignal = contender;
-    currentLeadTitle.disabled = false;
-    currentLeadTitle.textContent = title;
-    currentLeadTitle.setAttribute("aria-label", "Inspect current #1 update: " + title);
-    currentLeadTitle.title = "Inspect current #1 update";
-    currentLeadMeta.textContent = meta;
-    currentLeadSummary.textContent = summary;
-  }
-
-  const head = el("header", { class: "vi-arena-head" }, [
-    el("div", { class: "vi-arena-title-group" }, [
-      el("div", { class: "vi-arena-kicker" }, [
-        el("span", { class: "vi-live-dot", "aria-hidden": "true" }),
-        "TOP 10 LIVE RELEVANCY FIGHT · 2.5D SMASH PLATFORMER",
-      ]),
-      el("h2", { class: "vi-arena-title" }, "Mushroom Warrior Arena"),
-      el("p", { class: "vi-arena-sub" }, "Each of the Top 10 live updates spawns as its own Mushroom Warrior fighting for relevancy across Mycelium Battlefield. When a story falls out of the Top 10, it is launched off the platform or slain — and the rising #11 challenger drops in from above."),
-      currentLead,
-    ]),
+  // Compact toolbar: desk filters on the left, round/controls on the right. The former title,
+  // blurb and "current #1 update" spotlight above the arena were removed at the owner's request.
+  const head = el("div", { class: "vi-arena-head vi-arena-toolbar" }, [
+    filterRow,
     el("div", { class: "vi-arena-controls" }, [
       statusPill,
       btnClash,
@@ -887,7 +877,7 @@ export function renderAttentionArenaSection({
       btnReset,
     ]),
   ]);
-  section.append(head, filterRow);
+  section.append(head);
 
   // =========================================================================
   // 2.5D SMASH VIEWPORT (Top VS Bar + 10-Warrior Canvas + Following Cards + Top 10 Roster Strip)
@@ -1543,7 +1533,6 @@ export function renderAttentionArenaSection({
     const alive = getArenaRoster().sort((a, b) => b.effectivePower - a.effectivePower);
     const top10 = alive.slice(0, TOP_N);
     const currentLeader = top10[0] || null;
-    renderCurrentLead(currentLeader);
     const champId = currentLeader?.id;
     const orderKey = top10.map((c) => c.id).join(",");
     const orderChanged = orderKey !== lastHudOrderKey;
@@ -1576,7 +1565,7 @@ export function renderAttentionArenaSection({
       if (!entry) {
         const crownEl = el("span", { class: "vi-smash-crown" }, "👑");
         const imgEl = el("img", {
-          src: SPRITE_FILES[sprKey],
+          src: ROSTER_GLYPHS[sprKey] || ROSTER_GLYPHS.geopolitics,
           alt: dk.role,
           class: "vi-smash-avatar",
           width: "34",
@@ -1616,7 +1605,7 @@ export function renderAttentionArenaSection({
         entry = {
           slot, crownEl, imgEl, rankEl, lvEl, pillEl, titleEl, dmgWrapEl, dmgNumEl, hpFillEl,
           lastClass: "", lastAccent: "", lastRank: "", lastLv: "", lastPill: "", lastTitle: "",
-          lastDmgClass: "", lastDmg: -1, lastHp: -1, lastChamp: null, lastSrc: SPRITE_FILES[sprKey],
+          lastDmgClass: "", lastDmg: -1, lastHp: -1, lastChamp: null, lastSrc: ROSTER_GLYPHS[sprKey] || ROSTER_GLYPHS.geopolitics,
         };
         hudSlotEls.set(c.id, entry);
       }
@@ -1639,7 +1628,7 @@ export function renderAttentionArenaSection({
         entry.crownEl.style.display = isChamp ? "" : "none";
         entry.lastChamp = isChamp;
       }
-      const nextSrc = SPRITE_FILES[sprKey];
+      const nextSrc = legacySpriteFallback() ? SPRITE_FILES[sprKey] : (ROSTER_GLYPHS[sprKey] || ROSTER_GLYPHS.geopolitics);
       if (entry.lastSrc !== nextSrc) {
         entry.imgEl.src = nextSrc;
         entry.lastSrc = nextSrc;
@@ -2643,9 +2632,20 @@ export function renderAttentionArenaSection({
     for (const fighter of fighters.values()) sortedFighters.push(fighter);
     sortedFighters.sort(compareFightersByY);
     const ribbonReady = ribbonStage.status === "ready" && ribbonStage.records.size > 0;
+    // While the 3D stage is still loading, draw NO legacy sprites and NO blocky stand-ins: only the
+    // clean stage, platforms and subtle ground glows. Legacy WebP sprites appear only on fallback.
+    const spriteFallback = legacySpriteFallback();
+    const ribbonPending = !ribbonReady && !spriteFallback;
+    if (ribbonReady && !ribbonRevealStart) ribbonRevealStart = performance.now();
+    // Smooth fade/pop-in of the real 3D fighters once the ribbon stage is ready.
+    const revealT = ribbonReady ? (reduced ? 1 : clamp((performance.now() - ribbonRevealStart) / 380, 0, 1)) : 0;
+    const reveal = 1 - Math.pow(1 - revealT, 3);
     if (ribbonReady) {
       ribbonStage.renderAll(sortedFighters);
+      ctx.save();
+      ctx.globalAlpha = reveal;
       ctx.drawImage(ribbonStage.renderer.domElement, 0, 0, STAGE_W, STAGE_H);
+      ctx.restore();
     }
     ctx.font = "800 9px ui-monospace, SFMono-Regular, Menlo, monospace";
     ctx.textAlign = "center";
@@ -2696,6 +2696,18 @@ export function renderAttentionArenaSection({
       ctx.translate(f.x + lunge, f.y - bob);
       ctx.rotate(tilt);
 
+      if (ribbonPending) {
+        // Sleek lightweight 3D-loading pulse: a soft desk-tinted ground glow where the fighter stands.
+        const pulse = reduced ? 0.5 : 0.42 + 0.22 * Math.sin(clock * 3.2 + f.rank * 0.7);
+        const loadGlow = getGlowSprite(f.desk.glow);
+        const lr = size * 0.5;
+        ctx.save();
+        ctx.globalAlpha = pulse * 0.8;
+        ctx.drawImage(loadGlow, -lr, -size * 0.5 - lr, lr * 2, lr * 2);
+        ctx.restore();
+        ctx.restore();
+      } else {
+      if (ribbonReady && reveal < 1) ctx.globalAlpha *= reveal;
       // Pre-baked glow sprite halo (ZERO per-frame createRadialGradient!)
       if (isChamp || isDueling || isSel) {
         const haloSpr = getGlowSprite(isChamp ? "rgba(251, 191, 36, 0.36)" : f.desk.glow);
@@ -2704,7 +2716,19 @@ export function renderAttentionArenaSection({
       }
 
       const ribbonRec = ribbonReady ? ribbonStage.records.get(f.id) : null;
-      if (ribbonRec && ribbonRec.fighter === f) {
+      if (!spriteFallback) {
+        // 3D path: never draw legacy sprites or blocky stand-ins (a just-spawned fighter simply
+        // appears on the next frame once its ribbon record is synced).
+        if (ribbonRec && ribbonRec.fighter === f && f.hitFlash > 0) {
+          const flash = getGlowSprite("rgba(255, 255, 255, 0.55)");
+          ctx.save();
+          ctx.globalCompositeOperation = "lighter";
+          ctx.globalAlpha = 0.55;
+          ctx.drawImage(flash, -size * 0.42, -size * 0.95, size * 0.84, size * 0.95);
+          ctx.restore();
+        }
+        ctx.restore();
+      } else if (ribbonRec && ribbonRec.fighter === f) {
         if (f.hitFlash > 0) {
           // Local additive hit flash (never touches the shared ribbon materials).
           const flash = getGlowSprite("rgba(255, 255, 255, 0.55)");
@@ -2739,6 +2763,7 @@ export function renderAttentionArenaSection({
       }
       ctx.restore();
       }
+      }
 
       // Individual #1-#10 Rank Crest pill right at the warrior's feet (cached text width!)
       if (!f.koState) {
@@ -2760,7 +2785,7 @@ export function renderAttentionArenaSection({
       }
 
       // Floating Golden Crown above #1 Summit Leader
-      if (isChamp && !f.koState) {
+      if (isChamp && !f.koState && !ribbonPending) {
         const cy = f.y - size - 5 + Math.sin(clock * 4) * 2.8;
         ctx.save();
         ctx.translate(f.x, cy);

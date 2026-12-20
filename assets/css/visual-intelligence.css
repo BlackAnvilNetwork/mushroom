@@ -2872,3 +2872,25 @@ html[data-theme="light"] #theme:hover {
   background: rgba(240, 234, 220, 0.85);
   border-color: rgba(20, 114, 69, 0.2);
 }
+
+
+/* Arena compact toolbar (title/blurb/current-#1 spotlight removed): filters left, controls right. */
+.vi-smash-arena .vi-arena-head.vi-arena-toolbar {
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  margin: 0 0 0.6rem;
+  padding: 0;
+}
+.vi-smash-arena .vi-arena-toolbar .vi-arena-filters {
+  margin: 0;
+}
+@media (max-width: 680px) {
+  .vi-smash-arena .vi-arena-head.vi-arena-toolbar {
+    align-items: flex-start;
+    margin-bottom: 0.5rem;
+  }
+  .vi-smash-arena .vi-arena-toolbar .vi-arena-filters {
+    width: 100%;
+  }
+}
