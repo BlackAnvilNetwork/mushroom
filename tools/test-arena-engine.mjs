@@ -13,6 +13,9 @@ import {
   isStoryContender,
   isTickerOrTelemetryScrap,
   levelMetaForPower,
+  ARENA_MAX_AGE_HOURS,
+  ARENA_MAX_AGE_MS,
+  isWithinArenaMaxAge,
   rankArenaStandings,
   stepArenaRound,
 } from "../assets/js/arena-engine.js";
@@ -286,7 +289,7 @@ test("injectWave deduplicates active & eliminated, reinforces matches, rejects s
     // Scrap -> must be rejected
     { id: "scrap-1", title: "PEPE +24.8%", sourceId: "binance_ticker24", kind: "metric" },
     // Duplicate of eliminated contender -> must NOT respawn
-    { id: eliminatedId, title: eliminatedTitle, source: "Mirror", sourceId: "mirror_1", kind: "article" },
+    { id: eliminatedId, title: eliminatedTitle, source: "Mirror", sourceId: "mirror_1", kind: "article", timestamp: "2026-12-18T14:45:00.000Z" },
     // Corroborating story for an active survivor from a different publisher -> must REINFORCE
     {
       id: "corrob-1",
@@ -434,4 +437,164 @@ test("end-to-end against live seed-snapshot.json & prediction-markets.json: 0 ti
   assert.equal(champ.isChampion, true);
   assert.equal(champ.territoryPct, 100);
   assert.ok(champ.power > 120, "Live champion should surpass 120 PWR, got " + champ.power);
+});
+
+// ---------------------------------------------------------------------------
+// 8. Strict 36-Hour Maximum Age Cap
+// ---------------------------------------------------------------------------
+
+const HOUR_MS = 60 * 60 * 1000;
+const AGE_TOPICS = [
+  "Federal Reserve signals surprise rate cut after inflation cools",
+  "Magnitude earthquake strikes coastal region triggering tsunami advisory",
+  "CISA adds exploited zero-day vulnerability in VPN appliances to catalog",
+  "European regulators approve landmark cross-border digital payments rules",
+  "Major shipping alliance reroutes container vessels around strait closure",
+  "Open-source foundation releases next-generation runtime security audit",
+  "Central bank intervenes in currency markets after sharp currency slide",
+  "Solar geomagnetic storm triggers high-latitude satellite drag alert",
+  "Volcanic ash plume prompts aviation rerouting across northern corridor",
+  "Nordic grid operators report record winter hydroelectric reserve drawdown",
+  "National health agency expands vaccine rollout after outbreak warning",
+  "Semiconductor makers announce new fabrication plant investment plan",
+];
+
+function agedStory(id, ageHours, nowMs, extra = {}) {
+  const idx = Math.abs(stableHashForTest(id)) % AGE_TOPICS.length;
+  return {
+    id,
+    title: AGE_TOPICS[idx] + " (report " + id + ")",
+    source: "Reuters",
+    sourceId: "reuters_world",
+    category: ["Markets / Crypto", "World / Earth", "Tech / AI", "Geopolitics"][idx % 4],
+    kind: "article",
+    url: "https://example.com/" + id,
+    timestamp: new Date(nowMs - ageHours * HOUR_MS).toISOString(),
+    ...extra,
+  };
+}
+function stableHashForTest(str) {
+  let h = 0;
+  for (const ch of String(str)) h = (h * 31 + ch.charCodeAt(0)) | 0;
+  return h;
+}
+function ageHoursOf(c, nowMs) {
+  return (nowMs - Date.parse(c.signal?.timestamp || c.timestamp)) / HOUR_MS;
+}
+
+test("36h cap: constants are exported and posts up to exactly 36.0h old are eligible", () => {
+  assert.equal(ARENA_MAX_AGE_HOURS, 36);
+  assert.equal(ARENA_MAX_AGE_MS, 36 * HOUR_MS);
+  const signals = [1, 24, 35.9, 36.0].map((h, i) => agedStory("ok" + i, h, NOW_MS));
+  for (const s of signals) assert.equal(isWithinArenaMaxAge(s, NOW_MS), true, s.id);
+  const contenders = buildContenders(signals, { nowMs: NOW_MS, maxContenders: 14 });
+  assert.deepEqual(contenders.map((c) => c.id).sort(), ["ok0", "ok1", "ok2", "ok3"]);
+  const state = createArenaState(signals, { nowMs: NOW_MS });
+  assert.equal(state.contenders.length, 4);
+  const session = createArenaSession({ signals, nowMs: NOW_MS });
+  assert.equal(session.state.contenders.length, 4);
+});
+
+test("36h cap: posts older than 36h are strictly excluded even with huge scores", () => {
+  const fresh = [agedStory("fresh-a", 2, NOW_MS), agedStory("fresh-b", 30, NOW_MS)];
+  const stale = [36.1, 48, 72, 24 * 7].map((h, i) =>
+    agedStory("stale" + i, h, NOW_MS, {
+      rank: { score: 98, tier: "S" },
+      score: 99,
+      metrics: { zScore: 6, sources: 8, mentions: 500 },
+      pmMatch: { matches: [{ venue: "polymarket", yesProb: 0.8, correlationScore: 95 }], venuesMatched: ["polymarket", "kalshi"] },
+    }),
+  );
+  for (const s of stale) assert.equal(isWithinArenaMaxAge(s, NOW_MS), false, s.id);
+  const clusters = stale.map((s) => ({ title: s.title, count: 8 }));
+  const contenders = buildContenders([...stale, ...fresh], { nowMs: NOW_MS, clusters, maxContenders: 14 });
+  assert.deepEqual(contenders.map((c) => c.id).sort(), ["fresh-a", "fresh-b"]);
+  const state = createArenaState([...stale, ...fresh], { nowMs: NOW_MS, clusters });
+  assert.ok(state.contenders.every((c) => ageHoursOf(c, NOW_MS) <= 36));
+  assert.equal(state.contenders.length, 2);
+});
+
+test("36h cap: no fallback backfill of stale posts when the fresh pool is small or empty", () => {
+  const stale = Array.from({ length: 20 }, (_, i) => agedStory("old" + i, 40 + i * 3, NOW_MS, { rank: { score: 97 } }));
+  const one = buildContenders([...stale, agedStory("lone", 5, NOW_MS)], { nowMs: NOW_MS, maxContenders: 14 });
+  assert.deepEqual(one.map((c) => c.id), ["lone"]);
+  const none = buildContenders(stale, { nowMs: NOW_MS, maxContenders: 14 });
+  assert.equal(none.length, 0);
+  const emptyState = createArenaState(stale, { nowMs: NOW_MS });
+  assert.equal(emptyState.contenders.length, 0);
+  assert.equal(emptyState.finished, true);
+  assert.equal(stepArenaRound(emptyState), null);
+
+  // Stale posts ahead in the input must not consume the sampleLimit window either.
+  const manyStale = Array.from({ length: 600 }, (_, i) => agedStory("bulk" + i, 50, NOW_MS));
+  const tail = buildContenders([...manyStale, agedStory("tail", 3, NOW_MS)], { nowMs: NOW_MS });
+  assert.deepEqual(tail.map((c) => c.id), ["tail"]);
+});
+
+test("36h cap: missing or unparseable timestamps fail closed; aliases are honored", () => {
+  assert.equal(isWithinArenaMaxAge({ id: "x", title: "No timestamp story here" }, NOW_MS), false);
+  assert.equal(isWithinArenaMaxAge({ timestamp: "not-a-date" }, NOW_MS), false);
+  assert.equal(isWithinArenaMaxAge({ timestamp: null, publishedAt: new Date(NOW_MS - HOUR_MS).toISOString() }, NOW_MS), true);
+  assert.equal(isWithinArenaMaxAge({ published_at: new Date(NOW_MS - 50 * HOUR_MS).toISOString() }, NOW_MS), false);
+  assert.equal(isWithinArenaMaxAge({ timestamp: NOW_MS - 2 * HOUR_MS }, NOW_MS), true);
+  const noTs = { id: "nots", title: "Untimed story about a major policy announcement today", source: "AP", kind: "article" };
+  assert.equal(buildContenders([noTs, agedStory("timed", 1, NOW_MS)], { nowMs: NOW_MS }).map((c) => c.id).join(), "timed");
+});
+
+test("36h cap: wave injection never adds, reinforces from, or previews stale posts", () => {
+  const state = createArenaState(
+    [agedStory("base-a", 1, NOW_MS), agedStory("base-b", 2, NOW_MS), agedStory("base-c", 3, NOW_MS)],
+    { nowMs: NOW_MS, maxContenders: 3 },
+  );
+  stepArenaRound(state, { nowMs: NOW_MS });
+  const wave = [
+    agedStory("wave-stale", 49, NOW_MS, { rank: { score: 98 } }),
+    agedStory("wave-fresh", 1, NOW_MS),
+    { id: "wave-nots", title: "Untimed challenger story entering the live pulse feed", source: "BBC", kind: "article" },
+  ];
+  const preview = canInjectWave(state, wave, { nowMs: NOW_MS });
+  assert.equal(preview.freshCount, 1);
+  const res = injectWave(state, wave, { nowMs: NOW_MS, maxActive: 10, maxPerWave: 10 });
+  assert.deepEqual(res.added.map((c) => c.id), ["wave-fresh"]);
+  assert.ok(res.skipped.some((s) => s.id === "wave-stale" && s.reason === "stale_over_36h"));
+  assert.ok(res.skipped.some((s) => s.id === "wave-nots" && s.reason === "stale_over_36h"));
+  assert.ok(!state.contenders.some((c) => c.id === "wave-stale" || c.id === "wave-nots"));
+});
+
+test("36h cap: live refresh / re-ranking retires contenders as they age past 36h", () => {
+  const signals = [agedStory("aging", 30, NOW_MS), agedStory("young-a", 1, NOW_MS), agedStory("young-b", 2, NOW_MS)];
+  const session = createArenaSession({ signals, nowMs: NOW_MS, maxContenders: 10 });
+  assert.ok(session.state.contenders.some((c) => c.id === "aging"));
+
+  // 5h later the 30h-old post is 35h old: still allowed.
+  injectWave(session.state, signals, { nowMs: NOW_MS + 5 * HOUR_MS, maxActive: 10, maxPerWave: 10 });
+  assert.ok(session.state.contenders.some((c) => c.id === "aging"));
+
+  // 7h later it is 37h old: retired from the session entirely (bench included).
+  const later = NOW_MS + 7 * HOUR_MS;
+  injectWave(session.state, signals, { nowMs: later, maxActive: 10, maxPerWave: 10 });
+  assert.ok(!session.state.contenders.some((c) => c.id === "aging"), "37h-old post must leave the arena");
+  assert.ok(session.state.contenders.every((c) => ageHoursOf(c, later) <= 36));
+  assert.deepEqual(session.getAlive().map((c) => c.id).sort(), ["young-a", "young-b"]);
+
+  // Clash stepping also enforces the cap as time advances.
+  const st = createArenaState(signals, { nowMs: NOW_MS });
+  stepArenaRound(st, { nowMs: NOW_MS + 8 * HOUR_MS });
+  assert.ok(!st.contenders.some((c) => c.id === "aging"));
+
+  // Prebuilt contender input is capped too.
+  const pre = buildContenders(signals, { nowMs: NOW_MS });
+  const rebuilt = createArenaState(pre, { nowMs: NOW_MS + 8 * HOUR_MS });
+  assert.ok(!rebuilt.contenders.some((c) => c.id === "aging"));
+});
+
+test("36h cap: real seed snapshot yields zero arena contenders older than 36h", () => {
+  const seed = JSON.parse(fs.readFileSync(new URL("../data/seed-snapshot.json", import.meta.url), "utf8"));
+  const snapNow = Date.parse(seed.generated_at || "") || NOW_MS;
+  const contenders = buildContenders(seed.signals || [], { nowMs: snapNow, maxContenders: 28, sampleLimit: (seed.signals || []).length });
+  assert.ok(contenders.length > 0);
+  for (const c of contenders) assert.ok(ageHoursOf(c, snapNow) <= 36, "stale contender: " + c.title);
+  const state = createArenaState(seed.signals || [], { nowMs: snapNow, maxContenders: 28 });
+  injectWave(state, seed.signals || [], { nowMs: snapNow + 12 * HOUR_MS, maxActive: 28, maxPerWave: 28 });
+  for (const c of state.contenders) assert.ok(ageHoursOf(c, snapNow + 12 * HOUR_MS) <= 36, "stale after refresh: " + c.title);
 });

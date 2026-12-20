@@ -522,3 +522,22 @@
 .world-atlas svg {
   border-top: 1px solid rgba(126, 182, 255, 0.12);
 }
+
+/* ----------------------------------------------------------------------------
+   Observatory shows only the desk strip + Battle Arena (through the 3-column
+   summary row: Summit Leader / Top-5 Relevancy Leaders / Relevancy KO Ledger).
+   Everything rendered below it is hidden, not removed, so JS that references
+   those nodes keeps working. Scoped with :has() to the All Desks arena view so
+   the other desk filters and every other tab still render their content.
+   ---------------------------------------------------------------------------- */
+.view.observatory:has(> .v3-desks-wrap > .vi-arena-section) > .v3-desks-wrap > .vi-arena-section ~ *,
+.view.observatory:has(> .v3-desks-wrap > .vi-arena-section) > .v3-desks-wrap ~ * {
+  display: none !important;
+}
+body:has(#main > .view.observatory > .v3-desks-wrap > .vi-arena-section) > footer.colophon {
+  display: none;
+}
+.view.observatory:has(> .v3-desks-wrap > .vi-arena-section) {
+  padding-bottom: 0;
+  margin-bottom: 0;
+}
