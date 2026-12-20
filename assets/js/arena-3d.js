@@ -378,6 +378,9 @@ class ArenaHDRBloomPipeline {
 
 function createArenaRibbonStage() {
   const VFX_SCALE = 44; // matches average 3D ribbon fighter scale (px / 1.4m)
+  // Battle Arena plays ONLY the 3D VFX 4x faster than authored; fighters, movement,
+  // attack cadence and damage popups keep their normal timing.
+  const ARENA_VFX_TIME_SCALE = 4;
   const stage = {
     status: "loading", // loading | ready | failed | disposed
     THREE: null,
@@ -526,6 +529,7 @@ function createArenaRibbonStage() {
           vfxEnabled: true,
           groundPlaneTilt: 0.38,
           arenaMode: true,
+          vfxTimeScale: ARENA_VFX_TIME_SCALE,
           maxTotalLightIntensity: 13.5,
           maxActiveLightColumns: 1,
         });
@@ -2050,12 +2054,16 @@ export function renderAttentionArenaSection({
         // Phase A — Impact Hold inside peak of the finisher VFX;
         // Phase B launches the warrior out of the ring right before the effect dies (~78% lifetime).
         const schedule = computeFinisherRingOutSchedule(chosenMove.id);
+        // Finisher VFX now plays ARENA_VFX_TIME_SCALE x faster, so shrink the impact hold
+        // by the same factor: the warrior is still launched at ~78% of the (faster) VFX
+        // lifetime instead of hanging frozen after the effect has already faded.
+        const vfxSpeed = ribbonStage.vfx3d?.vfxTimeScale || ARENA_VFX_TIME_SCALE;
         const nearerEdgeDir = defender.x < STAGE_W * 0.5 ? -1 : 1;
         const throwDir = (defender.x < 260 || defender.x > STAGE_W - 260) ? nearerEdgeDir : dir;
         defender.koState = "finisher_hold";
         defender.koTimer = 0;
-        defender.finisherHoldDuration = schedule.holdDurationSec;
-        defender.finisherEffectDuration = schedule.effectDurationSec;
+        defender.finisherHoldDuration = schedule.holdDurationSec / vfxSpeed;
+        defender.finisherEffectDuration = schedule.effectDurationSec / vfxSpeed;
         defender.finisherMoveId = chosenMove.id;
         defender.finisherMoveName = chosenMove.name;
         defender.finisherElement = chosenMove.element || "divine";
