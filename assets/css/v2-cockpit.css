@@ -912,7 +912,7 @@ button.v2-kpi-card:hover { border-color: var(--accent); }
   inset: 0;
   z-index: 1200;
   background: var(--v2-backdrop);
-  backdrop-filter: blur(4px);
+  /* Backdrop stays sharp (no blur/fuzz) behind the side panel; tint only. */
   display: flex;
   justify-content: flex-end;
   opacity: 0;
