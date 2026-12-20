@@ -171,7 +171,7 @@ function createWebGLRenderer(width, height) {
       antialias: true,
       alpha: true,
       powerPreference: "high-performance",
-      preserveDrawingBuffer: true,
+      preserveDrawingBuffer: false,
     });
     // Strict 60 FPS cap: never exceed 1.5 DPR
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));

@@ -1121,9 +1121,17 @@ function computeZoneRadius(remaining, initialCount) {
   return Math.round((0.28 + 0.72 * ratio) * 1000) / 1000;
 }
 
-export function stepArenaRound(state) {
+export function stepArenaRound(state, opts = {}) {
   if (!state || !Array.isArray(state.contenders)) return null;
-  const alive = state.contenders.filter((c) => c.alive);
+  let alive = state.contenders.filter((c) => c.alive);
+  // Optional: restrict the duel to the warriors currently on the arena stage so a
+  // clash KO always slays a visible Top-10 fighter (bench warriors stay waiting
+  // until they are promoted into an opened slot).
+  const eligibleIds = opts && opts.eligibleIds ? new Set([...opts.eligibleIds].map(String)) : null;
+  if (eligibleIds && eligibleIds.size >= 2) {
+    const staged = alive.filter((c) => eligibleIds.has(String(c.id)));
+    if (staged.length >= 2) alive = staged;
+  }
   if (alive.length < 2) {
     state.finished = true;
     return null;
@@ -1648,8 +1656,8 @@ export function createArenaSession(opts = {}) {
     return state.contenders.find((c) => c.id === state.championId) || syncChampion(state);
   }
 
-  function stepClash() {
-    return stepArenaRound(state);
+  function stepClash(opts) {
+    return stepArenaRound(state, opts);
   }
 
   function getStandings() {
