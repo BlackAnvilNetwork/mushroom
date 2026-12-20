@@ -1,34 +1,53 @@
 /**
- * Shared PBR Material Library for the 3D Volumetric Ribbon Character Engine.
+ * Shared Organic & Storybook Fantasy PBR Material Library
+ * for the 3D Volumetric SVG-Ribbon Mushroom Adventurer Engine.
  *
- * Uses THREE.MeshStandardMaterial with physically calibrated roughness,
- * metalness, and subtle emissives so sculptural 3D ribbon layers catch key,
- * fill, and rim lighting cleanly in both Dark and Light themes.
+ * Calibrated for warm, velvety organic mushroom anatomy (soft scarlet-coral cap,
+ * creamy ivory stem, honey-warm underside gills, glossy expressive eyes, rosy
+ * peach cheeks) paired with cozy storybook adventurer gear (warm saddle leather,
+ * forest-emerald cloth, brushed antique brass, carved oak, silvery blade steel).
  */
 
 export const MATERIAL_PRESETS = {
-  // Organic mushroom anatomy
-  capPrimary: { color: 0xd94336, roughness: 0.44, metalness: 0.08, emissive: 0x3b0b08, emissiveIntensity: 0.16 },
-  capSecondary: { color: 0xb72d24, roughness: 0.48, metalness: 0.1, emissive: 0x2a0806, emissiveIntensity: 0.12 },
-  capSpot: { color: 0xf7ecd8, roughness: 0.52, metalness: 0.04, emissive: 0x3a3226, emissiveIntensity: 0.12 },
-  capGill: { color: 0xf0d6a7, roughness: 0.58, metalness: 0.05, emissive: 0x6b4b1e, emissiveIntensity: 0.22 },
-  stemSkin: { color: 0xe8dcc7, roughness: 0.56, metalness: 0.04, emissive: 0x1e1912, emissiveIntensity: 0.08 },
-  stemShade: { color: 0xcab99c, roughness: 0.62, metalness: 0.05, emissive: 0x15110c, emissiveIntensity: 0.06 },
-  darkCore: { color: 0x24312d, roughness: 0.66, metalness: 0.18, emissive: 0x0a1412, emissiveIntensity: 0.1 },
-  eyeGlow: { color: 0x5ce09e, roughness: 0.18, metalness: 0.1, emissive: 0x38d88a, emissiveIntensity: 0.95 },
-  browDark: { color: 0x1d2522, roughness: 0.55, metalness: 0.15 },
+  // Organic mushroom creature anatomy
+  capPrimary: { color: 0xe0483e, roughness: 0.54, metalness: 0.02, emissive: 0x3a0e0a, emissiveIntensity: 0.14 },
+  capSecondary: { color: 0xcf3b34, roughness: 0.58, metalness: 0.02, emissive: 0x2e0907, emissiveIntensity: 0.12 },
+  capSpot: { color: 0xfaf0de, roughness: 0.66, metalness: 0.0, emissive: 0x3a2f22, emissiveIntensity: 0.12 },
+  capGill: { color: 0xf0d6ad, roughness: 0.68, metalness: 0.0, emissive: 0x5c3c18, emissiveIntensity: 0.24 },
+  stemSkin: { color: 0xf8eedc, roughness: 0.68, metalness: 0.0, emissive: 0x33271b, emissiveIntensity: 0.12 },
+  stemSoft: { color: 0xf3e4cd, roughness: 0.72, metalness: 0.0, emissive: 0x2c2116, emissiveIntensity: 0.10 },
+  stemShade: { color: 0xe2c7a4, roughness: 0.78, metalness: 0.0, emissive: 0x1e140c, emissiveIntensity: 0.06 },
+  cheekBlush: { color: 0xf39484, roughness: 0.64, metalness: 0.0, emissive: 0x6b2218, emissiveIntensity: 0.18 },
+  eyeDark: { color: 0x1a1315, roughness: 0.08, metalness: 0.08, emissive: 0x050304, emissiveIntensity: 0.04 },
+  eyeCatchlight: { color: 0xffffff, roughness: 0.05, metalness: 0.0, emissive: 0xffffff, emissiveIntensity: 0.72 },
+  browCocoa: { color: 0x4b3328, roughness: 0.62, metalness: 0.02, emissive: 0x140b07, emissiveIntensity: 0.05 },
 
-  // Modular equipment PBR materials
-  steelPlate: { color: 0x9aa8b6, roughness: 0.28, metalness: 0.78, emissive: 0x101822, emissiveIntensity: 0.12 },
-  darkSteel: { color: 0x455361, roughness: 0.36, metalness: 0.74, emissive: 0x0b1016, emissiveIntensity: 0.1 },
-  goldTrim: { color: 0xe8b84b, roughness: 0.26, metalness: 0.84, emissive: 0x3c2908, emissiveIntensity: 0.18 },
-  energyCyan: { color: 0x38bdf8, roughness: 0.18, metalness: 0.2, emissive: 0x22a8e8, emissiveIntensity: 1.05 },
-  haloGold: { color: 0xfad46b, roughness: 0.16, metalness: 0.65, emissive: 0xf0b232, emissiveIntensity: 1.15 },
-  capeFabric: { color: 0x2c6b53, roughness: 0.76, metalness: 0.05, emissive: 0x0b2219, emissiveIntensity: 0.14 },
-  leather: { color: 0x6b472b, roughness: 0.72, metalness: 0.08, emissive: 0x170e07, emissiveIntensity: 0.06 },
-  woodStaff: { color: 0x7c5334, roughness: 0.68, metalness: 0.06, emissive: 0x1b1008, emissiveIntensity: 0.06 },
-  bladeEdge: { color: 0xdce6f0, roughness: 0.18, metalness: 0.9, emissive: 0x1e2c3a, emissiveIntensity: 0.16 },
-  packAccent: { color: 0xf97316, roughness: 0.32, metalness: 0.35, emissive: 0xb84708, emissiveIntensity: 0.45 },
+  // Storybook fantasy adventurer equipment materials
+  leatherWarm: { color: 0x8d5734, roughness: 0.68, metalness: 0.04, emissive: 0x211108, emissiveIntensity: 0.08 },
+  leatherDark: { color: 0x5d3820, roughness: 0.72, metalness: 0.05, emissive: 0x160c05, emissiveIntensity: 0.06 },
+  tunicForest: { color: 0x2f7556, roughness: 0.76, metalness: 0.03, emissive: 0x0d261b, emissiveIntensity: 0.12 },
+  capeFabric: { color: 0x26694d, roughness: 0.78, metalness: 0.02, emissive: 0x0b2419, emissiveIntensity: 0.14 },
+  canvasSage: { color: 0xc2b89a, roughness: 0.82, metalness: 0.0, emissive: 0x262218, emissiveIntensity: 0.08 },
+  brassGold: { color: 0xe6b64c, roughness: 0.28, metalness: 0.78, emissive: 0x422d08, emissiveIntensity: 0.18 },
+  goggleGlass: { color: 0x5de0e6, roughness: 0.12, metalness: 0.25, emissive: 0x28b8c8, emissiveIntensity: 0.78 },
+  woodOak: { color: 0x7b4f2e, roughness: 0.72, metalness: 0.03, emissive: 0x1c1008, emissiveIntensity: 0.07 },
+  bladeSilver: { color: 0xe3ecf5, roughness: 0.20, metalness: 0.86, emissive: 0x24303e, emissiveIntensity: 0.16 },
+  sporeGlow: { color: 0x67f2b8, roughness: 0.16, metalness: 0.1, emissive: 0x3ce69c, emissiveIntensity: 1.05 },
+  lanternAmber: { color: 0xffcf66, roughness: 0.18, metalness: 0.1, emissive: 0xf7a828, emissiveIntensity: 1.1 },
+  haloGold: { color: 0xfce078, roughness: 0.16, metalness: 0.62, emissive: 0xf2b738, emissiveIntensity: 1.12 },
+
+  // Backwards-compatible aliases
+  darkCore: { color: 0xecd8bc, roughness: 0.74, metalness: 0.0 },
+  eyeGlow: { color: 0x67f2b8, roughness: 0.16, metalness: 0.1, emissive: 0x3ce69c, emissiveIntensity: 0.95 },
+  browDark: { color: 0x4b3328, roughness: 0.62, metalness: 0.02 },
+  steelPlate: { color: 0x8d5734, roughness: 0.68, metalness: 0.04 },
+  darkSteel: { color: 0x5d3820, roughness: 0.72, metalness: 0.05 },
+  goldTrim: { color: 0xe6b64c, roughness: 0.28, metalness: 0.78, emissive: 0x422d08, emissiveIntensity: 0.18 },
+  energyCyan: { color: 0x67f2b8, roughness: 0.16, metalness: 0.1, emissive: 0x3ce69c, emissiveIntensity: 1.0 },
+  leather: { color: 0x8d5734, roughness: 0.68, metalness: 0.04 },
+  woodStaff: { color: 0x7b4f2e, roughness: 0.72, metalness: 0.03 },
+  bladeEdge: { color: 0xe3ecf5, roughness: 0.20, metalness: 0.86 },
+  packAccent: { color: 0xffcf66, roughness: 0.2, metalness: 0.1, emissive: 0xf7a828, emissiveIntensity: 0.8 },
 };
 
 /**
@@ -45,8 +64,8 @@ export function createMaterialLibrary(THREE, paletteOverrides = {}) {
     const cfg = { ...base, ...override };
     const mat = new THREE.MeshStandardMaterial({
       color: cfg.color,
-      roughness: cfg.roughness ?? 0.5,
-      metalness: cfg.metalness ?? 0.15,
+      roughness: cfg.roughness ?? 0.65,
+      metalness: cfg.metalness ?? 0.02,
       emissive: cfg.emissive ?? 0x000000,
       emissiveIntensity: cfg.emissiveIntensity ?? 0,
       side: cfg.doubleSide ? THREE.DoubleSide : THREE.FrontSide,

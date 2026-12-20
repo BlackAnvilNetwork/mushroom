@@ -332,6 +332,7 @@ function ribbonCacheKey(kind, def) {
     depthProfile: def.depthProfile || null,
     plane: def.plane || "xy",
     segments: def.segments || 20,
+    roll: def.roll || 0,
     twist: def.twist || 0,
     startAngle: def.startAngle ?? 0,
     endAngle: def.endAngle ?? Math.PI * 2,
@@ -363,6 +364,7 @@ export function buildRibbonBufferGeometry(THREE, ribbonDef) {
   const plane = ribbonDef.plane || "xy";
   const baseDepth = ribbonDef.depth || 0;
   const crossSection = ribbonDef.crossSection || "beveled";
+  const rollBase = ribbonDef.roll || 0;
   const twistTotal = ribbonDef.twist || 0;
 
   // Map 2D SVG points + depthProfile into 3D spine
@@ -435,7 +437,7 @@ export function buildRibbonBufferGeometry(THREE, ribbonDef) {
     const curv = evalParam(ribbonDef.curvature, sp.t, 0);
     const ring = buildCrossSectionRing(crossSection, w, th, curv);
 
-    const twistAngle = twistTotal * sp.t;
+    const twistAngle = rollBase + twistTotal * sp.t;
     const cosTw = Math.cos(twistAngle);
     const sinTw = Math.sin(twistAngle);
 
