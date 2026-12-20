@@ -215,7 +215,7 @@ class ArenaHDRBloomPipeline {
     const quadGeo = new THREE.PlaneGeometry(2, 2);
 
     this.brightMat = new THREE.ShaderMaterial({
-      uniforms: { tDiffuse: { value: null }, uThreshold: { value: 1.28 }, uKnee: { value: 0.30 } },
+      uniforms: { tDiffuse: { value: null }, uThreshold: { value: 2.1 }, uKnee: { value: 0.30 } },
       vertexShader: "varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }",
       fragmentShader: `
         uniform sampler2D tDiffuse;
@@ -265,7 +265,7 @@ class ArenaHDRBloomPipeline {
         tScene: { value: null },
         tBloomHalf: { value: null },
         tBloomQtr: { value: null },
-        uBloomStrength: { value: 0.36 },
+        uBloomStrength: { value: 0.13 },
         uExposure: { value: 0.94 },
         uTimeSlow: { value: 0.0 },
       },
@@ -354,7 +354,7 @@ class ArenaHDRBloomPipeline {
     this.compositeMat.uniforms.tScene.value = this.hdrRT.texture;
     this.compositeMat.uniforms.tBloomHalf.value = this.bloomHalfA.texture;
     this.compositeMat.uniforms.tBloomQtr.value = this.bloomQtrA.texture;
-    this.compositeMat.uniforms.uBloomStrength.value = opts.bloomStrength ?? 0.78;
+    this.compositeMat.uniforms.uBloomStrength.value = opts.bloomStrength ?? 0.13;
     this.compositeMat.uniforms.uTimeSlow.value = opts.timeSlow ?? 0;
     this.quadMesh.material = this.compositeMat;
     r.setRenderTarget(null);
@@ -956,7 +956,7 @@ function createArenaRibbonStage() {
     renderer.setViewport(0, 0, stage.cellW, stage.cellH);
     if (stage.bloomPipeline) {
       stage.bloomPipeline.render(scene, camera, {
-        bloomStrength: 0.36,
+        bloomStrength: 0.13,
         timeSlow: stage.vfx3d?.mood?.timeSlowTint || 0,
       });
     } else {
