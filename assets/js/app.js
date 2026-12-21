@@ -22,6 +22,7 @@ import { buildCohortContext, buildIntelligenceProfile, renderBadgeStrip } from "
 import { sanitizeSignal, sanitizeSignalUrl } from "./signal-hygiene.js";
 import { applyHashParams, renderRadioView, setRadioHostView } from "./radio-map.js";
 import { buildMarketIndex, matchMarketsForSignal, refreshPolymarketLive } from "./prediction-markets.js";
+import { enrichSignalsWithTension, fetchClobSparkline } from "./market-tension.js";
 import { closeMarketCorrelationModal, isMarketCorrelationModalOpen, mountSignalMarketStrip } from "./prediction-markets-ui.js";
 import { installMushroomAgent, renderAgentHub } from "./agent-hub.js";
 import { announceViewSwitch, beginSweep, emitEvent, endSweep, initLiveMotion, reconcileLiveNumbers, triggerRecalc, updateSweepProgress } from "./live-motion.js";
@@ -87,6 +88,7 @@ const state = {
   marketMatches: new Map(),
   marketMeta: null,
   marketTelemetryCache: null,
+  tension: null,
   radioStations: null,
   top100Ui: { query: "", sector: "all", tier: "all", sort: "mcap" },
   feedRankTier: "all",
@@ -185,6 +187,7 @@ function rebuild() {
   primeSignalRanks(state.signals, state.lastDecayRerankMs);
   state.cohortCtx = buildCohortContext(state.signals);
   state.digest = buildDigest(state.signals, [...state.health.values()], new Date().toISOString(), ADAPTERS.length);
+  refreshMarketTension();
   if (isBattleArenaVisibleOnScreen()) {
     paintChrome();
     dispatchSignalsUpdated(["live-rebuild"], "live");
@@ -253,6 +256,31 @@ function getSignalMarketMatch(signal) {
   const match = matchMarketsForSignal(signal, state.marketIndex);
   state.marketMatches.set(key, match);
   return match;
+}
+
+function refreshMarketTension() {
+  if (!state.marketIndex || !Array.isArray(state.marketIndex.markets) || !state.signals.length) return null;
+  const nowMs = Date.now();
+  const res = enrichSignalsWithTension(state.signals, state.marketIndex.markets, {
+    nowMs,
+    getMarketMatch: (sig) => getSignalMarketMatch(sig),
+  });
+  state.tension = {
+    darkMovers: res.darkMovers,
+    topTensions: res.topTensions,
+    counts: res.counts,
+    updatedAt: new Date(nowMs).toISOString(),
+  };
+  if (typeof window !== "undefined") {
+    window.__MUSHROOM_TENSION__ = {
+      darkMovers: res.darkMovers,
+      topTensions: res.topTensions,
+      counts: res.counts,
+      updatedAt: state.tension.updatedAt,
+      fetchClobSparkline,
+    };
+  }
+  return state.tension;
 }
 
 function getCachedMarketTelemetry() {
@@ -325,6 +353,7 @@ function agentRuntimeState() {
     marketMatches: state.marketMatches,
     getSignalMarketMatch,
     getMarketTelemetry: getCachedMarketTelemetry,
+    tension: state.tension,
     cryptoTop100: state.cryptoTop100,
     radioStations: state.radioStations,
     seedGeneratedAt: state.seedGeneratedAt || null,
@@ -362,6 +391,7 @@ async function boot() {
       state.marketMeta = snap.venues || null;
       state.marketMatches.clear();
       state.marketTelemetryCache = null;
+      refreshMarketTension();
       scheduleRender();
       refreshPolymarketIfDue({ force: true }).catch(() => {});
     })
@@ -576,6 +606,7 @@ async function refreshPolymarketIfDue({ force = false } = {}) {
     state.polymarketBackoff = clearBackoffState();
     state.marketMatches.clear();
     state.marketTelemetryCache = null;
+    refreshMarketTension();
     if (isBattleArenaVisibleOnScreen()) {
       paintChrome();
       dispatchSignalsUpdated(["polymarket_live"], "live");

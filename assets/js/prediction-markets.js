@@ -158,7 +158,7 @@ const UP_PRICE_RE = /\b(surg(?:e|es|ed|ing)|rall(?:y|ies|ied)|soar(?:s|ed|ing)?|
 
 function clamp(n, lo, hi) { return Math.max(lo, Math.min(hi, n)); }
 
-function extractConcepts(text) {
+export function extractConcepts(text) {
   const hits = [];
   if (!text) return hits;
   for (const c of CONCEPTS) {
@@ -169,7 +169,7 @@ function extractConcepts(text) {
   return hits;
 }
 
-function extractKeyPhrases(text) {
+export function extractKeyPhrases(text) {
   const phrases = new Set();
   const s = String(text || "");
   const multi = s.match(/\b[A-Z][A-Za-z0-9&'.-]{1,}(?:\s+[A-Z][A-Za-z0-9&'.-]{1,}){1,2}\b/g) || [];
@@ -189,13 +189,50 @@ function extractKeyPhrases(text) {
   return { phrases: Array.from(phrases), tokens: Array.from(tokenSet) };
 }
 
+function parseOptionalProb(v) {
+  if (v === null || v === undefined || v === "") return null;
+  const n = Number(v);
+  if (!Number.isFinite(n)) return null;
+  return Math.round(clamp(n, 0, 1) * 10000) / 10000;
+}
+
+function parseClobTokenId(raw) {
+  if (!raw || typeof raw !== "object") return null;
+  if (typeof raw.clobTokenId === "string" && raw.clobTokenId.trim()) {
+    return raw.clobTokenId.trim();
+  }
+  let ids = raw.clobTokenIds;
+  if (typeof ids === "string") {
+    try { ids = JSON.parse(ids); } catch { ids = null; }
+  }
+  if (Array.isArray(ids) && ids.length > 0 && ids[0] !== null && ids[0] !== undefined) {
+    const first = String(ids[0]).trim();
+    return first || null;
+  }
+  return null;
+}
+
 export function normalizeMarket(raw) {
   if (!raw || (raw.venue !== "polymarket" && raw.venue !== "kalshi")) return null;
   const yesProb = Number.isFinite(Number(raw.yesProb)) ? clamp(Number(raw.yesProb), 0, 1) : null;
   if (yesProb === null) return null;
   const noProb = Number.isFinite(Number(raw.noProb)) ? clamp(Number(raw.noProb), 0, 1) : Math.round((1 - yesProb) * 10000) / 10000;
-  const change24h = raw.change24h === null || raw.change24h === undefined || !Number.isFinite(Number(raw.change24h))
+  const change24h = raw.change24h === null || raw.change24h === undefined || raw.change24h === "" || !Number.isFinite(Number(raw.change24h))
     ? null : Math.round(Number(raw.change24h) * 10) / 10;
+  const change1h = raw.change1h !== null && raw.change1h !== undefined && raw.change1h !== "" && Number.isFinite(Number(raw.change1h))
+    ? Math.round(Number(raw.change1h) * 10) / 10
+    : (raw.oneHourPriceChange !== null && raw.oneHourPriceChange !== undefined && raw.oneHourPriceChange !== "" && Number.isFinite(Number(raw.oneHourPriceChange))
+      ? Math.round(Number(raw.oneHourPriceChange) * 1000) / 10
+      : null);
+  const bestBid = parseOptionalProb(raw.bestBid);
+  const bestAsk = parseOptionalProb(raw.bestAsk);
+  let spread = null;
+  if (raw.spread !== null && raw.spread !== undefined && raw.spread !== "" && Number.isFinite(Number(raw.spread)) && Number(raw.spread) >= 0) {
+    spread = Math.round(Number(raw.spread) * 10000) / 10000;
+  } else if (bestBid !== null && bestAsk !== null && bestAsk >= bestBid) {
+    spread = Math.round((bestAsk - bestBid) * 10000) / 10000;
+  }
+  const clobTokenId = parseClobTokenId(raw);
   return {
     venue: raw.venue,
     id: String(raw.id || raw.ticker || ""),
@@ -205,6 +242,11 @@ export function normalizeMarket(raw) {
     yesProb: Math.round(yesProb * 10000) / 10000,
     noProb: Math.round(noProb * 10000) / 10000,
     change24h,
+    change1h,
+    bestBid,
+    bestAsk,
+    spread,
+    clobTokenId,
     volume24h: Math.max(0, Number(raw.volume24h) || 0),
     totalVolume: Math.max(0, Number(raw.totalVolume) || 0),
     liquidity: Math.max(0, Number(raw.liquidity) || 0),
@@ -677,8 +719,9 @@ export async function refreshPolymarketLive(marketIndex, opts = {}) {
     if (!Array.isArray(rows)) return { updatedCount: 0 };
 
     const byKey = new Map();
-    for (const m of marketIndex.markets) {
-      if (m.venue !== "polymarket") continue;
+    for (const entry of marketIndex.markets) {
+      const m = entry && entry.market ? entry.market : entry;
+      if (!m || m.venue !== "polymarket") continue;
       if (m.id) byKey.set(String(m.id), m);
       if (m.ticker) byKey.set(String(m.ticker), m);
     }
@@ -695,11 +738,25 @@ export async function refreshPolymarketLive(marketIndex, opts = {}) {
       if (!Array.isArray(prices) || prices.length < 1) continue;
       const yp = Number(prices[0]);
       if (!Number.isFinite(yp) || yp < 0 || yp > 1) continue;
-      target.yesProb = clamp(yp, 0, 1);
-      target.noProb = clamp(1 - target.yesProb, 0, 1);
-      if (r.oneDayPriceChange !== undefined && r.oneDayPriceChange !== null && Number.isFinite(Number(r.oneDayPriceChange))) {
+      target.yesProb = Math.round(clamp(yp, 0, 1) * 10000) / 10000;
+      target.noProb = Math.round(clamp(1 - target.yesProb, 0, 1) * 10000) / 10000;
+      if (r.oneDayPriceChange !== undefined && r.oneDayPriceChange !== null && r.oneDayPriceChange !== "" && Number.isFinite(Number(r.oneDayPriceChange))) {
         target.change24h = Math.round(Number(r.oneDayPriceChange) * 1000) / 10;
       }
+      if (r.oneHourPriceChange !== undefined && r.oneHourPriceChange !== null && r.oneHourPriceChange !== "" && Number.isFinite(Number(r.oneHourPriceChange))) {
+        target.change1h = Math.round(Number(r.oneHourPriceChange) * 1000) / 10;
+      }
+      const bid = parseOptionalProb(r.bestBid);
+      const ask = parseOptionalProb(r.bestAsk);
+      if (bid !== null) target.bestBid = bid;
+      if (ask !== null) target.bestAsk = ask;
+      if (r.spread !== undefined && r.spread !== null && r.spread !== "" && Number.isFinite(Number(r.spread)) && Number(r.spread) >= 0) {
+        target.spread = Math.round(Number(r.spread) * 10000) / 10000;
+      } else if (target.bestBid !== null && target.bestAsk !== null && target.bestAsk >= target.bestBid) {
+        target.spread = Math.round((target.bestAsk - target.bestBid) * 10000) / 10000;
+      }
+      const tok = parseClobTokenId(r);
+      if (tok) target.clobTokenId = tok;
       if (Number.isFinite(Number(r.volume24hr))) target.volume24h = Math.round(Number(r.volume24hr));
       if (Number.isFinite(Number(r.liquidityNum))) target.liquidity = Math.round(Number(r.liquidityNum));
       updatedCount++;
