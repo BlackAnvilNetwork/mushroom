@@ -121,57 +121,61 @@ test("extractMarketTensionSummary returns null for empty question or missing/non
   }
 });
 
-test('default breaking tone outputs exact BREAKING + MONEY format with no link and no fluff', () => {
-  const taiwanSignal = {
-    id: "taiwan-01",
-    title: "Taiwan Rejects Trump’s Claim that Island is Part of China",
-    categoryId: "world",
-    source: "Reuters",
-    score: 0.92,
+test('default breaking tone includes canonical share link in exact 3-block BREAKING + MONEY + URL format', () => {
+  const anthropicSignal = {
+    id: "5baa7f7ceceb9999",
+    title: "Anthropic is stealing researchers' work and banning their accounts?",
+    categoryId: "tech",
+    source: "Hacker News",
+    score: 0.91,
   };
-  const taiwanMarket = {
+  const anthropicMarket = {
     venuesMatched: ["polymarket", "kalshi"],
     matches: [
       {
         venue: "polymarket",
         market: {
-          question: "Will China invade Taiwan by December 31, 2027?",
-          yesProb: 0.09,
+          question: "Will Anthropic have the best AI model at the end of December 2026?",
+          yesProb: 0.14,
         },
       },
     ],
   };
+  const canonicalUrl = `${SITE_ORIGIN}/?s=5baa7f7ceceb`;
 
-  const out = buildShareCopy(taiwanSignal, {
+  const out = buildShareCopy(anthropicSignal, {
     tone: "breaking",
-    shareUrl: `${SITE_ORIGIN}/?s=taiwan01`,
-    marketMatch: taiwanMarket,
+    shareUrl: canonicalUrl,
+    marketMatch: anthropicMarket,
   });
 
+  assert.equal(out.includeLink, true);
   assert.equal(
     out.text,
-    'BREAKING: Taiwan Rejects Trump’s Claim that Island is Part of China\n\nMONEY: "Will China invade Taiwan by December 31, 2027?" at 9% YES.',
+    `BREAKING: Anthropic is stealing researchers' work and banning their accounts?\n\nMONEY: "Will Anthropic have the best AI model at the end of December 2026?" at 14% YES.\n\n${canonicalUrl}`,
   );
-  assert.ok(!out.text.includes("http"), "Default post must not include a link");
   assert.ok(!out.text.includes("Relevancy"), "Default post must not include Relevancy fluff");
   assert.ok(!out.text.includes("Polymarket"), "Default post must not include venue clutter");
   assert.ok(!out.text.includes("PRESS vs. MONEY"), "Default post must not include PRESS vs. MONEY label");
-  assert.equal(out.xCharCount, out.text.length);
+  assert.equal(out.xCharCount, countXChars(out.text, false));
+  assert.ok(out.xCharCount <= X_MAX_CHARS);
 });
 
-test("includeLink: true appends short URL cleanly and stays within 280 X chars", () => {
+test("includeLink: false strips the canonical share URL cleanly when toggled off", () => {
   const shortUrl = `${SITE_ORIGIN}/?s=da2b1f466fd8`;
   const out = buildShareCopy(SAMPLE_SIGNAL, {
     tone: "breaking",
     shareUrl: shortUrl,
     marketMatch: SAMPLE_MARKET_MATCH,
-    includeLink: true,
+    includeLink: false,
   });
-  assert.ok(out.text.endsWith(`\n\n${shortUrl}`));
-  assert.ok(countXChars(out.text, false) <= X_MAX_CHARS);
+  assert.equal(out.includeLink, false);
+  assert.ok(!out.text.includes("http"), "Post with includeLink: false must omit link");
+  assert.equal(out.xCharCount, out.text.length);
 });
 
-test("non-market signal falls back to news on top + single DATA line (or headline only if no metric)", () => {
+test("non-market signal falls back to news on top + single DATA line (or headline only) with canonical link by default", () => {
+  const optUrl = `${SITE_ORIGIN}/?s=opt1`;
   const withMetric = buildShareCopy(
     {
       id: "opt-1",
@@ -179,16 +183,16 @@ test("non-market signal falls back to news on top + single DATA line (or headlin
       categoryId: "markets",
       metrics: { tvl_usd: 693459498, change_pct: 64.14 },
     },
-    { tone: "breaking", shareUrl: `${SITE_ORIGIN}/?s=opt1` },
+    { tone: "breaking", shareUrl: optUrl },
   );
-  assert.equal(withMetric.text, "BREAKING: Optimism Bridge\n\nDATA: TVL $693.46M (+64.1% 24h)");
-  assert.ok(!withMetric.text.includes("http"));
+  assert.equal(withMetric.text, `BREAKING: Optimism Bridge\n\nDATA: TVL $693.46M (+64.1% 24h)\n\n${optUrl}`);
 
+  const newsUrl = `${SITE_ORIGIN}/?s=news1`;
   const headlineOnly = buildShareCopy(
     { id: "news-1", title: "Central Bank Announces Emergency Liquidity Facility", categoryId: "world" },
-    { tone: "breaking", shareUrl: `${SITE_ORIGIN}/?s=news1` },
+    { tone: "breaking", shareUrl: newsUrl },
   );
-  assert.equal(headlineOnly.text, "BREAKING: Central Bank Announces Emergency Liquidity Facility");
+  assert.equal(headlineOnly.text, `BREAKING: Central Bank Announces Emergency Liquidity Facility\n\n${newsUrl}`);
 });
 
 test("buildShareCopy stays strictly within X 280-char limit across all 3 tones (with and without link)", () => {
@@ -230,11 +234,37 @@ test("data tone puts news on top and MONEY split below when marketMatch is prese
   });
   assert.ok(out.text.startsWith("Fed Chair signals extended rate pause"));
   assert.match(out.text, /MONEY: "Will the Fed cut rates before June 2027\?" — 31% YES \/ 69% NO\./);
-  assert.ok(!out.text.includes("http"));
+  assert.ok(out.text.endsWith(`\n\n${SITE_ORIGIN}/s/da2b1f466fd8.html`));
 });
 
-test("buildPlatformShareUrls omits &url= on X by default and preserves links on all other platforms", () => {
+test("buildPlatformShareUrls includes canonical link by default without duplicating &url= on X", () => {
   const shareUrl = `${SITE_ORIGIN}/s/da2b1f466fd8.html`;
+
+  // Default (includeLink = true) when text does not yet contain URL -> appends &url=
+  const defaultUrls = buildPlatformShareUrls({
+    text: "BREAKING: Major signal",
+    title: SAMPLE_SIGNAL.title,
+    summary: SAMPLE_SIGNAL.summary,
+    shareUrl,
+  });
+  assert.ok(defaultUrls.x.includes("&url="), "X intent should include &url= by default when URL is not yet in text");
+  assert.ok(defaultUrls.linkedin.startsWith("https://www.linkedin.com/sharing/share-offsite/?"));
+  assert.ok(defaultUrls.reddit.startsWith("https://www.reddit.com/submit?"));
+  assert.ok(defaultUrls.telegram.startsWith("https://t.me/share/url?"));
+  assert.ok(defaultUrls.whatsapp.startsWith("https://wa.me/?"));
+  assert.ok(defaultUrls.hackernews.startsWith("https://news.ycombinator.com/submitlink?"));
+  assert.ok(defaultUrls.email.startsWith("mailto:?"));
+
+  // Default when text ALREADY ends with canonical shareUrl -> must NOT duplicate &url=
+  const alreadyInTextUrls = buildPlatformShareUrls({
+    text: `BREAKING: Major signal\n\n${shareUrl}`,
+    title: SAMPLE_SIGNAL.title,
+    summary: SAMPLE_SIGNAL.summary,
+    shareUrl,
+  });
+  assert.ok(!alreadyInTextUrls.x.includes("&url="), "X intent must not duplicate &url= when URL is already in text");
+
+  // Explicit includeLink: false -> omits &url= on X while preserving all other platforms
   const noLinkUrls = buildPlatformShareUrls({
     text: "BREAKING: Major signal",
     title: SAMPLE_SIGNAL.title,
@@ -244,21 +274,6 @@ test("buildPlatformShareUrls omits &url= on X by default and preserves links on 
   });
   assert.ok(noLinkUrls.x.startsWith("https://x.com/intent/tweet?text="));
   assert.ok(!noLinkUrls.x.includes("&url="), "X intent must omit &url= when includeLink is false");
-  assert.ok(noLinkUrls.linkedin.startsWith("https://www.linkedin.com/sharing/share-offsite/?"));
-  assert.ok(noLinkUrls.reddit.startsWith("https://www.reddit.com/submit?"));
-  assert.ok(noLinkUrls.telegram.startsWith("https://t.me/share/url?"));
-  assert.ok(noLinkUrls.whatsapp.startsWith("https://wa.me/?"));
-  assert.ok(noLinkUrls.hackernews.startsWith("https://news.ycombinator.com/submitlink?"));
-  assert.ok(noLinkUrls.email.startsWith("mailto:?"));
-
-  const withLinkUrls = buildPlatformShareUrls({
-    text: "BREAKING: Major signal",
-    title: SAMPLE_SIGNAL.title,
-    summary: SAMPLE_SIGNAL.summary,
-    shareUrl,
-    includeLink: true,
-  });
-  assert.ok(withLinkUrls.x.includes("&url="), "X intent should include &url= when includeLink is true and URL is not yet in text");
 });
 
 test("renderStaticShareHtml outputs valid OG & X summary_large_image tags with XSS escaping", () => {

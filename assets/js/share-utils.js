@@ -423,7 +423,7 @@ export function buildShareCopy(
     shareUrl = SITE_ORIGIN,
     marketMatch = null,
     rankObj = null,
-    includeLink = false,
+    includeLink = true,
     maxChars = X_MAX_CHARS,
   } = {},
 ) {
@@ -509,7 +509,7 @@ export function buildShareCopy(
 /**
  * Build one-click share URLs for X, LinkedIn, Reddit, Telegram, WhatsApp, HN, Email.
  */
-export function buildPlatformShareUrls({ text, title, summary, shareUrl, includeLink = false }) {
+export function buildPlatformShareUrls({ text, title, summary, shareUrl, includeLink = true }) {
   const safeUrl = String(shareUrl || SITE_ORIGIN);
   const safeText = String(text || title || "Mushroom Global Intelligence");
   const safeTitle = String(title || "Mushroom Global Intelligence");
