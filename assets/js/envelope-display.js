@@ -256,16 +256,19 @@ function bodyCandidates(item) {
 
 function longestText(list) {
   let best = "";
-  for (const t of list) {
-    const a = dropEllipsis(t);
-    const b = dropEllipsis(best);
-    if (a.length > b.length) best = t;
+  // Prefer complete (non-excerpt) text over a longer-looking excerpt that carries an ID/CVSS prefix.
+  const complete = list.filter((t) => !endsTruncated(t));
+  const pool = complete.length ? complete : list;
+  for (const t of pool) {
+    if (dropEllipsis(t).length > dropEllipsis(best).length) best = t;
   }
   return best;
 }
 
 function stripPaperBoilerplate(text) {
   return cleanText(text)
+    .replace(/(^|\s)#{1,6}\s+/g, "$1")
+    .replace(/\*\*|__/g, "")
     .replace(/^arXiv:\S+\s+Announce Type:\s*\S+\s+Abstract:\s*/i, "")
     .replace(/^Abstract:\s*/i, "")
     .trim();
@@ -282,7 +285,14 @@ export function buildEnvelopeDisplay(item) {
   const subtitle = cleanText(item.subtitle || "");
   const candidates = bodyCandidates(item);
   const advisoryId = extractAdvisoryId(title, item.summary, raw.summary, subtitle, raw.soundByte, item.detail, raw.detail, item.url, raw.url);
-  const longest = longestText(candidates);
+  const advIdForBody = extractAdvisoryId(title, item.summary, raw.summary, subtitle, raw.soundByte, item.detail, raw.detail);
+  const informative = advIdForBody
+    ? candidates.filter((c) => {
+        const stripped = stripAdvisoryPrefix(c, advIdForBody);
+        return stripped && !isRedundantText(stripped, stripAdvisoryPrefix(title, advIdForBody)) ;
+      })
+    : candidates;
+  const longest = longestText(informative.length ? informative : candidates);
 
   let headline = "";
   let product = "";
@@ -314,7 +324,7 @@ export function buildEnvelopeDisplay(item) {
       headline = `${advisoryId} · ${titleRest}`;
     } else {
       let fb = clipAtBoundary(descBody || titleRest, 96) || "Security advisory";
-      for (let i = 0; i < 4 && /\b(?:of|in|the|and|for|to|with|a|an|on|by|via|allows?)$/i.test(fb); i += 1) fb = fb.replace(/\s+\S+$/, "");
+      for (let i = 0; i < 6 && /\b(?:of|in|the|and|for|to|with|a|an|on|by|via|that|which|is|are|allows?|plus)$/i.test(fb); i += 1) fb = fb.replace(/\s+\S+$/, "");
       headline = `${advisoryId} · ${fb}`;
     }
   } else {
@@ -330,6 +340,7 @@ export function buildEnvelopeDisplay(item) {
 
   // Body: the longest available description, cleaned.
   let body = stripPaperBoilerplate(longest);
+  if (advisoryId) body = stripAdvisoryPrefix(body, advisoryId) || body;
   const bodyTruncated = endsTruncated(body);
   if (bodyTruncated) body = tidyTruncatedExcerpt(body);
 
