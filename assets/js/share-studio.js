@@ -596,8 +596,8 @@ export function closeArticleSpotlight({ clearUrl = true } = {}) {
   if (clearUrl && typeof history !== "undefined" && typeof location !== "undefined") {
     try {
       const url = new URL(location.href);
-      if (url.searchParams.has("signal")) {
-        ["signal", "t", "d", "src", "s", "u"].forEach((p) => url.searchParams.delete(p));
+      if (url.searchParams.has("s") || url.searchParams.has("signal")) {
+        ["s", "signal", "t", "d", "src", "u"].forEach((p) => url.searchParams.delete(p));
         history.replaceState(null, "", url.pathname + (url.search ? url.search : "") + (url.hash.startsWith("#signal") ? "#digest" : url.hash));
       } else if (location.hash.startsWith("#signal")) {
         history.replaceState(null, "", url.pathname + url.search + "#digest");
@@ -813,9 +813,12 @@ export function handleDeepLinkIfPresent(signals = [], overrideCtx = {}) {
   if (!parsed) return false;
 
   const { signalId, fallback } = parsed;
-  const found = (signals || []).find(
-    (s) => s && (s.id === signalId || shortSignalId(s.id) === signalId.toLowerCase()),
-  );
+  const needle = signalId.toLowerCase();
+  const found = (signals || []).find((s) => {
+    if (!s || !s.id) return false;
+    const sid = String(s.id).toLowerCase();
+    return sid === needle || sid.startsWith(needle) || shortSignalId(s.id) === needle;
+  });
 
   if (found) {
     openArticleSpotlight(found, { ...overrideCtx, signals });

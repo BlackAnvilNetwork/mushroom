@@ -59,17 +59,20 @@ test("resolveShareUrl prefers static s/<short-id>.html when present in shareInde
   assert.equal(res.shortId, "da2b1f466fd8");
 });
 
-test("resolveShareUrl falls back to dynamic ?signal= with compact fallback params for live-only signals", () => {
+test("resolveShareUrl falls back to clean ultra-short ?s=<12-char> URL with zero query bloat", () => {
   const res = resolveShareUrl(SAMPLE_SIGNAL, { shareIndex: {} });
   assert.equal(res.isStaticCard, false);
-  const parsed = new URL(res.url);
-  assert.equal(parsed.searchParams.get("signal"), SAMPLE_SIGNAL.id);
-  assert.ok(parsed.searchParams.get("t")?.includes("Fed Chair"));
-  assert.equal(parsed.searchParams.get("d"), "Markets & Crypto");
-  assert.equal(parsed.searchParams.get("src"), "Reuters Macro");
+  assert.equal(res.url, `${SITE_ORIGIN}/?s=da2b1f466fd8`);
+  assert.ok(res.url.length < 65, `URL too long (${res.url.length}): ${res.url}`);
+  assert.ok(!res.url.includes("&t="), "Must not include title query bloat");
+  assert.ok(!res.url.includes("&src="), "Must not include source query bloat");
 });
 
-test("parseDeepLinkParams handles ?signal=, #signal/, and fallback metadata", () => {
+test("parseDeepLinkParams handles ?s=<12-char>, ?signal=<full>, and #signal/<id>", () => {
+  const shortQ = parseDeepLinkParams("?s=26399eb0e1db", "");
+  assert.equal(shortQ.signalId, "26399eb0e1db");
+  assert.equal(shortQ.fallback.summary, null);
+
   const q = parseDeepLinkParams("?signal=abc123&t=Breaking+News&d=Geopolitics&src=AP", "");
   assert.equal(q.signalId, "abc123");
   assert.equal(q.fallback.title, "Breaking News");
@@ -80,6 +83,35 @@ test("parseDeepLinkParams handles ?signal=, #signal/, and fallback metadata", ()
   assert.equal(h.signalId, "xyz789");
 
   assert.equal(parseDeepLinkParams("", "#digest"), null);
+});
+
+test("extractMarketTensionSummary returns null for empty question or missing/non-numeric yesProb and buildShareCopy never emits empty quotes or bogus 0% YES", () => {
+  const emptyQuestionMatch = {
+    venuesMatched: ["polymarket", "kalshi"],
+    matches: [{ venue: "polymarket", market: { question: "   ", yesProb: null } }],
+  };
+  assert.equal(extractMarketTensionSummary(SAMPLE_SIGNAL, emptyQuestionMatch), null);
+
+  const nullProbMatch = {
+    matches: [{ venue: "polymarket", market: { question: "Valid question?", yesProb: null } }],
+  };
+  assert.equal(extractMarketTensionSummary(SAMPLE_SIGNAL, nullProbMatch), null);
+
+  const stringProbMatch = {
+    matches: [{ venue: "polymarket", market: { question: "Valid question?", yesProb: "" } }],
+  };
+  assert.equal(extractMarketTensionSummary(SAMPLE_SIGNAL, stringProbMatch), null);
+
+  for (const tone of ["breaking", "authority", "data"]) {
+    const out = buildShareCopy(SAMPLE_SIGNAL, {
+      tone,
+      shareUrl: `${SITE_ORIGIN}/?s=da2b1f466fd8`,
+      marketMatch: emptyQuestionMatch,
+    });
+    assert.ok(!out.text.includes('""'), `tone ${tone} must never emit empty quotes`);
+    assert.ok(!out.text.includes("0% YES"), `tone ${tone} must never emit bogus 0% YES`);
+    assert.ok(!out.text.includes("  "), `tone ${tone} must not contain double spaces`);
+  }
 });
 
 test("buildShareCopy stays strictly within X 280-char limit across all 3 tones", () => {
@@ -144,7 +176,7 @@ test("renderStaticShareHtml outputs valid OG & X summary_large_image tags with X
   assert.match(html, /name="twitter:card" content="summary_large_image"/);
   assert.ok(html.includes(OG_IMAGE_URL));
   assert.ok(!html.includes("<script>alert("), "XSS payload must be escaped");
-  assert.match(html, /location\.replace\("\.\.\/\?signal=/);
+  assert.match(html, /location\.replace\("\.\.\/\?s=/);
 });
 
 test("selectSignalsForSharePages diversifies across desks and respects limit", () => {
@@ -173,7 +205,7 @@ test("committed data/share-index.json, s/*.html, and assets/img/og-mushroom.png 
   const pageHtml = await readFile(join(ROOT, firstRel), "utf8");
   assert.match(pageHtml, /property="og:title"/);
   assert.match(pageHtml, /name="twitter:card" content="summary_large_image"/);
-  assert.ok(pageHtml.includes(encodeURIComponent(firstId)) || pageHtml.includes(firstId));
+  assert.ok(pageHtml.includes(shortSignalId(firstId)));
 
   const ogStat = await stat(join(ROOT, "assets", "img", "og-mushroom.png"));
   assert.ok(ogStat.size > 15000, "og-mushroom.png should be a crisp rendered PNG");
