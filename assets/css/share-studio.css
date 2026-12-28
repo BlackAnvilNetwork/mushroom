@@ -335,6 +335,36 @@
   border-color: #e4b15a;
 }
 
+.msh-share-meta-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.msh-link-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 11px;
+  letter-spacing: 0.02em;
+  color: var(--muted, #9cada0);
+  cursor: pointer;
+  user-select: none;
+}
+
+.msh-link-toggle:hover {
+  color: var(--text, #e7f0e4);
+}
+
+.msh-link-checkbox {
+  accent-color: #e4b15a;
+  width: 13px;
+  height: 13px;
+  margin: 0;
+  cursor: pointer;
+}
+
 .msh-share-counter {
   font-family: "IBM Plex Mono", ui-monospace, monospace;
   font-size: 11px;

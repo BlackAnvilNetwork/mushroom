@@ -202,12 +202,14 @@ export async function openShareStudio(rawSignal, overrideCtx = {}) {
   const rel = computeRelevancy(signal, rankObj);
   const marketSummary = extractMarketTensionSummary(signal, marketMatch);
 
-  let currentTone = marketSummary ? "data" : "breaking";
+  let currentTone = "breaking";
+  let includeLink = false;
   let copyBundle = buildShareCopy(signal, {
     tone: currentTone,
     shareUrl: urlInfo.url,
     marketMatch,
     rankObj,
+    includeLink,
   });
 
   // Build canvas preview
@@ -245,12 +247,25 @@ export async function openShareStudio(rawSignal, overrideCtx = {}) {
 
   const charCounter = el("span", { class: "msh-share-counter" });
 
+  const linkCheckbox = el("input", {
+    type: "checkbox",
+    class: "msh-link-checkbox",
+    "aria-label": "Include link in X post",
+  });
+  linkCheckbox.checked = includeLink;
+
+  const includeLinkToggle = el("label", { class: "msh-link-toggle" }, [
+    linkCheckbox,
+    el("span", {}, "Include link"),
+  ]);
+
   // Dynamic platform links updated whenever composer text changes
   const platformLinks = {};
 
   function syncComposerMetrics() {
     const val = composer.value;
-    const used = countXChars(val, true);
+    const hasUrlInText = /https?:\/\/\S+/i.test(val);
+    const used = countXChars(val, includeLink && !hasUrlInText);
     const rem = X_MAX_CHARS - used;
     charCounter.textContent = `${used} / ${X_MAX_CHARS} X chars`;
     charCounter.classList.toggle("is-warn", rem <= 25 && rem >= 0);
@@ -261,11 +276,25 @@ export async function openShareStudio(rawSignal, overrideCtx = {}) {
       title: signal.title || "Mushroom Intelligence Brief",
       summary: signal.soundByte || signal.summary || "",
       shareUrl: urlInfo.url,
+      includeLink,
     });
     for (const [k, anchor] of Object.entries(platformLinks)) {
       if (anchor && urls[k]) anchor.href = urls[k];
     }
   }
+
+  linkCheckbox.addEventListener("change", () => {
+    includeLink = linkCheckbox.checked;
+    copyBundle = buildShareCopy(signal, {
+      tone: currentTone,
+      shareUrl: urlInfo.url,
+      marketMatch,
+      rankObj,
+      includeLink,
+    });
+    composer.value = copyBundle.text;
+    syncComposerMetrics();
+  });
 
   composer.addEventListener("input", syncComposerMetrics);
 
@@ -295,6 +324,7 @@ export async function openShareStudio(rawSignal, overrideCtx = {}) {
             shareUrl: urlInfo.url,
             marketMatch,
             rankObj,
+            includeLink,
           });
           composer.value = copyBundle.text;
           syncComposerMetrics();
@@ -452,8 +482,8 @@ export async function openShareStudio(rawSignal, overrideCtx = {}) {
       type: "button",
       class: "msh-btn",
       onClick: async () => {
-        await copyText(`${composer.value}\n${urlInfo.url}`);
-        showToast("Copied post text + link");
+        await copyText(composer.value);
+        showToast(includeLink ? "Copied post text + link" : "Copied post text");
       },
     },
     "Copy Post Text",
@@ -517,7 +547,7 @@ export async function openShareStudio(rawSignal, overrideCtx = {}) {
         el("section", { class: "msh-share-compose-col" }, [
           el("div", { class: "msh-share-sec-head" }, [
             el("span", {}, "POST ANGLE"),
-            charCounter,
+            el("div", { class: "msh-share-meta-controls" }, [includeLinkToggle, charCounter]),
           ]),
           el("div", { class: "msh-tone-grid", role: "group", "aria-label": "Copy tone presets" }, toneBtns),
           composer,

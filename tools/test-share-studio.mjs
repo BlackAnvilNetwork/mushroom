@@ -114,28 +114,103 @@ test("extractMarketTensionSummary returns null for empty question or missing/non
   }
 });
 
-test("buildShareCopy stays strictly within X 280-char limit across all 3 tones", () => {
+test('default breaking tone outputs exact BREAKING + MONEY format with no link and no fluff', () => {
+  const taiwanSignal = {
+    id: "taiwan-01",
+    title: "Taiwan Rejects Trump’s Claim that Island is Part of China",
+    categoryId: "world",
+    source: "Reuters",
+    score: 0.92,
+  };
+  const taiwanMarket = {
+    venuesMatched: ["polymarket", "kalshi"],
+    matches: [
+      {
+        venue: "polymarket",
+        market: {
+          question: "Will China invade Taiwan by December 31, 2027?",
+          yesProb: 0.09,
+        },
+      },
+    ],
+  };
+
+  const out = buildShareCopy(taiwanSignal, {
+    tone: "breaking",
+    shareUrl: `${SITE_ORIGIN}/?s=taiwan01`,
+    marketMatch: taiwanMarket,
+  });
+
+  assert.equal(
+    out.text,
+    'BREAKING: Taiwan Rejects Trump’s Claim that Island is Part of China\n\nMONEY: "Will China invade Taiwan by December 31, 2027?" at 9% YES.',
+  );
+  assert.ok(!out.text.includes("http"), "Default post must not include a link");
+  assert.ok(!out.text.includes("Relevancy"), "Default post must not include Relevancy fluff");
+  assert.ok(!out.text.includes("Polymarket"), "Default post must not include venue clutter");
+  assert.ok(!out.text.includes("PRESS vs. MONEY"), "Default post must not include PRESS vs. MONEY label");
+  assert.equal(out.xCharCount, out.text.length);
+});
+
+test("includeLink: true appends short URL cleanly and stays within 280 X chars", () => {
+  const shortUrl = `${SITE_ORIGIN}/?s=da2b1f466fd8`;
+  const out = buildShareCopy(SAMPLE_SIGNAL, {
+    tone: "breaking",
+    shareUrl: shortUrl,
+    marketMatch: SAMPLE_MARKET_MATCH,
+    includeLink: true,
+  });
+  assert.ok(out.text.endsWith(`\n\n${shortUrl}`));
+  assert.ok(countXChars(out.text, false) <= X_MAX_CHARS);
+});
+
+test("non-market signal falls back to news on top + single DATA line (or headline only if no metric)", () => {
+  const withMetric = buildShareCopy(
+    {
+      id: "opt-1",
+      title: "Optimism Bridge",
+      categoryId: "markets",
+      metrics: { tvl_usd: 693459498, change_pct: 64.14 },
+    },
+    { tone: "breaking", shareUrl: `${SITE_ORIGIN}/?s=opt1` },
+  );
+  assert.equal(withMetric.text, "BREAKING: Optimism Bridge\n\nDATA: TVL $693.46M (+64.1% 24h)");
+  assert.ok(!withMetric.text.includes("http"));
+
+  const headlineOnly = buildShareCopy(
+    { id: "news-1", title: "Central Bank Announces Emergency Liquidity Facility", categoryId: "world" },
+    { tone: "breaking", shareUrl: `${SITE_ORIGIN}/?s=news1` },
+  );
+  assert.equal(headlineOnly.text, "BREAKING: Central Bank Announces Emergency Liquidity Facility");
+});
+
+test("buildShareCopy stays strictly within X 280-char limit across all 3 tones (with and without link)", () => {
   const longSignal = {
     ...SAMPLE_SIGNAL,
     title:
       "Unprecedented multi-region sovereign debt repricing triggers coordinated central bank liquidity swap lines across G10 desks amid volatile energy markets and cross-border capital rotation",
   };
-  for (const tone of ["breaking", "authority", "data"]) {
-    const out = buildShareCopy(longSignal, {
-      tone,
-      shareUrl: `${SITE_ORIGIN}/s/da2b1f466fd8.html`,
-      marketMatch: SAMPLE_MARKET_MATCH,
-    });
-    assert.ok(out.text.length > 20, `tone ${tone} should produce non-empty copy`);
-    assert.ok(
-      countXChars(out.text, true) <= X_MAX_CHARS,
-      `tone ${tone} exceeded 280 X chars: ${countXChars(out.text, true)}`,
-    );
-    assert.equal(out.xRemaining >= 0, true);
+  for (const includeLink of [false, true]) {
+    for (const tone of ["breaking", "authority", "data"]) {
+      const out = buildShareCopy(longSignal, {
+        tone,
+        shareUrl: `${SITE_ORIGIN}/s/da2b1f466fd8.html`,
+        marketMatch: SAMPLE_MARKET_MATCH,
+        includeLink,
+      });
+      assert.ok(out.text.length > 20, `tone ${tone} should produce non-empty copy`);
+      assert.ok(
+        countXChars(out.text, false) <= X_MAX_CHARS,
+        `tone ${tone} (includeLink=${includeLink}) exceeded 280 X chars: ${countXChars(out.text, false)}`,
+      );
+      assert.equal(out.xRemaining >= 0, true);
+      assert.ok(!out.text.includes("Relevancy"), `tone ${tone} must not include Relevancy fluff`);
+      assert.ok(!out.text.includes("Live brief on Mushroom"), `tone ${tone} must not include Mushroom footer fluff`);
+    }
   }
 });
 
-test("data tone highlights Press-vs-Money odds when marketMatch is present", () => {
+test("data tone puts news on top and MONEY split below when marketMatch is present", () => {
   const summary = extractMarketTensionSummary(SAMPLE_SIGNAL, SAMPLE_MARKET_MATCH);
   assert.equal(summary.yesPct, 31);
   assert.equal(summary.verdict, "DIVERGENT");
@@ -146,24 +221,37 @@ test("data tone highlights Press-vs-Money odds when marketMatch is present", () 
     shareUrl: `${SITE_ORIGIN}/s/da2b1f466fd8.html`,
     marketMatch: SAMPLE_MARKET_MATCH,
   });
-  assert.match(out.text, /PRESS vs\. MONEY/i);
-  assert.match(out.text, /31% YES/);
+  assert.ok(out.text.startsWith("Fed Chair signals extended rate pause"));
+  assert.match(out.text, /MONEY: "Will the Fed cut rates before June 2027\?" — 31% YES \/ 69% NO\./);
+  assert.ok(!out.text.includes("http"));
 });
 
-test("buildPlatformShareUrls generates valid intent URLs for all platforms", () => {
-  const urls = buildPlatformShareUrls({
-    text: "Major signal on Mushroom",
+test("buildPlatformShareUrls omits &url= on X by default and preserves links on all other platforms", () => {
+  const shareUrl = `${SITE_ORIGIN}/s/da2b1f466fd8.html`;
+  const noLinkUrls = buildPlatformShareUrls({
+    text: "BREAKING: Major signal",
     title: SAMPLE_SIGNAL.title,
     summary: SAMPLE_SIGNAL.summary,
-    shareUrl: `${SITE_ORIGIN}/s/da2b1f466fd8.html`,
+    shareUrl,
+    includeLink: false,
   });
-  assert.ok(urls.x.startsWith("https://x.com/intent/tweet?"));
-  assert.ok(urls.linkedin.startsWith("https://www.linkedin.com/sharing/share-offsite/?"));
-  assert.ok(urls.reddit.startsWith("https://www.reddit.com/submit?"));
-  assert.ok(urls.telegram.startsWith("https://t.me/share/url?"));
-  assert.ok(urls.whatsapp.startsWith("https://wa.me/?"));
-  assert.ok(urls.hackernews.startsWith("https://news.ycombinator.com/submitlink?"));
-  assert.ok(urls.email.startsWith("mailto:?"));
+  assert.ok(noLinkUrls.x.startsWith("https://x.com/intent/tweet?text="));
+  assert.ok(!noLinkUrls.x.includes("&url="), "X intent must omit &url= when includeLink is false");
+  assert.ok(noLinkUrls.linkedin.startsWith("https://www.linkedin.com/sharing/share-offsite/?"));
+  assert.ok(noLinkUrls.reddit.startsWith("https://www.reddit.com/submit?"));
+  assert.ok(noLinkUrls.telegram.startsWith("https://t.me/share/url?"));
+  assert.ok(noLinkUrls.whatsapp.startsWith("https://wa.me/?"));
+  assert.ok(noLinkUrls.hackernews.startsWith("https://news.ycombinator.com/submitlink?"));
+  assert.ok(noLinkUrls.email.startsWith("mailto:?"));
+
+  const withLinkUrls = buildPlatformShareUrls({
+    text: "BREAKING: Major signal",
+    title: SAMPLE_SIGNAL.title,
+    summary: SAMPLE_SIGNAL.summary,
+    shareUrl,
+    includeLink: true,
+  });
+  assert.ok(withLinkUrls.x.includes("&url="), "X intent should include &url= when includeLink is true and URL is not yet in text");
 });
 
 test("renderStaticShareHtml outputs valid OG & X summary_large_image tags with XSS escaping", () => {
