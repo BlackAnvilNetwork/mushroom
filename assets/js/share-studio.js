@@ -1,0 +1,841 @@
+/**
+ * Mushroom Share Studio & Deep-Link Article Spotlight
+ * Authoritative, viral sharing UX for every Mushroom article & signal.
+ */
+
+import {
+  SITE_ORIGIN,
+  X_MAX_CHARS,
+  buildPlatformShareUrls,
+  buildShareCopy,
+  cleanText,
+  computeRelevancy,
+  countXChars,
+  extractLeadMetric,
+  extractMarketTensionSummary,
+  parseDeepLinkParams,
+  resolveDeskInfo,
+  resolveShareUrl,
+  shortSignalId,
+  slugify,
+} from "./share-utils.js";
+import {
+  copyShareCardImage,
+  downloadShareCard,
+  renderShareCardBlob,
+  renderShareCardCanvas,
+} from "./share-card-renderer.js";
+import { mountSignalMarketStrip } from "./prediction-markets-ui.js";
+import { emitEvent } from "./live-motion.js";
+import { fmtAge } from "./util.js";
+
+let shareIndexCache = null;
+let shareIndexPromise = null;
+let runtimeCtxGetter = null;
+let activeModal = null;
+let activeSpotlight = null;
+let lastFocusBeforeModal = null;
+let originalDocTitle = null;
+
+function el(tag, attrs = {}, children = []) {
+  const node = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (v == null || v === false) continue;
+    if (k === "class") node.className = v;
+    else if (k === "html") node.innerHTML = v;
+    else if (k.startsWith("on") && typeof v === "function") node.addEventListener(k.slice(2).toLowerCase(), v);
+    else node.setAttribute(k, String(v));
+  }
+  for (const child of Array.isArray(children) ? children : [children]) {
+    if (child == null || child === false) continue;
+    node.append(typeof child === "string" || typeof child === "number" ? document.createTextNode(String(child)) : child);
+  }
+  return node;
+}
+
+const SHARE_ICON_SVG =
+  '<svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13.5 3.5l3 3-3 3"/><path d="M16.5 6.5H10a5 5 0 00-5 5v1.5"/><path d="M16.5 12.5v3a1.5 1.5 0 01-1.5 1.5H4.5A1.5 1.5 0 013 15.5V7"/></svg>';
+
+const X_LOGO_SVG =
+  '<svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor" aria-hidden="true"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></svg>';
+
+export function setShareRuntimeContext(getter) {
+  runtimeCtxGetter = typeof getter === "function" ? getter : null;
+}
+
+export function setShareIndex(indexObj) {
+  if (indexObj && typeof indexObj === "object") {
+    shareIndexCache = indexObj.byId || indexObj;
+  }
+}
+
+export async function loadShareIndex() {
+  if (shareIndexCache) return shareIndexCache;
+  if (!shareIndexPromise) {
+    shareIndexPromise = fetch("./data/share-index.json")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        shareIndexCache = data?.byId || (data && typeof data === "object" ? data : {});
+        return shareIndexCache;
+      })
+      .catch(() => {
+        shareIndexCache = {};
+        return shareIndexCache;
+      });
+  }
+  return shareIndexPromise;
+}
+
+function getCtx(overrideCtx = {}) {
+  const base = typeof runtimeCtxGetter === "function" ? runtimeCtxGetter() || {} : {};
+  return { ...base, ...overrideCtx };
+}
+
+function getEffectiveOrigin() {
+  if (typeof location !== "undefined" && /^https?:/i.test(location.protocol)) {
+    // On production GitHub Pages or localhost dev, share canonical public origin for social links
+    if (location.hostname === "blackanvilnetwork.github.io") {
+      return SITE_ORIGIN;
+    }
+  }
+  return SITE_ORIGIN;
+}
+
+async function copyText(str) {
+  if (navigator.clipboard?.writeText) {
+    await navigator.clipboard.writeText(str);
+    return true;
+  }
+  const ta = document.createElement("textarea");
+  ta.value = str;
+  ta.style.position = "fixed";
+  ta.style.opacity = "0";
+  document.body.appendChild(ta);
+  ta.select();
+  document.execCommand("copy");
+  ta.remove();
+  return true;
+}
+
+function normalizeSignalInput(raw) {
+  if (!raw || typeof raw !== "object") return null;
+  if (raw.raw && typeof raw.raw === "object" && raw.raw.title) {
+    return { ...raw.raw, ...raw, id: raw.id || raw.raw.id };
+  }
+  return raw;
+}
+
+/**
+ * Reusable Share button for every article/signal card across Mushroom.
+ */
+export function createShareButton(signalOrGetter, { compact = false, label = "Share", className = "", title = "Share article to X & social" } = {}) {
+  const btn = el(
+    "button",
+    {
+      type: "button",
+      class: `msh-share-btn${compact ? " is-compact" : ""}${className ? " " + className : ""}`,
+      "aria-label": title,
+      title,
+      onClick: (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        const sig = typeof signalOrGetter === "function" ? signalOrGetter() : signalOrGetter;
+        if (sig) openShareStudio(sig);
+      },
+      onKeydown: (event) => {
+        if (event.key === "Enter" || event.key === " ") {
+          event.stopPropagation();
+        }
+      },
+    },
+    [
+      el("span", { class: "msh-share-ico", html: SHARE_ICON_SVG }),
+      compact ? null : el("span", { class: "msh-share-lbl" }, label),
+    ],
+  );
+  return btn;
+}
+
+export function isShareStudioOpen() {
+  return Boolean(activeModal && activeModal.isConnected);
+}
+
+export function closeShareStudio() {
+  if (!activeModal) return;
+  activeModal.classList.remove("is-open");
+  const ref = activeModal;
+  activeModal = null;
+  document.documentElement.classList.remove("msh-share-open");
+  setTimeout(() => ref.remove(), 160);
+  if (lastFocusBeforeModal && typeof lastFocusBeforeModal.focus === "function") {
+    try {
+      lastFocusBeforeModal.focus();
+    } catch {
+      /* ignore */
+    }
+  }
+  lastFocusBeforeModal = null;
+}
+
+/**
+ * Open the flagship Mushroom Share Studio modal for any signal/article.
+ */
+export async function openShareStudio(rawSignal, overrideCtx = {}) {
+  const signal = normalizeSignalInput(rawSignal);
+  if (!signal) return;
+
+  if (isShareStudioOpen()) closeShareStudio();
+  lastFocusBeforeModal = document.activeElement;
+
+  const ctx = getCtx(overrideCtx);
+  const marketMatch =
+    ctx.marketMatch ||
+    signal.pmMatch ||
+    signal.marketMatch ||
+    (typeof ctx.getMarketMatch === "function" ? ctx.getMarketMatch(signal) : null);
+  const rankObj = ctx.rankObj || signal._rank || signal.rank || null;
+
+  // Resolve shareIndex (fast if already cached, else quick await)
+  const shareIndex = shareIndexCache || (await loadShareIndex());
+  const urlInfo = resolveShareUrl(signal, { shareIndex, baseOrigin: getEffectiveOrigin() });
+  const desk = resolveDeskInfo(signal);
+  const rel = computeRelevancy(signal, rankObj);
+  const marketSummary = extractMarketTensionSummary(signal, marketMatch);
+
+  let currentTone = marketSummary ? "data" : "breaking";
+  let copyBundle = buildShareCopy(signal, {
+    tone: currentTone,
+    shareUrl: urlInfo.url,
+    marketMatch,
+    rankObj,
+  });
+
+  // Build canvas preview
+  const previewCanvas = renderShareCardCanvas(signal, { marketMatch, rankObj });
+  previewCanvas.className = "msh-share-canvas";
+  previewCanvas.setAttribute("aria-label", `1200x630 editorial share card preview for ${signal.title || "signal"}`);
+
+  // Re-render once web fonts settle so Fraunces/Outfit/IBM Plex Mono render crisply
+  if (document.fonts?.ready) {
+    document.fonts.ready.then(() => {
+      if (previewCanvas.isConnected) {
+        renderShareCardCanvas(signal, { marketMatch, rankObj, canvas: previewCanvas });
+      }
+    }).catch(() => {});
+  }
+
+  const toastEl = el("div", { class: "msh-share-toast", role: "status", "aria-live": "polite" });
+  let toastTimer = 0;
+  function showToast(msg, tone = "good") {
+    toastEl.textContent = msg;
+    toastEl.dataset.tone = tone;
+    toastEl.classList.add("is-visible");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toastEl.classList.remove("is-visible"), 3200);
+    emitEvent(msg, { tone: tone === "error" ? "warn" : "synced", durationMs: 2600 });
+  }
+
+  // Composer textarea & live X char counter
+  const composer = el("textarea", {
+    class: "msh-share-textarea",
+    rows: "4",
+    "aria-label": "Post copy for X and social platforms",
+  });
+  composer.value = copyBundle.text;
+
+  const charCounter = el("span", { class: "msh-share-counter" });
+
+  // Dynamic platform links updated whenever composer text changes
+  const platformLinks = {};
+
+  function syncComposerMetrics() {
+    const val = composer.value;
+    const used = countXChars(val, true);
+    const rem = X_MAX_CHARS - used;
+    charCounter.textContent = `${used} / ${X_MAX_CHARS} X chars`;
+    charCounter.classList.toggle("is-warn", rem <= 25 && rem >= 0);
+    charCounter.classList.toggle("is-over", rem < 0);
+
+    const urls = buildPlatformShareUrls({
+      text: val,
+      title: signal.title || "Mushroom Intelligence Brief",
+      summary: signal.soundByte || signal.summary || "",
+      shareUrl: urlInfo.url,
+    });
+    for (const [k, anchor] of Object.entries(platformLinks)) {
+      if (anchor && urls[k]) anchor.href = urls[k];
+    }
+  }
+
+  composer.addEventListener("input", syncComposerMetrics);
+
+  // Tone selector buttons
+  const TONES = [
+    { id: "breaking", label: "⚡ Breaking / Viral", hint: "High-hook alert" },
+    { id: "authority", label: "🏛 Authority / Brief", hint: "Institutional tone" },
+    { id: "data", label: "📊 Data / Contrarian", hint: marketSummary ? "Press vs. Money odds" : "Quant angle" },
+  ];
+
+  const toneBtns = TONES.map((t) =>
+    el(
+      "button",
+      {
+        type: "button",
+        class: `msh-tone-btn${t.id === currentTone ? " is-active" : ""}`,
+        "aria-pressed": t.id === currentTone ? "true" : "false",
+        onClick: () => {
+          currentTone = t.id;
+          for (const b of toneBtns) {
+            const active = b.dataset.tone === currentTone;
+            b.classList.toggle("is-active", active);
+            b.setAttribute("aria-pressed", active ? "true" : "false");
+          }
+          copyBundle = buildShareCopy(signal, {
+            tone: currentTone,
+            shareUrl: urlInfo.url,
+            marketMatch,
+            rankObj,
+          });
+          composer.value = copyBundle.text;
+          syncComposerMetrics();
+        },
+      },
+      [el("strong", {}, t.label), el("small", {}, t.hint)],
+    ),
+  );
+  toneBtns.forEach((b, i) => { b.dataset.tone = TONES[i].id; });
+
+  // Card image actions
+  const copyImgBtn = el(
+    "button",
+    {
+      type: "button",
+      class: "msh-btn msh-btn-gold",
+      onClick: async () => {
+        copyImgBtn.disabled = true;
+        try {
+          await copyShareCardImage(signal, { marketMatch, rankObj });
+          showToast("Copied 1200×630 PNG — paste straight into X, Discord, or Slack!");
+        } catch {
+          try {
+            await downloadShareCard(signal, { marketMatch, rankObj });
+            showToast("Browser blocked image clipboard — downloaded PNG instead.");
+          } catch (err) {
+            showToast(`Could not export image: ${err.message}`, "error");
+          }
+        } finally {
+          copyImgBtn.disabled = false;
+        }
+      },
+    },
+    "Copy Card Image (PNG)",
+  );
+
+  const downloadImgBtn = el(
+    "button",
+    {
+      type: "button",
+      class: "msh-btn",
+      onClick: async () => {
+        try {
+          const fname = await downloadShareCard(signal, { marketMatch, rankObj });
+          showToast(`Downloaded ${fname}`);
+        } catch (err) {
+          showToast(`Download failed: ${err.message}`, "error");
+        }
+      },
+    },
+    "Download PNG",
+  );
+
+  // Primary X CTA
+  const xCta = el(
+    "a",
+    {
+      class: "msh-btn msh-btn-x",
+      href: "#",
+      target: "_blank",
+      rel: "noopener noreferrer",
+      onClick: () => showToast("Opened X post composer"),
+    },
+    [el("span", { class: "msh-x-ico", html: X_LOGO_SVG }), el("span", {}, "Post on X")],
+  );
+  platformLinks.x = xCta;
+
+  const PLATFORMS = [
+    ["linkedin", "LinkedIn"],
+    ["reddit", "Reddit"],
+    ["telegram", "Telegram"],
+    ["whatsapp", "WhatsApp"],
+    ["hackernews", "Hacker News"],
+    ["email", "Email"],
+  ];
+
+  const platformButtons = PLATFORMS.map(([key, label]) => {
+    const a = el(
+      "a",
+      {
+        class: "msh-plat-btn",
+        href: "#",
+        target: key === "email" ? "_self" : "_blank",
+        rel: key === "email" ? null : "noopener noreferrer",
+      },
+      label,
+    );
+    platformLinks[key] = a;
+    return a;
+  });
+
+  // Native Share button (supports sharing PNG card file on mobile/modern browsers)
+  const nativeShareBtn =
+    typeof navigator !== "undefined" && typeof navigator.share === "function"
+      ? el(
+          "button",
+          {
+            type: "button",
+            class: "msh-plat-btn is-native",
+            onClick: async () => {
+              const shareData = {
+                title: signal.title || "Mushroom Intelligence Brief",
+                text: composer.value,
+                url: urlInfo.url,
+              };
+              try {
+                const blob = await renderShareCardBlob(signal, { marketMatch, rankObj });
+                const file = new File([blob], `mushroom-${slugify(signal.title, 36)}.png`, { type: "image/png" });
+                if (typeof navigator.canShare === "function" && navigator.canShare({ files: [file] })) {
+                  await navigator.share({ ...shareData, files: [file] });
+                  showToast("Shared brief + editorial card!");
+                  return;
+                }
+              } catch {
+                /* fallback to link+text share */
+              }
+              try {
+                await navigator.share(shareData);
+                showToast("Shared brief!");
+              } catch {
+                /* user dismissed */
+              }
+            },
+          },
+          "Native Share…",
+        )
+      : null;
+
+  // Canonical URL copy bar
+  const urlInput = el("input", {
+    type: "text",
+    class: "msh-url-input",
+    readonly: "readonly",
+    value: urlInfo.url,
+    "aria-label": "Canonical Mushroom share link",
+    onClick: (e) => e.target.select(),
+  });
+
+  const copyLinkBtn = el(
+    "button",
+    {
+      type: "button",
+      class: "msh-btn msh-btn-gold",
+      onClick: async () => {
+        await copyText(urlInfo.url);
+        showToast("Copied canonical Mushroom link");
+      },
+    },
+    "Copy Link",
+  );
+
+  const copyPostBtn = el(
+    "button",
+    {
+      type: "button",
+      class: "msh-btn",
+      onClick: async () => {
+        await copyText(`${composer.value}\n${urlInfo.url}`);
+        showToast("Copied post text + link");
+      },
+    },
+    "Copy Post Text",
+  );
+
+  syncComposerMetrics();
+
+  const dialog = el(
+    "div",
+    {
+      class: "msh-share-dialog",
+      role: "dialog",
+      "aria-modal": "true",
+      "aria-labelledby": "msh-share-title",
+      tabIndex: "-1",
+      onClick: (e) => e.stopPropagation(),
+    },
+    [
+      el("header", { class: "msh-share-head" }, [
+        el("div", { class: "msh-share-head-meta" }, [
+          el("span", { class: "msh-share-kicker" }, "MUSHROOM SHARE STUDIO"),
+          el("h2", { id: "msh-share-title" }, "Share Intelligence Brief"),
+        ]),
+        el("div", { class: "msh-share-head-right" }, [
+          el("span", { class: "msh-share-badge" }, `${desk.label} · REL ${rel.score}`),
+          urlInfo.isStaticCard
+            ? el("span", { class: "msh-share-badge is-rich", title: "Dedicated static Open Graph & X Card HTML page" }, "✓ Rich X Card")
+            : null,
+          el(
+            "button",
+            {
+              type: "button",
+              class: "msh-share-close",
+              "aria-label": "Close Share Studio",
+              onClick: () => closeShareStudio(),
+            },
+            "✕",
+          ),
+        ]),
+      ]),
+
+      el("div", { class: "msh-share-body" }, [
+        // Left column: 1200x630 Editorial Card Preview + Image Copy/Download
+        el("section", { class: "msh-share-preview-col" }, [
+          el("div", { class: "msh-share-sec-head" }, [
+            el("span", {}, "EDITORIAL SHARE CARD · 1200×630 PNG"),
+            el("span", { class: "msh-share-hint" }, "Paste directly into X, Discord, or Slack"),
+          ]),
+          el("div", { class: "msh-share-canvas-frame" }, [previewCanvas]),
+          el("div", { class: "msh-share-card-actions" }, [copyImgBtn, downloadImgBtn]),
+          el("div", { class: "msh-url-box" }, [
+            el("label", { class: "msh-url-label" }, [
+              el("span", {}, "CANONICAL SHARE LINK"),
+              el("small", {}, urlInfo.isStaticCard ? "Static per-article OG/X preview page" : "Live deep-link with fallback brief"),
+            ]),
+            el("div", { class: "msh-url-row" }, [urlInput, copyLinkBtn]),
+          ]),
+        ]),
+
+        // Right column: Tone Selector + Composer + X CTA + Platforms
+        el("section", { class: "msh-share-compose-col" }, [
+          el("div", { class: "msh-share-sec-head" }, [
+            el("span", {}, "POST ANGLE"),
+            charCounter,
+          ]),
+          el("div", { class: "msh-tone-grid", role: "group", "aria-label": "Copy tone presets" }, toneBtns),
+          composer,
+          el("div", { class: "msh-primary-actions" }, [xCta, copyPostBtn]),
+          el("div", { class: "msh-share-sec-head msh-plat-head" }, [
+            el("span", {}, "DISTRIBUTE EVERYWHERE"),
+          ]),
+          el("div", { class: "msh-plat-grid" }, [...platformButtons, nativeShareBtn]),
+        ]),
+      ]),
+
+      toastEl,
+    ],
+  );
+
+  const backdrop = el(
+    "div",
+    {
+      class: "msh-share-backdrop",
+      onClick: () => closeShareStudio(),
+    },
+    [dialog],
+  );
+
+  document.body.appendChild(backdrop);
+  document.documentElement.classList.add("msh-share-open");
+  activeModal = backdrop;
+  requestAnimationFrame(() => backdrop.classList.add("is-open"));
+  dialog.focus();
+}
+
+// ============================================================================
+// DEEP-LINK ARTICLE SPOTLIGHT (?signal=<id> or #signal/<id>)
+// ============================================================================
+
+function setMetaTag(attrName, attrVal, content) {
+  if (!content || typeof document === "undefined") return;
+  let tag = document.querySelector(`meta[${attrName}="${attrVal}"]`);
+  if (!tag) {
+    tag = document.createElement("meta");
+    tag.setAttribute(attrName, attrVal);
+    document.head.appendChild(tag);
+  }
+  tag.setAttribute("content", content);
+}
+
+function updateDocumentMetaForSignal(signal) {
+  if (typeof document === "undefined" || !signal) return;
+  if (originalDocTitle == null) originalDocTitle = document.title;
+  const title = `${cleanText(signal.title, 96)} — Mushroom Intelligence`;
+  const desc = cleanText(signal.soundByte || signal.summary || signal.why_it_matters || "Live global intelligence brief on Mushroom.", 200);
+  document.title = title;
+  setMetaTag("name", "description", desc);
+  setMetaTag("property", "og:title", title);
+  setMetaTag("property", "og:description", desc);
+  setMetaTag("name", "twitter:title", title);
+  setMetaTag("name", "twitter:description", desc);
+}
+
+export function isArticleSpotlightOpen() {
+  return Boolean(activeSpotlight && activeSpotlight.isConnected);
+}
+
+export function closeArticleSpotlight({ clearUrl = true } = {}) {
+  if (!activeSpotlight) return;
+  activeSpotlight.classList.remove("is-open");
+  const ref = activeSpotlight;
+  activeSpotlight = null;
+  document.documentElement.classList.remove("msh-spotlight-open");
+  setTimeout(() => ref.remove(), 180);
+
+  if (originalDocTitle) {
+    document.title = originalDocTitle;
+  }
+
+  if (clearUrl && typeof history !== "undefined" && typeof location !== "undefined") {
+    try {
+      const url = new URL(location.href);
+      if (url.searchParams.has("signal")) {
+        ["signal", "t", "d", "src", "s", "u"].forEach((p) => url.searchParams.delete(p));
+        history.replaceState(null, "", url.pathname + (url.search ? url.search : "") + (url.hash.startsWith("#signal") ? "#digest" : url.hash));
+      } else if (location.hash.startsWith("#signal")) {
+        history.replaceState(null, "", url.pathname + url.search + "#digest");
+      }
+    } catch {
+      /* ignore */
+    }
+  }
+}
+
+function findRelatedForSpotlight(signal, allSignals = []) {
+  if (!Array.isArray(allSignals) || !allSignals.length) return [];
+  const desk = resolveDeskInfo(signal).key;
+  const words = new Set(
+    String(signal.title || "")
+      .toLowerCase()
+      .replace(/[^a-z0-9\s]/g, " ")
+      .split(/\s+/)
+      .filter((w) => w.length > 3),
+  );
+  const scored = [];
+  for (const s of allSignals) {
+    if (!s || s.id === signal.id || s.title === signal.title) continue;
+    let pts = 0;
+    if (resolveDeskInfo(s).key === desk) pts += 2;
+    if (s.sourceId && s.sourceId === signal.sourceId) pts += 1;
+    const t = String(s.title || "").toLowerCase();
+    for (const w of words) {
+      if (t.includes(w)) pts += 2;
+    }
+    if (pts > 0) scored.push({ s, pts });
+  }
+  scored.sort((a, b) => b.pts - a.pts || (Number(b.s.score) || 0) - (Number(a.s.score) || 0));
+  return scored.slice(0, 4).map((x) => x.s);
+}
+
+/**
+ * Open the authoritative Shared Article Spotlight when arriving from a shared link.
+ */
+export function openArticleSpotlight(rawSignal, overrideCtx = {}) {
+  const signal = normalizeSignalInput(rawSignal);
+  if (!signal) return;
+
+  if (isArticleSpotlightOpen()) closeArticleSpotlight({ clearUrl: false });
+
+  const ctx = getCtx(overrideCtx);
+  const marketMatch =
+    ctx.marketMatch ||
+    signal.pmMatch ||
+    signal.marketMatch ||
+    (typeof ctx.getMarketMatch === "function" ? ctx.getMarketMatch(signal) : null);
+  const rankObj = ctx.rankObj || signal._rank || signal.rank || null;
+  const desk = resolveDeskInfo(signal);
+  const rel = computeRelevancy(signal, rankObj);
+  const leadMetric = extractLeadMetric(signal);
+  const related = findRelatedForSpotlight(signal, ctx.signals);
+  const shortId = shortSignalId(signal).toUpperCase();
+
+  updateDocumentMetaForSignal(signal);
+
+  const marketStrip = marketMatch?.matches?.length ? mountSignalMarketStrip(signal, marketMatch) : null;
+
+  // Key metrics grid
+  const metricPairs = [];
+  if (signal.source) metricPairs.push(["Source", signal.source]);
+  metricPairs.push(["Desk", desk.label]);
+  metricPairs.push(["Relevancy", `${rel.score}/100 (Tier ${rel.tier})`]);
+  if (signal.timestamp) metricPairs.push(["Observed", fmtAge(signal.timestamp)]);
+  if (leadMetric) metricPairs.push(["Key Reading", leadMetric]);
+  if (signal.metrics && typeof signal.metrics === "object") {
+    for (const [k, v] of Object.entries(signal.metrics)) {
+      if (metricPairs.length >= 8) break;
+      if (v == null || v === "" || typeof v === "object") continue;
+      if (["window", "alert"].includes(k)) continue;
+      metricPairs.push([k.replace(/_/g, " "), String(v)]);
+    }
+  }
+
+  const card = el(
+    "article",
+    {
+      class: "msh-spot-card",
+      role: "dialog",
+      "aria-modal": "true",
+      "aria-labelledby": "msh-spot-headline",
+      tabIndex: "-1",
+      onClick: (e) => e.stopPropagation(),
+    },
+    [
+      el("header", { class: "msh-spot-mast" }, [
+        el("div", { class: "msh-spot-brand" }, [
+          el("span", { class: "msh-spot-dot" }),
+          el("strong", {}, "MUSHROOM"),
+          el("span", { class: "msh-spot-sub" }, "SHARED INTELLIGENCE BRIEF"),
+        ]),
+        el("div", { class: "msh-spot-mast-right" }, [
+          el("span", { class: "msh-spot-id" }, `#${shortId}`),
+          el(
+            "button",
+            {
+              type: "button",
+              class: "msh-share-close",
+              "aria-label": "Enter live Mushroom Observatory",
+              onClick: () => closeArticleSpotlight(),
+            },
+            "✕",
+          ),
+        ]),
+      ]),
+
+      el("div", { class: "msh-spot-content" }, [
+        el("div", { class: "msh-spot-pills" }, [
+          el("span", { class: "msh-spot-pill is-desk", style: `border-color:${desk.color};color:${desk.color}` }, desk.label),
+          el("span", { class: "msh-spot-pill is-rel" }, `RELEVANCY ${rel.score}/100 · TIER ${rel.tier}`),
+          signal.timestamp ? el("span", { class: "msh-spot-pill" }, fmtAge(signal.timestamp)) : null,
+          signal._isFallback ? el("span", { class: "msh-spot-pill" }, "Archived link snapshot") : null,
+        ]),
+
+        el("h1", { id: "msh-spot-headline", class: "msh-spot-title" }, signal.title || "Intelligence Signal"),
+
+        (signal.soundByte || signal.summary || signal.why_it_matters)
+          ? el("p", { class: "msh-spot-summary" }, signal.soundByte || signal.summary || signal.why_it_matters)
+          : null,
+
+        marketStrip
+          ? el("section", { class: "msh-spot-market" }, [
+              el("div", { class: "msh-spot-kicker" }, "PRESS vs. MONEY · PREDICTION MARKET SIGNAL"),
+              marketStrip,
+            ])
+          : null,
+
+        el(
+          "dl",
+          { class: "msh-spot-metrics" },
+          metricPairs.map(([k, v]) =>
+            el("div", { class: "msh-spot-metric" }, [el("dt", {}, k), el("dd", {}, v)]),
+          ),
+        ),
+
+        el("div", { class: "msh-spot-actions" }, [
+          el(
+            "button",
+            {
+              type: "button",
+              class: "msh-btn msh-btn-gold",
+              onClick: () => openShareStudio(signal, ctx),
+            },
+            [el("span", { class: "msh-share-ico", html: SHARE_ICON_SVG }), el("span", {}, "Share This Brief")],
+          ),
+          signal.url
+            ? el("a", { class: "msh-btn", href: signal.url, target: "_blank", rel: "noopener noreferrer" }, "Read Original Source ↗")
+            : null,
+          el(
+            "button",
+            {
+              type: "button",
+              class: "msh-btn msh-btn-enter",
+              onClick: () => closeArticleSpotlight(),
+            },
+            "Enter Live Mushroom Observatory →",
+          ),
+        ]),
+
+        related.length
+          ? el("section", { class: "msh-spot-related" }, [
+              el("div", { class: "msh-spot-kicker" }, `RELATED IN ${desk.label.toUpperCase()}`),
+              el(
+                "div",
+                { class: "msh-spot-rel-grid" },
+                related.map((relSig) =>
+                  el(
+                    "button",
+                    {
+                      type: "button",
+                      class: "msh-spot-rel-item",
+                      onClick: () => openArticleSpotlight(relSig, ctx),
+                    },
+                    [
+                      el("strong", {}, relSig.title),
+                      el("small", {}, `${relSig.source || relSig.category || ""} · ${relSig.timestamp ? fmtAge(relSig.timestamp) : ""}`),
+                    ],
+                  ),
+                ),
+              ),
+            ])
+          : null,
+      ]),
+    ],
+  );
+
+  const overlay = el(
+    "div",
+    {
+      class: "msh-spot-backdrop",
+      onClick: () => closeArticleSpotlight(),
+    },
+    [card],
+  );
+
+  document.body.appendChild(overlay);
+  document.documentElement.classList.add("msh-spotlight-open");
+  activeSpotlight = overlay;
+  requestAnimationFrame(() => overlay.classList.add("is-open"));
+  card.focus();
+}
+
+/**
+ * Inspect current URL for ?signal=<id> or #signal/<id> and open Article Spotlight.
+ */
+export function handleDeepLinkIfPresent(signals = [], overrideCtx = {}) {
+  if (typeof location === "undefined") return false;
+  const parsed = parseDeepLinkParams(location.search, location.hash);
+  if (!parsed) return false;
+
+  const { signalId, fallback } = parsed;
+  const found = (signals || []).find(
+    (s) => s && (s.id === signalId || shortSignalId(s.id) === signalId.toLowerCase()),
+  );
+
+  if (found) {
+    openArticleSpotlight(found, { ...overrideCtx, signals });
+    return true;
+  }
+
+  // Fallback synthetic brief so expired/live-only links NEVER dead-end
+  const synthetic = {
+    id: signalId,
+    title: fallback.title || `Shared Mushroom Brief (#${shortSignalId(signalId).toUpperCase()})`,
+    summary:
+      fallback.summary ||
+      "This live intelligence signal has rotated out of the active 15-minute window. Enter the live Mushroom Observatory to explore current signals across all desks.",
+    category: fallback.category || "Global Intelligence",
+    source: fallback.source || "Mushroom Observatory",
+    url: fallback.url || null,
+    timestamp: null,
+    score: 0.78,
+    _isFallback: true,
+  };
+  openArticleSpotlight(synthetic, { ...overrideCtx, signals });
+  return true;
+}

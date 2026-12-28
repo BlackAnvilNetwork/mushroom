@@ -13,6 +13,7 @@ import { cleanGdeltTitle, isNoisyGdeltUrl } from "./gdelt-live.js";
 import { renderSparklineSvg } from "./sparklines.js";
 import { matchesTierFilter, rankSignal, renderRankBadge, renderRankingBar } from "./ranking.js";
 import { buildIntelligenceProfile, renderBadgeStrip } from "./intelligence-badges.js";
+import { createShareButton } from "./share-studio.js";
 
 export const DOMAINS = [
   {
@@ -983,6 +984,7 @@ export function renderWorldBoard(board, state, actions) {
           },
           [renderRankBadge(reading._rank), renderBadgeStrip(buildIntelligenceProfile(reading, state.cohortCtx), { maxPrimary: 1, maxSecondary: 1, onBadgeClick: actions.onBadgeFilter }), ...badges, reading.title],
         ),
+        createShareButton(reading, { compact: true, title: `Share "${reading.title}"` }),
         el("a", { href: reading.url, target: "_blank", rel: "noreferrer", "aria-label": `Open ${reading.title} source` }, "↗"),
         el("span", { class: "wb-row-val" }, `${word} · ${value}`),
         el("em", {}, reading.rankLabel || reading.source),
