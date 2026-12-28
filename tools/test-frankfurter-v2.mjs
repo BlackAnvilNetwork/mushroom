@@ -162,7 +162,7 @@ for (const file of repoSources) {
 
 // Optional live check: confirms the real v2 payloads still match the parsers.
 if (process.env.FRANKFURTER_LIVE === "1") {
-  const headers = { Origin: "https://blackanvilnetwork.github.io" };
+  const headers = { Origin: "https://newsmash.github.io" };
   const rangeRes = await fetch(frankfurterRangeUrl("2026-07-31", "2026-12-28"), { headers });
   const rangeJson = await rangeRes.json();
   check("live v2 range: 200, CORS *, array parsed into points", () => {

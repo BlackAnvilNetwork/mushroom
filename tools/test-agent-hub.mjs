@@ -43,7 +43,7 @@ test("llms.txt exists and references all core endpoints, WASM, and window.Mushro
   assert.equal(fs.existsSync(llmsPath), true, "llms.txt must exist at repo root");
   const text = fs.readFileSync(llmsPath, "utf8");
   for (const needle of [
-    "https://blackanvilnetwork.github.io/mushroom/",
+    "https://newsmash.github.io/mushroom/",
     "data/agent-manifest.json",
     "data/seed-snapshot.json",
     "data/prediction-markets.json",
@@ -63,7 +63,7 @@ test("data/agent-manifest.json is valid JSON and every referenced local file pat
   assert.equal(fs.existsSync(manifestPath), true, "data/agent-manifest.json must exist");
   const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
 
-  assert.equal(manifest.base_url, "https://blackanvilnetwork.github.io/mushroom/");
+  assert.equal(manifest.base_url, "https://newsmash.github.io/mushroom/");
   assert.ok(Array.isArray(manifest.endpoints) && manifest.endpoints.length >= 8);
   assert.ok(manifest.wasm && manifest.wasm.path && manifest.wasm.loader_path);
   assert.ok(manifest.browser_api && manifest.browser_api.global === "window.MushroomAgent");

@@ -14,7 +14,7 @@ import urllib.request
 import zipfile
 from datetime import datetime, timezone
 
-UA = "MushroomAggregator/0.1 (BlackAnvilNetwork; gdelt-window)"
+UA = "MushroomAggregator/0.1 (newsmash; gdelt-window)"
 LASTUPDATE = "https://data.gdeltproject.org/gdeltv2/lastupdate.txt"
 MASTER = "https://data.gdeltproject.org/gdeltv2/masterfilelist.txt"
 TOP_N = 80

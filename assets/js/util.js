@@ -8,7 +8,7 @@ import {
 /** Shared helpers for the static Mushroom explorer. No build step. */
 
 export const UA =
-  "MushroomAggregator/0.1 (BlackAnvilNetwork; admin@blackanvil.network)";
+  "MushroomAggregator/0.1 (newsmash; admin@newsmash.github.io)";
 
 const NODE = typeof window === "undefined";
 

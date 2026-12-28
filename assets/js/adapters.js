@@ -1108,7 +1108,7 @@ const CORE_ADAPTERS = [
     pillar: "tech",
     priority: 2,
     kind: "article",
-    url: "https://api.openalex.org/works?sort=publication_date:desc&per-page=12&mailto=mushroom@blackanvil.network",
+    url: "https://api.openalex.org/works?sort=publication_date:desc&per-page=12&mailto=mushroom@newsmash.github.io",
     async collect() {
       const json = await fetchJson(this.url);
       return (json.results || []).map((work) => ({
@@ -1133,7 +1133,7 @@ const CORE_ADAPTERS = [
     pillar: "tech",
     priority: 2,
     kind: "article",
-    url: "https://api.crossref.org/works?rows=12&sort=created&order=desc&mailto=mushroom@blackanvil.network",
+    url: "https://api.crossref.org/works?rows=12&sort=created&order=desc&mailto=mushroom@newsmash.github.io",
     async collect() {
       const json = await fetchJson(this.url);
       return (json.message?.items || []).map((work) => ({

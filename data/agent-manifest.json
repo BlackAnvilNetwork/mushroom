@@ -2,16 +2,16 @@
   "schema_version": "3.0.0",
   "name": "Mushroom Global Intelligence Terminal",
   "description": "Zero-auth static global intelligence observatory with Rust->WASM deterministic ranking, Polymarket + Kalshi contextual odds & article correlation, PR A data hygiene, 16 Universal Intelligence Badge families, Measured Top 100 crypto, and Global Radio Map.",
-  "base_url": "https://blackanvilnetwork.github.io/mushroom/",
-  "agent_hub_url": "https://blackanvilnetwork.github.io/mushroom/#agent",
-  "llms_txt": "https://blackanvilnetwork.github.io/mushroom/llms.txt",
+  "base_url": "https://newsmash.github.io/mushroom/",
+  "agent_hub_url": "https://newsmash.github.io/mushroom/#agent",
+  "llms_txt": "https://newsmash.github.io/mushroom/llms.txt",
   "auth": "none",
   "hosting": "GitHub Pages (pure static, no server, no API keys)",
   "endpoints": [
     {
       "id": "llms_txt",
       "path": "llms.txt",
-      "url": "https://blackanvilnetwork.github.io/mushroom/llms.txt",
+      "url": "https://newsmash.github.io/mushroom/llms.txt",
       "format": "text/markdown",
       "description": "Standard AI-agent discovery file summarizing endpoints, WASM ABI, and window.MushroomAgent.",
       "schema_fields": [],
@@ -21,7 +21,7 @@
     {
       "id": "agent_manifest",
       "path": "data/agent-manifest.json",
-      "url": "https://blackanvilnetwork.github.io/mushroom/data/agent-manifest.json",
+      "url": "https://newsmash.github.io/mushroom/data/agent-manifest.json",
       "format": "application/json",
       "description": "Machine-readable manifest of all Mushroom static endpoints, WASM ABI, browser API methods, and v3 capabilities.",
       "schema_fields": [
@@ -38,7 +38,7 @@
     {
       "id": "seed_snapshot",
       "path": "data/seed-snapshot.json",
-      "url": "https://blackanvilnetwork.github.io/mushroom/data/seed-snapshot.json",
+      "url": "https://newsmash.github.io/mushroom/data/seed-snapshot.json",
       "format": "application/json",
       "description": "Full multi-source signal snapshot (~5,000 signals across 6 domain desks) plus per-source feed health.",
       "schema_fields": [
@@ -61,7 +61,7 @@
     {
       "id": "prediction_markets",
       "path": "data/prediction-markets.json",
-      "url": "https://blackanvilnetwork.github.io/mushroom/data/prediction-markets.json",
+      "url": "https://newsmash.github.io/mushroom/data/prediction-markets.json",
       "format": "application/json",
       "description": "1,000 normalized high-signal prediction market contracts (top 500 Polymarket + top 500 Kalshi) for contextual article-to-market correlation.",
       "schema_fields": [
@@ -87,7 +87,7 @@
     {
       "id": "crypto_top100",
       "path": "data/crypto-top100.json",
-      "url": "https://blackanvilnetwork.github.io/mushroom/data/crypto-top100.json",
+      "url": "https://newsmash.github.io/mushroom/data/crypto-top100.json",
       "format": "application/json",
       "description": "Measured Top 100 crypto assets ranked by market cap with 24h/7d performance, volume, sector, and sparklines.",
       "schema_fields": [
@@ -111,7 +111,7 @@
     {
       "id": "publisher_families",
       "path": "data/publisher-families.json",
-      "url": "https://blackanvilnetwork.github.io/mushroom/data/publisher-families.json",
+      "url": "https://newsmash.github.io/mushroom/data/publisher-families.json",
       "format": "application/json",
       "description": "Canonical publisher-family registry used by PR A hygiene and Rust WASM cross-source deduplication.",
       "schema_fields": [
@@ -126,7 +126,7 @@
     {
       "id": "radio_stations",
       "path": "data/radio-stations.json",
-      "url": "https://blackanvilnetwork.github.io/mushroom/data/radio-stations.json",
+      "url": "https://newsmash.github.io/mushroom/data/radio-stations.json",
       "format": "application/json",
       "description": "210 verified worldwide live radio streams across 19 genres with coordinates, country, bitrate, and stream URLs.",
       "schema_fields": [
@@ -148,7 +148,7 @@
     {
       "id": "digest",
       "path": "data/digest.json",
-      "url": "https://blackanvilnetwork.github.io/mushroom/data/digest.json",
+      "url": "https://newsmash.github.io/mushroom/data/digest.json",
       "format": "application/json",
       "description": "Precomputed observatory digest with executive headline, agent briefing, movers, alerts, opportunities, and stats.",
       "schema_fields": [
@@ -169,7 +169,7 @@
     {
       "id": "current_window",
       "path": "data/windows/current.json",
-      "url": "https://blackanvilnetwork.github.io/mushroom/data/windows/current.json",
+      "url": "https://newsmash.github.io/mushroom/data/windows/current.json",
       "format": "application/json",
       "description": "Compact frozen 15-minute world slice with GDELT pulse, top alerts, movers, and agent instruction.",
       "schema_fields": [
@@ -190,7 +190,7 @@
     {
       "id": "sources_catalog",
       "path": "data/sources-catalog.json",
-      "url": "https://blackanvilnetwork.github.io/mushroom/data/sources-catalog.json",
+      "url": "https://newsmash.github.io/mushroom/data/sources-catalog.json",
       "format": "application/json",
       "description": "Registry of active public feeds, bulk datasets, and endpoint metadata.",
       "schema_fields": [
@@ -203,7 +203,7 @@
     {
       "id": "bulk_index",
       "path": "data/bulk-index.json",
-      "url": "https://blackanvilnetwork.github.io/mushroom/data/bulk-index.json",
+      "url": "https://newsmash.github.io/mushroom/data/bulk-index.json",
       "format": "application/json",
       "description": "150 public bulk corpora with record estimates and agent query hints.",
       "schema_fields": [
@@ -217,9 +217,9 @@
   "wasm": {
     "engine": "mushroom-wasm-v1",
     "path": "assets/wasm/mushroom_core.wasm",
-    "url": "https://blackanvilnetwork.github.io/mushroom/assets/wasm/mushroom_core.wasm",
+    "url": "https://newsmash.github.io/mushroom/assets/wasm/mushroom_core.wasm",
     "loader_path": "assets/js/mushroom-wasm.js",
-    "loader_url": "https://blackanvilnetwork.github.io/mushroom/assets/js/mushroom-wasm.js",
+    "loader_url": "https://newsmash.github.io/mushroom/assets/js/mushroom-wasm.js",
     "target": "wasm32-unknown-unknown",
     "raw_bytes": 213273,
     "gzip_bytes": 89181,

@@ -3,7 +3,7 @@
 import { clip, stripHtml } from "./util.js";
 import { ensureUpgradeStylesheet, initAgentsPanelEnhancer, setAgentLiveDigest } from "./agents-panel.js";
 
-const MAILTO = "mushroom@blackanvil.network";
+const MAILTO = "mushroom@newsmash.github.io";
 
 const STOP_AND_VERBS = new Set(
   (

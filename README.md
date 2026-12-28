@@ -2,7 +2,7 @@
 
 Mushroom is a pure static explorer for live public data. It opens on GitHub Pages with no build step and no GitHub Actions. The browser fetches CORS-open sources, normalizes them into one signal shape, and caches each source in IndexedDB for 15 minutes (longer when a source asks for it). A committed seed snapshot paints the first view immediately.
 
-Live site, once Pages is enabled: [https://blackanvilnetwork.github.io/mushroom/](https://blackanvilnetwork.github.io/mushroom/)
+Live site, once Pages is enabled: [https://newsmash.github.io/mushroom/](https://newsmash.github.io/mushroom/)
 
 ## Turn on GitHub Pages
 

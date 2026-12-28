@@ -596,10 +596,10 @@ export async function loadObservatoryLive() {
   const d180 = new Date(now.getTime() - 180 * 86400000).toISOString().slice(0, 10);
   const [topicsNow, topicsPrev, starlink, github] = await Promise.all([
     getJson(
-      `https://api.openalex.org/works?filter=from_publication_date:${d90}&group-by=primary_topic.id&per-page=12&mailto=mushroom@blackanvil.network`,
+      `https://api.openalex.org/works?filter=from_publication_date:${d90}&group-by=primary_topic.id&per-page=12&mailto=mushroom@newsmash.github.io`,
     ).catch(() => null),
     getJson(
-      `https://api.openalex.org/works?filter=from_publication_date:${d180},to_publication_date:${d90}&group-by=primary_topic.id&per-page=12&mailto=mushroom@blackanvil.network`,
+      `https://api.openalex.org/works?filter=from_publication_date:${d180},to_publication_date:${d90}&group-by=primary_topic.id&per-page=12&mailto=mushroom@newsmash.github.io`,
     ).catch(() => null),
     getJson("https://celestrak.org/NORAD/elements/gp.php?GROUP=starlink&FORMAT=json", 30000).catch(() => null),
     getJson("https://api.github.com/search/repositories?q=created:%3E" + d90 + "&sort=stars&order=desc&per_page=8", 12000).catch(
