@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Renders the static 1200x630 Open Graph / X card at assets/img/og-mushroom.png
-// from tools/og-card/card.html and the hand-drawn frame, crest, divider, and pills.
+// from tools/og-card/card.html and the hand-drawn frame and crest.
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, copyFileSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
