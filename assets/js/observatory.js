@@ -1,7 +1,6 @@
 /** Observatory intelligence: actual events, research, finance, knowledge, software, space. */
 
 import { attachArticles, dedupeGdeltEvents, headlineFromUrl, isNoisyGdeltUrl, normalizeArchiveEvent, readableEvent } from "./gdelt-live.js";
-import { upgradeAtlasMap } from "./atlas-map.js";
 
 const CAMEO = {
   "01": "diplomacy",
@@ -929,8 +928,16 @@ function runObservatoryEnhancements() {
       // World Map active: unmount Cards DOM completely so 0 card nodes bloat DOM or page height
       view.querySelectorAll(".dense-board").forEach((node) => node.remove());
       const atlasHost = mapWorkspace.querySelector("#world-atlas");
-      if (atlasHost && atlasHost.querySelector("svg") && atlasHost.dataset.atlasUpgraded !== "1") {
-        upgradeAtlasMap(atlasHost, latestPinMeta);
+      if (atlasHost && atlasHost.querySelector("svg") && atlasHost.dataset.atlasUpgraded !== "1" && atlasHost.dataset.atlasUpgraded !== "pending") {
+        atlasHost.dataset.atlasUpgraded = "pending";
+        import("./atlas-map.js")
+          .then(({ upgradeAtlasMap }) => {
+            if (atlasHost.isConnected && atlasHost.querySelector("svg")) upgradeAtlasMap(atlasHost, latestPinMeta);
+            else delete atlasHost.dataset.atlasUpgraded;
+          })
+          .catch(() => {
+            delete atlasHost.dataset.atlasUpgraded;
+          });
       }
     } else {
       // Cards view active

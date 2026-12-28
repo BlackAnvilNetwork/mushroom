@@ -3026,12 +3026,51 @@ html[data-theme="light"] #theme:hover {
   border-color: rgba(251, 191, 36, 0.8);
 }
 
-/* Reserve the mounted 3D arena's height in its lazy placeholder so hydration causes no layout shift (CLS). */
-.vi-arena-lazy-host { min-height: 1103px; }
-@media (max-width: 1060px) { .vi-arena-lazy-host { min-height: 1376px; } }
-@media (max-width: 980px) { .vi-arena-lazy-host { min-height: 1649px; } }
-@media (max-width: 680px) { .vi-arena-lazy-host { min-height: 1537px; } }
-@media (max-width: 600px) { .vi-arena-lazy-host { min-height: 1621px; } }
-@media (max-width: 430px) { .vi-arena-lazy-host { min-height: 1670px; } }
-@media (max-width: 400px) { .vi-arena-lazy-host { min-height: 1724px; } }
-@media (max-width: 374px) { .vi-arena-lazy-host { min-height: 1777px; } }
+/* Instant 3D arena stage: the lazy host paints the arena's twilight oil-rig backdrop from
+   frame 0 (no loading text) at the mounted arena's height, then crossfades into the live arena. */
+.v3-desks-wrap { position: relative; }
+.vi-arena-lazy-host {
+  position: relative;
+  min-height: 684px;
+  border-radius: 16px;
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  overflow: hidden;
+  background-color: #0b1120;
+  background-image:
+    radial-gradient(ellipse 34% 42% at 50% 34%, rgba(56, 189, 248, 0.22), rgba(99, 102, 241, 0.09) 45%, rgba(15, 23, 42, 0) 72%),
+    radial-gradient(ellipse 70% 22% at 30% 78%, rgba(20, 34, 58, 0.65), rgba(20, 34, 58, 0) 70%),
+    radial-gradient(ellipse 70% 22% at 72% 76%, rgba(20, 34, 58, 0.65), rgba(20, 34, 58, 0) 70%),
+    linear-gradient(180deg, #090f1d 0%, #101b30 55%, #0b1322 88%, #0a1a2a 100%);
+  background-repeat: no-repeat;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.34);
+}
+:root[data-theme="light"] .vi-arena-lazy-host {
+  border-color: rgba(88, 76, 58, 0.26);
+  background-color: #ebe4d5;
+  background-image:
+    radial-gradient(ellipse 34% 42% at 50% 34%, rgba(255, 250, 230, 0.85), rgba(245, 198, 120, 0.25) 45%, rgba(245, 198, 120, 0) 72%),
+    linear-gradient(180deg, #ede6d6 0%, #e2dac7 55%, #cfc6b0 100%);
+}
+@media (max-width: 1060px) { .vi-arena-lazy-host { min-height: 718px; } }
+@media (max-width: 980px) { .vi-arena-lazy-host { min-height: 780px; } }
+@media (max-width: 680px) { .vi-arena-lazy-host { min-height: 599px; } }
+@media (max-width: 600px) { .vi-arena-lazy-host { min-height: 633px; } }
+@media (max-width: 374px) { .vi-arena-lazy-host { min-height: 665px; } }
+.vi-arena-lazy-host.is-crossfade-cover {
+  position: absolute;
+  z-index: 4;
+  margin: 0;
+  min-height: 0;
+  pointer-events: none;
+  transition: opacity 180ms ease;
+}
+.vi-arena-lazy-host.is-crossfade-cover.is-fading-out { opacity: 0; }
+.vi-arena-section.vi-arena-crossfade {
+  opacity: 0;
+  transition: opacity 180ms ease;
+}
+.vi-arena-section.vi-arena-crossfade.is-live { opacity: 1; }
+@media (prefers-reduced-motion: reduce) {
+  .vi-arena-lazy-host.is-crossfade-cover,
+  .vi-arena-section.vi-arena-crossfade { transition: none; }
+}

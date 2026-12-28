@@ -1,12 +1,17 @@
 import { ADAPTERS } from "./adapters.js";
 import { isFresh, SignalCache } from "./cache.js";
 import { buildDigest, digestMarkdown, digestPrompt } from "./digest.js";
-import { landPaths, loadAtlas, projectPoint } from "./atlas-map.js";
 import { loadGdeltMentions, loadGdeltWindow, normalizeArchiveEvent } from "./gdelt-live.js";
 import { buildObservatory, httpUrl, loadObservatoryLive } from "./observatory.js";
 import { analyze, primaryMetric } from "./stats.js";
 import { buildBoard, loadBoardSeries, renderWorldBoard } from "./world-board.js";
-import { renderObservatoryHero } from "./observatory-hero.js";
+import {
+  disconnectObservatoryLazyObserver,
+  markObservatorySectionMounted,
+  observeObservatoryLazySections,
+  placeObservatoryLazySection,
+  renderObservatoryHero,
+} from "./observatory-hero.js";
 import { countMarketBackedSignals } from "./observatory-live-select.js";
 import { closeInspector, isInspectorOpen, openInspector, openSignalInInspector } from "./inspector-drawer.js";
 import {
@@ -581,6 +586,7 @@ async function ensureBoardSeries() {
 }
 
 function setWorldMode(mode) {
+  markObservatorySectionMounted("world");
   state.worldMode = mode;
   try {
     localStorage.setItem("mushroom.worldMode", mode);
@@ -1150,6 +1156,10 @@ function h(tag, attrs = {}, children = []) {
   return node;
 }
 
+document.addEventListener("mushroom:lazy-world-mounted", () => {
+  if (state.view === "digest" && state.worldMode === "map") mountAtlasMap();
+});
+
 function render() {
   initLiveMotion();
   paintChrome();
@@ -1172,7 +1182,10 @@ function render() {
       loadRadioMap().then(() => { if (state.view === "radio") render(); }).catch(() => {});
     }
   }
-  else root.append(renderDigest());
+  else {
+    root.append(renderDigest());
+    observeObservatoryLazySections(root);
+  }
   if (state.view === "digest" && state.worldMode === "map") mountAtlasMap();
   if (_radioMapMod) {
     _radioMapMod.setRadioHostView(state.view, () => {
@@ -1716,6 +1729,7 @@ function renderWorldStage(world) {
             class: state.worldMode === "cards" ? "chip on" : "chip",
             onClick: () => {
               state.worldMode = "cards";
+              markObservatorySectionMounted("world");
               try {
                 localStorage.setItem("mushroom.worldMode", "cards");
               } catch {
@@ -1733,6 +1747,7 @@ function renderWorldStage(world) {
             class: state.worldMode === "map" ? "chip on" : "chip",
             onClick: () => {
               state.worldMode = "map";
+              markObservatorySectionMounted("world");
               try {
                 localStorage.setItem("mushroom.worldMode", "map");
               } catch {
@@ -1852,6 +1867,9 @@ async function mountAtlasMap() {
   const height = 480;
   host.textContent = "Loading world map…";
   try {
+    // atlas-map.js is only needed once the World Map Cockpit actually mounts.
+    const { landPaths, loadAtlas, projectPoint } = await import("./atlas-map.js");
+    if (!document.querySelector("#world-atlas")) return;
     const countries = await loadAtlas();
     if (!document.querySelector("#world-atlas")) return;
     const obs = buildObservatory(state.signals, state.windowIndex, state.selectedWindow, state.observatoryLive, currentWindowPack());
@@ -1960,6 +1978,31 @@ function renderDigest() {
     }),
   );
 
+  // World Board / Cards / World Map Cockpit sit below the desks: lazy on landing.
+  const worldLabel =
+    state.worldMode === "map" ? "World Map Cockpit" : state.worldMode === "cards" ? "Cross-Domain Cards" : "World Board";
+  if (state.heroDesk === "all") {
+    // Arena view: the World Board / Map Cockpit is reached from the desk tabs,
+    // so never stack it below the arena (even after it was mounted in a tab).
+    return wrap;
+  }
+  const worldPlaceholder = placeObservatoryLazySection(
+    wrap,
+    "world",
+    worldLabel,
+    () => {
+      const frag = document.createDocumentFragment();
+      appendObservatorySurface(frag);
+      return [...frag.childNodes];
+    },
+    "msh-lazy-world",
+  );
+  // placeObservatoryLazySection already appended either the placeholder or the
+  // built surface (when mounted), so never append the surface a second time.
+  return wrap;
+}
+
+function appendObservatorySurface(wrap) {
   // Clean Observatory surface switcher
   wrap.append(
     h("div", { class: "view-head dense-head v2-mode-bar" }, [
