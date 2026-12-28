@@ -4481,6 +4481,9 @@ export function renderAttentionArenaSection({
   function triggerClash() {
     if (session.state.finished || session.getAlive().length < 2) {
       if (!recycleSlainForNewCycle()) session = getOrCreateSession(deskFilter, true);
+      // Drop any in-flight choreographed exchange: fighter ids are stable signal ids, so a
+      // leftover exchange would otherwise re-attach to the respawned fighters with the same ids.
+      choreographyDirector.clear();
       fighters.clear();
       for (const entry of cardEls.values()) entry.root.remove();
       hudSlotEls.clear();
@@ -4631,6 +4634,9 @@ export function renderAttentionArenaSection({
       session = getOrCreateSession(deskFilter, false);
       lastShownDuel = session.state.combatLog[0] || null;
       ribbonStage.clearVfx();
+      // Same as Reset: release exchanges from the previous desk so fighters that appear on
+      // both desks aren't locked/animated by a stale exchange (or fire its stale KO callback).
+      choreographyDirector.clear();
       fighters.clear();
       for (const entry of cardEls.values()) entry.root.remove();
       cardEls.clear();
