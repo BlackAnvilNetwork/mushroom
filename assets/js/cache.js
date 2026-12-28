@@ -1,3 +1,5 @@
+import { sanitizeSignal } from "./signal-hygiene.js";
+
 /** Tiered local cache (1m–24h TTLs + per-source backoff metadata). IndexedDB first, localStorage fallback. */
 
 const DB_NAME = "mushroom";
@@ -46,14 +48,28 @@ export class SignalCache {
       this.db = await openDb();
       this.mode = "indexeddb";
       const stored = await this.#idbAll();
-      for (const entry of stored) this.memory.set(entry.sourceId, entry);
+      const nowMs = Date.now();
+      for (const entry of stored) {
+        const { healed, changed } = sanitizeCachedEntry(entry, nowMs);
+        this.memory.set(healed.sourceId, healed);
+        if (changed) this.#idbPut(healed).catch(() => {});
+      }
     } catch {
       this.mode = "localstorage";
       try {
         const stored = readLs();
+        const nowMs = Date.now();
+        let lsDirty = false;
         for (const entry of Object.values(stored)) {
-          if (entry?.sourceId) this.memory.set(entry.sourceId, entry);
+          if (!entry?.sourceId) continue;
+          const { healed, changed } = sanitizeCachedEntry(entry, nowMs);
+          this.memory.set(healed.sourceId, healed);
+          if (changed) {
+            stored[healed.sourceId] = healed;
+            lsDirty = true;
+          }
         }
+        if (lsDirty) writeLs(stored);
       } catch {
         this.mode = "memory";
       }
@@ -113,4 +129,17 @@ export function isFresh(entry, now = Date.now()) {
   const ttlMinutes = Number.isFinite(rawTtl) && rawTtl > 0 ? rawTtl : 15;
   const ttl = Math.max(1, ttlMinutes) * 60 * 1000;
   return now - fetchedMs < ttl;
+}
+
+export function sanitizeCachedEntry(entry, nowMs = Date.now()) {
+  if (!entry || typeof entry !== "object" || !Array.isArray(entry.signals)) {
+    return { healed: entry, changed: false };
+  }
+  let changed = false;
+  const nextSignals = entry.signals.map((sig) => {
+    const clean = sanitizeSignal(sig, nowMs);
+    if (clean !== sig) changed = true;
+    return clean;
+  });
+  return changed ? { healed: { ...entry, signals: nextSignals }, changed: true } : { healed: entry, changed: false };
 }

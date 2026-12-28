@@ -15,6 +15,9 @@ export const MS_PER_MINUTE = 60_000;
 export const MS_PER_HOUR = 3_600_000;
 export const MS_PER_DAY = 86_400_000;
 
+/** Max clock skew (in ms) before an unallowlisted future timestamp is clamped. */
+export const MAX_FUTURE_CLOCK_SKEW_MS = 5 * MS_PER_MINUTE;
+
 /** Max horizon (in days) for an allowlisted future event countdown. */
 export const MAX_FUTURE_COUNTDOWN_DAYS = 366;
 
@@ -38,6 +41,8 @@ export const SYNTHETIC_FUTURE_BLOCKLIST = new Set([
   "ripe_atlas",
   "openalex_recent",
   "pubmed_ai",
+  "pubmed_clinical_trials",
+  "europe_pmc_ai",
   "openfda_drugs",
   "apple_podcasts_us",
   "cve_circl",
@@ -283,8 +288,68 @@ export function classifyFreshness(ts, nowMs, sourceId = "") {
  * @param {T} signal
  * @returns {T}
  */
-export function sanitizeSignal(signal) {
+/**
+ * Sanitize a signal timestamp against synthetic / ahead-of-print future dates.
+ *
+ * Contract:
+ * - Unparseable timestamps return `{ timestamp: null, wasFuture: false, rawTimestamp: ts ?? null }`.
+ * - Past or current timestamps (within `MAX_FUTURE_CLOCK_SKEW_MS`) pass through unchanged.
+ * - Allowlisted future countdowns (e.g. CISA KEV, SpaceDevs, prediction markets) pass through unchanged.
+ * - Unallowlisted or blocklisted future timestamps (e.g. PubMed 2027 cover dates, Europe PMC,
+ *   OpenAlex, RIPE Atlas 2034) are clamped to `fetchedAt` (when valid & non-future) or `nowMs`.
+ *
+ * @param {unknown} ts
+ * @param {number} [nowMs]
+ * @param {{ sourceId?: string, fetchedAt?: string | number | null, fallbackToNow?: boolean }} [opts]
+ * @returns {{ timestamp: string | null, wasFuture: boolean, rawTimestamp: string | null }}
+ */
+export function sanitizeSignalTimestamp(ts, nowMs = Date.now(), opts = {}) {
+  const effectiveNowMs =
+    typeof nowMs === "number" && Number.isFinite(nowMs) && nowMs > 1_000_000_000_000
+      ? nowMs
+      : Date.now();
+  const tsMs = parseTimestampMs(ts);
+  if (tsMs === null) {
+    return { timestamp: null, wasFuture: false, rawTimestamp: ts == null ? null : String(ts) };
+  }
+  if (tsMs <= effectiveNowMs + MAX_FUTURE_CLOCK_SKEW_MS) {
+    return {
+      timestamp: typeof ts === "string" ? ts : new Date(tsMs).toISOString(),
+      wasFuture: false,
+      rawTimestamp: null,
+    };
+  }
+  const sourceId = String(opts.sourceId || "").trim().toLowerCase();
+  if (isAllowedFutureCountdown({ sourceId, timestamp: ts }, effectiveNowMs)) {
+    return {
+      timestamp: typeof ts === "string" ? ts : new Date(tsMs).toISOString(),
+      wasFuture: false,
+      rawTimestamp: null,
+    };
+  }
+  const fetchedMs = parseTimestampMs(opts.fetchedAt);
+  if (fetchedMs !== null && fetchedMs <= effectiveNowMs + MAX_FUTURE_CLOCK_SKEW_MS) {
+    return {
+      timestamp: new Date(fetchedMs).toISOString(),
+      wasFuture: true,
+      rawTimestamp: String(ts),
+    };
+  }
+  const fallbackIso = opts.fallbackToNow === false ? null : new Date(effectiveNowMs).toISOString();
+  return {
+    timestamp: fallbackIso,
+    wasFuture: true,
+    rawTimestamp: String(ts),
+  };
+}
+
+export function sanitizeSignal(signal, nowMs) {
   if (!signal || typeof signal !== "object") return signal;
+  // Guard against Array.prototype.map passing the numeric index (0, 1, 2...) as the 2nd arg.
+  const effectiveNowMs =
+    typeof nowMs === "number" && Number.isFinite(nowMs) && nowMs > 1_000_000_000_000
+      ? nowMs
+      : Date.now();
   const cleanUrl = sanitizeSignalUrl(signal.url);
   const src = String(signal.sourceId || "").toLowerCase();
   let metrics = signal.metrics;
@@ -305,6 +370,17 @@ export function sanitizeSignal(signal) {
     if (changed) metrics = next;
   }
 
-  if (cleanUrl === signal.url && metrics === signal.metrics) return signal;
-  return { ...signal, url: cleanUrl, metrics };
+  const tsCheck = sanitizeSignalTimestamp(signal.timestamp, effectiveNowMs, {
+    sourceId: src,
+    fetchedAt: signal.fetchedAt || signal.fetched_at || null,
+  });
+
+  if (cleanUrl === signal.url && metrics === signal.metrics && !tsCheck.wasFuture) return signal;
+  const out = { ...signal, url: cleanUrl, metrics };
+  if (tsCheck.wasFuture && tsCheck.timestamp) {
+    out.timestamp = tsCheck.timestamp;
+    if (!out.rawTimestamp && tsCheck.rawTimestamp) out.rawTimestamp = tsCheck.rawTimestamp;
+    out.timestampClamped = true;
+  }
+  return out;
 }

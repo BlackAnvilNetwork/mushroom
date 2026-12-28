@@ -220,8 +220,12 @@ function isBattleArenaVisibleOnScreen() {
 function rebuild() {
   const merged = [];
   for (const list of state.bySource.values()) merged.push(...list);
-  state.signals = applyClusterBoost(dedupeSignals(merged)).map(sanitizeSignal);
-  state.lastDecayRerankMs = Date.now();
+  const rebuildNowMs = Date.now();
+  state.signals = applyClusterBoost(
+    dedupeSignals(merged).map((sig) => sanitizeSignal(sig, rebuildNowMs)),
+    rebuildNowMs,
+  );
+  state.lastDecayRerankMs = rebuildNowMs;
   primeSignalRanks(state.signals, state.lastDecayRerankMs);
   state.cohortCtx = buildCohortContext(state.signals);
   state.digest = buildDigest(state.signals, [...state.health.values()], new Date().toISOString(), ADAPTERS.length);
@@ -519,12 +523,16 @@ async function boot() {
   ensureBoardSeries();
   state.cacheMode = await cache.open();
   let cacheHits = 0;
+  const hydrateNowMs = Date.now();
   for (const entry of cache.entries()) {
     const seedRow = state.health.get(entry.sourceId);
     const cacheTime = safeTimeMs(entry.fetchedAt);
     const seedTime = safeTimeMs(seedRow?.fetchedAt);
     if (entry.signals?.length && cacheTime >= seedTime) {
-      state.bySource.set(entry.sourceId, entry.signals);
+      state.bySource.set(
+        entry.sourceId,
+        entry.signals.map((sig) => sanitizeSignal(sig, hydrateNowMs)),
+      );
       setHealth(entry);
       cacheHits += 1;
     }
@@ -1064,7 +1072,7 @@ function visibleSignals({ pillar = state.pillar } = {}) {
   }
   if (terms.length) rows = rows.filter((signal) => terms.every((term) => haystack(signal).includes(term)));
   rows = rows.slice();
-  if (state.sort === "time") rows.sort((a, b) => safeTimeMs(b.timestamp) - safeTimeMs(a.timestamp));
+  if (state.sort === "time") rows.sort((a, b) => safeSortTimeMs(b.timestamp) - safeSortTimeMs(a.timestamp));
   else if (state.sort === "relevance" && terms.length) {
     rows.sort((a, b) => relevance(b, terms) - relevance(a, terms) || b.score - a.score);
   } else rows.sort((a, b) => b.score - a.score || safeTimeMs(b.timestamp) - safeTimeMs(a.timestamp));
@@ -1075,6 +1083,13 @@ function safeTimeMs(val) {
   if (val === null || val === undefined || val === "") return 0;
   const ms = typeof val === "number" ? val : Date.parse(val);
   return Number.isFinite(ms) ? ms : 0;
+}
+
+function safeSortTimeMs(val, nowMs = Date.now()) {
+  const ms = safeTimeMs(val);
+  if (!ms) return 0;
+  // Unallowlisted future timestamps must never sort above current breaking news
+  return ms > nowMs + 5 * 60_000 ? 0 : ms;
 }
 
 function syncSearchFormUi() {
@@ -2514,16 +2529,17 @@ function renderExplore() {
     return true;
   });
 
-  // Sort
+  // Sort (use safeSortTimeMs so synthetic future dates never outrank real breaking news)
+  const sortNowMs = Date.now();
   filtered.sort((a, b) => {
-    if (state.exploreRankSort === "newest") return Date.parse(b.timestamp || 0) - Date.parse(a.timestamp || 0);
+    if (state.exploreRankSort === "newest") return safeSortTimeMs(b.timestamp, sortNowMs) - safeSortTimeMs(a.timestamp, sortNowMs);
     if (state.exploreRankSort === "move") {
       const ma = Math.abs(Number(a.metrics?.change_pct ?? a.metrics?.magnitude ?? 0));
       const mb = Math.abs(Number(b.metrics?.change_pct ?? b.metrics?.magnitude ?? 0));
       return mb - ma || b._rank.score - a._rank.score;
     }
     if (state.exploreRankSort === "source") return String(a.source || "").localeCompare(String(b.source || ""));
-    return b._rank.score - a._rank.score || Date.parse(b.timestamp || 0) - Date.parse(a.timestamp || 0);
+    return b._rank.score - a._rank.score || safeSortTimeMs(b.timestamp, sortNowMs) - safeSortTimeMs(a.timestamp, sortNowMs);
   });
 
   const wrap = h("div", { class: `view v2-explore v3-explore mode-${state.exploreViewMode}` });

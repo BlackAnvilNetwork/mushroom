@@ -1162,7 +1162,7 @@ export const WAVE2_ADAPTERS = [
     priority: 2,
     kind: "article",
     ttlMinutes: 60,
-    url: "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi?db=pubmed&term=artificial+intelligence&retmode=json&retmax=12&sort=pub+date",
+    url: "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi?db=pubmed&term=artificial+intelligence&retmode=json&retmax=12&sort=date",
     async collect() {
       const search = await fetchJson(this.url);
       const ids = search.esearchresult?.idlist || [];
@@ -1170,16 +1170,17 @@ export const WAVE2_ADAPTERS = [
       const sum = await fetchJson(
         `https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esummary.fcgi?db=pubmed&retmode=json&id=${ids.join(",")}`,
       );
+      const nowMs = Date.now();
       return ids
         .map((id) => sum.result?.[id])
         .filter(Boolean)
         .map((r) =>
           mk({
             title: stripHtml(r.title),
-            summary: `${r.source || "PubMed"} · ${(r.authors || []).slice(0, 3).map((a) => a.name).join(", ")} · ${r.pubdate}.`,
+            summary: `${r.source || "PubMed"} · ${(r.authors || []).slice(0, 3).map((a) => a.name).join(", ")} · ${r.epubdate || r.pubdate}.`,
             sound: `New PubMed AI paper: ${clip(stripHtml(r.title), 130)}`,
             url: `https://pubmed.ncbi.nlm.nih.gov/${r.uid}/`,
-            timestamp: r.sortpubdate || r.pubdate,
+            timestamp: pickPubMedTimestamp(r, nowMs),
             tags: ["pubmed", "ai", "research"],
             kind: "article",
             key: r.uid,
@@ -1195,12 +1196,13 @@ export const WAVE2_ADAPTERS = [
     ttlMinutes: 60,
     url: "https://www.ebi.ac.uk/europepmc/webservices/rest/search?query=artificial%20intelligence%20sort_date:y&format=json&pageSize=12&resultType=lite",
     map(json) {
+      const nowMs = Date.now();
       return (json.resultList?.result || []).map((r) => ({
         title: stripHtml(r.title),
-        summary: `${r.journalTitle || r.source} · ${r.authorString || "authors n/a"} · ${r.firstPublicationDate || r.pubYear}.`,
+        summary: `${r.journalTitle || r.source} · ${r.authorString || "authors n/a"} · ${r.firstIndexDate || r.firstPublicationDate || r.pubYear}.`,
         sound: `Europe PMC AI paper: ${clip(stripHtml(r.title), 140)}`,
         url: `https://europepmc.org/article/${r.source}/${r.id}`,
-        timestamp: r.firstPublicationDate,
+        timestamp: pickEuropePmcTimestamp(r, nowMs),
         tags: ["europe-pmc", "ai", "research"],
         kind: "article",
         key: `${r.source}-${r.id}`,
@@ -2216,3 +2218,58 @@ export const WAVE2_ADAPTERS = [
     limit: 20,
   }),
 ];
+
+function parseAcademicDateMs(raw) {
+  if (!raw || typeof raw !== "string") return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  // Normalize NCBI format "2026/12/15 13:44" -> "2026-12-15T13:44:00Z"
+  const ncbi = /^(\d{4})\/(\d{2})\/(\d{2})(?:\s+(\d{2}):(\d{2}))?/.exec(trimmed);
+  if (ncbi) {
+    const iso = `${ncbi[1]}-${ncbi[2]}-${ncbi[3]}T${ncbi[4] || "00"}:${ncbi[5] || "00"}:00Z`;
+    const ms = Date.parse(iso);
+    return Number.isFinite(ms) ? ms : null;
+  }
+  const normalized = /^\d{4}-\d{2}-\d{2}$/.test(trimmed) ? `${trimmed}T00:00:00Z` : trimmed;
+  const ms = Date.parse(normalized);
+  return Number.isFinite(ms) ? ms : null;
+}
+
+/**
+ * Pick the true publication/indexing timestamp for a PubMed esummary record.
+ * Avoids ahead-of-print future journal cover dates (e.g. "2027 Dec 31") by preferring
+ * Entrez/PubMed indexing history or epubdate when <= nowMs + 5m.
+ */
+export function pickPubMedTimestamp(r, nowMs = Date.now()) {
+  const maxMs = nowMs + 5 * 60_000;
+  const candidates = [];
+  if (Array.isArray(r?.history)) {
+    for (const status of ["entrez", "pubmed", "medline"]) {
+      const hit = r.history.find((h) => String(h?.pubstatus || "").toLowerCase() === status);
+      if (hit?.date) candidates.push(hit.date);
+    }
+  }
+  if (r?.epubdate) candidates.push(r.epubdate);
+  if (r?.sortpubdate) candidates.push(r.sortpubdate);
+  if (r?.pubdate) candidates.push(r.pubdate);
+  for (const raw of candidates) {
+    const ms = parseAcademicDateMs(raw);
+    if (ms !== null && ms <= maxMs) return new Date(ms).toISOString();
+  }
+  return new Date(nowMs).toISOString();
+}
+
+/**
+ * Pick the true publication/indexing timestamp for a Europe PMC record.
+ * Avoids ahead-of-print future cover dates by falling back to electronicPublicationDate
+ * or firstIndexDate whenever firstPublicationDate is in the future.
+ */
+export function pickEuropePmcTimestamp(r, nowMs = Date.now()) {
+  const maxMs = nowMs + 5 * 60_000;
+  const candidates = [r?.firstPublicationDate, r?.electronicPublicationDate, r?.firstIndexDate];
+  for (const raw of candidates) {
+    const ms = parseAcademicDateMs(raw);
+    if (ms !== null && ms <= maxMs) return new Date(ms).toISOString();
+  }
+  return new Date(nowMs).toISOString();
+}

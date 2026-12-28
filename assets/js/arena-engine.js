@@ -334,7 +334,10 @@ export function isWithinArenaMaxAge(sig, nowMs = Date.now()) {
   const tsMs = arenaPostTimestampMs(sig);
   if (tsMs === null) return false;
   const now = Number.isFinite(nowMs) ? nowMs : Date.now();
-  return now - tsMs <= ARENA_MAX_AGE_MS;
+  const ageMs = now - tsMs;
+  // Reject future-dated cover/synthetic timestamps (> 5m ahead) as well as posts older than 36h
+  if (ageMs < -5 * 60 * 1000) return false;
+  return ageMs <= ARENA_MAX_AGE_MS;
 }
 
 function contenderWithinArenaMaxAge(c, nowMs) {

@@ -208,9 +208,14 @@ export function researchIntel(signals) {
     )
     .slice()
     .sort((a, b) => {
+      const nowMs = Date.now();
+      const safeTs = (s) => {
+        const ms = Date.parse(s?.timestamp || "");
+        return Number.isFinite(ms) && ms <= nowMs + 5 * 60_000 ? ms : 0;
+      };
       const arxiv = Number(/arxiv/i.test(b.sourceId)) - Number(/arxiv/i.test(a.sourceId));
       if (arxiv) return arxiv;
-      return (b.metrics?.cited_by || 0) - (a.metrics?.cited_by || 0);
+      return safeTs(b) - safeTs(a) || (b.metrics?.cited_by || 0) - (a.metrics?.cited_by || 0);
     });
   const topics = {};
   for (const paper of papers) {

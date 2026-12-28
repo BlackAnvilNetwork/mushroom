@@ -1,3 +1,10 @@
+import {
+  isAllowedFutureCountdown,
+  MAX_FUTURE_CLOCK_SKEW_MS,
+  parseTimestampMs,
+  sanitizeSignalTimestamp,
+} from "./signal-hygiene.js";
+
 /** Shared helpers for the static Mushroom explorer. No build step. */
 
 export const UA =
@@ -268,9 +275,18 @@ export function fmtPct(value, digits = 1) {
 }
 
 export function fmtAge(iso, now = Date.now()) {
-  const ts = Date.parse(iso);
-  if (!Number.isFinite(ts)) return "";
-  const delta = Math.max(0, now - ts);
+  const ts = parseTimestampMs(iso);
+  if (ts === null) return "";
+  const rawDelta = now - ts;
+  if (rawDelta < -60_000) {
+    const aheadMs = Math.abs(rawDelta);
+    const aheadHr = Math.round(aheadMs / 3_600_000);
+    if (aheadHr < 48) return `in ${Math.max(1, aheadHr)}h`;
+    const aheadDay = Math.round(aheadHr / 24);
+    if (aheadDay <= 366) return `in ${aheadDay}d`;
+    return "scheduled";
+  }
+  const delta = Math.max(0, rawDelta);
   const min = Math.round(delta / 60000);
   if (min < 1) return "just now";
   if (min < 60) return `${min}m ago`;
@@ -338,9 +354,17 @@ const SOURCE_PRIOR = {
 };
 
 export function scoreItem(item, now = Date.now()) {
-  const ts = Date.parse(item.timestamp);
-  const ageH = Number.isFinite(ts) ? Math.max(0, (now - ts) / 36e5) : 72;
-  const recency = Math.exp(-ageH / 36);
+  const ts = parseTimestampMs(item.timestamp);
+  let recency;
+  if (ts === null) {
+    recency = Math.exp(-72 / 36);
+  } else if (ts > now + MAX_FUTURE_CLOCK_SKEW_MS && !isAllowedFutureCountdown(item, now)) {
+    // Never award peak recency to synthetic/ahead-of-print future timestamps
+    recency = 0.05;
+  } else {
+    const ageH = Math.max(0, (now - ts) / 36e5);
+    recency = Math.exp(-ageH / 36);
+  }
   const metrics = item.metrics || {};
   let magnitude = 0.38;
   if (typeof metrics.magnitude === "number") magnitude = Math.min(1, metrics.magnitude / 7.5);
@@ -379,7 +403,10 @@ export async function materialize(adapter, rawItems, fetchedAt = new Date().toIS
       source: adapter.name,
       sourceId: adapter.id,
       url,
-      timestamp: toIso(raw.timestamp),
+      timestamp: sanitizeSignalTimestamp(toIso(raw.timestamp), now, {
+        sourceId: adapter.id,
+        fetchedAt,
+      }).timestamp || fetchedAt,
       metrics: raw.metrics || {},
       tags: [...new Set((raw.tags || []).map((tag) => clip(tag, 32)).filter(Boolean))].slice(0, 8),
       kind: raw.kind || adapter.kind || "article",
@@ -404,7 +431,7 @@ const STOP = new Set(
   "a,an,the,and,or,of,to,in,on,for,with,from,by,at,as,is,are,was,were,be,this,that,it,its,new,after,over,into,about,how,what,why,who".split(","),
 );
 
-export function applyClusterBoost(signals) {
+export function applyClusterBoost(signals, nowMs = Date.now()) {
   const tokens = signals.map((signal) => {
     const words = signal.title
       .toLowerCase()
@@ -421,8 +448,13 @@ export function applyClusterBoost(signals) {
     }
   }
   const boosts = new Array(signals.length).fill(0);
+  const effectiveNow = Number.isFinite(nowMs) ? nowMs : Date.now();
   for (let i = 0; i < signals.length; i += 1) {
     if (tokens[i].size < 2) continue;
+    const tsMs = parseTimestampMs(signals[i]?.timestamp);
+    if (tsMs === null) continue;
+    if (tsMs > effectiveNow + MAX_FUTURE_CLOCK_SKEW_MS && !isAllowedFutureCountdown(signals[i], effectiveNow)) continue;
+    if (effectiveNow - tsMs > 72 * 3_600_000) continue;
     const seen = new Set();
     const candidates = [];
     for (const word of tokens[i]) {
