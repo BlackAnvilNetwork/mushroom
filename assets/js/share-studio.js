@@ -261,7 +261,7 @@ export async function openShareStudio(rawSignal, overrideCtx = {}) {
   const marketSummary = extractMarketTensionSummary(signal, marketMatch);
 
   let currentTone = "breaking";
-  let includeLink = false;
+  let includeLink = true;
   let copyBundle = buildShareCopy(signal, {
     tone: currentTone,
     shareUrl: urlInfo.url,
