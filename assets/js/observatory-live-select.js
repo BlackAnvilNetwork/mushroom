@@ -4,7 +4,26 @@
 
 import { classifyContentDesk, rankSignal } from "./ranking.js";
 import { matchMarketsForSignal } from "./prediction-markets.js";
-import { parseTimestampMs } from "./signal-hygiene.js";
+import {
+  isAllowedFutureCountdown,
+  MAX_FUTURE_CLOCK_SKEW_MS,
+  parseTimestampMs,
+} from "./signal-hygiene.js";
+
+function extractFreshnessPoints(rank) {
+  const raw = String(rank?.breakdown?.freshness ?? "");
+  const m = /^(\d+)/.exec(raw);
+  return m ? Number(m[1]) : 0;
+}
+
+function effectiveSortTs(ts, nowMs, sourceId = "") {
+  const ms = parseTimestampMs(ts);
+  if (ms === null) return 0;
+  if (ms > nowMs + MAX_FUTURE_CLOCK_SKEW_MS && !isAllowedFutureCountdown({ sourceId, timestamp: ts }, nowMs)) {
+    return 0;
+  }
+  return ms;
+}
 
 const GDELT_GENERIC_ACTOR_RE =
   /^(actor|media|university|chamber|government|police|citizen|official|employee|student|civilian|lawyer|business|company|men|women|people|group|minister|spokesman|organization|organisation)$/i;
@@ -93,42 +112,80 @@ export function selectLiveGeopoliticsItems({
     if (uk && !signalByUrl.has(uk)) signalByUrl.set(uk, s);
   }
 
-  // Always resolve the newest (max) valid non-future timestamp among a cluster's genuine member signals
-  const resolveClusterTimestamp = (c) => {
-    let bestMs = -1;
-    const consider = (ts) => {
-      const ms = parseTimestampMs(ts);
-      if (ms !== null && ms <= nowMs + 60_000 && ms > bestMs) bestMs = ms;
+  // Resolve the freshest high-signal non-future member of a cluster so stale/0-freshness
+  // leads never stay pinned when fresher related articles exist in the same cluster.
+  const resolveClusterLead = (c) => {
+    const memberSignals = [];
+    const seenMemberIds = new Set();
+    const pushMember = (sig) => {
+      if (!sig || typeof sig !== "object") return;
+      const key = sig.id || sig.url || sig.title;
+      if (key && seenMemberIds.has(key)) return;
+      if (key) seenMemberIds.add(key);
+      memberSignals.push(sig);
     };
-    consider(c.timestamp);
-    consider(c.ts);
-    if (c.signalId && signalById.has(c.signalId)) consider(signalById.get(c.signalId).timestamp);
+    if (c.signalId && signalById.has(c.signalId)) pushMember(signalById.get(c.signalId));
     const uk = normalizeUrlKey(c.url);
-    if (uk && signalByUrl.has(uk)) consider(signalByUrl.get(uk).timestamp);
+    if (uk && signalByUrl.has(uk)) pushMember(signalByUrl.get(uk));
     if (Array.isArray(c.memberIds)) {
       for (const id of c.memberIds) {
-        if (signalById.has(id)) consider(signalById.get(id).timestamp);
+        if (signalById.has(id)) pushMember(signalById.get(id));
       }
     }
     if (Array.isArray(c.members)) {
-      for (const m of c.members) consider(m?.timestamp || m?.ts);
+      for (const m of c.members) pushMember(m);
     }
-    return bestMs > 0 ? { tsMs: bestMs, iso: new Date(bestMs).toISOString() } : { tsMs: 0, iso: c.timestamp || c.ts || null };
+
+    let bestLead = null;
+    let bestLeadFreshness = -1;
+    let bestLeadTs = -1;
+    let bestLeadScore = -1;
+
+    for (const m of memberSignals) {
+      const mTs = effectiveSortTs(m.timestamp || m.ts, nowMs, m.sourceId || "");
+      const mRank = rankSignal(m, nowMs);
+      const mFresh = extractFreshnessPoints(mRank);
+      const better =
+        (mFresh > 0 && bestLeadFreshness <= 0) ||
+        (mFresh > 0 === (bestLeadFreshness > 0) &&
+          (mTs > bestLeadTs || (mTs === bestLeadTs && mRank.score > bestLeadScore)));
+      if (better) {
+        bestLead = m;
+        bestLeadFreshness = mFresh;
+        bestLeadTs = mTs;
+        bestLeadScore = mRank.score;
+      }
+    }
+
+    let bestMs = bestLeadTs;
+    for (const rawTs of [c.timestamp, c.ts]) {
+      const ms = effectiveSortTs(rawTs, nowMs, c.sourceId || "");
+      if (ms > bestMs) bestMs = ms;
+    }
+
+    const iso = bestMs > 0 ? new Date(bestMs).toISOString() : null;
+    return { tsMs: Math.max(0, bestMs), iso, lead: bestLead };
   };
 
-  // 1. Multi-outlet narrative clusters (with real newest member timestamp)
+  // 1. Multi-outlet narrative clusters (surfacing the freshest related member as lead)
   for (const c of Array.isArray(clusters) ? clusters : []) {
     if (!c || !c.label) continue;
-    const { tsMs, iso: resolvedIso } = resolveClusterTimestamp(c);
+    const { tsMs, iso: resolvedIso, lead } = resolveClusterLead(c);
+    const leadTitle = lead?.title || c.label;
+    const leadUrl = lead?.url || c.url || "";
+    const leadSourceId = lead?.sourceId || c.sourceId || "news_cluster";
+    const leadSource = lead?.source || (c.sources && c.sources[0]) || "Cross-source cluster";
+    const leadSummary =
+      lead?.summary || c.summary || `Repeated across ${c.count || 2} independent outlets (${(c.sources || []).join(", ")}).`;
     const pseudoSignal = {
-      id: c.signalId || `cluster:${c.token || c.label}`,
-      title: c.label,
-      sourceId: c.sourceId || "news_cluster",
-      source: (c.sources && c.sources[0]) || "Cross-source cluster",
-      delivery: c.delivery || "browser_direct",
+      id: lead?.id || c.signalId || `cluster:${c.token || leadTitle}`,
+      title: leadTitle,
+      sourceId: leadSourceId,
+      source: leadSource,
+      delivery: lead?.delivery || c.delivery || "browser_direct",
       kind: "cluster",
-      url: c.url || "",
-      summary: c.summary || `Repeated across ${c.count || 2} independent outlets (${(c.sources || []).join(", ")}).`,
+      url: leadUrl,
+      summary: leadSummary,
       timestamp: resolvedIso,
       score: Math.min(1, 0.35 + Math.min(10, Number(c.count) || 2) * 0.065),
       metrics: { outlets: Number(c.count) || 2 },
@@ -136,21 +193,22 @@ export function selectLiveGeopoliticsItems({
     const rank = rankSignal(pseudoSignal, nowMs);
     candidates.push({
       id: pseudoSignal.id,
-      title: c.label,
-      url: c.url || "",
-      source: (c.sources && c.sources[0]) || "Cross-source",
-      sourceId: pseudoSignal.sourceId,
+      title: leadTitle,
+      url: leadUrl,
+      source: leadSource,
+      sourceId: leadSourceId,
       timestamp: resolvedIso,
       tsMs,
+      freshness: extractFreshnessPoints(rank),
       isCluster: true,
       count: Number(c.count) || 2,
       sources: Array.isArray(c.sources) ? c.sources : [],
       channel: c.channel || "Narratives",
       books: c.books || "—",
-      summary: pseudoSignal.summary,
+      summary: leadSummary,
       rank,
       cluster: c,
-      signal: null,
+      signal: lead || null,
     });
   }
 
@@ -168,7 +226,7 @@ export function selectLiveGeopoliticsItems({
     // Keep Geopolitics, News & Narratives focused on readable articles/stories (never earth/streamflow/sunrise telemetry)
     if (!isReadableArticleSignal(sig)) continue;
 
-    const tsMs = parseTimestampMs(sig.timestamp);
+    const tsMs = effectiveSortTs(sig.timestamp, nowMs, sig.sourceId || "");
     const rank = rankSignal(sig, nowMs);
     candidates.push({
       id: sig.id || `sig:${sig.url || sig.title}`,
@@ -177,7 +235,8 @@ export function selectLiveGeopoliticsItems({
       source: sig.source || sig.sourceId || "Live feed",
       sourceId: sig.sourceId || "",
       timestamp: sig.timestamp || null,
-      tsMs: tsMs ?? 0,
+      tsMs,
+      freshness: extractFreshnessPoints(rank),
       isCluster: false,
       count: 1,
       sources: sig.source ? [sig.source] : [],
@@ -193,6 +252,7 @@ export function selectLiveGeopoliticsItems({
   // Sort strictly by live decayed Signal Rank desc, then newest timestamp desc, then corroboration count desc
   candidates.sort(
     (a, b) =>
+      (b.freshness > 0 ? 1 : 0) - (a.freshness > 0 ? 1 : 0) ||
       b.rank.score - a.rank.score ||
       b.tsMs - a.tsMs ||
       (b.isCluster ? 1 : 0) - (a.isCluster ? 1 : 0) ||
@@ -245,7 +305,8 @@ export function selectMarketBackedArticles({
     const match = lookup(sig);
     if (!match || !Array.isArray(match.matches) || match.matches.length === 0) continue;
     const rank = rankSignal(sig, nowMs);
-    const tsMs = parseTimestampMs(sig.timestamp) ?? 0;
+    const tsMs = effectiveSortTs(sig.timestamp, nowMs, sig.sourceId || "");
+    const freshness = extractFreshnessPoints(rank);
     const topMatch = match.matches[0];
     const dualVenue = Array.isArray(match.venuesMatched) && match.venuesMatched.length >= 2 ? 1 : 0;
     candidates.push({
@@ -253,6 +314,7 @@ export function selectMarketBackedArticles({
       match,
       rank,
       tsMs,
+      freshness,
       dualVenue,
       topCorrelation: Number(topMatch?.correlationScore) || 0,
       primaryMarketKey: String(topMatch?.market?.id || topMatch?.market?.question || "").toLowerCase(),
@@ -262,6 +324,7 @@ export function selectMarketBackedArticles({
 
   candidates.sort(
     (a, b) =>
+      (b.freshness > 0 ? 1 : 0) - (a.freshness > 0 ? 1 : 0) ||
       b.rank.score - a.rank.score ||
       b.dualVenue - a.dualVenue ||
       b.topCorrelation - a.topCorrelation ||

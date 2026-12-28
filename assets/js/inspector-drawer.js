@@ -138,7 +138,7 @@ function extractRareProperNouns(title) {
   return out;
 }
 
-export function findRelatedSignals(item, allSignals) {
+export function findRelatedSignals(item, allSignals, nowMs = Date.now()) {
   if (!item || !Array.isArray(allSignals) || !allSignals.length) return [];
   const itemTitle = String(item.title || "");
   const words = new Set(extractWordTokens(itemTitle));
@@ -177,9 +177,12 @@ export function findRelatedSignals(item, allSignals) {
     if (cat && (String(s.categoryId || "").toLowerCase() === cat || String(s.category || "").toLowerCase() === cat)) {
       score += 1;
     }
-    scored.push({ s, score });
+    const tsRaw = Date.parse(s.timestamp || "");
+    const safeTs = Number.isFinite(tsRaw) && tsRaw <= nowMs + 5 * 60_000 ? tsRaw : 0;
+    const isFreshRel = safeTs > 0 && nowMs - safeTs <= 36 * 3_600_000;
+    scored.push({ s, score: score + (isFreshRel ? 1.5 : 0), safeTs });
   }
-  scored.sort((a, b) => b.score - a.score || (Date.parse(b.s.timestamp || "") || 0) - (Date.parse(a.s.timestamp || "") || 0));
+  scored.sort((a, b) => b.score - a.score || b.safeTs - a.safeTs);
   return scored.slice(0, 5).map((x) => x.s);
 }
 

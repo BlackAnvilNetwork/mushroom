@@ -1116,7 +1116,10 @@ const CORE_ADAPTERS = [
         summary: `${work.type || "work"} · ${work.publication_date || ""} · cited ${work.cited_by_count || 0}.`,
         soundByte: clip(work.display_name, 180),
         url: work.doi || work.id,
-        timestamp: work.publication_date,
+        timestamp:
+          work.publication_date && Date.parse(work.publication_date) <= Date.now() + 5 * 60_000
+            ? work.publication_date
+            : work.created_date || work.updated_date || new Date().toISOString(),
         tags: [work.primary_topic?.display_name, "openalex"].filter(Boolean),
         kind: "article",
         metrics: { cited_by: work.cited_by_count || 0 },
