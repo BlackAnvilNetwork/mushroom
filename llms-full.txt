@@ -3,9 +3,9 @@
 > Zero-auth static global OSINT & prediction market intelligence observatory by Newsmash.
 > Canonical URL: https://newsmash.github.io/mushroom/
 > Full Live Snapshot for AI Retrieval: https://newsmash.github.io/mushroom/llms-full.txt
-> Snapshot Updated: 2026-12-18T09:39:37.456Z
+> Snapshot Updated: 2026-12-28T20:32:50.123Z
 
-Mushroom aggregates 4,997+ live public signals across 6 intelligence desks (Markets & Crypto, Geopolitics & News, Earth & Hazards, Cyber & Tech, Culture & Attention, and Jobs & Opportunities), ranks them deterministically via Rust/WebAssembly (`mushroom_core.wasm`), and cross-references headlines against normalized Polymarket and Kalshi prediction market contracts using the Two Forces (Press vs. Money) tension model.
+Mushroom aggregates 3,937+ live public signals across 6 intelligence desks (Markets & Crypto, Geopolitics & News, Earth & Hazards, Cyber & Tech, Culture & Attention, and Jobs & Opportunities), ranks them deterministically via Rust/WebAssembly (`mushroom_core.wasm`), and cross-references headlines against normalized Polymarket and Kalshi prediction market contracts using the Two Forces (Press vs. Money) tension model.
 
 ## Primary Intelligence Hubs (Crawler-Readable HTML)
 
@@ -59,7 +59,7 @@ Regimes:
 - `unpriced_shock`: High-pressure breaking news ahead of flat prediction market odds.
 - `consensus`: Press and capital conviction aligned.
 
-## Live Dark Movers Snapshot (2026-12-18T09:39:37.456Z)
+## Live Dark Movers Snapshot (2026-12-28T20:32:50.123Z)
 
 | # | Contract | Venue | YES Odds | Move | 24h Vol |
 |---|----------|-------|----------|------|---------|
@@ -68,59 +68,61 @@ Regimes:
 | 3 | Will the average Ornn B200 rental price in December 2026 be above $8.40? | polymarket | 46% | -29¢ | $25.1K |
 | 4 | Will Anthropic's valuation hit (HIGH) $2.0T by December 31? | polymarket | 81% | +25¢ | $37.5K |
 | 5 | Will Dejan Šoškić be the next Prime Minister of Serbia? | polymarket | 74% | +20¢ | $34.3K |
-| 6 | Will Russia announce a new forced mobilization by December 31, 2026? | polymarket | 16% | +9.6¢ | $142.9K |
-| 7 | Marco Rubio out as Secretary of State by June 30, 2027? | polymarket | 53% | -9.5¢ | $18.3K |
+| 6 | Will Luigi Mangione be sentenced to life in federal prison? | polymarket | 11% | -13¢ | $33.7K |
+| 7 | Will Russia announce a new forced mobilization by December 31, 2026? | polymarket | 16% | +9.6¢ | $142.9K |
 | 8 | David Lisnard French presidential odds leader on December 31? | polymarket | 9% | -7.2¢ | $28.0K |
+| 9 | Howard Lutnick out as Secretary of Commerce by January 31, 2027? | polymarket | 20% | -11¢ | $9.1K |
+| 10 | Marco Rubio out as Secretary of State by June 30, 2027? | polymarket | 53% | -9.5¢ | $18.3K |
 
-## Top Press vs. Money Tension Pairs (2026-12-18T09:39:37.456Z)
+## Top Press vs. Money Tension Pairs (2026-12-28T20:32:50.123Z)
 
 | # | Signal | Regime | Odds | Two Forces Thesis |
 |---|--------|--------|------|-------------------|
-| 1 | Illusio in Transition: Beliefs in Creative Work as expressed by Western Nationals' e… | unpriced_shock | 7% | Breaking press (67) ahead of flat 7% odds |
-| 2 | Ukraine attacks Crimean Bridge, Moscow-installed official says | consensus | 96% | Press & capital aligned near 96% YES (+73¢ 24h) |
-| 3 | Three killed in Ukrainian strike on occupied territory as Crimean Bridge targeted ag… | consensus | 96% | Press & capital aligned near 96% YES (+73¢ 24h) |
-| 4 | Three killed in Ukrainian strike on occupied territory as Crimean Bridge targeted ag… | consensus | 96% | Press & capital aligned near 96% YES (+73¢ 24h) |
-| 5 | Claude Conjectures | consensus | 61% | Press & capital aligned near 61% YES (+21¢ 24h) |
-| 6 | Claude Conjectures | consensus | 61% | Press & capital aligned near 61% YES (+21¢ 24h) |
-| 7 | Luigi Mangione faces up to life in prison at Friday sentencing | consensus | 11% | Press & capital aligned near 11% YES (-13¢ 24h) |
-| 8 | RUSSIAN ↔ UKRAINE fought in Kremlin, Moskva, Russia | consensus | 10% | Press & capital aligned near 10% YES (+6.3¢ 24h) |
-| 9 | Ethereum | consensus | 12% | Press & capital aligned near 12% YES (-4.9¢ 24h) |
-| 10 | UKRAINE ↔ RUSSIA fought in Ryazan, Ryazanskaya Oblast', Russia | consensus | 10% | Press & capital aligned near 10% YES (+6.3¢ 24h) |
-| 11 | EUROPE ↔ RUSSIA fought in Russia | consensus | 10% | Press & capital aligned near 10% YES (+6.3¢ 24h) |
-| 12 | Actor ↔ RYAZAN fought in Ryazan, Ryazanskaya Oblast', Russia | consensus | 10% | Press & capital aligned near 10% YES (+6.3¢ 24h) |
-| 13 | UKRAINIAN ↔ RUSSIAN fought in Lesok, L'vivs'ka Oblast', Ukraine | consensus | 10% | Press & capital aligned near 10% YES (+6.3¢ 24h) |
-| 14 | Actor ↔ CRIMEA fought in Peremoha, Sums'ka Oblast', Ukraine | consensus | 10% | Press & capital aligned near 10% YES (+6.3¢ 24h) |
-| 15 | EUROPE ↔ CHINA fought in Russia | consensus | 10% | Press & capital aligned near 10% YES (+6.3¢ 24h) |
+| 1 | PROTESTER ↔ AMERICAN assaulted in Florida, United States | unpriced_shock | 18% | Breaking press (75) ahead of flat 18% odds (0¢) |
+| 2 | RUSSIAN ↔ UNITED KINGDOM fought in Australia | unpriced_shock | 9% | Breaking press (74) ahead of flat 9% odds (0¢) |
+| 3 | Actor ↔ GOVERNMENT fought in Toronto, Ontario, Canada | unpriced_shock | 7% | Breaking press (74) ahead of flat 7% odds (0¢) |
+| 4 | ALABAMA ↔ CIVILIAN fought in Alabama, United States | unpriced_shock | 18% | Breaking press (74) ahead of flat 18% odds (0¢) |
+| 5 | POLICE ↔ UNITED STATES fought in Neosho County, Kansas, United States | unpriced_shock | 18% | Breaking press (73) ahead of flat 18% odds (0¢) |
+| 6 | MEXICO ↔ CANADIAN assaulted in Winnipeg, Manitoba, Canada | unpriced_shock | 7% | Breaking press (73) ahead of flat 7% odds (0¢) |
+| 7 | UNITED STATES provided aid in Mecklenburg County, North Carolina, United States | unpriced_shock | 18% | Breaking press (73) ahead of flat 18% odds (0¢) |
+| 8 | EMPLOYEE ↔ CANADA assaulted in Winnipeg, Manitoba, Canada | unpriced_shock | 7% | Breaking press (73) ahead of flat 7% odds (0¢) |
+| 9 | FIRE SERVICE provided aid in Glasgow, Glasgow City, United Kingdom | unpriced_shock | 9% | Breaking press (71) ahead of flat 9% odds (0¢) |
+| 10 | CHINA fought in Inner Mongolia, Nei Mongol, China | unpriced_shock | 7% | Breaking press (74) ahead of flat 7% odds |
+| 11 | #trump | unpriced_shock | 21% | Breaking press (74) ahead of flat 21% odds (-0.4¢) |
+| 12 | CONNECTICUT ↔ COLLEGE provided aid in Connecticut, United States | unpriced_shock | 18% | Breaking press (71) ahead of flat 18% odds (0¢) |
+| 13 | THE US yielded / conceded in Woonsocket, Rhode Island, United States | unpriced_shock | 18% | Breaking press (71) ahead of flat 18% odds (0¢) |
+| 14 | Actor ↔ DELAWARE consulted / met in Delaware, United States | unpriced_shock | 18% | Breaking press (71) ahead of flat 18% odds (0¢) |
+| 15 | MARK CARNEY ↔ CUBAN fought in Havana, Ciudad de La Habana, Cuba | unpriced_shock | 43% | Breaking press (74) ahead of flat 43% odds (+7¢) |
 
 ## Featured Canonical Signal Briefs
 
-- [UNIVERSITY ↔ MEDIA fought in London, London, City of, United Kingdom](https://newsmash.github.io/mushroom/signal/university-media-fought-in-london-london-city-of-united-da2b1f466fd8/) — Geopolitics & News · GDELT 15-minute events (Relevancy 100/100)
-- [M4.6 SOUTH OF FIJI ISLANDS](https://newsmash.github.io/mushroom/signal/m4-6-south-of-fiji-islands-f7aed5f3655e/) — Earth & Hazards · EMSC quakes (Relevancy 96/100)
-- [Optimism Bridge](https://newsmash.github.io/mushroom/signal/optimism-bridge-d3d3dc9bf659/) — Markets & Crypto · DefiLlama protocols (Relevancy 93/100)
-- [Mistral 5 Nano and Flash](https://newsmash.github.io/mushroom/signal/mistral-5-nano-and-flash-98465848b90a/) — Cyber & Tech · Hacker News (Relevancy 92/100)
-- [#2026毛象年度总结](https://newsmash.github.io/mushroom/signal/2026-04921f0e7122/) — Culture & Attention · Mastodon tags (Relevancy 90/100)
+- [GUNMEN ↔ RESIDENTS fought in Abuja, Abuja Federal Capital Territory, Nigeria](https://newsmash.github.io/mushroom/signal/gunmen-residents-fought-in-abuja-abuja-federal-capital-t-07cd407606e7/) — Geopolitics & News · GDELT 15-minute events (Relevancy 95/100)
+- [Venice Token](https://newsmash.github.io/mushroom/signal/venice-token-d447bbebf616/) — Markets & Crypto · CoinGecko markets (Relevancy 95/100)
+- [Storm Warning · Coastal waters from Florence to Cape Blanco OR out 10 nm; Coastal waters from C…](https://newsmash.github.io/mushroom/signal/storm-warning-coastal-waters-from-florence-to-cape-blanc-ba08f1e5d4c3/) — Earth & Hazards · NWS alerts (Relevancy 93/100)
+- [#MonochromeMonday](https://newsmash.github.io/mushroom/signal/monochromemonday-88761b5d7a3e/) — Culture & Attention · Mastodon tags (Relevancy 90/100)
+- [Claymation with Three.js](https://newsmash.github.io/mushroom/signal/claymation-with-three-js-a702be8684e5/) — Cyber & Tech · HN top (Relevancy 90/100)
 - [Manager, Account Executive | Mid-Market](https://newsmash.github.io/mushroom/signal/manager-account-executive-mid-market-d6e014d95d4d/) — Jobs & Opportunities · Ashby job board: Ramp (Relevancy 84/100)
-- [M 4.6 - south of the Fiji Islands](https://newsmash.github.io/mushroom/signal/m-4-6-south-of-the-fiji-islands-4fb2ba5def21/) — Geopolitics & News · USGS earthquakes (Relevancy 98/100)
-- [Winter Storm Warning · Lower Clark Fork Region](https://newsmash.github.io/mushroom/signal/winter-storm-warning-lower-clark-fork-region-214c0f9dac21/) — Earth & Hazards · NWS alerts (Relevancy 93/100)
-- [Stellar DeFi Hub](https://newsmash.github.io/mushroom/signal/stellar-defi-hub-30d5423071bd/) — Markets & Crypto · DefiLlama protocols (Relevancy 93/100)
-- [Mistral 5 Nano and Flash](https://newsmash.github.io/mushroom/signal/mistral-5-nano-and-flash-87ddb73b386f/) — Cyber & Tech · HN top (Relevancy 92/100)
-- [#musiquinta](https://newsmash.github.io/mushroom/signal/musiquinta-f1a001ab710c/) — Culture & Attention · Mastodon tags (Relevancy 90/100)
-- [Full-Stack Developer](https://newsmash.github.io/mushroom/signal/full-stack-developer-7e744f0af945/) — Jobs & Opportunities · Remotive software-dev jobs (50) (Relevancy 84/100)
-- [RUSSIAN ↔ UKRAINE fought in Kremlin, Moskva, Russia](https://newsmash.github.io/mushroom/signal/russian-ukraine-fought-in-kremlin-moskva-russia-57fd2d4dc322/) — Geopolitics & News · GDELT 15-minute events (Relevancy 93/100)
-- [Winter Storm Watch · Kootenai/Cabinet Region](https://newsmash.github.io/mushroom/signal/winter-storm-watch-kootenai-cabinet-region-e55489b00b9b/) — Earth & Hazards · NWS alerts (Relevancy 93/100)
-- [PumpSwap](https://newsmash.github.io/mushroom/signal/pumpswap-fab88675c815/) — Markets & Crypto · DefiLlama protocols (Relevancy 93/100)
-- [Keycloak authentication bypass/account takeover vulnerability](https://newsmash.github.io/mushroom/signal/keycloak-authentication-bypass-account-takeover-vulnerab-8ff484c7046c/) — Cyber & Tech · Hacker News (Relevancy 91/100)
-- [#chocolatecoveredanything](https://newsmash.github.io/mushroom/signal/chocolatecoveredanything-7e013c7aad9c/) — Culture & Attention · Mastodon tags (Relevancy 90/100)
+- [PROTESTER ↔ AMERICAN assaulted in Florida, United States](https://newsmash.github.io/mushroom/signal/protester-american-assaulted-in-florida-united-states-c5607c132f91/) — Geopolitics & News · GDELT 15-minute events (Relevancy 94/100)
+- [Starknet](https://newsmash.github.io/mushroom/signal/starknet-98b2efde291b/) — Markets & Crypto · CoinGecko markets (Relevancy 95/100)
+- [Winter Storm Warning · Municipality of Skagway; Haines Borough and Klukwan](https://newsmash.github.io/mushroom/signal/winter-storm-warning-municipality-of-skagway-haines-boro-1b200a6684ae/) — Earth & Hazards · NWS alerts (Relevancy 93/100)
+- [#SilentSunday](https://newsmash.github.io/mushroom/signal/silentsunday-24527a9ec114/) — Culture & Attention · Mastodon tags (Relevancy 90/100)
+- [CVE-2026-97805: Out-of-bounds read in Windows Partition Management Driver allows an unauthorized attacker to elevate privileges over a netw…](https://newsmash.github.io/mushroom/signal/cve-2026-97805-out-of-bounds-read-in-windows-partition-m-5b10f5a7e02b/) — Cyber & Tech · NVD recent CVEs (Relevancy 89/100)
 - [Tech Lead Full-Stack Rails Engineer](https://newsmash.github.io/mushroom/signal/tech-lead-full-stack-rails-engineer-c36ee50d5e79/) — Jobs & Opportunities · Remotive software-dev jobs (50) (Relevancy 84/100)
-- [UKRAINE ↔ RUSSIA fought in Ryazan, Ryazanskaya Oblast', Russia](https://newsmash.github.io/mushroom/signal/ukraine-russia-fought-in-ryazan-ryazanskaya-oblast-russi-bec257c9adca/) — Geopolitics & News · GDELT 15-minute events (Relevancy 92/100)
-- [Winter Storm Warning · Southern Clearwater Mountains](https://newsmash.github.io/mushroom/signal/winter-storm-warning-southern-clearwater-mountains-d5a4ad0c2efd/) — Earth & Hazards · NWS alerts (Relevancy 93/100)
-- [World Chain Bridge](https://newsmash.github.io/mushroom/signal/world-chain-bridge-80f35c5d832e/) — Markets & Crypto · DefiLlama protocols (Relevancy 93/100)
-- [Keycloak authentication bypass/account takeover vulnerability](https://newsmash.github.io/mushroom/signal/keycloak-authentication-bypass-account-takeover-vulnerab-7e3dc59e4f3d/) — Cyber & Tech · HN top (Relevancy 90/100)
-- [#lessthanfourminutes](https://newsmash.github.io/mushroom/signal/lessthanfourminutes-496fb5434cda/) — Culture & Attention · Mastodon tags (Relevancy 90/100)
-- [Business Development Representative · Go Fish Digital](https://newsmash.github.io/mushroom/signal/business-development-representative-go-fish-digital-b10b26fdc884/) — Jobs & Opportunities · Himalayas jobs (Relevancy 83/100)
-- [M 5.9 - 76 km SSW of Ende, Indonesia](https://newsmash.github.io/mushroom/signal/m-5-9-76-km-ssw-of-ende-indonesia-cda6c604303e/) — Geopolitics & News · USGS earthquakes (Relevancy 91/100)
-- [Winter Storm Watch · Flathead/Mission Valleys](https://newsmash.github.io/mushroom/signal/winter-storm-watch-flathead-mission-valleys-36c778a667e6/) — Earth & Hazards · NWS alerts (Relevancy 93/100)
-- [INIT +18.2%](https://newsmash.github.io/mushroom/signal/init-18-2-7116388c62fc/) — Markets & Crypto · Binance 24h movers (Relevancy 93/100)
-- [The Hacker News community in your city](https://newsmash.github.io/mushroom/signal/the-hacker-news-community-in-your-city-d19361eac0f4/) — Cyber & Tech · Hacker News (Relevancy 89/100)
-- [#ThursdayFiveList](https://newsmash.github.io/mushroom/signal/thursdayfivelist-ffb7245d53c3/) — Culture & Attention · Mastodon tags (Relevancy 90/100)
-- [Account Executive | Strategic](https://newsmash.github.io/mushroom/signal/account-executive-strategic-ead539506f3b/) — Jobs & Opportunities · Ashby job board: Ramp (Relevancy 80/100)
+- [DELHI ↔ NEW DELHI fought in Delhi, Delhi, India](https://newsmash.github.io/mushroom/signal/delhi-new-delhi-fought-in-delhi-delhi-india-ab155fbffca1/) — Geopolitics & News · GDELT 15-minute events (Relevancy 92/100)
+- [Morpho Midnight](https://newsmash.github.io/mushroom/signal/morpho-midnight-e364d1b6c447/) — Markets & Crypto · DefiLlama protocols (Relevancy 93/100)
+- [Flood Warning · Chester, PA](https://newsmash.github.io/mushroom/signal/flood-warning-chester-pa-faa3d7e21dd2/) — Earth & Hazards · NWS alerts (Relevancy 93/100)
+- [Trump claims Cuba posed ‘direct threat’ to US as he defends airstrikes](https://newsmash.github.io/mushroom/signal/trump-claims-cuba-posed-direct-threat-to-us-as-he-defend-10b6bc5b8a47/) — Culture & Attention · Guardian World (Relevancy 88/100)
+- [CVE-2026-135352: Use after free in Microsoft QUIC allows an unauthorized attacker to execute code over a network.](https://newsmash.github.io/mushroom/signal/cve-2026-135352-use-after-free-in-microsoft-quic-allows-09e21685a206/) — Cyber & Tech · NVD recent CVEs (Relevancy 89/100)
+- [Full-Stack Engineer - ElevenCreative Enterprise · ElevenLabs](https://newsmash.github.io/mushroom/signal/full-stack-engineer-elevencreative-enterprise-elevenlabs-bdae36c8dbb6/) — Jobs & Opportunities · Arbeitnow (Relevancy 81/100)
+- [UGANDA assaulted in Uganda](https://newsmash.github.io/mushroom/signal/uganda-assaulted-in-uganda-cd875da56cc5/) — Geopolitics & News · GDELT 15-minute events (Relevancy 91/100)
+- [HashKey Exchange](https://newsmash.github.io/mushroom/signal/hashkey-exchange-afc35670392f/) — Markets & Crypto · DefiLlama protocols (Relevancy 93/100)
+- [Flood Warning · Bergen, NJ](https://newsmash.github.io/mushroom/signal/flood-warning-bergen-nj-8d3ad389644d/) — Earth & Hazards · NWS alerts (Relevancy 93/100)
+- [Trump claims Cuban drones posed a threat to the US. Not everyone is convinced](https://newsmash.github.io/mushroom/signal/trump-claims-cuban-drones-posed-a-threat-to-the-us-not-e-47bd0c0ee8a7/) — Culture & Attention · Guardian World (Relevancy 87/100)
+- [CVE-2026-135353: Out-of-bounds write in Windows OLE allows an unauthorized attacker to execute code over a network.](https://newsmash.github.io/mushroom/signal/cve-2026-135353-out-of-bounds-write-in-windows-ole-allow-09c5df2b53bf/) — Cyber & Tech · NVD recent CVEs (Relevancy 89/100)
+- [Full-Stack Engineer - Ads Engine · ElevenLabs](https://newsmash.github.io/mushroom/signal/full-stack-engineer-ads-engine-elevenlabs-c856d86d9c32/) — Jobs & Opportunities · Arbeitnow (Relevancy 81/100)
+- [Actor ↔ WASHOE fought](https://newsmash.github.io/mushroom/signal/actor-washoe-fought-941cae8243f8/) — Geopolitics & News · GDELT 15-minute events (Relevancy 91/100)
+- [Nexus BTC](https://newsmash.github.io/mushroom/signal/nexus-btc-7e40267c5ccb/) — Markets & Crypto · DefiLlama protocols (Relevancy 93/100)
+- [High Wind Warning · Foothills of the Northern Blue Mountains of Oregon](https://newsmash.github.io/mushroom/signal/high-wind-warning-foothills-of-the-northern-blue-mountai-5fd249fb6e17/) — Earth & Hazards · NWS alerts (Relevancy 93/100)
+- [Brazil leads leftwing Latin America in denouncing Trump’s Cuba attack](https://newsmash.github.io/mushroom/signal/brazil-leads-leftwing-latin-america-in-denouncing-trump-a0b16870271e/) — Culture & Attention · Guardian World (Relevancy 85/100)
+- [CVE-2026-132566: Out-of-bounds write in Windows Kerberos allows an unauthorized attacker to execute code over a network.](https://newsmash.github.io/mushroom/signal/cve-2026-132566-out-of-bounds-write-in-windows-kerberos-a97c831d323e/) — Cyber & Tech · NVD recent CVEs (Relevancy 89/100)
+- [Account Executive - Enterprise - Financial Services · ElevenLabs](https://newsmash.github.io/mushroom/signal/account-executive-enterprise-financial-services-elevenla-02a44af0af96/) — Jobs & Opportunities · Arbeitnow (Relevancy 81/100)

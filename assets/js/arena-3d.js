@@ -3104,7 +3104,6 @@ export function renderAttentionArenaSection({
       const isDueling = Boolean(activeClash && (f.id === activeClash.winnerId || f.id === activeClash.loserId));
       const featured = !compactVp && (f.rank <= 3 || isDueling || f.id === selectedId || f.id === hoveredId);
       const cardW = compactVp ? Math.min(134, Math.floor(stageRectW * 0.36)) : (featured ? 158 : 126);
-      const cardH = compactVp ? 46 : (featured ? 64 : 44);
 
       const entry = ensureCardForFighter(f, featured);
       if (!entry.lastVisible) {
@@ -3115,6 +3114,10 @@ export function renderAttentionArenaSection({
         entry.root.style.width = cardW + "px";
         entry.lastW = cardW;
       }
+      // Use the card's real rendered height (featured cards with wrapped titles run
+      // ~78px, taller than any fixed estimate) so de-overlap uses true boxes.
+      const measuredH = entry.root.offsetHeight;
+      const cardH = measuredH > 0 ? measuredH : (compactVp ? 46 : (featured ? 78 : 42));
 
       const fx = Number.isFinite(f.renderX) ? f.renderX : f.x;
       const fy = Number.isFinite(f.renderY) ? f.renderY : f.y;
@@ -3133,41 +3136,66 @@ export function renderAttentionArenaSection({
         ty = clamp(ty, padTop, stageRectH - cardH - padBottom);
       }
 
-      const lerp = Math.min(1, dt * 10);
-      if (!entry.initialized) {
-        entry.x = tx;
-        entry.y = ty;
-        entry.initialized = true;
-      } else {
-        entry.x += (tx - entry.x) * lerp;
-        entry.y += (ty - entry.y) * lerp;
-      }
-
-      placed.push({ f, entry, sx, sy: warriorTopY, w: cardW, h: cardH });
+      placed.push({ f, entry, sx, sy: warriorTopY, w: cardW, h: cardH, tx, ty });
     }
 
-    const gap = 5;
-    for (let iter = 0; iter < 3; iter += 1) {
-      for (let i = 0; i < placed.length; i += 1) {
-        for (let j = i + 1; j < placed.length; j += 1) {
-          const a = placed[i];
-          const b = placed[j];
-          const ox = Math.min(a.entry.x + a.w + gap, b.entry.x + b.w + gap) - Math.max(a.entry.x, b.entry.x);
-          const oy = Math.min(a.entry.y + a.h + gap, b.entry.y + b.h + gap) - Math.max(a.entry.y, b.entry.y);
-          if (ox > 0 && oy > 0) {
-            if (ox < oy * 1.45) {
-              const push = ox * 0.3;
-              if (a.entry.x <= b.entry.x) { a.entry.x -= push; b.entry.x += push; }
-              else { a.entry.x += push; b.entry.x -= push; }
-            } else {
-              const push = oy * 0.3;
-              if (a.entry.y <= b.entry.y) { a.entry.y -= push; b.entry.y += push; }
-              else { a.entry.y += push; b.entry.y -= push; }
+    // Screen-space de-overlap on the TARGET positions (not the lerped display
+    // positions), so cards settle into a stable, non-overlapping layout instead of
+    // the follow-lerp and a weak partial push fighting each other every frame.
+    const gap = 6;
+    const maxX = (p) => Math.max(padX, stageRectW - p.w - padX);
+    const maxY = (p) => Math.max(padTop, stageRectH - p.h - padBottom);
+    const clampP = (p) => {
+      p.tx = clamp(p.tx, padX, maxX(p));
+      p.ty = clamp(p.ty, padTop, maxY(p));
+    };
+    const overlapsCard = (p, x, y, q) =>
+      x < q.tx + q.w + gap && x + p.w + gap > q.tx && y < q.ty + q.h + gap && y + p.h + gap > q.ty;
+    // Lower rank number = higher priority; it keeps its spot, the other card moves.
+    const order = [...placed].sort((a, b) => a.f.rank - b.f.rank);
+    for (let iter = 0; iter < 6; iter += 1) {
+      let movedAny = false;
+      for (let i = 0; i < order.length; i += 1) {
+        const a = order[i];
+        for (let j = i + 1; j < order.length; j += 1) {
+          const b = order[j];
+          if (!overlapsCard(b, b.tx, b.ty, a)) continue;
+          movedAny = true;
+          const cands = [
+            { x: b.tx, y: a.ty - b.h - gap },
+            { x: a.tx + a.w + gap, y: b.ty },
+            { x: a.tx - b.w - gap, y: b.ty },
+            { x: b.tx, y: a.ty + a.h + gap },
+          ];
+          let best = null;
+          for (const c of cands) {
+            if (c.x < padX - 0.5 || c.x > maxX(b) + 0.5 || c.y < padTop - 0.5 || c.y > maxY(b) + 0.5) continue;
+            let hits = 0;
+            for (const o of placed) {
+              if (o !== b && overlapsCard(b, c.x, c.y, o)) hits += 1;
             }
+            const dist = Math.abs(c.x - b.tx) + Math.abs(c.y - b.ty);
+            const score = hits * 10000 + dist;
+            if (!best || score < best.score) best = { x: c.x, y: c.y, score };
+          }
+          if (best) {
+            b.tx = best.x;
+            b.ty = best.y;
+          } else {
+            const ox = Math.min(a.tx + a.w + gap, b.tx + b.w + gap) - Math.max(a.tx, b.tx);
+            const oy = Math.min(a.ty + a.h + gap, b.ty + b.h + gap) - Math.max(a.ty, b.ty);
+            if (ox < oy) b.tx += b.tx + b.w / 2 >= a.tx + a.w / 2 ? ox : -ox;
+            else b.ty += b.ty + b.h / 2 >= a.ty + a.h / 2 ? oy : -oy;
+            clampP(b);
           }
         }
       }
-      for (const p of placed) {
+      if (!movedAny) break;
+    }
+
+    // Keep cards off the fighters' bodies (sprite + rank badge), moving the card only.
+    for (let iter = 0; iter < 2; iter += 1) {
+      for (const p of order) {
         for (const w of activeFighters) {
           const wx = (Number.isFinite(w.renderX) ? w.renderX : w.x) * scaleX;
           const wy = (Number.isFinite(w.renderY) ? w.renderY : w.y) * scaleY;
@@ -3175,19 +3203,55 @@ export function renderAttentionArenaSection({
           const wbR = wx + 28;
           const wbT = wy - 66;
           const wbB = wy;
-          const ox = Math.min(p.entry.x + p.w + 4, wbR) - Math.max(p.entry.x - 4, wbL);
-          const oy = Math.min(p.entry.y + p.h + 4, wbB) - Math.max(p.entry.y - 4, wbT);
+          const ox = Math.min(p.tx + p.w + 4, wbR) - Math.max(p.tx - 4, wbL);
+          const oy = Math.min(p.ty + p.h + 4, wbB) - Math.max(p.ty - 4, wbT);
           if (ox > 0 && oy > 0) {
-            // Damped push (instead of a hard snap) so the follow-lerp and the
-            // separation don't fight each other and vibrate clustered cards.
-            if (p.entry.y + p.h / 2 < wy - 34 && p.entry.y - oy >= padTop) p.entry.y -= oy * 0.45;
-            else if (p.entry.x + p.w / 2 >= wx) p.entry.x += ox * 0.45;
-            else p.entry.x -= ox * 0.45;
+            if (p.ty + p.h / 2 < wy - 34 && p.ty - oy >= padTop) p.ty -= oy;
+            else if (p.tx + p.w / 2 >= wx) p.tx += ox;
+            else p.tx -= ox;
+            clampP(p);
           }
         }
-        p.entry.x = clamp(p.entry.x, padX, stageRectW - p.w - padX);
-        p.entry.y = clamp(p.entry.y, padTop, stageRectH - p.h - padBottom);
       }
+    }
+    // Final card-vs-card pass in case body avoidance pushed cards together.
+    for (let iter = 0; iter < 4; iter += 1) {
+      let movedAny = false;
+      for (let i = 0; i < order.length; i += 1) {
+        const a = order[i];
+        for (let j = i + 1; j < order.length; j += 1) {
+          const b = order[j];
+          if (!overlapsCard(b, b.tx, b.ty, a)) continue;
+          const ox = Math.min(a.tx + a.w + gap, b.tx + b.w + gap) - Math.max(a.tx, b.tx);
+          const oy = Math.min(a.ty + a.h + gap, b.ty + b.h + gap) - Math.max(a.ty, b.ty);
+          const tryY = b.ty + (b.ty + b.h / 2 >= a.ty + a.h / 2 ? oy : -oy);
+          const tryX = b.tx + (b.tx + b.w / 2 >= a.tx + a.w / 2 ? ox : -ox);
+          if (oy <= ox && tryY >= padTop && tryY <= maxY(b)) b.ty = tryY;
+          else if (tryX >= padX && tryX <= maxX(b)) b.tx = tryX;
+          else if (tryY >= padTop && tryY <= maxY(b)) b.ty = tryY;
+          movedAny = true;
+        }
+      }
+      if (!movedAny) break;
+    }
+
+    // The resolved targets are already de-overlapped. Card updates can be sparse
+    // (software GL / throttled paints), so a partial follow-lerp could stall
+    // mid-way and leave cards overlapping. Ease toward the target, but never
+    // trail it by more than a few px, and snap small deltas.
+    const lerp = Math.min(1, dt * 10);
+    const maxTrail = 1;
+    for (const p of placed) {
+      const entry = p.entry;
+      if (entry.initialized) {
+        entry.x += (p.tx - entry.x) * lerp;
+        entry.y += (p.ty - entry.y) * lerp;
+      }
+      entry.initialized = true;
+      if (!Number.isFinite(entry.x) || Math.abs(p.tx - entry.x) > maxTrail) entry.x = p.tx - Math.sign(p.tx - entry.x) * maxTrail;
+      if (!Number.isFinite(entry.y) || Math.abs(p.ty - entry.y) > maxTrail) entry.y = p.ty - Math.sign(p.ty - entry.y) * maxTrail;
+      if (Math.abs(p.tx - entry.x) < 0.5) entry.x = p.tx;
+      if (Math.abs(p.ty - entry.y) < 0.5) entry.y = p.ty;
     }
 
     const tethers = [];

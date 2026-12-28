@@ -224,8 +224,8 @@ test("Live data/seed-snapshot.json satisfies all PR A accuracy invariants", () =
   }
 
   assert.equal(badUrls, 0, "0 non-HTTP URLs after sanitizeSignal");
-  assert.equal(overdue, 10, "10 past-due CISA KEVs emit OVERDUE");
-  assert.equal(dueToday, 2, "2 due-today CISA KEVs emit DUE TODAY");
+  assert.equal(overdue, 34, "34 past-due CISA KEVs in the 2026-12-28 seed emit OVERDUE");
+  assert.equal(dueToday, 0, "0 due-today CISA KEVs in the 2026-12-28 seed emit DUE TODAY");
   assert.ok(provenance > 500, `Expected >500 provenance badges, got ${provenance}`);
   assert.ok(nSources < 500 && maxNSources <= 15, `N SOURCES dramatically reduced: ${nSources}, max=${maxNSources}`);
   assert.ok(trending < 250 && trending > 20, `TRENDING velocity-thresholded: ${trending}`);
