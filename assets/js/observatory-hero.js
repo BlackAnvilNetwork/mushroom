@@ -272,7 +272,7 @@ export function renderObservatoryHero({
     wrap.append(rigPlaceholder);
 
     // Kick off the arena module downloads immediately, even before the wrap is attached.
-    const arenaModules = Promise.all([import("./arena-3d.js"), import("./ribbon-rig-stage.js")]);
+    const arenaModules = import("./arena-3d.js");
     arenaModules.catch(() => {});
     const hydrateArena3d = (attempt = 0) => {
       if (!arenaPlaceholder.isConnected) {
@@ -283,7 +283,7 @@ export function renderObservatoryHero({
         return;
       }
       arenaModules
-        .then(([{ renderAttentionArenaSection }, { renderRibbonRigStageSection }]) => {
+        .then(({ renderAttentionArenaSection }) => {
           if (!arenaPlaceholder.isConnected || arenaPlaceholder.dataset.mounted === "1") return;
           arenaPlaceholder.dataset.mounted = "1";
           const arenaSection = renderAttentionArenaSection({
@@ -306,32 +306,15 @@ export function renderObservatoryHero({
               }
             });
           }, { passive: true });
-          // Crossfade: mount the live arena transparent beneath the instant-stage
-          // backdrop, then fade it in (~180ms) once its first frame has painted.
-          arenaSection.classList.add("vi-arena-crossfade");
-          arenaPlaceholder.before(arenaSection);
-          const cover = arenaPlaceholder;
-          cover.classList.add("is-crossfade-cover");
-          cover.style.top = arenaSection.offsetTop + "px";
-          cover.style.left = arenaSection.offsetLeft + "px";
-          cover.style.width = arenaSection.offsetWidth + "px";
-          cover.style.height = arenaSection.offsetHeight + "px";
-          if (rigPlaceholder.isConnected) {
-            rigPlaceholder.replaceWith(renderRibbonRigStageSection());
-          }
-          let revealed = false;
-          const reveal = () => {
-            if (revealed) return;
-            revealed = true;
-            arenaSection.classList.add("is-live");
-            cover.classList.add("is-fading-out");
-            setTimeout(() => {
-              cover.remove();
-              arenaSection.classList.remove("vi-arena-crossfade", "is-live");
-            }, 240);
-          };
-          requestAnimationFrame(() => requestAnimationFrame(reveal));
-          setTimeout(reveal, 400);
+          // Reveal immediately: the live arena paints the oil-rig platforms on its
+          // first frame, so drop the placeholder instead of covering the arena until
+          // the (multi-second) 3D ribbon warm-up finishes.
+          arenaPlaceholder.replaceWith(arenaSection);
+          // The standalone ribbon-rig showcase stage is hidden on the All Desks arena
+          // view (CSS display:none), so it is not mounted during boot; building it
+          // used to block the main thread for seconds before the arena could paint.
+          if (rigPlaceholder.isConnected) rigPlaceholder.remove();
+          arenaSection.dataset.arenaMounted = "1";
         })
         .catch(() => {
           arenaPlaceholder.classList.add("is-unavailable");

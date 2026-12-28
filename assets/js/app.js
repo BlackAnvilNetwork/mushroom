@@ -290,6 +290,7 @@ function flushSweepRebuild() {
 function applySignals(sourceId, signals) {
   state.bySource.set(sourceId, signals);
   queueRebuild();
+  if (sweepInFlight) maybeFlushSweepForEmptyArena();
 }
 
 async function loadJson(path) {
@@ -967,11 +968,16 @@ async function runSweep(forceLive) {
   }
 }
 
+// Normally the boot sweep waits so the arena can run at full frame rate first.
+// When the arena mounted with no fighters (stale seed and no cached roster), start
+// the live sweep almost immediately so fresh signals reach the empty stage sooner.
 const BOOT_SWEEP_DELAY_MS = 18000;
+const BOOT_SWEEP_EMPTY_ARENA_DELAY_MS = 1200;
 let bootSweepTimer = 0;
 
 function scheduleBootSweep() {
   if (bootSweepTimer) return;
+  bootSweepScheduledAt = Date.now();
   bootSweepTimer = setTimeout(() => {
     bootSweepTimer = 0;
     if (document.visibilityState !== "visible") {
@@ -983,8 +989,69 @@ function scheduleBootSweep() {
       }, 2000);
       return;
     }
+    if (bootSweepShouldWaitLonger()) {
+      bootSweepTimer = setTimeout(() => {
+        bootSweepTimer = 0;
+        scheduleBootSweepFire();
+      }, 1000);
+      return;
+    }
     if (!sweepLock) refreshStale();
-  }, BOOT_SWEEP_DELAY_MS);
+  }, BOOT_SWEEP_EMPTY_ARENA_DELAY_MS);
+}
+
+function scheduleBootSweepFire() {
+  if (document.visibilityState !== "visible") {
+    bootSweepTimer = setTimeout(() => {
+      bootSweepTimer = 0;
+      if (document.visibilityState === "visible" && !sweepLock) refreshStale();
+      else if (!sweepLock) scheduleBootSweepFire();
+    }, 2000);
+    return;
+  }
+  if (bootSweepShouldWaitLonger()) {
+    bootSweepTimer = setTimeout(() => {
+      bootSweepTimer = 0;
+      scheduleBootSweepFire();
+    }, 1000);
+    return;
+  }
+  if (!sweepLock) refreshStale();
+}
+
+let bootSweepScheduledAt = 0;
+// Decide at fire time: the arena mounts asynchronously, so at scheduling time it
+// usually does not exist yet. Empty arena -> sweep now; otherwise keep the 18s grace.
+function bootSweepShouldWaitLonger() {
+  if (arenaMountedEmpty()) return false;
+  return Date.now() - bootSweepScheduledAt < BOOT_SWEEP_DELAY_MS;
+}
+
+function arenaMountedEmpty() {
+  const sec = document.querySelector(".vi-arena-section");
+  if (!sec) return false;
+  const dbg = sec.getArenaDebug?.();
+  return Boolean(dbg && dbg.contenders === 0);
+}
+
+// While a sweep is in flight, rebuilds are batched until it ends. If the arena is
+// still empty, fold in freshly arrived sources as they land (throttled) so the
+// fighters spawn as soon as the first fresh signals arrive instead of after the
+// whole 100+ source sweep finishes.
+let emptyArenaFlushTimer = 0;
+let emptyArenaFlushAt = 0;
+function maybeFlushSweepForEmptyArena() {
+  if (!sweepInFlight || !sweepRebuildPending || emptyArenaFlushTimer) return;
+  if (!arenaMountedEmpty()) return;
+  const wait = Math.max(0, 1500 - (Date.now() - emptyArenaFlushAt));
+  emptyArenaFlushTimer = setTimeout(() => {
+    emptyArenaFlushTimer = 0;
+    if (!sweepInFlight || !sweepRebuildPending || !arenaMountedEmpty()) return;
+    emptyArenaFlushAt = Date.now();
+    sweepRebuildPending = false;
+    rebuildCount += 1;
+    rebuild();
+  }, wait);
 }
 
 async function refreshStale() {
