@@ -131,12 +131,14 @@ export function extractMarketTensionSummary(signal, marketMatch = null) {
   if (!matches.length) return null;
 
   const top = matches[0];
+  const mkt = top?.market && typeof top.market === "object" ? top.market : top;
   const rawProb =
+    mkt.yesProb ??
+    mkt.yes_prob ??
+    mkt.probability ??
+    mkt.prob ??
     top.yesProb ??
-    top.yes_prob ??
-    top.probability ??
-    top.prob ??
-    (typeof top.yesPct === "number" ? top.yesPct / 100 : null);
+    (typeof mkt.yesPct === "number" ? mkt.yesPct / 100 : null);
   const yesPct = Number.isFinite(Number(rawProb))
     ? Math.round(Number(rawProb) <= 1 ? Number(rawProb) * 100 : Number(rawProb))
     : null;
@@ -144,20 +146,38 @@ export function extractMarketTensionSummary(signal, marketMatch = null) {
   if (yesPct == null || yesPct < 0 || yesPct > 100) return null;
 
   const venues = [];
-  for (const m of matches.slice(0, 3)) {
-    const v = String(m.venue || m.source || "").trim();
+  const rawVenues = Array.isArray(pm?.venuesMatched) && pm.venuesMatched.length
+    ? pm.venuesMatched
+    : matches.slice(0, 3).map((m) => m?.venue || m?.market?.venue || m?.source || "");
+  for (const vRaw of rawVenues) {
+    const v = String(vRaw || "").trim();
     if (v && !venues.some((x) => x.toLowerCase() === v.toLowerCase())) {
       venues.push(v.charAt(0).toUpperCase() + v.slice(1));
     }
   }
-  const verdict = String(pm?.alignment?.verdict || pm?.verdict || top.verdict || "").toUpperCase();
+  const verdict = String(
+    pm?.alignment?.verdict ||
+      pm?.alignment?.label ||
+      top?.alignment?.verdict ||
+      pm?.verdict ||
+      top?.verdict ||
+      "",
+  ).toUpperCase();
+
   const spreadPts = Number.isFinite(Number(pm?.crossVenueSpreadPts))
     ? Math.round(Number(pm.crossVenueSpreadPts))
     : Number.isFinite(Number(pm?.spreadPts))
       ? Math.round(Number(pm.spreadPts))
       : null;
 
-  const question = cleanText(top.question || top.title || "", 92);
+  const change24h = Number.isFinite(Number(mkt.change24h)) ? Number(mkt.change24h) : null;
+  const volume24h = Number.isFinite(Number(mkt.volume24h)) && Number(mkt.volume24h) > 0
+    ? Number(mkt.volume24h)
+    : Number.isFinite(Number(mkt.totalVolume)) && Number(mkt.totalVolume) > 0
+      ? Number(mkt.totalVolume)
+      : null;
+
+  const question = cleanText(mkt.question || mkt.eventTitle || mkt.title || top.question || "", 96);
   return {
     question,
     yesPct,
@@ -166,7 +186,9 @@ export function extractMarketTensionSummary(signal, marketMatch = null) {
     venueLabel: (venues.length ? venues : ["Polymarket"]).join(" · "),
     verdict: verdict || (yesPct >= 82 ? "PRICED IN" : yesPct <= 25 ? "LONGSHOT" : "LIVE ODDS"),
     spreadPts,
-    url: top.url || null,
+    change24h,
+    volume24h,
+    url: mkt.url || top.url || null,
   };
 }
 

@@ -178,3 +178,29 @@ test("committed data/share-index.json, s/*.html, and assets/img/og-mushroom.png 
   const ogStat = await stat(join(ROOT, "assets", "img", "og-mushroom.png"));
   assert.ok(ogStat.size > 15000, "og-mushroom.png should be a crisp rendered PNG");
 });
+
+test("extractMarketTensionSummary handles real nested matches[0].market shape from matchMarketsForSignal", () => {
+  const realMatch = {
+    venuesMatched: ["polymarket", "kalshi"],
+    matches: [
+      {
+        venue: "polymarket",
+        market: {
+          venue: "polymarket",
+          question: "Russia x Ukraine ceasefire by December 31, 2026?",
+          yesProb: 0.0975,
+          change24h: 6.3,
+          volume24h: 283126,
+          url: "https://polymarket.com/event/russia-x-ukraine-ceasefire-by",
+        },
+      },
+    ],
+  };
+  const summary = extractMarketTensionSummary(SAMPLE_SIGNAL, realMatch);
+  assert.equal(summary.yesPct, 10);
+  assert.equal(summary.noPct, 90);
+  assert.equal(summary.venueLabel, "Polymarket · Kalshi");
+  assert.equal(summary.question, "Russia x Ukraine ceasefire by December 31, 2026?");
+  assert.equal(summary.change24h, 6.3);
+  assert.equal(summary.volume24h, 283126);
+});
