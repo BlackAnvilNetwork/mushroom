@@ -723,7 +723,7 @@ function buildMethodologyPage({ signalCount, sourceCount, marketCount, generated
     },
     {
       q: "Who publishes Mushroom Global Intelligence?",
-      a: "Mushroom Global Intelligence is engineered and published by Black Anvil Network as an open-source, zero-auth static intelligence observatory hosted on GitHub Pages.",
+      a: "Mushroom Global Intelligence is engineered and published by Newsmash as an open-source, zero-auth static intelligence observatory hosted on GitHub Pages.",
     },
   ];
 
@@ -916,7 +916,7 @@ function buildDatasetsPage({ generatedAt, config }) {
     <section>
       <h2>Quick Start (curl / JavaScript)</h2>
       <pre><code>curl -s ${escapeHtml(siteUrl("data/prediction-markets.json", config))} | jq '.markets[:5]'</code></pre>
-      <p><strong>Citation guidance:</strong> Cite <em>Mushroom Global Intelligence (Black Anvil Network)</em> with the canonical URL of the dataset or signal brief (e.g. <code>${escapeHtml(siteUrl("dark-movers/", config))}</code>). See <a href="../methodology/">Methodology</a> for scoring formulas and source provenance.</p>
+      <p><strong>Citation guidance:</strong> Cite <em>Mushroom Global Intelligence (Newsmash)</em> with the canonical URL of the dataset or signal brief (e.g. <code>${escapeHtml(siteUrl("dark-movers/", config))}</code>). See <a href="../methodology/">Methodology</a> for scoring formulas and source provenance.</p>
     </section>`;
 
   return renderHubPage({

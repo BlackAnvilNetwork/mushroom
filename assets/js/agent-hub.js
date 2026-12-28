@@ -7,7 +7,7 @@ import { buildIntelligenceProfile } from "./intelligence-badges.js";
 import { sanitizeSignalUrl } from "./signal-hygiene.js";
 import { matchMarketsForSignal } from "./prediction-markets.js";
 
-export const BASE_URL = "https://blackanvilnetwork.github.io/mushroom/";
+export const BASE_URL = "https://newsmash.github.io/mushroom/";
 
 export const AGENT_ENDPOINTS = Object.freeze([
   {
@@ -705,13 +705,13 @@ const SAMPLE_HEADLINES = [
 const SNIPPETS = {
   curl: [
     "# 1. Read the machine-readable Agent Manifest",
-    "curl -s https://blackanvilnetwork.github.io/mushroom/data/agent-manifest.json | jq .",
+    "curl -s https://newsmash.github.io/mushroom/data/agent-manifest.json | jq .",
     "",
     "# 2. Fetch live Polymarket + Kalshi prediction markets",
-    "curl -s https://blackanvilnetwork.github.io/mushroom/data/prediction-markets.json | jq '.markets[:5]'",
+    "curl -s https://newsmash.github.io/mushroom/data/prediction-markets.json | jq '.markets[:5]'",
     "",
     "# 3. Fetch full seed signals",
-    "curl -s https://blackanvilnetwork.github.io/mushroom/data/seed-snapshot.json | jq '.signals[:5]'",
+    "curl -s https://newsmash.github.io/mushroom/data/seed-snapshot.json | jq '.signals[:5]'",
   ].join("\n"),
 
   js: [
@@ -719,7 +719,7 @@ const SNIPPETS = {
     'import { initMushroomWasm, processSignalsWasm } from "./assets/js/mushroom-wasm.js";',
     'import { buildMarketIndex, matchMarketsForSignal } from "./assets/js/prediction-markets.js";',
     "",
-    'const BASE = "https://blackanvilnetwork.github.io/mushroom/";',
+    'const BASE = "https://newsmash.github.io/mushroom/";',
     "const [seed, pm] = await Promise.all([",
     '  fetch(BASE + "data/seed-snapshot.json").then((r) => r.json()),',
     '  fetch(BASE + "data/prediction-markets.json").then((r) => r.json()),',
@@ -739,7 +739,7 @@ const SNIPPETS = {
   python: [
     "import requests",
     "",
-    'BASE = "https://blackanvilnetwork.github.io/mushroom/"',
+    'BASE = "https://newsmash.github.io/mushroom/"',
     'manifest = requests.get(BASE + "data/agent-manifest.json", timeout=15).json()',
     'signals = requests.get(BASE + "data/seed-snapshot.json", timeout=20).json()["signals"]',
     'markets = requests.get(BASE + "data/prediction-markets.json", timeout=15).json()["markets"]',
@@ -753,7 +753,7 @@ const SNIPPETS = {
 
   browser: [
     "// Playwright / Puppeteer / Browser Agent (works on ANY Mushroom tab)",
-    'await page.goto("https://blackanvilnetwork.github.io/mushroom/#agent", { waitUntil: "networkidle" });',
+    'await page.goto("https://newsmash.github.io/mushroom/#agent", { waitUntil: "networkidle" });',
     "",
     "const status = await page.evaluate(() => window.MushroomAgent.status());",
     "const signals = await page.evaluate(() =>",
@@ -767,7 +767,7 @@ const SNIPPETS = {
 
   wasm: [
     "// Load mushroom_core.wasm directly in any WebAssembly runtime",
-    'const resp = await fetch("https://blackanvilnetwork.github.io/mushroom/assets/wasm/mushroom_core.wasm");',
+    'const resp = await fetch("https://newsmash.github.io/mushroom/assets/wasm/mushroom_core.wasm");',
     "const { instance } = await WebAssembly.instantiateStreaming(resp, {});",
     "const { memory, alloc, dealloc, last_result_len, process_signals_json } = instance.exports;",
     "",

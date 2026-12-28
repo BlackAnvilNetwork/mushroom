@@ -3,7 +3,7 @@
  * Resolves base URL in order:
  *   1. process.env.MUSHROOM_SITE_URL
  *   2. Root CNAME file (https://<domain>/)
- *   3. Default: https://blackanvilnetwork.github.io/mushroom/
+ *   3. Default: https://newsmash.github.io/mushroom/
  */
 
 import { existsSync, readFileSync } from "node:fs";
@@ -12,11 +12,11 @@ import { fileURLToPath } from "node:url";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 export const DEFAULT_ROOT_DIR = resolve(__dirname, "..");
-export const DEFAULT_SITE_URL = "https://blackanvilnetwork.github.io/mushroom/";
+export const DEFAULT_SITE_URL = "https://newsmash.github.io/mushroom/";
 
 export const SAME_AS_LINKS = [
-  "https://github.com/BlackAnvilNetwork/mushroom",
-  "https://github.com/BlackAnvilNetwork",
+  "https://github.com/newsmash/mushroom",
+  "https://github.com/newsmash",
   "https://x.com/kekfun_xyz",
 ];
 
@@ -56,10 +56,10 @@ export function getSiteConfig(rootDir = DEFAULT_ROOT_DIR) {
     source,
     siteName: "Mushroom Global Intelligence",
     shortName: "Mushroom",
-    publisherName: "Black Anvil Network",
+    publisherName: "Newsmash",
     ogImageUrl: `${baseUrl}assets/img/og-mushroom.png`,
     logoUrl: `${baseUrl}assets/favicon.svg`,
-    repoUrl: "https://github.com/BlackAnvilNetwork/mushroom",
+    repoUrl: "https://github.com/newsmash/mushroom",
     sameAs: SAME_AS_LINKS,
   };
 }
@@ -103,7 +103,7 @@ export function buildRootJsonLd(config = getSiteConfig()) {
         },
         sameAs: config.sameAs,
         description:
-          "Black Anvil Network builds open-source, zero-auth real-time intelligence and prediction market analytics systems including Mushroom Global Intelligence.",
+          "Newsmash builds open-source, zero-auth real-time intelligence and prediction market analytics systems including Mushroom Global Intelligence.",
       },
       {
         "@type": "WebSite",

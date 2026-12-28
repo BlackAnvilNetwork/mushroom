@@ -1,47 +1,47 @@
 # Mushroom Global Intelligence
 
-> Zero-auth static global OSINT & prediction market intelligence observatory by Black Anvil Network.
-> Canonical URL: https://blackanvilnetwork.github.io/mushroom/
-> Full Live Snapshot for AI Retrieval: https://blackanvilnetwork.github.io/mushroom/llms-full.txt
+> Zero-auth static global OSINT & prediction market intelligence observatory by Newsmash.
+> Canonical URL: https://newsmash.github.io/mushroom/
+> Full Live Snapshot for AI Retrieval: https://newsmash.github.io/mushroom/llms-full.txt
 > Snapshot Updated: 2026-12-18T09:39:37.456Z
 
 Mushroom aggregates 4,997+ live public signals across 6 intelligence desks (Markets & Crypto, Geopolitics & News, Earth & Hazards, Cyber & Tech, Culture & Attention, and Jobs & Opportunities), ranks them deterministically via Rust/WebAssembly (`mushroom_core.wasm`), and cross-references headlines against normalized Polymarket and Kalshi prediction market contracts using the Two Forces (Press vs. Money) tension model.
 
 ## Primary Intelligence Hubs (Crawler-Readable HTML)
 
-- [Live Observatory](https://blackanvilnetwork.github.io/mushroom/): Pre-rendered global intelligence dashboard with live headlines, Dark Movers, and Press-vs-Money odds.
-- [Dark Movers Tracker](https://blackanvilnetwork.github.io/mushroom/dark-movers/): Polymarket and Kalshi contracts repricing rapidly ahead of mainstream press coverage.
-- [Polymarket vs. Kalshi Spreads](https://blackanvilnetwork.github.io/mushroom/spreads/): Verified cross-venue fractures and Press-vs-Money Tension Index.
-- [Intelligence Desks Directory](https://blackanvilnetwork.github.io/mushroom/desks/): Topic-cluster hubs for Markets, Geopolitics, Earth Hazards, Cyber/Tech, Culture, and Opportunities.
-- [Daily Intelligence Digest Archive](https://blackanvilnetwork.github.io/mushroom/digest/): Permanent daily briefings with top cross-desk signals and Dark Movers.
-- [Methodology & E-E-A-T](https://blackanvilnetwork.github.io/mushroom/methodology/): Two Forces scoring formulas, source provenance, and FAQ.
-- [Open JSON Datasets](https://blackanvilnetwork.github.io/mushroom/datasets/): Zero-auth CORS-open JSON endpoints and citation guidelines.
+- [Live Observatory](https://newsmash.github.io/mushroom/): Pre-rendered global intelligence dashboard with live headlines, Dark Movers, and Press-vs-Money odds.
+- [Dark Movers Tracker](https://newsmash.github.io/mushroom/dark-movers/): Polymarket and Kalshi contracts repricing rapidly ahead of mainstream press coverage.
+- [Polymarket vs. Kalshi Spreads](https://newsmash.github.io/mushroom/spreads/): Verified cross-venue fractures and Press-vs-Money Tension Index.
+- [Intelligence Desks Directory](https://newsmash.github.io/mushroom/desks/): Topic-cluster hubs for Markets, Geopolitics, Earth Hazards, Cyber/Tech, Culture, and Opportunities.
+- [Daily Intelligence Digest Archive](https://newsmash.github.io/mushroom/digest/): Permanent daily briefings with top cross-desk signals and Dark Movers.
+- [Methodology & E-E-A-T](https://newsmash.github.io/mushroom/methodology/): Two Forces scoring formulas, source provenance, and FAQ.
+- [Open JSON Datasets](https://newsmash.github.io/mushroom/datasets/): Zero-auth CORS-open JSON endpoints and citation guidelines.
 
 ## Intelligence Desks
 
-- [Markets & Crypto](https://blackanvilnetwork.github.io/mushroom/desks/markets/): Real-time financial markets, crypto, treasury yields, and DeFi signals paired with live Polymarket and Kalshi Press-vs-Money prediction market odds.
-- [Geopolitics & News](https://blackanvilnetwork.github.io/mushroom/desks/geopolitics/): Global geopolitical OSINT, GDELT 15-minute conflict events, diplomatic wires, and breaking international news cross-referenced with Polymarket and Kalshi odds.
-- [Earth & Hazards](https://blackanvilnetwork.github.io/mushroom/desks/earth/): Live global seismic activity (USGS/EMSC), severe weather alerts (NWS/NOAA), NASA EONET natural events, GDACS disaster alerts, and SWPC space weather.
-- [Cyber & Tech](https://blackanvilnetwork.github.io/mushroom/desks/cyber/): Live cybersecurity advisories (CISA KEV, NVD, OSV, EPSS), AI research preprints (arXiv), and developer ecosystem signals scored by Mushroom's deterministic WASM ranker.
-- [Culture & Attention](https://blackanvilnetwork.github.io/mushroom/desks/culture/): Track breaking cultural attention spikes across Wikipedia pageviews, open social networks, and global trending discourse ranked in real time.
-- [Jobs & Opportunities](https://blackanvilnetwork.github.io/mushroom/desks/opportunities/): Live hiring velocity and open technical roles aggregated from public ATS boards (Ashby, Greenhouse, Lever, Remotive, Himalayas) with zero-auth JSON access.
+- [Markets & Crypto](https://newsmash.github.io/mushroom/desks/markets/): Real-time financial markets, crypto, treasury yields, and DeFi signals paired with live Polymarket and Kalshi Press-vs-Money prediction market odds.
+- [Geopolitics & News](https://newsmash.github.io/mushroom/desks/geopolitics/): Global geopolitical OSINT, GDELT 15-minute conflict events, diplomatic wires, and breaking international news cross-referenced with Polymarket and Kalshi odds.
+- [Earth & Hazards](https://newsmash.github.io/mushroom/desks/earth/): Live global seismic activity (USGS/EMSC), severe weather alerts (NWS/NOAA), NASA EONET natural events, GDACS disaster alerts, and SWPC space weather.
+- [Cyber & Tech](https://newsmash.github.io/mushroom/desks/cyber/): Live cybersecurity advisories (CISA KEV, NVD, OSV, EPSS), AI research preprints (arXiv), and developer ecosystem signals scored by Mushroom's deterministic WASM ranker.
+- [Culture & Attention](https://newsmash.github.io/mushroom/desks/culture/): Track breaking cultural attention spikes across Wikipedia pageviews, open social networks, and global trending discourse ranked in real time.
+- [Jobs & Opportunities](https://newsmash.github.io/mushroom/desks/opportunities/): Live hiring velocity and open technical roles aggregated from public ATS boards (Ashby, Greenhouse, Lever, Remotive, Himalayas) with zero-auth JSON access.
 
 ## Zero-Auth Static JSON Endpoints
 
-- [Hero Seed Snapshot (<120 KB)](https://blackanvilnetwork.github.io/mushroom/data/hero-seed.json): Fast above-the-fold top-ranked signals + health summary.
-- [Full Seed Snapshot](https://blackanvilnetwork.github.io/mushroom/data/seed-snapshot.json): Complete multi-source signals + per-source health metadata.
-- [Polymarket + Kalshi Prediction Markets](https://blackanvilnetwork.github.io/mushroom/data/prediction-markets.json): Normalized prediction contracts with YES/NO odds, 1h/24h deltas, volume, and liquidity.
-- [Current 15-Minute World Window](https://blackanvilnetwork.github.io/mushroom/data/windows/current.json): Current 15-minute briefing, alerts, movers, and GDELT events.
-- [Measured Top 100 Crypto](https://blackanvilnetwork.github.io/mushroom/data/crypto-top100.json): Top 100 crypto assets with market cap, 24h/7d changes, and sectors.
-- [Publisher Families](https://blackanvilnetwork.github.io/mushroom/data/publisher-families.json): Canonical source authority and publisher family ownership graph.
-- [Global Radio Stations](https://blackanvilnetwork.github.io/mushroom/data/radio-stations.json): Curated live international news & OSINT broadcast streams.
-- [Agent Manifest](https://blackanvilnetwork.github.io/mushroom/data/agent-manifest.json): Machine-readable index of endpoints, WASM ABI exports, and capabilities.
-- [XML Sitemap](https://blackanvilnetwork.github.io/mushroom/sitemap.xml): Complete index of canonical hub and signal URLs.
+- [Hero Seed Snapshot (<120 KB)](https://newsmash.github.io/mushroom/data/hero-seed.json): Fast above-the-fold top-ranked signals + health summary.
+- [Full Seed Snapshot](https://newsmash.github.io/mushroom/data/seed-snapshot.json): Complete multi-source signals + per-source health metadata.
+- [Polymarket + Kalshi Prediction Markets](https://newsmash.github.io/mushroom/data/prediction-markets.json): Normalized prediction contracts with YES/NO odds, 1h/24h deltas, volume, and liquidity.
+- [Current 15-Minute World Window](https://newsmash.github.io/mushroom/data/windows/current.json): Current 15-minute briefing, alerts, movers, and GDELT events.
+- [Measured Top 100 Crypto](https://newsmash.github.io/mushroom/data/crypto-top100.json): Top 100 crypto assets with market cap, 24h/7d changes, and sectors.
+- [Publisher Families](https://newsmash.github.io/mushroom/data/publisher-families.json): Canonical source authority and publisher family ownership graph.
+- [Global Radio Stations](https://newsmash.github.io/mushroom/data/radio-stations.json): Curated live international news & OSINT broadcast streams.
+- [Agent Manifest](https://newsmash.github.io/mushroom/data/agent-manifest.json): Machine-readable index of endpoints, WASM ABI exports, and capabilities.
+- [XML Sitemap](https://newsmash.github.io/mushroom/sitemap.xml): Complete index of canonical hub and signal URLs.
 
 ## Deterministic Rust/WASM Engine & Browser Agent API
 
-- [WASM Binary](https://blackanvilnetwork.github.io/mushroom/assets/wasm/mushroom_core.wasm): Deterministic Rust/WebAssembly signal ranking and telemetry kernel.
-- [WASM Loader](https://blackanvilnetwork.github.io/mushroom/assets/js/mushroom-wasm.js): Zero-dependency ES module loader for `mushroom_core.wasm`.
+- [WASM Binary](https://newsmash.github.io/mushroom/assets/wasm/mushroom_core.wasm): Deterministic Rust/WebAssembly signal ranking and telemetry kernel.
+- [WASM Loader](https://newsmash.github.io/mushroom/assets/js/mushroom-wasm.js): Zero-dependency ES module loader for `mushroom_core.wasm`.
 - Browser Agent Runtime: `window.MushroomAgent` exposes `querySignals()`, `buildContextPack()`, `matchMarkets()`, `getMarkets()`, `getCrypto()`, and `getRadio()` for programmatic inspection.
 
 
@@ -94,33 +94,33 @@ Regimes:
 
 ## Featured Canonical Signal Briefs
 
-- [UNIVERSITY ↔ MEDIA fought in London, London, City of, United Kingdom](https://blackanvilnetwork.github.io/mushroom/signal/university-media-fought-in-london-london-city-of-united-da2b1f466fd8/) — Geopolitics & News · GDELT 15-minute events (Relevancy 100/100)
-- [M4.6 SOUTH OF FIJI ISLANDS](https://blackanvilnetwork.github.io/mushroom/signal/m4-6-south-of-fiji-islands-f7aed5f3655e/) — Earth & Hazards · EMSC quakes (Relevancy 96/100)
-- [Optimism Bridge](https://blackanvilnetwork.github.io/mushroom/signal/optimism-bridge-d3d3dc9bf659/) — Markets & Crypto · DefiLlama protocols (Relevancy 93/100)
-- [Mistral 5 Nano and Flash](https://blackanvilnetwork.github.io/mushroom/signal/mistral-5-nano-and-flash-98465848b90a/) — Cyber & Tech · Hacker News (Relevancy 92/100)
-- [#2026毛象年度总结](https://blackanvilnetwork.github.io/mushroom/signal/2026-04921f0e7122/) — Culture & Attention · Mastodon tags (Relevancy 90/100)
-- [Manager, Account Executive | Mid-Market](https://blackanvilnetwork.github.io/mushroom/signal/manager-account-executive-mid-market-d6e014d95d4d/) — Jobs & Opportunities · Ashby job board: Ramp (Relevancy 84/100)
-- [M 4.6 - south of the Fiji Islands](https://blackanvilnetwork.github.io/mushroom/signal/m-4-6-south-of-the-fiji-islands-4fb2ba5def21/) — Geopolitics & News · USGS earthquakes (Relevancy 98/100)
-- [Winter Storm Warning · Lower Clark Fork Region](https://blackanvilnetwork.github.io/mushroom/signal/winter-storm-warning-lower-clark-fork-region-214c0f9dac21/) — Earth & Hazards · NWS alerts (Relevancy 93/100)
-- [Stellar DeFi Hub](https://blackanvilnetwork.github.io/mushroom/signal/stellar-defi-hub-30d5423071bd/) — Markets & Crypto · DefiLlama protocols (Relevancy 93/100)
-- [Mistral 5 Nano and Flash](https://blackanvilnetwork.github.io/mushroom/signal/mistral-5-nano-and-flash-87ddb73b386f/) — Cyber & Tech · HN top (Relevancy 92/100)
-- [#musiquinta](https://blackanvilnetwork.github.io/mushroom/signal/musiquinta-f1a001ab710c/) — Culture & Attention · Mastodon tags (Relevancy 90/100)
-- [Full-Stack Developer](https://blackanvilnetwork.github.io/mushroom/signal/full-stack-developer-7e744f0af945/) — Jobs & Opportunities · Remotive software-dev jobs (50) (Relevancy 84/100)
-- [RUSSIAN ↔ UKRAINE fought in Kremlin, Moskva, Russia](https://blackanvilnetwork.github.io/mushroom/signal/russian-ukraine-fought-in-kremlin-moskva-russia-57fd2d4dc322/) — Geopolitics & News · GDELT 15-minute events (Relevancy 93/100)
-- [Winter Storm Watch · Kootenai/Cabinet Region](https://blackanvilnetwork.github.io/mushroom/signal/winter-storm-watch-kootenai-cabinet-region-e55489b00b9b/) — Earth & Hazards · NWS alerts (Relevancy 93/100)
-- [PumpSwap](https://blackanvilnetwork.github.io/mushroom/signal/pumpswap-fab88675c815/) — Markets & Crypto · DefiLlama protocols (Relevancy 93/100)
-- [Keycloak authentication bypass/account takeover vulnerability](https://blackanvilnetwork.github.io/mushroom/signal/keycloak-authentication-bypass-account-takeover-vulnerab-8ff484c7046c/) — Cyber & Tech · Hacker News (Relevancy 91/100)
-- [#chocolatecoveredanything](https://blackanvilnetwork.github.io/mushroom/signal/chocolatecoveredanything-7e013c7aad9c/) — Culture & Attention · Mastodon tags (Relevancy 90/100)
-- [Tech Lead Full-Stack Rails Engineer](https://blackanvilnetwork.github.io/mushroom/signal/tech-lead-full-stack-rails-engineer-c36ee50d5e79/) — Jobs & Opportunities · Remotive software-dev jobs (50) (Relevancy 84/100)
-- [UKRAINE ↔ RUSSIA fought in Ryazan, Ryazanskaya Oblast', Russia](https://blackanvilnetwork.github.io/mushroom/signal/ukraine-russia-fought-in-ryazan-ryazanskaya-oblast-russi-bec257c9adca/) — Geopolitics & News · GDELT 15-minute events (Relevancy 92/100)
-- [Winter Storm Warning · Southern Clearwater Mountains](https://blackanvilnetwork.github.io/mushroom/signal/winter-storm-warning-southern-clearwater-mountains-d5a4ad0c2efd/) — Earth & Hazards · NWS alerts (Relevancy 93/100)
-- [World Chain Bridge](https://blackanvilnetwork.github.io/mushroom/signal/world-chain-bridge-80f35c5d832e/) — Markets & Crypto · DefiLlama protocols (Relevancy 93/100)
-- [Keycloak authentication bypass/account takeover vulnerability](https://blackanvilnetwork.github.io/mushroom/signal/keycloak-authentication-bypass-account-takeover-vulnerab-7e3dc59e4f3d/) — Cyber & Tech · HN top (Relevancy 90/100)
-- [#lessthanfourminutes](https://blackanvilnetwork.github.io/mushroom/signal/lessthanfourminutes-496fb5434cda/) — Culture & Attention · Mastodon tags (Relevancy 90/100)
-- [Business Development Representative · Go Fish Digital](https://blackanvilnetwork.github.io/mushroom/signal/business-development-representative-go-fish-digital-b10b26fdc884/) — Jobs & Opportunities · Himalayas jobs (Relevancy 83/100)
-- [M 5.9 - 76 km SSW of Ende, Indonesia](https://blackanvilnetwork.github.io/mushroom/signal/m-5-9-76-km-ssw-of-ende-indonesia-cda6c604303e/) — Geopolitics & News · USGS earthquakes (Relevancy 91/100)
-- [Winter Storm Watch · Flathead/Mission Valleys](https://blackanvilnetwork.github.io/mushroom/signal/winter-storm-watch-flathead-mission-valleys-36c778a667e6/) — Earth & Hazards · NWS alerts (Relevancy 93/100)
-- [INIT +18.2%](https://blackanvilnetwork.github.io/mushroom/signal/init-18-2-7116388c62fc/) — Markets & Crypto · Binance 24h movers (Relevancy 93/100)
-- [The Hacker News community in your city](https://blackanvilnetwork.github.io/mushroom/signal/the-hacker-news-community-in-your-city-d19361eac0f4/) — Cyber & Tech · Hacker News (Relevancy 89/100)
-- [#ThursdayFiveList](https://blackanvilnetwork.github.io/mushroom/signal/thursdayfivelist-ffb7245d53c3/) — Culture & Attention · Mastodon tags (Relevancy 90/100)
-- [Account Executive | Strategic](https://blackanvilnetwork.github.io/mushroom/signal/account-executive-strategic-ead539506f3b/) — Jobs & Opportunities · Ashby job board: Ramp (Relevancy 80/100)
+- [UNIVERSITY ↔ MEDIA fought in London, London, City of, United Kingdom](https://newsmash.github.io/mushroom/signal/university-media-fought-in-london-london-city-of-united-da2b1f466fd8/) — Geopolitics & News · GDELT 15-minute events (Relevancy 100/100)
+- [M4.6 SOUTH OF FIJI ISLANDS](https://newsmash.github.io/mushroom/signal/m4-6-south-of-fiji-islands-f7aed5f3655e/) — Earth & Hazards · EMSC quakes (Relevancy 96/100)
+- [Optimism Bridge](https://newsmash.github.io/mushroom/signal/optimism-bridge-d3d3dc9bf659/) — Markets & Crypto · DefiLlama protocols (Relevancy 93/100)
+- [Mistral 5 Nano and Flash](https://newsmash.github.io/mushroom/signal/mistral-5-nano-and-flash-98465848b90a/) — Cyber & Tech · Hacker News (Relevancy 92/100)
+- [#2026毛象年度总结](https://newsmash.github.io/mushroom/signal/2026-04921f0e7122/) — Culture & Attention · Mastodon tags (Relevancy 90/100)
+- [Manager, Account Executive | Mid-Market](https://newsmash.github.io/mushroom/signal/manager-account-executive-mid-market-d6e014d95d4d/) — Jobs & Opportunities · Ashby job board: Ramp (Relevancy 84/100)
+- [M 4.6 - south of the Fiji Islands](https://newsmash.github.io/mushroom/signal/m-4-6-south-of-the-fiji-islands-4fb2ba5def21/) — Geopolitics & News · USGS earthquakes (Relevancy 98/100)
+- [Winter Storm Warning · Lower Clark Fork Region](https://newsmash.github.io/mushroom/signal/winter-storm-warning-lower-clark-fork-region-214c0f9dac21/) — Earth & Hazards · NWS alerts (Relevancy 93/100)
+- [Stellar DeFi Hub](https://newsmash.github.io/mushroom/signal/stellar-defi-hub-30d5423071bd/) — Markets & Crypto · DefiLlama protocols (Relevancy 93/100)
+- [Mistral 5 Nano and Flash](https://newsmash.github.io/mushroom/signal/mistral-5-nano-and-flash-87ddb73b386f/) — Cyber & Tech · HN top (Relevancy 92/100)
+- [#musiquinta](https://newsmash.github.io/mushroom/signal/musiquinta-f1a001ab710c/) — Culture & Attention · Mastodon tags (Relevancy 90/100)
+- [Full-Stack Developer](https://newsmash.github.io/mushroom/signal/full-stack-developer-7e744f0af945/) — Jobs & Opportunities · Remotive software-dev jobs (50) (Relevancy 84/100)
+- [RUSSIAN ↔ UKRAINE fought in Kremlin, Moskva, Russia](https://newsmash.github.io/mushroom/signal/russian-ukraine-fought-in-kremlin-moskva-russia-57fd2d4dc322/) — Geopolitics & News · GDELT 15-minute events (Relevancy 93/100)
+- [Winter Storm Watch · Kootenai/Cabinet Region](https://newsmash.github.io/mushroom/signal/winter-storm-watch-kootenai-cabinet-region-e55489b00b9b/) — Earth & Hazards · NWS alerts (Relevancy 93/100)
+- [PumpSwap](https://newsmash.github.io/mushroom/signal/pumpswap-fab88675c815/) — Markets & Crypto · DefiLlama protocols (Relevancy 93/100)
+- [Keycloak authentication bypass/account takeover vulnerability](https://newsmash.github.io/mushroom/signal/keycloak-authentication-bypass-account-takeover-vulnerab-8ff484c7046c/) — Cyber & Tech · Hacker News (Relevancy 91/100)
+- [#chocolatecoveredanything](https://newsmash.github.io/mushroom/signal/chocolatecoveredanything-7e013c7aad9c/) — Culture & Attention · Mastodon tags (Relevancy 90/100)
+- [Tech Lead Full-Stack Rails Engineer](https://newsmash.github.io/mushroom/signal/tech-lead-full-stack-rails-engineer-c36ee50d5e79/) — Jobs & Opportunities · Remotive software-dev jobs (50) (Relevancy 84/100)
+- [UKRAINE ↔ RUSSIA fought in Ryazan, Ryazanskaya Oblast', Russia](https://newsmash.github.io/mushroom/signal/ukraine-russia-fought-in-ryazan-ryazanskaya-oblast-russi-bec257c9adca/) — Geopolitics & News · GDELT 15-minute events (Relevancy 92/100)
+- [Winter Storm Warning · Southern Clearwater Mountains](https://newsmash.github.io/mushroom/signal/winter-storm-warning-southern-clearwater-mountains-d5a4ad0c2efd/) — Earth & Hazards · NWS alerts (Relevancy 93/100)
+- [World Chain Bridge](https://newsmash.github.io/mushroom/signal/world-chain-bridge-80f35c5d832e/) — Markets & Crypto · DefiLlama protocols (Relevancy 93/100)
+- [Keycloak authentication bypass/account takeover vulnerability](https://newsmash.github.io/mushroom/signal/keycloak-authentication-bypass-account-takeover-vulnerab-7e3dc59e4f3d/) — Cyber & Tech · HN top (Relevancy 90/100)
+- [#lessthanfourminutes](https://newsmash.github.io/mushroom/signal/lessthanfourminutes-496fb5434cda/) — Culture & Attention · Mastodon tags (Relevancy 90/100)
+- [Business Development Representative · Go Fish Digital](https://newsmash.github.io/mushroom/signal/business-development-representative-go-fish-digital-b10b26fdc884/) — Jobs & Opportunities · Himalayas jobs (Relevancy 83/100)
+- [M 5.9 - 76 km SSW of Ende, Indonesia](https://newsmash.github.io/mushroom/signal/m-5-9-76-km-ssw-of-ende-indonesia-cda6c604303e/) — Geopolitics & News · USGS earthquakes (Relevancy 91/100)
+- [Winter Storm Watch · Flathead/Mission Valleys](https://newsmash.github.io/mushroom/signal/winter-storm-watch-flathead-mission-valleys-36c778a667e6/) — Earth & Hazards · NWS alerts (Relevancy 93/100)
+- [INIT +18.2%](https://newsmash.github.io/mushroom/signal/init-18-2-7116388c62fc/) — Markets & Crypto · Binance 24h movers (Relevancy 93/100)
+- [The Hacker News community in your city](https://newsmash.github.io/mushroom/signal/the-hacker-news-community-in-your-city-d19361eac0f4/) — Cyber & Tech · Hacker News (Relevancy 89/100)
+- [#ThursdayFiveList](https://newsmash.github.io/mushroom/signal/thursdayfivelist-ffb7245d53c3/) — Culture & Attention · Mastodon tags (Relevancy 90/100)
+- [Account Executive | Strategic](https://newsmash.github.io/mushroom/signal/account-executive-strategic-ead539506f3b/) — Jobs & Opportunities · Ashby job board: Ramp (Relevancy 80/100)

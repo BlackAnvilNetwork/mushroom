@@ -255,7 +255,7 @@ export async function buildSsrShell({
   html = html.replace(
     /<footer class="colophon">[\s\S]*?<\/footer>/,
     `<footer class="colophon">
-    <p>Headlines, summaries, prediction market odds, and outbound links only. Cached in this browser for 15 minutes, or longer when a source asks for it. Published by Black Anvil Network.</p>
+    <p>Headlines, summaries, prediction market odds, and outbound links only. Cached in this browser for 15 minutes, or longer when a source asks for it. Published by Newsmash.</p>
     <p><a href="./dark-movers/">Dark Movers</a> · <a href="./spreads/">Polymarket vs. Kalshi Spreads</a> · <a href="./desks/">Intelligence Desks</a> · <a href="./digest/">Daily Digest</a> · <a href="./datasets/">Open JSON Datasets</a> · <a href="./methodology/">Methodology</a> · <a href="./llms.txt">llms.txt</a> · <a href="./sitemap.xml">sitemap.xml</a></p>
   </footer>`
   );

@@ -9,7 +9,7 @@ import {
 } from "../assets/js/frankfurter.js";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-const UA = "MushroomAggregator/0.1 (BlackAnvilNetwork; admin@blackanvil.network)";
+const UA = "MushroomAggregator/0.1 (newsmash; admin@newsmash.github.io)";
 
 async function getJson(url) {
   const response = await fetch(url, { headers: { "User-Agent": UA, Accept: "application/json" } });

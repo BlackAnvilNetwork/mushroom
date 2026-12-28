@@ -118,7 +118,7 @@ function getCtx(overrideCtx = {}) {
 function getEffectiveOrigin() {
   if (typeof location !== "undefined" && /^https?:/i.test(location.protocol)) {
     // On production GitHub Pages or localhost dev, share canonical public origin for social links
-    if (location.hostname === "blackanvilnetwork.github.io") {
+    if (location.hostname === "newsmash.github.io") {
       return SITE_ORIGIN;
     }
   }
