@@ -2,6 +2,11 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import {
+  FRANKFURTER_HOME,
+  frankfurterRangeUrl,
+  parseFrankfurterSeries,
+} from "../assets/js/frankfurter.js";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const UA = "MushroomAggregator/0.1 (BlackAnvilNetwork; admin@blackanvil.network)";
@@ -43,17 +48,12 @@ async function fxSeries() {
   const end = new Date();
   const start = new Date(end.getTime() - 120 * 86400000);
   const iso = (date) => date.toISOString().slice(0, 10);
-  const json = await getJson(
-    `https://api.frankfurter.dev/v1/${iso(start)}..${iso(end)}?from=USD&to=EUR`,
-  );
-  const points = Object.entries(json.rates || {})
-    .map(([day, rates]) => ({ t: day, v: Number(rates.EUR) }))
-    .filter((point) => point.v > 0)
-    .sort((a, b) => a.t.localeCompare(b.t));
+  const json = await getJson(frankfurterRangeUrl(iso(start), iso(end), "USD", "EUR"));
+  const points = parseFrankfurterSeries(json, "EUR");
   return {
     id: "usd-eur",
     title: "US dollar per euro, quoted as EUR per USD",
-    url: "https://www.frankfurter.app/",
+    url: FRANKFURTER_HOME,
     domain: "market",
     unit: "EUR per USD",
     kind: "fx",

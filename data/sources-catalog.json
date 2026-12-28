@@ -1812,7 +1812,7 @@
       "name": "Frankfurter ECB FX rates",
       "category": "finance_macro_crypto",
       "category_label": "Finance / Macro / Crypto",
-      "url": "https://api.frankfurter.app/latest?from=USD",
+      "url": "https://api.frankfurter.dev/v2/rates?base=USD",
       "method": "GET",
       "auth": "none",
       "verified_live": true,
