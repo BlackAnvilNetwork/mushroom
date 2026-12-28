@@ -332,9 +332,9 @@ export function cointegratedSpread(left, right) {
     ok: stationary && ou?.halfLife != null,
     reason: stationary
       ? ou?.halfLife != null
-        ? "Spread passed both stationarity checks."
+        ? "Spread passed the stability check."
         : ou?.note || "Half-life withheld."
-      : "Half-life withheld: the spread did not pass both the Dickey–Fuller and KPSS checks.",
+      : "Half-life withheld: the spread failed the stability check.",
     days: aligned.days,
     beta: fit.slope,
     adf,
