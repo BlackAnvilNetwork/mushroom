@@ -85,7 +85,7 @@ const CONCEPTS = [
   { id: "microsoft", label: "Microsoft", category: "Tech & AI", weight: 26,
     patterns: [/\bmicrosoft\b/i, /\bmsft\b/i, /\bsatya nadella\b/i] },
   { id: "amazon", label: "Amazon", category: "Tech & AI", weight: 26,
-    patterns: [/\bamazon\b/i, /\bamzn\b/i, /\baws\b/i, /\bjeff bezos\b/i] },
+    patterns: [/(?<!(?:of|from|in|across|through) the )\bamazon\b(?!\s+(?:rainforest|river|basin|jungle|region|forest|in brazil)\b)/i, /\bamzn\b/i, /\baws\b/i, /\bjeff bezos\b/i] },
   { id: "tesla", label: "Tesla", category: "Tech & AI", weight: 30,
     patterns: [/\btesla\b/i, /\btsla\b/i, /\brobotaxi\b/i, /\bcybercab\b/i] },
   { id: "spacex", label: "SpaceX", category: "Tech & AI", weight: 32,
@@ -129,11 +129,15 @@ const CONCEPTS = [
   { id: "france", label: "France", category: "Geopolitics", weight: 26,
     patterns: [/\bmacron\b/i, /\ble pen\b/i, /\bfrench election\b/i, /\bfrance\b/i] },
   { id: "uk", label: "United Kingdom", category: "Geopolitics", weight: 24,
-    patterns: [/\bstarmer\b/i, /\bkeir starmer\b/i, /\bdowning street\b/i, /\bbank of england\b/i] },
+    patterns: [/\bstarmer\b/i, /\bkeir starmer\b/i, /\bdowning street\b/i, /\bbank of england\b/i, /\buk\b/i, /\bu\.k\.(?!\w)/i, /\bunited kingdom\b/i, /\bbritain\b/i, /\bbritish\b/i] },
   { id: "canada", label: "Canada", category: "Geopolitics", weight: 26,
     patterns: [/\bcanada\b/i, /\bcanadian\b/i, /\bmark carney\b/i, /\bpoilievre\b/i, /\bbank of canada\b/i] },
-  { id: "cuba_latam", label: "Cuba / Venezuela", category: "Geopolitics", weight: 28,
-    patterns: [/\bcuba\b/i, /\bvenezuela\b/i, /\bmaduro\b/i, /\bmilei\b/i, /\bmachado\b/i] },
+  { id: "cuba", label: "Cuba", category: "Geopolitics", weight: 28,
+    patterns: [/\bcuba\b/i, /\bcuban\b/i, /\bcubans\b/i, /\bhavana\b/i, /\bd[ií]az-?canel\b/i] },
+  { id: "venezuela", label: "Venezuela", category: "Geopolitics", weight: 28,
+    patterns: [/\bvenezuela\b/i, /\bvenezuelan\b/i, /\bmaduro\b/i, /\bmachado\b/i, /\bdelcy\s+rodr[ií]guez\b/i, /\bcaracas\b/i] },
+  { id: "argentina", label: "Argentina", category: "Geopolitics", weight: 28,
+    patterns: [/\bargentina\b/i, /\bargentine\b/i, /\bargentinian\b/i, /\bmilei\b/i, /\bbuenos aires\b/i] },
   { id: "syria", label: "Syria", category: "Geopolitics", weight: 28,
     patterns: [/\bsyria\b/i, /\bdamascus\b/i] },
   { id: "japan", label: "Japan / BOJ", category: "Geopolitics", weight: 26,
@@ -144,11 +148,104 @@ const CONCEPTS = [
     patterns: [/\bhurricane\b/i, /\btropical storm\b/i, /\bcategory [345]\b/i] },
   { id: "earthquake", label: "Earthquake", category: "Climate & Earth", weight: 26,
     patterns: [/\bearthquake\b/i, /\bseismic\b/i, /\bmagnitude\s*[6789]\b/i] },
+  { id: "cyber", label: "Cybersecurity / Cyberattack", category: "Tech & AI", weight: 28,
+    patterns: [/\bcyber-?attack(s|ed)?\b/i, /\bcybersecurity\b/i, /\bcyber security\b/i, /\bcyber-?incident\b/i, /\bransomware\b/i, /\bcyber\s+(threat(s)?|conflict|power|defen[cs]e|warfare|espionage|crime)\b/i, /\bdata breach\b/i, /\bhack(ed|ers?)\b/i] },
+  { id: "space", label: "Space / Spaceflight", category: "Tech & AI", weight: 26,
+    patterns: [/\bnasa\b/i, /\bmoon\b/i, /\bmars\b/i, /\blunar\b/i, /\bastronaut(s)?\b/i, /\bblue origin\b/i, /\bspace (station|launch|mission|flight|exploration|telescope)\b/i, /\bartemis\b/i, /\biss\b/i] },
+
   { id: "climate_temp", label: "Global Temperature / Climate", category: "Climate & Earth", weight: 26,
     patterns: [/\bhottest year\b/i, /\bglobal temperature\b/i, /\bel ni[nñ]o\b/i, /\bla ni[nñ]a\b/i, /\bclimate change\b/i] },
 ];
 
 const CONCEPT_BY_ID = new Map(CONCEPTS.map((c) => [c.id, c]));
+
+// Subject/entity concepts: a specific country/geopolitical actor or a specific
+// company/crypto asset. Generic themes (tariffs, ceasefire, ipo, ai_frontier,
+// earthquake, fed_rates, ...) are topics, not entities.
+const SUBJECT_ENTITY_CONCEPTS = new Set([
+  // Countries / geopolitical actors (ukraine_russia, china_taiwan, israel_gaza are
+  // genuinely linked conflict pairs and stay as single subjects).
+  "cuba", "venezuela", "argentina", "iran", "syria", "france", "uk", "canada", "japan",
+  "ukraine_russia", "china_taiwan", "israel_gaza",
+  // Companies / AI labs
+  "openai", "anthropic", "xai", "nvidia", "apple", "google", "meta", "microsoft", "amazon",
+  "tesla", "spacex", "tiktok",
+  // Crypto assets / companies
+  "bitcoin", "ethereum", "solana", "xrp", "dogecoin", "coinbase", "microstrategy", "hyperliquid", "sbf_ftx",
+]);
+
+// Named people. A person is a subject in their own right (a Trump post should pull
+// Trump markets), but a person merely mentioned in a story about a country/company
+// ("Trump warns of more strikes in Cuba") must not drag in generic markets about
+// that person ("Will Trump bring back manufacturing?").
+const SUBJECT_PERSON_CONCEPTS = new Set(["trump", "vance", "elon_musk"]);
+
+// Topic domains. "strict" domains define what a story is about: when the story is
+// about cyber, space, an earthquake, a hurricane, climate, tariffs, the Fed, etc.,
+// a market must share that domain even if it shares a country/company.
+const STRICT_TOPIC_CONCEPTS = new Set([
+  "cyber", "space", "earthquake", "hurricane", "climate_temp",
+  "fed_rates", "inflation_cpi", "recession_gdp", "tariffs", "unemployment",
+  "oil_energy", "gold", "sp500",
+]);
+// "soft" domains can justify a person-only market for a story that also names an
+// entity ("Trump announces new tariffs on China" -> a Trump tariff market).
+const SOFT_TOPIC_CONCEPTS = new Set(["ceasefire", "ipo", "ai_frontier", "nato", "stablecoin", "congress", "scotus", "fda", "sec_reg"]);
+
+function pickConcepts(concepts, set) {
+  const out = [];
+  for (const c of concepts) if (set.has(c) && !out.includes(c)) out.push(c);
+  return out;
+}
+function subjectEntities(concepts) { return pickConcepts(concepts, SUBJECT_ENTITY_CONCEPTS); }
+
+function topicProfile(concepts) {
+  return {
+    entities: subjectEntities(concepts),
+    persons: pickConcepts(concepts, SUBJECT_PERSON_CONCEPTS),
+    strict: pickConcepts(concepts, STRICT_TOPIC_CONCEPTS),
+    soft: pickConcepts(concepts, SOFT_TOPIC_CONCEPTS),
+  };
+}
+
+function profileIsEmpty(p) {
+  return !p.entities.length && !p.persons.length && !p.strict.length && !p.soft.length;
+}
+
+function sharesAny(list, set) {
+  for (const x of list) if (set.has(x)) return true;
+  return false;
+}
+
+// Other places a market can be about that have no concept of their own. If the
+// market names one of these and the story never mentions it, the market is about
+// somewhere else (e.g. "Earthquake in China" vs a California earthquake market).
+const OTHER_PLACE_RE = /\b(california|alaska|hawaii|texas|oklahoma|fiji|turkey|indonesia|papua new guinea|chile|mexico|italy|greece|india|pakistan|brazil|germany|spain|portugal|poland|sweden|norway|serbia|south korea|korea|philippines|colombia|peru|nigeria|kenya|egypt|saudi arabia|australia|new zealand|ireland|scotland|wales)\b/gi;
+
+function marketNamesAbsentPlace(marketText, signalText) {
+  const places = String(marketText || "").match(OTHER_PLACE_RE);
+  if (!places) return false;
+  const sig = String(signalText || "").toLowerCase();
+  for (const pl of places) if (!sig.includes(pl.toLowerCase())) return true;
+  return false;
+}
+
+// Phrases too generic to prove two texts are about the same thing.
+const GENERIC_PHRASE_WORDS = new Set([
+  "united", "states", "state", "kingdom", "america", "american", "americans", "us", "u.s.", "usa",
+  "president", "presidential", "election", "elections", "government", "national", "world", "global",
+  "new", "york", "house", "white", "senate", "congress", "court", "supreme", "federal", "reserve",
+  "north", "south", "east", "west", "city", "county", "prime", "minister", "party", "of", "the",
+]);
+
+function isGenericPhrase(phrase) {
+  const words = String(phrase || "").toLowerCase().split(/\s+/).filter(Boolean);
+  return words.length === 0 || words.every((w) => GENERIC_PHRASE_WORDS.has(w));
+}
+
+// Chart/source boilerplate in summaries ("#2 on Apple top movies US") is not what
+// the story is about.
+const SUMMARY_BOILERPLATE_RE = /#\d+\s+on Apple top (?:albums|movies|songs|podcasts|tv)[^\u00b7\n]*(?:\u00b7)?/gi;
 
 const DOWNSIDE_QUESTION_RE = /\b(recession|crash|dip to|drop to|fall below|below \$|under \$|shutdown|default|impeach|resign|ousted|out as|leave office|lose|war|invade|invasion|strike|attack|ban|banned|indict|convict|bankrupt|collapse|plunge)\b/i;
 const POSITIVE_CATALYST_RE = /\b(approv(?:e|ed|es|al)|pass(?:es|ed)?|surg(?:e|es|ed|ing)|rall(?:y|ies|ied)|soar(?:s|ed|ing)?|jump(?:s|ed|ing)?|breakthrough|record high|all-time high|confirm(?:s|ed)?|launch(?:es|ed)?|deal|agreement|ceasefire|wins?|won|leads?|leading|beats?|raises?|rate cut|cuts? rates?|ipo|filing|military strike(?:s)?|airstrike(?:s)?|attack(?:s|ed)?|escalat(?:e|es|ed|ing)|tariff(?:s)?|sanction(?:s|ed)?|recession|layoffs?|shutdown|indict(?:ed|ment)?)\b/gi;
@@ -285,11 +382,22 @@ export function buildMarketIndex(rawMarkets) {
     if (!m || !m.question) continue;
     const text = m.question + " " + m.eventTitle + " " + m.tags.join(" ");
     const concepts = extractConcepts(text);
+    const questionProfile = topicProfile(extractConcepts(m.question + " " + m.eventTitle));
+    const fullProfile = topicProfile(concepts);
+    // Venue tags are noisy (the "US strike on Cuba" market is tagged "Venezuela"), so the
+    // question/event text decides the market's entities whenever it names one.
+    const marketProfile = {
+      entities: questionProfile.entities.length ? questionProfile.entities : fullProfile.entities,
+      persons: questionProfile.persons.length ? questionProfile.persons : fullProfile.persons,
+      strict: questionProfile.strict.length ? questionProfile.strict : fullProfile.strict,
+      soft: questionProfile.soft.length ? questionProfile.soft : fullProfile.soft,
+    };
     const kp = extractKeyPhrases(m.question + " " + m.eventTitle);
     const entry = {
       market: m,
       concepts,
       conceptSet: new Set(concepts),
+      marketProfile,
       phrases: kp.phrases,
       phraseSet: new Set(kp.phrases),
       tokenSet: new Set(kp.tokens),
@@ -535,7 +643,7 @@ export function matchMarketsForSignal(signal, marketIndex, opts = {}) {
   const maxPerVenue = opts.maxPerVenue !== undefined ? opts.maxPerVenue : 1;
   const maxTotal = opts.maxTotal !== undefined ? opts.maxTotal : 3;
   const title = String(signal.title || "").trim();
-  const summary = String(signal.summary || signal.soundByte || "").trim();
+  const summary = String(signal.summary || signal.soundByte || "").replace(SUMMARY_BOILERPLATE_RE, " ").trim();
   if (!title) return null;
   if (mapSignalCategory(signal) === "jobs") return null;
 
@@ -543,6 +651,15 @@ export function matchMarketsForSignal(signal, marketIndex, opts = {}) {
   const summaryConcepts = extractConcepts(summary);
   const sigConceptSet = new Set([...titleConcepts, ...summaryConcepts]);
   const titleConceptSet = new Set(titleConcepts);
+  // What the story is about: the headline decides whenever it names any subject or
+  // topic; the summary only fills in when the headline names none.
+  const titleProfile = topicProfile(titleConcepts);
+  const sigProfile = profileIsEmpty(titleProfile) ? topicProfile(Array.from(sigConceptSet)) : titleProfile;
+  const sigEntitySet = new Set(sigProfile.entities);
+  const sigPersonSet = new Set(sigProfile.persons);
+  const sigStrictSet = new Set(sigProfile.strict);
+  const sigTopicSet = new Set([...sigProfile.strict, ...sigProfile.soft]);
+  const sigSubjectSet = new Set([...sigProfile.entities, ...sigProfile.persons, ...sigProfile.strict, ...sigProfile.soft]);
   const tkp = extractKeyPhrases(title);
   const skp = extractKeyPhrases(summary);
   const sigPhraseSet = new Set([...tkp.phrases, ...skp.phrases]);
@@ -564,6 +681,7 @@ export function matchMarketsForSignal(signal, marketIndex, opts = {}) {
   for (const idx of candidateIdx) {
     const entry = marketIndex.markets[idx];
     const m = entry.market;
+    const mp = entry.marketProfile || topicProfile(entry.concepts || []);
     if (entry.isSports) {
       let hasTitlePhrase = false;
       for (const ph of tkp.phrases) { if (entry.phraseSet.has(ph)) { hasTitlePhrase = true; break; } }
@@ -593,12 +711,89 @@ export function matchMarketsForSignal(signal, marketIndex, opts = {}) {
       }
     }
     let tokenHits = 0;
+    let relevanceTokenHits = 0;
     const matchedTokens = [];
-    for (const tok of entry.tokenSet) {
-      if (sigTokenSet.has(tok)) { tokenHits++; matchedTokens.push(tok); }
+    // Words that merely restate a shared concept (e.g. "federal"/"reserve" for the
+    // Fed concept) add no relevance beyond that concept, so they don't count as
+    // extra token overlap. Otherwise a loosely related "Federal Reserve Bank of
+    // Atlanta president" market outranks actual Fed rate-decision markets.
+    const sharedConceptWords = new Set();
+    for (const cid of entry.concepts) {
+      if (!sigConceptSet.has(cid)) continue;
+      const c = CONCEPT_BY_ID.get(cid);
+      for (const w of String((c && c.label) || "").toLowerCase().split(/[^a-z0-9]+/)) if (w.length >= 3) sharedConceptWords.add(w);
+      sharedConceptWords.add(cid);
     }
-    score += Math.min(26, tokenHits * 7);
-    const isSpecific = conceptHits >= 2 || (titleConceptHits >= 1 && (tokenHits >= 1 || phraseHits >= 1)) || (phraseHits >= 1 && tokenHits >= 1);
+    for (const tok of entry.tokenSet) {
+      if (sigTokenSet.has(tok)) {
+        matchedTokens.push(tok);
+        tokenHits++;
+        if (!sharedConceptWords.has(tok)) relevanceTokenHits++;
+      }
+    }
+    score += Math.min(26, relevanceTokenHits * 7);
+
+    // ---- Universal subject/topic gate -------------------------------------
+    // A post about X only pulls markets about X.
+    {
+      const sharedPhrases = entry.phrases.filter((ph) => sigPhraseSet.has(ph));
+      const titleDistinctivePhrase = sharedPhrases.some((ph) => tkp.phrases.includes(ph) && !isGenericPhrase(ph));
+      const sharedConcept = conceptHits > 0;
+      const marketHasSubject = mp.entities.length || mp.persons.length || mp.strict.length || mp.soft.length;
+
+      // 1. Market about a specific entity: the story must be about that entity.
+      if (mp.entities.length && !sharesAny(mp.entities, sigEntitySet)) continue;
+
+      // 2. Story about a strict topic (cyber, space, quake, tariffs, Fed, ...):
+      //    the market must be about that topic too.
+      if (sigProfile.strict.length && !sharesAny(mp.strict, sigStrictSet)) continue;
+
+      // 2b. Market about a strict topic (e.g. a Japan earthquake market): the story
+      //     must be about that topic too.
+      if (mp.strict.length && !sharesAny(mp.strict, sigStrictSet)) continue;
+
+      // 3. Market names another place the story never mentions.
+      if (marketNamesAbsentPlace(m.question + " " + m.eventTitle, title + " " + summary)) continue;
+
+      if (sigProfile.entities.length) {
+        if (!mp.entities.length) {
+          if (mp.persons.length) {
+            // 4. Person-only market for a story about an entity: only when the
+            //    person is a headline subject AND the market shares a topic.
+            const personShared = sharesAny(mp.persons, sigPersonSet);
+            const topicShared = sharesAny(mp.strict, sigTopicSet) || sharesAny(mp.soft, sigTopicSet);
+            if (!(personShared && topicShared)) continue;
+          } else if (mp.strict.length || mp.soft.length) {
+            // 5. Topic-only market: must share the story's topic.
+            if (!(sharesAny(mp.strict, sigTopicSet) || sharesAny(mp.soft, sigTopicSet))) continue;
+          } else if (!titleDistinctivePhrase) {
+            // 6. Market with no recognizable subject: only a distinctive headline
+            //    phrase (e.g. the same named event) can justify it.
+            continue;
+          }
+        }
+      } else if (sigProfile.persons.length) {
+        // 7. Story about a person: market must be about that person, unless a
+        //    distinctive headline phrase ties them together.
+        if (mp.persons.length) {
+          if (!sharesAny(mp.persons, sigPersonSet) && !titleDistinctivePhrase) continue;
+        } else if (!mp.entities.length && !titleDistinctivePhrase && !(sharesAny(mp.strict, sigTopicSet) || sharesAny(mp.soft, sigTopicSet))) {
+          continue;
+        }
+      } else if (!sharedConcept) {
+        // 8. Phrase/token-only fallback: generic phrases ("United States") never
+        //    justify a match on their own.
+        if (!sharedPhrases.some((ph) => !isGenericPhrase(ph))) continue;
+        if (!marketHasSubject && !titleDistinctivePhrase && !sharedPhrases.some((ph) => !isGenericPhrase(ph))) continue;
+      }
+    }
+    // ----------------------------------------------------------------------
+
+    // A shared strict topic (cyber, tariffs, Fed, earthquake, ...) is itself specific:
+    // "cyber-attack" vs "cyberattack" share the topic even when tokens differ.
+    const sharedStrictTopic = mp.strict.some((c) => sigStrictSet.has(c));
+    if (sharedStrictTopic && titleConceptHits >= 1) score += 10;
+    const isSpecific = sharedStrictTopic || conceptHits >= 2 || (titleConceptHits >= 1 && (tokenHits >= 1 || phraseHits >= 1)) || (phraseHits >= 1 && tokenHits >= 1);
     if (!isSpecific) continue;
     const qLow = m.question.toLowerCase();
     const sigLow = (title + " " + summary).toLowerCase();
@@ -608,6 +803,7 @@ export function matchMarketsForSignal(signal, marketIndex, opts = {}) {
     if (/\b(resign|resignation|out as|leave office|impeach|ousted)\b/.test(qLow) && !/\b(resign|resignation|fired|fires|oust|impeach|step down|leave office|removal|removed|successor|replace)\b/.test(sigLow)) {
       score -= 14;
     }
+    const relevanceScore = score;
     score += entry.liquidityBonus;
     if (m.yesProb >= 0.05 && m.yesProb <= 0.95) score += 6;
     else if (m.yesProb <= 0.015 || m.yesProb >= 0.985) score -= 12;
@@ -628,11 +824,14 @@ export function matchMarketsForSignal(signal, marketIndex, opts = {}) {
       alignment: analysis.alignment,
       direction: analysis.direction,
       rationale: analysis.rationale,
-      _rankKey: correlationScore * 1000 + Math.min(999, Math.round(Math.log10(Math.max(10, m.volume24h + m.liquidity)) * 100)),
+      // Relevance to the story is the primary key; volume/liquidity only breaks ties.
+      _relevance: Math.round(relevanceScore * 100) / 100,
+      _liquidity: Math.log10(Math.max(10, m.volume24h + m.liquidity)),
     });
   }
   if (scored.length === 0) return null;
-  scored.sort((a, b) => (b._rankKey - a._rankKey) || (b.market.volume24h - a.market.volume24h) || a.market.id.localeCompare(b.market.id));
+  const byRelevance = (a, b) => (b._relevance - a._relevance) || (b._liquidity - a._liquidity) || (b.market.volume24h - a.market.volume24h) || a.market.id.localeCompare(b.market.id);
+  scored.sort(byRelevance);
 
   const polyMatches = [];
   const kalshiMatches = [];
@@ -651,7 +850,8 @@ export function matchMarketsForSignal(signal, marketIndex, opts = {}) {
     }
     if (polyMatches.length >= maxPerVenue && kalshiMatches.length >= maxPerVenue) break;
   }
-  const matches = [...polyMatches, ...kalshiMatches].sort((a, b) => (b.correlationScore - a.correlationScore) || a.venue.localeCompare(b.venue)).slice(0, maxTotal);
+  const matches = [...polyMatches, ...kalshiMatches].sort((a, b) => (b._relevance - a._relevance) || (b._liquidity - a._liquidity) || a.venue.localeCompare(b.venue)).slice(0, maxTotal)
+    .map(({ _relevance, _liquidity, ...clean }) => clean);
   if (matches.length === 0) return null;
   const topPoly = polyMatches[0] || null;
   const topKalshi = kalshiMatches[0] || null;
