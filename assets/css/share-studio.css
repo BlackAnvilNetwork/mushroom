@@ -602,6 +602,24 @@
   color: #e4b15a;
 }
 
+.msh-spot-pill.is-loading {
+  border-color: rgba(182, 227, 106, 0.45);
+  background: rgba(182, 227, 106, 0.12);
+  color: #b6e36a;
+  animation: msh-spot-pulse 1.4s ease-in-out infinite;
+}
+
+.msh-spot-pill.is-cached {
+  border-color: rgba(140, 192, 255, 0.45);
+  background: rgba(140, 192, 255, 0.12);
+  color: #8cc0ff;
+}
+
+@keyframes msh-spot-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.55; }
+}
+
 .msh-spot-title {
   margin: 0 0 14px;
   font-family: "Fraunces", Georgia, serif;

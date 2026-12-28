@@ -9,8 +9,15 @@ import {
   buildPlatformShareUrls,
   buildShareCopy,
   countXChars,
+  SHARED_SIGNAL_CACHE_LIMIT,
   extractMarketTensionSummary,
+  findRelatedForSpotlight,
+  findSignalByDeepLinkId,
+  isNoveltyFungiSignal,
+  lookupCachedSharedSignal,
   parseDeepLinkParams,
+  rememberSharedSignal,
+  resolveDeepLinkState,
   resolveShareUrl,
   shortSignalId,
 } from "../assets/js/share-utils.js";
@@ -323,4 +330,143 @@ test("extractMarketTensionSummary handles real nested matches[0].market shape fr
   assert.equal(summary.question, "Russia x Ukraine ceasefire by December 31, 2026?");
   assert.equal(summary.change24h, 6.3);
   assert.equal(summary.volume24h, 283126);
+});
+
+function makeMemoryStorage() {
+  const map = new Map();
+  return {
+    getItem(k) { return map.has(k) ? map.get(k) : null; },
+    setItem(k, v) { map.set(k, String(v)); },
+    removeItem(k) { map.delete(k); },
+  };
+}
+
+test("multi-stage deep-link resolution stays in loading state on hero-seed miss and upgrades when full seed/live arrives", () => {
+  const parsed = parseDeepLinkParams("?s=3D7D68885AC6", "");
+  assert.ok(parsed);
+  const storage = makeMemoryStorage();
+
+  const heroSubset = [SAMPLE_SIGNAL];
+  const stage1 = resolveDeepLinkState(heroSubset, parsed, { isLoading: true, storage });
+  assert.equal(stage1.status, "loading");
+  assert.equal(stage1.signal._isLoading, true);
+  assert.ok(!stage1.signal._isFallback);
+  assert.match(stage1.signal.title, /Locating live intelligence brief/i);
+
+  const livePersonalBranding = {
+    id: "3d7d68885ac69f21aa99887766554433221100ff",
+    title: "Why Executive Personal Branding Now Drives Enterprise Deal Flow",
+    summary: "Founder visibility on X and Substack increasingly outpaces legacy PR spend.",
+    categoryId: "business",
+    category: "Business",
+    source: "Harvard Business Review",
+    sourceId: "hbr_rss",
+    url: "https://example.com/personal-branding",
+    timestamp: "2026-12-28T09:00:00.000Z",
+    score: 0.84,
+  };
+
+  const stage2 = resolveDeepLinkState([...heroSubset, livePersonalBranding], parsed, { isLoading: true, storage });
+  assert.equal(stage2.status, "resolved");
+  assert.equal(stage2.signal.id, livePersonalBranding.id);
+  assert.equal(stage2.signal.title, livePersonalBranding.title);
+});
+
+test("deep-link settles cleanly to archived fallback only after loading finishes with no match", () => {
+  const parsed = parseDeepLinkParams("?s=3d7d68885ac6", "");
+  const storage = makeMemoryStorage();
+
+  const stillLoading = resolveDeepLinkState([SAMPLE_SIGNAL], parsed, { isLoading: true, storage });
+  assert.equal(stillLoading.status, "loading");
+
+  const settled = resolveDeepLinkState([SAMPLE_SIGNAL], parsed, { isLoading: false, storage });
+  assert.equal(settled.status, "fallback");
+  assert.equal(settled.signal._isFallback, true);
+  assert.match(settled.signal.title, /#3D7D68885AC6/);
+});
+
+test("same-browser localStorage shared-signal cache resolves live-only share links immediately and respects cap", () => {
+  const storage = makeMemoryStorage();
+  const liveSignal = {
+    id: "3d7d68885ac6abcdef1234567890abcdef123456",
+    title: "Personal Branding Strategy for Technical Founders",
+    summary: "How domain experts build durable inbound authority.",
+    categoryId: "business",
+    source: "First Round Review",
+    sourceId: "firstround",
+    url: "https://example.com/pb",
+    timestamp: "2026-12-28T09:15:00.000Z",
+    score: 0.86,
+  };
+
+  assert.equal(rememberSharedSignal(liveSignal, storage), true);
+  // Synthetic fallback/loading signals must never pollute the cache
+  assert.equal(rememberSharedSignal({ id: "deadbeef1234", title: "Archived", _isFallback: true }, storage), false);
+  assert.equal(rememberSharedSignal({ id: "deadbeef5678", title: "Loading", _isLoading: true }, storage), false);
+
+  const hit = lookupCachedSharedSignal("3D7D68885AC6", storage);
+  assert.ok(hit);
+  assert.equal(hit.title, liveSignal.title);
+  assert.equal(hit._fromSharedCache, true);
+
+  const parsed = parseDeepLinkParams("?s=3d7d68885ac6", "");
+  const fromCache = resolveDeepLinkState([SAMPLE_SIGNAL], parsed, { isLoading: true, storage });
+  assert.equal(fromCache.status, "cached");
+  assert.equal(fromCache.signal.title, liveSignal.title);
+
+  // When the real signal arrives later, it upgrades from cached -> resolved
+  const upgraded = resolveDeepLinkState([SAMPLE_SIGNAL, liveSignal], parsed, { isLoading: false, storage });
+  assert.equal(upgraded.status, "resolved");
+  assert.equal(upgraded.signal._fromSharedCache, undefined);
+
+  // Verify 50-entry LRU cap
+  for (let i = 0; i < SHARED_SIGNAL_CACHE_LIMIT + 15; i++) {
+    rememberSharedSignal({ id: `${String(i).padStart(4, "0")}sigcap0000`, title: `Signal ${i}` }, storage);
+  }
+  const raw = JSON.parse(storage.getItem("mushroom.sharedSignals.v1"));
+  assert.equal(raw.length, SHARED_SIGNAL_CACHE_LIMIT);
+  assert.equal(raw[0].title, `Signal ${SHARED_SIGNAL_CACHE_LIMIT + 14}`);
+});
+
+test("findRelatedForSpotlight excludes iNaturalist/fungi novelty feeds on general and fallback briefs", () => {
+  const fungiSignals = [
+    { id: "f1", sourceId: "inat_mushrooms", source: "iNaturalist recent fungi", categoryId: "world", title: "Oyster Mushrooms (Pleurotus)", score: 0.715 },
+    { id: "f2", sourceId: "inat_mushrooms", source: "iNaturalist recent fungi", categoryId: "world", title: "Sweetbread Mushroom (Clitopilus prunulus)", score: 0.715 },
+    { id: "f3", sourceId: "inat_mushrooms", source: "iNaturalist recent fungi", categoryId: "world", title: "Field Mushrooms and Allies (Agaricaceae)", score: 0.715 },
+  ];
+  const intelSignals = [
+    { id: "w1", sourceId: "reuters_world", source: "Reuters World", categoryId: "world", title: "UN Security Council convenes emergency briefing on Middle East", score: 0.91 },
+    { id: "w2", sourceId: "ft_macro", source: "Financial Times", categoryId: "markets", title: "Sovereign bond yields surge across G7 economies", score: 0.93 },
+    { id: "w3", sourceId: "ap_geo", source: "AP Geopolitics", categoryId: "geopolitics", title: "NATO expands Baltic maritime surveillance corridor", score: 0.89 },
+    { id: "w4", sourceId: "usgs_all_day", source: "USGS earthquakes", categoryId: "earth", title: "M 5.8 earthquake strikes off northern Japan", score: 0.88 },
+  ];
+  const pool = [...fungiSignals, ...intelSignals];
+
+  assert.equal(isNoveltyFungiSignal(fungiSignals[0]), true);
+  assert.equal(isNoveltyFungiSignal(intelSignals[0]), false);
+
+  const fallbackBrief = {
+    id: "3d7d68885ac6",
+    title: "Shared Mushroom Brief (#3D7D68885AC6)",
+    category: "Global Intelligence",
+    source: "Mushroom Observatory",
+    _isFallback: true,
+  };
+  const relatedForFallback = findRelatedForSpotlight(fallbackBrief, pool);
+  assert.equal(relatedForFallback.length, 4);
+  assert.ok(
+    relatedForFallback.every((s) => !isNoveltyFungiSignal(s)),
+    `Fallback related signals must not include iNaturalist fungi: ${relatedForFallback.map((s) => s.title).join(", ")}`,
+  );
+
+  // When the shared signal itself IS a fungi observation, fungi related signals ARE allowed
+  const relatedForFungi = findRelatedForSpotlight(fungiSignals[0], pool);
+  assert.ok(relatedForFungi.some((s) => isNoveltyFungiSignal(s)));
+});
+
+test("findSignalByDeepLinkId handles case-insensitive short IDs and full SHA prefixes", () => {
+  assert.equal(findSignalByDeepLinkId([SAMPLE_SIGNAL], "DA2B1F466FD8")?.id, SAMPLE_SIGNAL.id);
+  assert.equal(findSignalByDeepLinkId([SAMPLE_SIGNAL], "da2b1f466fd82ea6")?.id, SAMPLE_SIGNAL.id);
+  assert.equal(findSignalByDeepLinkId([SAMPLE_SIGNAL], SAMPLE_SIGNAL.id)?.id, SAMPLE_SIGNAL.id);
+  assert.equal(findSignalByDeepLinkId([SAMPLE_SIGNAL], "000000000000"), null);
 });

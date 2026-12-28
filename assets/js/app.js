@@ -14,9 +14,11 @@ import {
   closeShareStudio,
   createShareButton,
   handleDeepLinkIfPresent,
+  hasPendingDeepLink,
   isArticleSpotlightOpen,
   isShareStudioOpen,
   loadShareIndex,
+  settlePendingDeepLink,
   setShareRuntimeContext,
 } from "./share-studio.js";
 import { closeCommandPalette, initCommandPalette, isCommandPaletteOpen, openCommandPalette } from "./command-palette.js";
@@ -224,6 +226,9 @@ function rebuild() {
   state.cohortCtx = buildCohortContext(state.signals);
   state.digest = buildDigest(state.signals, [...state.health.values()], new Date().toISOString(), ADAPTERS.length);
   refreshMarketTension();
+  if (hasPendingDeepLink() && isArticleSpotlightOpen()) {
+    handleDeepLinkIfPresent(state.signals, inspectorCtx(), { isLoading: true });
+  }
   if (isBattleArenaVisibleOnScreen()) {
     paintChrome();
     dispatchSignalsUpdated(["live-rebuild"], "live");
@@ -475,7 +480,7 @@ async function boot() {
     state.seedGeneratedAt = heroSeed.generated_at || null;
     state.seedReady = true;
     rebuild();
-    handleDeepLinkIfPresent(state.signals, inspectorCtx());
+    handleDeepLinkIfPresent(state.signals, inspectorCtx(), { isLoading: true });
   } else {
     render();
   }
@@ -505,7 +510,7 @@ async function boot() {
     state.seedGeneratedAt = seed.generated_at || null;
     state.seedReady = true;
     rebuild();
-    handleDeepLinkIfPresent(state.signals, inspectorCtx());
+    handleDeepLinkIfPresent(state.signals, inspectorCtx(), { isLoading: true });
   }
   ensureBoardSeries();
   state.cacheMode = await cache.open();
@@ -521,12 +526,22 @@ async function boot() {
     }
   }
   if (cacheHits) rebuild();
+  if (hasPendingDeepLink()) {
+    handleDeepLinkIfPresent(state.signals, inspectorCtx(), { isLoading: true });
+  }
   state.booted = true;
   refreshObservatoryLive();
   const stored = Number(localStorage.getItem(LS_SWEEP) || 0);
   const nowBoot = Date.now();
   state.nextSweep = stored && stored + SWEEP_MS > nowBoot ? stored + SWEEP_MS : nowBoot + SWEEP_MS;
-  if ((!stored || nowBoot >= stored + SWEEP_MS) && document.visibilityState === "visible") {
+  if (hasPendingDeepLink()) {
+    if (document.visibilityState === "visible" && !sweepLock) {
+      // Unresolved deep-link: run live feed sweep promptly instead of waiting 18s
+      refreshStale();
+    } else {
+      settlePendingDeepLink(state.signals, inspectorCtx());
+    }
+  } else if ((!stored || nowBoot >= stored + SWEEP_MS) && document.visibilityState === "visible") {
     // Let the initial Observatory paint and Battle Arena run at full frame rate first;
     // the automatic boot sweep (100+ adapters) starts after a short grace period.
     // Manual "Refresh all" still runs immediately at any time.
@@ -925,6 +940,9 @@ async function runSweep(forceLive) {
     sweepInFlight = false;
     // Single flush: merge every adapter result accumulated during the sweep once.
     flushSweepRebuild();
+    if (hasPendingDeepLink()) {
+      handleDeepLinkIfPresent(state.signals, inspectorCtx(), { isLoading: false });
+    }
     showCountdown();
     rerankLiveSignals();
     endSweep("Synced");
