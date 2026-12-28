@@ -22,6 +22,7 @@ import {
 import {
   copyShareCardImage,
   downloadShareCard,
+  preloadShareCardFrame,
   renderShareCardBlob,
   renderShareCardCanvas,
 } from "./share-card-renderer.js";
@@ -217,14 +218,15 @@ export async function openShareStudio(rawSignal, overrideCtx = {}) {
   previewCanvas.className = "msh-share-canvas";
   previewCanvas.setAttribute("aria-label", `1200x630 editorial share card preview for ${signal.title || "signal"}`);
 
-  // Re-render once web fonts settle so Fraunces/Outfit/IBM Plex Mono render crisply
-  if (document.fonts?.ready) {
-    document.fonts.ready.then(() => {
-      if (previewCanvas.isConnected) {
-        renderShareCardCanvas(signal, { marketMatch, rankObj, canvas: previewCanvas });
-      }
-    }).catch(() => {});
-  }
+  // Re-render once hand-drawn frame PNG and web fonts finish decoding
+  Promise.all([
+    preloadShareCardFrame(),
+    document.fonts?.ready ? document.fonts.ready.catch(() => {}) : Promise.resolve(),
+  ]).then(() => {
+    if (previewCanvas.isConnected) {
+      renderShareCardCanvas(signal, { marketMatch, rankObj, canvas: previewCanvas });
+    }
+  }).catch(() => {});
 
   const toastEl = el("div", { class: "msh-share-toast", role: "status", "aria-live": "polite" });
   let toastTimer = 0;
