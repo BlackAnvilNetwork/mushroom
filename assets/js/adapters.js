@@ -32,6 +32,23 @@ const P = {
   jobs: ["jobs", "Jobs"],
 };
 
+/** Downsample a CoinGecko hourly 7d sparkline to at most `maxPoints` prices (6 significant digits). */
+export function compactSparkline(prices, maxPoints = 56) {
+  if (!Array.isArray(prices)) return null;
+  const clean = prices.map(Number).filter((value) => Number.isFinite(value) && value > 0);
+  if (clean.length < 2) return null;
+  const out = [];
+  if (clean.length <= maxPoints) {
+    out.push(...clean);
+  } else {
+    for (let i = 0; i < maxPoints; i += 1) {
+      const index = Math.round((i * (clean.length - 1)) / (maxPoints - 1));
+      out.push(clean[index]);
+    }
+  }
+  return out.map((value) => Number(value.toPrecision(6)));
+}
+
 function adapter(spec) {
   const [categoryId, categoryLabel] = P[spec.pillar];
   return {
@@ -333,7 +350,7 @@ const CORE_ADAPTERS = [
     pillar: "markets",
     priority: 1,
     kind: "metric",
-    url: "https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&order=market_cap_desc&per_page=100&page=1&price_change_percentage=24h",
+    url: "https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&order=market_cap_desc&per_page=100&page=1&price_change_percentage=1h,24h,7d&sparkline=true",
     async collect() {
       const rows = await fetchJson(this.url);
       return rows.slice(0, 100).map((coin) => ({
@@ -350,6 +367,14 @@ const CORE_ADAPTERS = [
           change_pct: coin.price_change_percentage_24h,
           market_cap: coin.market_cap,
           volume_usd: coin.total_volume,
+          high_24h: num(coin.high_24h),
+          low_24h: num(coin.low_24h),
+          change_1h: num(coin.price_change_percentage_1h_in_currency),
+          change_7d: num(coin.price_change_percentage_7d_in_currency),
+          rank: num(coin.market_cap_rank),
+          // Hourly 7d closes, downsampled to ~56 points so the Measured price chart
+          // and row sparklines draw a real curve without bloating the cache.
+          spark_7d: compactSparkline(coin.sparkline_in_7d?.price),
         },
         key: coin.id,
       }));

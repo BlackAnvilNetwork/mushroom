@@ -2,6 +2,7 @@
 
 import { esc, fmtPct, fmtUsd } from "./util.js";
 import { analyze, primaryMetric } from "./stats.js";
+import { mountCryptoMarketPanel, rememberSignals, renderCryptoMarketPanel } from "./crypto-market-chart.js";
 
 const QUAKE_SOURCE_IDS = new Set([
   "usgs_all_day",
@@ -366,7 +367,10 @@ function watchTheme() {
   themeWatch.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
 }
 
+let measuredSignals = [];
+
 export function mountMeasured(root) {
+  mountCryptoMarketPanel(root, () => measuredSignals);
   if (!root || typeof document === "undefined") return;
   ensureMeasuredStyles();
   watchTheme();
@@ -765,7 +769,27 @@ function bpText(value) {
   return `${sign}${value.toFixed(1)} bp`;
 }
 
-function liquidSection(book) {
+function liquidSection(book, signals = []) {
+  const terminal = renderCryptoMarketPanel(signals, {
+    mobile: typeof window !== "undefined" && window.matchMedia ? window.matchMedia("(max-width: 640px)").matches : false,
+  });
+  if (terminal) {
+    const coins = liquidCoins(book).length;
+    const median = book.cross?.median;
+    const breadth = book.cross?.breadth;
+    const note = [
+      median != null ? `Median 24h ${fmtPct(median)}` : "",
+      breadth != null ? `breadth ${Math.round(breadth * 100)}%` : "",
+      `n=${coins} above $2B, ex-stables`,
+    ]
+      .filter(Boolean)
+      .join(" · ");
+    return `<section class="panel tight measured-block cmc-panel">
+    <h2>Crypto and market movers</h2>
+    ${note ? `<p class="muted">${esc(note)}</p>` : ""}
+    ${terminal}
+  </section>`;
+  }
   const coins = liquidCoins(book);
   if (!coins.length) {
     return section(
@@ -1132,9 +1156,11 @@ export function renderCharts(signals, health) {
 export function renderMeasuredData(signals, health) {
   chartSpecs.clear();
   const list = Array.isArray(signals) ? signals : [];
+  measuredSignals = list;
+  rememberSignals(list);
   const book = analyze(list);
   return [
-    liquidSection(book),
+    liquidSection(book, list),
     defiSection(list, book),
     treasurySection(list, book, health),
     basisSection(list, health),
@@ -1144,3 +1170,4 @@ export function renderMeasuredData(signals, health) {
     otherSection(list, book),
   ].join("");
 }
+
