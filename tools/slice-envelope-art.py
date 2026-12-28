@@ -1,10 +1,9 @@
 #!/usr/bin/env python3
-"""Slice Macks' hand-drawn envelope sprite sheets into assets/img/envelope/*.webp.
+"""Slice Macks' unified hand-drawn envelope mockup into assets/img/envelope/*.webp.
 
-Background removal is an exterior flood-fill: only sheet background that is
-connected to the crop border becomes transparent, so the dark slate interiors
-of buttons, icons, the medallion and the envelope flap stay opaque. Edge alpha
-is feathered from colour distance so anti-aliased rims do not leave a halo.
+Source: the single layout mockup (704x1437). Exterior background connected to
+each crop border becomes transparent; enclosed slate fills (buttons, pills,
+frames, wax) stay opaque. Edge alpha is feathered so rims do not halo.
 """
 from __future__ import annotations
 
@@ -17,68 +16,56 @@ from PIL import Image, ImageFilter
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "assets" / "img" / "envelope"
-ATT = Path("/home/box/agent-data/agents/7b9f2a80-2ab0-4eb3-9192-1c2527c3ef88/attachments")
-SHEETS = {
-    "s1": ATT / "1bcd5caeca22e4d58ee48a14038df5a1ff387b1c8a6810abee6b199ebaccfc01.png",
-    "s2": ATT / "ac17a2984800903ab641e5fbaff1bcf461029e527a7a16356fe7ab724febb2b8.png",
-    "s3": ATT / "0f62a7e6814394c60ec9576bdb0a410c08cd48b62cf0ec89dad65efc33b156f0.png",
-}
+MOCK = Path(
+    "/home/box/agent-data/agents/7b9f2a80-2ab0-4eb3-9192-1c2527c3ef88/attachments/"
+    "68e82510929a59138a2fce9c7376976b037d2c3bae0faf81419b258db19cf955.png"
+)
 
-# (sheet, box x0,y0,x1,y1) — boxes include a few px of background margin.
+# Inclusive-exclusive boxes on the 704x1437 mockup, with a little background margin.
 SPRITES = {
-    "envelope-flap": ("s2", (438, 62, 800, 288)),
-    "corner-tl": ("s2", (66, 928, 136, 1002)),
-    "corner-tr": ("s2", (144, 928, 214, 1002)),
-    "corner-bl": ("s2", (66, 1012, 136, 1088)),
-    "corner-br": ("s2", (144, 1012, 214, 1088)),
-    "divider-crystal": ("s2", (302, 600, 562, 652)),
-    "divider-gold": ("s2", (310, 656, 556, 694)),
-    "tier-seal": ("s1", (766, 242, 1048, 528)),
-    "badge-pill": ("s1", (44, 436, 268, 522)),
-    "facts-frame": ("s1", (584, 614, 916, 784)),
-    "btn-gold": ("s3", (112, 192, 406, 342)),
-    "btn-slate": ("s3", (116, 396, 414, 542)),
-    "icon-share": ("s3", (176, 602, 326, 744)),
-    "icon-open": ("s3", (346, 602, 488, 744)),
-    "icon-copy-json": ("s3", (502, 606, 640, 738)),
-    "icon-copy-md": ("s3", (656, 602, 802, 744)),
-    "icon-close": ("s3", (820, 602, 964, 746)),
+    "corner-tl": (0, 0, 128, 214),
+    "corner-tr": (548, 0, 704, 214),
+    "corner-bl": (0, 1318, 160, 1437),
+    "corner-br": (540, 1318, 704, 1437),
+    "envelope-flap": (168, 4, 532, 234),
+    "icon-close": (612, 4, 700, 92),
+    "wax-seal": (4, 222, 136, 346),
+    "pill-fill": (138, 252, 304, 298),
+    "pill-outline": (304, 252, 398, 298),
+    "facts-frame": (18, 426, 686, 680),
+    "divider-crystal": (118, 802, 586, 892),
+    "badge-pill": (486, 938, 680, 1008),
+    "icon-scroll": (188, 1008, 232, 1052),
+    "divider-gold": (140, 1054, 564, 1122),
+    "rank-card-frame": (22, 1166, 182, 1276),
+    "footer-vine": (0, 1272, 704, 1324),
+    "btn-gold": (36, 1324, 194, 1394),
+    "btn-slate": (198, 1322, 368, 1396),
 }
 
-# Longest side after export, ~2x the intended CSS display size.
 MAX_SIDE = {
-    "envelope-flap": 720,
-    "corner-tl": 128,
-    "corner-tr": 128,
-    "corner-bl": 128,
-    "corner-br": 128,
+    "corner-tl": 220,
+    "corner-tr": 240,
+    "corner-bl": 240,
+    "corner-br": 240,
+    "envelope-flap": 560,
+    "icon-close": 120,
+    "wax-seal": 180,
+    "pill-fill": 220,
+    "pill-outline": 160,
+    "facts-frame": 640,
     "divider-crystal": 520,
+    "badge-pill": 240,
+    "icon-scroll": 64,
     "divider-gold": 480,
-    "tier-seal": 220,
-    "badge-pill": 280,
-    "facts-frame": 420,
-    "btn-gold": 420,
-    "btn-slate": 420,
-    "icon-share": 112,
-    "icon-open": 112,
-    "icon-copy-json": 112,
-    "icon-copy-md": 112,
-    "icon-close": 112,
+    "rank-card-frame": 220,
+    "footer-vine": 700,
+    "btn-gold": 280,
+    "btn-slate": 280,
 }
-
-
-def sheet_bg(im: np.ndarray) -> np.ndarray:
-    border = np.concatenate([
-        im[:8].reshape(-1, 3),
-        im[-8:].reshape(-1, 3),
-        im[:, :8].reshape(-1, 3),
-        im[:, -8:].reshape(-1, 3),
-    ])
-    return np.median(border, axis=0)
 
 
 def flood_exterior(bg_like: np.ndarray) -> np.ndarray:
-    """True where a background-like pixel is connected to the crop border."""
     h, w = bg_like.shape
     seen = np.zeros((h, w), dtype=bool)
     q = deque()
@@ -101,34 +88,30 @@ def flood_exterior(bg_like: np.ndarray) -> np.ndarray:
     return seen
 
 
-def local_bg(crop: np.ndarray, fallback: np.ndarray) -> np.ndarray:
-    """Median of the darker border pixels, so a vignette on one sheet side still matches."""
+def local_bg(crop: np.ndarray) -> np.ndarray:
     c = crop.astype(np.float32)
     border = np.concatenate([
         c[:3].reshape(-1, 3), c[-3:].reshape(-1, 3),
         c[:, :3].reshape(-1, 3), c[:, -3:].reshape(-1, 3),
     ])
     lum = border.sum(axis=1)
-    dark = border[lum <= np.percentile(lum, 55)]
+    dark = border[lum <= np.percentile(lum, 60)]
     if len(dark) < 8:
-        return fallback
+        return np.median(border, axis=0)
     return np.median(dark, axis=0)
 
 
-def remove_bg(crop: np.ndarray, bg: np.ndarray, hard: float, soft: float) -> np.ndarray:
+def remove_bg(crop: np.ndarray, hard: float = 26.0, soft: float = 10.0) -> np.ndarray:
     rgb = crop.astype(np.float32)
-    bg = local_bg(crop, bg)
+    bg = local_bg(crop)
     dist = np.sqrt(((rgb - bg) ** 2).sum(axis=2))
-    bg_like = dist < hard
-    # Sheet backgrounds are dark blue and vary by vignette. Treat dark, blue-leaning
-    # pixels as background too, but only when they are reachable from the border,
-    # so enclosed slate fills stay opaque.
     lum = rgb.sum(axis=2)
-    blueish = (rgb[:, :, 2] + 6 >= rgb[:, :, 0]) & (lum < 175) & (rgb[:, :, 0] < 70)
-    bg_like = bg_like | (blueish & (dist < hard + 28))
+    bg_like = dist < hard
+    # Dark blue-slate pixels reachable from the border are background.
+    blueish = (rgb[:, :, 2] + 8 >= rgb[:, :, 0]) & (lum < 168) & (rgb[:, :, 0] < 62)
+    bg_like = bg_like | (blueish & (dist < hard + 22))
     exterior = flood_exterior(bg_like)
 
-    # Grow the exterior one pixel into the anti-aliased rim, then feather.
     rim = np.zeros_like(exterior)
     rim[1:] |= exterior[:-1]
     rim[:-1] |= exterior[1:]
@@ -138,16 +121,13 @@ def remove_bg(crop: np.ndarray, bg: np.ndarray, hard: float, soft: float) -> np.
     alpha = np.ones(dist.shape, dtype=np.float32)
     alpha[exterior] = 0.0
     edge = rim & ~exterior
-    # soft..hard maps partial coverage; pixels far from bg stay opaque.
     feather = np.clip((dist - soft) / max(hard - soft, 1.0), 0.0, 1.0)
     alpha[edge] = np.minimum(alpha[edge], feather[edge])
 
-    # Slight blur on alpha only, then keep fully exterior pixels clear.
-    a_img = Image.fromarray((alpha * 255).astype(np.uint8), "L").filter(ImageFilter.GaussianBlur(0.6))
+    a_img = Image.fromarray((alpha * 255).astype(np.uint8), "L").filter(ImageFilter.GaussianBlur(0.55))
     alpha = np.asarray(a_img).astype(np.float32) / 255.0
     alpha[exterior] = 0.0
 
-    # Decontaminate edge colour: pull semi-transparent pixels away from bg.
     out = np.dstack([rgb, alpha * 255.0])
     semi = (alpha > 0.02) & (alpha < 0.98)
     if semi.any():
@@ -157,8 +137,7 @@ def remove_bg(crop: np.ndarray, bg: np.ndarray, hard: float, soft: float) -> np.
     return out
 
 
-def drop_small_components(rgba: np.ndarray, min_frac: float = 0.04) -> np.ndarray:
-    """Remove stray guide-line fragments and neighbouring debris not part of the sprite."""
+def drop_small_components(rgba: np.ndarray, min_frac: float = 0.03) -> np.ndarray:
     mask = rgba[:, :, 3] > 40
     h, w = mask.shape
     lab = np.zeros((h, w), dtype=np.int32)
@@ -183,8 +162,7 @@ def drop_small_components(rgba: np.ndarray, min_frac: float = 0.04) -> np.ndarra
     if n <= 1:
         return rgba
     biggest = max(sizes)
-    keep = {i for i, sz in enumerate(sizes) if i and sz >= max(24, biggest * min_frac)}
-    # Always keep the dominant component.
+    keep = {i for i, sz in enumerate(sizes) if i and sz >= max(18, biggest * min_frac)}
     keep.add(int(np.argmax(sizes)))
     out = rgba.copy()
     drop = mask & ~np.isin(lab, list(keep))
@@ -193,38 +171,43 @@ def drop_small_components(rgba: np.ndarray, min_frac: float = 0.04) -> np.ndarra
 
 
 
-def erase_corner_guides(rgba: np.ndarray, name: str) -> np.ndarray:
-    """Drop the faint sheet guide lines that touch the corner brackets."""
+def mask_footer_buttons(rgba: np.ndarray, name: str, box: tuple[int, int, int, int]) -> np.ndarray:
+    """Drop footer buttons that overlap the bottom corner crops, keeping side vines and corner moss."""
     out = rgba.copy()
+    x0, y0, x1, y1 = box
     h, w = out.shape[:2]
-    rgb = out[:, :, :3].astype(np.int16)
-    a = out[:, :, 3]
-    mx = rgb.max(axis=2)
-    mn = rgb.min(axis=2)
-    guide = (a > 40) & ((mx - mn) < 32) & (rgb[:, :, 2] + 8 >= rgb[:, :, 0]) & (rgb.sum(axis=2) > 140) & (rgb.sum(axis=2) < 310)
-    region = np.zeros((h, w), dtype=bool)
-    if name == "corner-tl":
-        region[: min(h, 10), : min(w, 8)] = True
-    elif name == "corner-tr":
-        region[: min(h, 8), max(0, w - 10) :] = True
-        region[min(h, 8) : min(h, 12), max(0, w - 8) :] = True
-    elif name == "corner-bl":
-        region[max(0, h - 10) :, : min(w, 8)] = True
-    elif name == "corner-br":
-        region[max(0, h // 2) :, : min(w, 16)] = True
-    out[guide & region, 3] = 0
+    # Buttons occupy roughly x 30..674, y 1324..1390 in mockup coordinates.
+    for y in range(h):
+        gy = y + y0
+        for x in range(w):
+            gx = x + x0
+            in_button_band = 1322 <= gy <= 1391
+            if name == "corner-bl" and in_button_band and gx >= 31:
+                out[y, x, 3] = 0
+            if name == "corner-br" and in_button_band and gx <= 674:
+                out[y, x, 3] = 0
     return out
 
 
-def trim(rgba: np.ndarray, pad: int = 2) -> np.ndarray:
+
+def soft_extract(crop: np.ndarray, floor: float = 6.0, ceil: float = 22.0) -> np.ndarray:
+    """Keep faint painted lines by mapping colour distance directly to alpha."""
+    rgb = crop.astype(np.float32)
+    bg = local_bg(crop)
+    dist = np.sqrt(((rgb - bg) ** 2).sum(axis=2))
+    alpha = np.clip((dist - floor) / max(ceil - floor, 1.0), 0.0, 1.0)
+    return np.dstack([rgb, alpha * 255.0])
+
+
+def trim(rgba: np.ndarray, pad: int = 1) -> np.ndarray:
     a = rgba[:, :, 3]
     ys, xs = np.where(a > 8)
     if len(ys) == 0:
         return rgba
-    y0 = max(0, ys.min() - pad)
-    y1 = min(rgba.shape[0], ys.max() + 1 + pad)
-    x0 = max(0, xs.min() - pad)
-    x1 = min(rgba.shape[1], xs.max() + 1 + pad)
+    y0 = max(0, int(ys.min()) - pad)
+    y1 = min(rgba.shape[0], int(ys.max()) + 1 + pad)
+    x0 = max(0, int(xs.min()) - pad)
+    x1 = min(rgba.shape[1], int(xs.max()) + 1 + pad)
     return rgba[y0:y1, x0:x1]
 
 
@@ -237,37 +220,117 @@ def resize_max(im: Image.Image, max_side: int) -> Image.Image:
     return im.resize((max(1, round(w * s)), max(1, round(h * s))), Image.Resampling.LANCZOS)
 
 
+def interior_fill(rgba: np.ndarray) -> np.ndarray:
+    """Median colour of opaque dark interior pixels."""
+    rgb = rgba[:, :, :3]
+    a = rgba[:, :, 3]
+    lum = rgb.sum(axis=2)
+    sel = (a > 220) & (lum < 160) & (rgb[:, :, 0] < 70)
+    if sel.sum() < 30:
+        sel = a > 220
+    return np.median(rgb[sel], axis=0)
+
+
+def clear_facts_inner_grid(rgba: np.ndarray) -> np.ndarray:
+    """Erase the mockup's 3x2 cell dividers so the outer vine frame can 9-slice cleanly."""
+    out = rgba.copy()
+    h, w = out.shape[:2]
+    fill = interior_fill(out)
+    # Outer vine/brass border occupies roughly the outer 7% ; keep corner crystals.
+    inset_x = int(round(w * 0.055))
+    inset_y = int(round(h * 0.10))
+    y0, y1 = inset_y, h - inset_y
+    x0, x1 = inset_x, w - inset_x
+    region = out[y0:y1, x0:x1]
+    # Keep only pixels that are part of corner ornaments? Interior is flat + brass lines.
+    # Replace the whole inner rectangle with the sampled slate, plus a faint grain.
+    rng = np.random.default_rng(7)
+    noise = rng.normal(0, 1.1, size=region[:, :, :3].shape)
+    painted = np.clip(fill + noise, 0, 255)
+    region[:, :, :3] = painted
+    region[:, :, 3] = 255
+    out[y0:y1, x0:x1] = region
+    return out
+
+
+def clear_rank_pips(rgba: np.ndarray) -> np.ndarray:
+    """Remove the baked 10-pip row so live segmented meters can be drawn in HTML."""
+    out = rgba.copy()
+    h, w = out.shape[:2]
+    fill = interior_fill(out)
+    # Pips sit in the lower interior band.
+    y0 = int(h * 0.62)
+    y1 = int(h * 0.86)
+    x0 = int(w * 0.10)
+    x1 = int(w * 0.90)
+    rng = np.random.default_rng(3)
+    region = out[y0:y1, x0:x1]
+    noise = rng.normal(0, 1.0, size=region[:, :, :3].shape)
+    region[:, :, :3] = np.clip(fill + noise, 0, 255)
+    out[y0:y1, x0:x1] = region
+    return out
+
+
+def make_drawer_bg(src: np.ndarray) -> Image.Image:
+    """Build a painterly slate tile from empty mockup background."""
+    patch = src[688:792, 170:540].astype(np.float32)
+    # Mirror into a larger tile so repeats don't seam.
+    top = np.concatenate([patch, patch[:, ::-1]], axis=1)
+    tile = np.concatenate([top, top[::-1]], axis=0)
+    im = Image.fromarray(np.clip(tile, 0, 255).astype(np.uint8), "RGB")
+    im = im.resize((360, 220), Image.Resampling.LANCZOS)
+    return im
+
+
 def main() -> int:
     OUT.mkdir(parents=True, exist_ok=True)
-    loaded = {k: np.asarray(Image.open(p).convert("RGB")) for k, p in SHEETS.items()}
-    bgs = {k: sheet_bg(v.astype(np.float32)) for k, v in loaded.items()}
-    # Sheet 3 border is a painted frame; estimate bg from interior gutters instead.
-    s3 = loaded["s3"].astype(np.float32)
-    bgs["s3"] = np.median(s3[150:175, 250:800].reshape(-1, 3), axis=0)
-
+    src = np.asarray(Image.open(MOCK).convert("RGB"))
     preview = []
-    for name, (sheet, box) in SPRITES.items():
-        im = loaded[sheet]
+
+    bg = make_drawer_bg(src)
+    bg_path = OUT / "drawer-bg.webp"
+    bg.save(bg_path, "WEBP", quality=82, method=6)
+    print(f"{'drawer-bg':18} {bg.size[0]:4}x{bg.size[1]:<4} {bg_path.stat().st_size/1024:6.1f} KB")
+    preview.append(("drawer-bg", bg.convert("RGBA")))
+
+    for name, box in SPRITES.items():
         x0, y0, x1, y1 = box
-        crop = im[y0:y1, x0:x1]
-        hard = 34.0 if sheet != "s2" else 28.0
-        soft = 12.0
-        rgba = remove_bg(crop, bgs[sheet], hard, soft)
-        if name.startswith("corner-") or name.startswith("icon-"):
-            rgba = drop_small_components(rgba, min_frac=0.08)
-        if name.startswith("corner-"):
-            rgba = erase_corner_guides(rgba, name)
-        rgba = trim(rgba, pad=2)
+        crop = src[y0:y1, x0:x1]
+        hard = 24.0
+        if name in {"pill-outline", "pill-fill", "icon-scroll"}:
+            hard = 18.0
+        if name == "footer-vine":
+            rgba = soft_extract(crop, floor=6.0, ceil=22.0)
+            # Keep faint leaves and the hairline rule even when close to slate.
+            rgb = crop.astype(np.float32)
+            green = (rgb[:, :, 1] > rgb[:, :, 0] + 6) & (rgb[:, :, 1] > rgb[:, :, 2] + 2) & (rgb[:, :, 1] > 36)
+            rgba[green, 3] = np.maximum(rgba[green, 3], 210)
+        else:
+            rgba = remove_bg(crop, hard=hard, soft=8.0)
+        if name in {"corner-bl", "corner-br"}:
+            rgba = mask_footer_buttons(rgba, name, box)
+        if name.startswith("corner-") or name.startswith("icon-") or name.startswith("pill-"):
+            rgba = drop_small_components(rgba, 0.04)
+        if name == "facts-frame":
+            rgba = clear_facts_inner_grid(rgba)
+        if name == "rank-card-frame":
+            rgba = clear_rank_pips(rgba)
+        rgba = trim(rgba, pad=1)
         pil = Image.fromarray(np.clip(rgba, 0, 255).astype(np.uint8), "RGBA")
         pil = resize_max(pil, MAX_SIDE[name])
         dest = OUT / f"{name}.webp"
-        pil.save(dest, "WEBP", quality=86, method=6)
+        pil.save(dest, "WEBP", quality=84, method=6)
         print(f"{name:18} {pil.size[0]:4}x{pil.size[1]:<4} {dest.stat().st_size/1024:6.1f} KB")
         preview.append((name, pil))
 
-    # Contact sheet on a checker so halos are obvious.
+    # Drop superseded sprites from the previous sheet pass.
+    for stale in ("tier-seal.webp", "icon-share.webp", "icon-open.webp", "icon-copy-json.webp", "icon-copy-md.webp"):
+        p = OUT / stale
+        if p.exists():
+            p.unlink()
+
     cols = 4
-    cell_w, cell_h = 280, 220
+    cell_w, cell_h = 300, 230
     rows = (len(preview) + cols - 1) // cols
     sheet = Image.new("RGB", (cols * cell_w, rows * cell_h), (18, 24, 32))
     for i, (name, pil) in enumerate(preview):
@@ -282,9 +345,10 @@ def main() -> int:
         thumb.thumbnail((tile.width - 8, tile.height - 8), Image.Resampling.LANCZOS)
         tile.alpha_composite(thumb, ((tile.width - thumb.width) // 2, (tile.height - thumb.height) // 2))
         sheet.paste(tile.convert("RGB"), (cx + 4, cy + 18))
-    sheet.save("/workspace/envelope-art/contact.png")
-    total = sum((OUT / f"{n}.webp").stat().st_size for n in SPRITES)
-    print(f"total {total/1024:.1f} KB")
+    Path("/workspace/envelope-v2").mkdir(parents=True, exist_ok=True)
+    sheet.save("/workspace/envelope-v2/contact.png")
+    total = sum(p.stat().st_size for p in OUT.glob("*.webp"))
+    print(f"files {len(list(OUT.glob('*.webp')))} total {total/1024:.1f} KB")
     return 0
 
 

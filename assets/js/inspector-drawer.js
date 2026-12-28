@@ -255,8 +255,25 @@ function drawerCorners() {
   );
 }
 
-function actionLabel(icon, text) {
-  return [artImg(icon, "v2-drawer-action-icon"), el("span", {}, text)];
+function actionLabel(_icon, text) {
+  return [el("span", {}, text)];
+}
+
+function parseFactor(value) {
+  const m = String(value ?? "").match(/(-?\d+(?:\.\d+)?)\s*\/\s*(\d+(?:\.\d+)?)/);
+  if (!m) return { text: String(value ?? ""), filled: 0 };
+  const val = Number(m[1]);
+  const max = Number(m[2]);
+  const ratio = max > 0 ? Math.max(0, Math.min(1, val / max)) : 0;
+  return { text: String(value), filled: Math.round(ratio * 10) };
+}
+
+function renderPipMeter(filled) {
+  const meter = el("span", { class: "v2-rank-pips", "aria-hidden": "true" });
+  for (let i = 0; i < 10; i++) {
+    meter.append(el("i", { class: i < filled ? "is-on" : "" }));
+  }
+  return meter;
 }
 
 function renderKeyFacts(facts) {
@@ -358,7 +375,7 @@ export function openInspector(item, ctx = {}) {
     class: "v2-drawer-tier-seal",
     title: `Signal Rank ${rankObj?.score ?? ""}/100`,
   }, [
-    artImg("tier-seal", "v2-drawer-tier-seal-art"),
+    artImg("wax-seal", "v2-drawer-tier-seal-art"),
     renderRankBadge(rankObj),
   ]);
 
@@ -405,12 +422,14 @@ export function openInspector(item, ctx = {}) {
             el(
               "div",
               { class: "v3-rank-factors" },
-              Object.entries(rankObj.breakdown).map(([k, v]) =>
-                el("div", { class: "v3-rank-factor" }, [
+              Object.entries(rankObj.breakdown).map(([k, v]) => {
+                const parsed = parseFactor(v);
+                return el("div", { class: "v3-rank-factor" }, [
                   el("span", {}, k),
-                  el("strong", {}, String(v)),
-                ]),
-              ),
+                  el("strong", {}, parsed.text),
+                  renderPipMeter(parsed.filled),
+                ]);
+              }),
             ),
           ])
         : null,
@@ -469,6 +488,7 @@ export function openInspector(item, ctx = {}) {
       ]),
     ]),
     el("footer", { class: "v2-drawer-foot" }, [
+      artImg("footer-vine", "v2-drawer-footer-vine"),
       el("div", { class: "v2-drawer-actions" }, [
         el(
           "button",
