@@ -530,7 +530,7 @@
    those nodes keeps working. Scoped with :has() to the All Desks arena view so
    the other desk filters and every other tab still render their content.
    ---------------------------------------------------------------------------- */
-.view.observatory:has(> .v3-desks-wrap > .vi-arena-section) > .v3-desks-wrap > .vi-arena-section ~ *,
+.view.observatory:has(> .v3-desks-wrap > .vi-arena-section) > .v3-desks-wrap > .vi-arena-section ~ *:not(.is-crossfade-cover),
 .view.observatory:has(> .v3-desks-wrap > .vi-arena-section) > .v3-desks-wrap ~ * {
   display: none !important;
 }
@@ -540,4 +540,43 @@ body:has(#main > .view.observatory > .v3-desks-wrap > .vi-arena-section) > foote
 .view.observatory:has(> .v3-desks-wrap > .vi-arena-section) {
   padding-bottom: 0;
   margin-bottom: 0;
+}
+
+/* Lazy below-the-fold Observatory section placeholders (hydrated on scroll / desk selection). */
+.msh-lazy-section {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 640px;
+  min-height: 640px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 18px 20px;
+  margin: 0 0 18px;
+  border-radius: 14px;
+  border: 1px solid rgba(228, 177, 90, 0.14);
+  background: rgba(17, 23, 18, 0.45);
+  color: #9fb0a3;
+}
+.msh-lazy-section.msh-lazy-world {
+  contain-intrinsic-size: auto 1100px;
+  min-height: 1100px;
+  margin-top: 18px;
+}
+.msh-lazy-section .msh-lazy-title {
+  font: 600 18px/1.25 "Fraunces", Georgia, serif;
+  color: #d8e3d6;
+}
+.msh-lazy-section .msh-lazy-line {
+  display: block;
+  height: 10px;
+  width: min(60%, 420px);
+  border-radius: 999px;
+  background: linear-gradient(90deg, rgba(228, 177, 90, 0.10), rgba(228, 177, 90, 0.24), rgba(228, 177, 90, 0.10));
+}
+.msh-lazy-section .msh-lazy-status {
+  font: 12px/1.4 ui-monospace, monospace;
+}
+@media (max-width: 680px) {
+  .msh-lazy-section { min-height: 760px; contain-intrinsic-size: auto 760px; }
+  .msh-lazy-section.msh-lazy-world { min-height: 1400px; contain-intrinsic-size: auto 1400px; }
 }

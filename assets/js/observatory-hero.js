@@ -13,6 +13,112 @@ import { mountSignalMarketStrip } from "./prediction-markets-ui.js";
 import { createShareButton } from "./share-studio.js";
 import { fmtAge, fmtPct, fmtUsd } from "./util.js";
 
+
+// ---------------------------------------------------------------------------
+// Lazy below-the-fold Observatory sections.
+// Sections below the 3D Attention Arena are not built on initial "All Desks"
+// landing; a placeholder shell is observed and hydrated when it nears the
+// viewport. Mounted state survives live-data re-renders so refreshes update
+// already-mounted sections in place and never build unmounted ones.
+// ---------------------------------------------------------------------------
+export const mountedObservatorySections = new Set();
+const lazySectionBuilders = new Map();
+let lazySectionObserver = null;
+
+export function isObservatorySectionMounted(id) {
+  return mountedObservatorySections.has(id);
+}
+
+export function markObservatorySectionMounted(id) {
+  mountedObservatorySections.add(id);
+}
+
+export function disconnectObservatoryLazyObserver() {
+  if (lazySectionObserver) {
+    lazySectionObserver.disconnect();
+    lazySectionObserver = null;
+  }
+}
+
+export function createObservatoryLazyPlaceholder(id, label, extraClass = "") {
+  return el(
+    "section",
+    {
+      class: `msh-lazy-section${extraClass ? " " + extraClass : ""}`,
+      "data-lazy-section": id,
+      "aria-label": label,
+      "aria-busy": "true",
+    },
+    [
+      el("span", { class: "msh-lazy-title" }, label),
+      el("span", { class: "msh-lazy-line", "aria-hidden": "true" }),
+      el("span", { class: "msh-lazy-status" }, `Loading ${label}…`),
+    ],
+  );
+}
+
+function mountObservatoryLazySection(placeholder) {
+  const id = placeholder?.dataset?.lazySection;
+  if (!id) return;
+  mountedObservatorySections.add(id);
+  lazySectionObserver?.unobserve(placeholder);
+  if (!placeholder.isConnected) return;
+  const build = lazySectionBuilders.get(id);
+  lazySectionBuilders.delete(id);
+  let node = null;
+  try {
+    node = build ? build() : null;
+  } catch (error) {
+    console.error("Observatory lazy section failed to mount", id, error);
+  }
+  if (!placeholder.isConnected) return;
+  if (!node) {
+    placeholder.remove();
+  } else if (Array.isArray(node)) {
+    placeholder.replaceWith(...node);
+  } else {
+    placeholder.replaceWith(node);
+  }
+  if (id === "world") {
+    document.dispatchEvent(new CustomEvent("mushroom:lazy-world-mounted"));
+  }
+}
+
+export function registerObservatoryLazyBuilder(id, build) {
+  lazySectionBuilders.set(id, build);
+}
+
+export function placeObservatoryLazySection(wrap, id, label, build, extraClass = "") {
+  if (mountedObservatorySections.has(id) || typeof IntersectionObserver !== "function") {
+    mountedObservatorySections.add(id);
+    const node = build();
+    if (Array.isArray(node)) wrap.append(...node.filter(Boolean));
+    else if (node) wrap.append(node);
+    return null;
+  }
+  lazySectionBuilders.set(id, build);
+  const ph = createObservatoryLazyPlaceholder(id, label, extraClass);
+  wrap.append(ph);
+  return ph;
+}
+
+export function observeObservatoryLazySections(root = document) {
+  if (typeof IntersectionObserver !== "function" || typeof document === "undefined") return;
+  const placeholders = [...(root.querySelectorAll?.(".msh-lazy-section[data-lazy-section]") || [])];
+  if (!placeholders.length) return;
+  if (!lazySectionObserver) {
+    lazySectionObserver = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (entry.isIntersecting) mountObservatoryLazySection(entry.target);
+        }
+      },
+      { rootMargin: "450px 0px" },
+    );
+  }
+  for (const ph of placeholders) lazySectionObserver.observe(ph);
+}
+
 function el(tag, attrs = {}, children = []) {
   const node = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs)) {
@@ -117,6 +223,8 @@ export function renderObservatoryHero({
   nowMs = Date.now(),
 }) {
   const wrap = el("section", { class: "v2-hero v3-desks-wrap", "aria-label": "Content-aware intelligence desks" });
+  disconnectObservatoryLazyObserver();
+  lazySectionBuilders.clear();
 
   // Desk Jump / Filter Bar
   const deskNav = el(
@@ -153,20 +261,31 @@ export function renderObservatoryHero({
   // =========================================================================
   if (activeDesk === "all") {
     const arenaClusters = (book?.clusters?.length ? book.clusters : digest?.analysis?.clusters) || [];
+    // Instant stage: the placeholder paints the arena's twilight oil-rig backdrop
+    // from frame 0 (no loading text) and crossfades into the live arena.
     const arenaPlaceholder = el("section", {
       class: "vi-arena-lazy-host",
       "aria-label": "3D Attention Battle Arena",
-      style: "border-radius:16px;border:1px solid rgba(228,177,90,.16);background:rgba(17,23,18,.55);display:grid;place-items:center;color:#9fb0a3;font:13px/1.4 ui-monospace,monospace",
-    }, "Loading 3D Attention Arena…");
+    });
     const rigPlaceholder = el("div", { class: "vi-rig-lazy-host", style: "min-height:1px" });
     wrap.append(arenaPlaceholder);
     wrap.append(rigPlaceholder);
 
-    const hydrateArena3d = () => {
-      if (!arenaPlaceholder.isConnected) return;
-      Promise.all([import("./arena-3d.js"), import("./ribbon-rig-stage.js")])
+    // Kick off the arena module downloads immediately, even before the wrap is attached.
+    const arenaModules = Promise.all([import("./arena-3d.js"), import("./ribbon-rig-stage.js")]);
+    arenaModules.catch(() => {});
+    const hydrateArena3d = (attempt = 0) => {
+      if (!arenaPlaceholder.isConnected) {
+        // Detached after a re-render: give up. Not yet attached: retry shortly.
+        if (attempt < 20 && !arenaPlaceholder.closest("body") && arenaPlaceholder.parentNode) {
+          setTimeout(() => hydrateArena3d(attempt + 1), 16);
+        }
+        return;
+      }
+      arenaModules
         .then(([{ renderAttentionArenaSection }, { renderRibbonRigStageSection }]) => {
-          if (!arenaPlaceholder.isConnected) return;
+          if (!arenaPlaceholder.isConnected || arenaPlaceholder.dataset.mounted === "1") return;
+          arenaPlaceholder.dataset.mounted = "1";
           const arenaSection = renderAttentionArenaSection({
             signals,
             clusters: arenaClusters,
@@ -187,35 +306,48 @@ export function renderObservatoryHero({
               }
             });
           }, { passive: true });
-          arenaPlaceholder.replaceWith(arenaSection);
+          // Crossfade: mount the live arena transparent beneath the instant-stage
+          // backdrop, then fade it in (~180ms) once its first frame has painted.
+          arenaSection.classList.add("vi-arena-crossfade");
+          arenaPlaceholder.before(arenaSection);
+          const cover = arenaPlaceholder;
+          cover.classList.add("is-crossfade-cover");
+          cover.style.top = arenaSection.offsetTop + "px";
+          cover.style.left = arenaSection.offsetLeft + "px";
+          cover.style.width = arenaSection.offsetWidth + "px";
+          cover.style.height = arenaSection.offsetHeight + "px";
           if (rigPlaceholder.isConnected) {
             rigPlaceholder.replaceWith(renderRibbonRigStageSection());
           }
+          let revealed = false;
+          const reveal = () => {
+            if (revealed) return;
+            revealed = true;
+            arenaSection.classList.add("is-live");
+            cover.classList.add("is-fading-out");
+            setTimeout(() => {
+              cover.remove();
+              arenaSection.classList.remove("vi-arena-crossfade", "is-live");
+            }, 240);
+          };
+          requestAnimationFrame(() => requestAnimationFrame(reveal));
+          setTimeout(reveal, 400);
         })
         .catch(() => {
-          arenaPlaceholder.textContent = "3D Arena unavailable in this browser.";
+          arenaPlaceholder.classList.add("is-unavailable");
         });
     };
 
-    if (typeof IntersectionObserver === "function") {
-      const io = new IntersectionObserver((entries) => {
-        if (entries.some((en) => en.isIntersecting)) {
-          io.disconnect();
-          hydrateArena3d();
-        }
-      }, { rootMargin: "240px 0px" });
-      io.observe(arenaPlaceholder);
-    } else if (typeof requestIdleCallback === "function") {
-      requestIdleCallback(hydrateArena3d, { timeout: 600 });
-    } else {
-      setTimeout(hydrateArena3d, 120);
-    }
+    // The arena is the above-the-fold hero: start loading it immediately (no
+    // IntersectionObserver delay). The wrap is attached synchronously by render(),
+    // so wait a microtask for connection before swapping in the live section.
+    queueMicrotask(() => hydrateArena3d());
   }
 
   // =========================================================================
   // DESK 1: MARKETS & CRYPTO (Regime + Macro/DeFi/Basis + Sparkline Ticker)
   // =========================================================================
-  if (activeDesk === "all" || activeDesk === "markets") {
+  const buildMarketsDesk = () => {
     const regimeScore = book?.regime?.score ?? digest?.analysis?.regime?.score ?? 50;
     const regimeLabel = book?.regime?.label ?? digest?.analysis?.regime?.label ?? "Neutral";
     const regimeParts = book?.regime?.parts?.length ? book.regime.parts : (digest?.analysis?.regime?.parts || []);
@@ -476,13 +608,13 @@ export function renderObservatoryHero({
       tugStrip,
       tapeItems.length ? tickerStrip : null,
     ]);
-    wrap.append(marketsDesk);
+    return marketsDesk;
   }
 
   // =========================================================================
   // DESK 1B: ARTICLES WITH RELATED MARKETS (Polymarket & Kalshi)
   // =========================================================================
-  if (activeDesk === "all" || activeDesk === "related-markets") {
+  const buildRelatedMarketsDesk = () => {
     const marketBackedItems = selectMarketBackedArticles({
       signals,
       marketIndex,
@@ -560,14 +692,15 @@ export function renderObservatoryHero({
           }),
         ),
       ]);
-      wrap.append(mbDesk);
+      return mbDesk;
     }
+    return null;
   }
 
   // =========================================================================
   // DESK 2: GEOPOLITICS, NEWS & NARRATIVES (Live Decayed Signal Rank + GDELT)
   // =========================================================================
-  if (activeDesk === "all" || activeDesk === "geopolitics") {
+  const buildGeoDesk = () => {
     const clusters = (book?.clusters?.length ? book.clusters : digest?.analysis?.clusters) || [];
     const liveGeoItems = selectLiveGeopoliticsItems({ signals, clusters, nowMs, limit: 6 });
     const totalGdelt = dayRollup?.total_events || windowIndex?.total_events || null;
@@ -681,13 +814,13 @@ export function renderObservatoryHero({
         ]),
       ]),
     ]);
-    wrap.append(geoDesk);
+    return geoDesk;
   }
 
   // =========================================================================
   // DESK 3: EARTH, SEISMIC & PHYSICAL HAZARDS (Completely separate from Markets!)
   // =========================================================================
-  if (activeDesk === "all" || activeDesk === "earth") {
+  const buildEarthDesk = () => {
     const allAlerts = unifyHazardAlerts((digest?.alerts || []).map((a) => ({ ...a }))).map((a) => ({ ...a, _rank: rankAlert(a) }));
     allAlerts.sort((a, b) => b._rank.score - a._rank.score);
 
@@ -795,8 +928,32 @@ export function renderObservatoryHero({
           : el("p", { class: "muted" }, "No active alerts match this hazard filter."),
       ]),
     ]);
-    wrap.append(earthDesk);
+    return earthDesk;
   }
 
+
+  // Desk sections: mounted only when their desk tab is selected.
+  const lazyDesks = [
+    ["markets", "Markets & Crypto Desk", buildMarketsDesk],
+    ["related-markets", "Articles with Related Markets", buildRelatedMarketsDesk],
+    ["geopolitics", "Geopolitics, News & Narratives", buildGeoDesk],
+    ["earth", "Earth, Seismic & Physical Hazards", buildEarthDesk],
+  ];
+  for (const [id, label, build] of lazyDesks) {
+    // "All Desks" is the 3D Attention Arena view: the desk sections live in their
+    // desk tabs and are not stacked below the arena (they used to render on the
+    // main page and then get hidden once the arena mounted).
+    if (activeDesk === "all") continue;
+    if (activeDesk !== id) continue;
+    if (activeDesk !== "all") {
+      // Desk filter selected: mount its section synchronously.
+      mountedObservatorySections.add(id);
+      const node = build();
+      if (node) wrap.append(node);
+      continue;
+    }
+    placeObservatoryLazySection(wrap, id, label, build);
+  }
+  observeObservatoryLazySections(wrap);
   return wrap;
 }
