@@ -3025,3 +3025,13 @@ html[data-theme="light"] #theme:hover {
   background: rgba(217, 119, 6, 0.36);
   border-color: rgba(251, 191, 36, 0.8);
 }
+
+/* Reserve the mounted 3D arena's height in its lazy placeholder so hydration causes no layout shift (CLS). */
+.vi-arena-lazy-host { min-height: 1103px; }
+@media (max-width: 1060px) { .vi-arena-lazy-host { min-height: 1376px; } }
+@media (max-width: 980px) { .vi-arena-lazy-host { min-height: 1649px; } }
+@media (max-width: 680px) { .vi-arena-lazy-host { min-height: 1537px; } }
+@media (max-width: 600px) { .vi-arena-lazy-host { min-height: 1621px; } }
+@media (max-width: 430px) { .vi-arena-lazy-host { min-height: 1670px; } }
+@media (max-width: 400px) { .vi-arena-lazy-host { min-height: 1724px; } }
+@media (max-width: 374px) { .vi-arena-lazy-host { min-height: 1777px; } }

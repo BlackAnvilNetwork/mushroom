@@ -1239,9 +1239,12 @@ export function createEyeTextures(arg1, arg2) {
 // Also accepts createPainterlyTextures(THREE, maxAnisotropy = 4)
 // ---------------------------------------------------------------------------
 
-export function createPainterlyTextures(arg1 = 4, arg2 = 4) {
-  const { THREE, maxAnisotropy } = resolveThreeAndAnisotropy(arg1, arg2);
+// Shared per-page cache: the procedural 512px painterly set is expensive to bake (seconds of
+// main-thread time), and both the ribbon rig stage and the 3D arena build a material library on
+// startup. Memoize by (THREE instance, anisotropy) so the canvases are painted only once.
+const painterlyTextureCache = new Map(); // THREE -> Map(maxAnisotropy -> { bundle, refs })
 
+function buildPainterlyTextureBundle(THREE, maxAnisotropy) {
   const redCap = createRedCapTextures(THREE, maxAnisotropy);
   const purpleCap = createPurpleCapTextures(THREE, maxAnisotropy);
   const gillsSet = createGillsTextures(THREE, maxAnisotropy);
@@ -1251,7 +1254,7 @@ export function createPainterlyTextures(arg1 = 4, arg2 = 4) {
   const clothSet = createClothTextures(THREE, maxAnisotropy);
   const eyeSet = createEyeTextures(THREE, maxAnisotropy);
 
-  const bundle = {
+  return {
     ...redCap,
     ...purpleCap,
     ...gillsSet,
@@ -1261,8 +1264,37 @@ export function createPainterlyTextures(arg1 = 4, arg2 = 4) {
     ...clothSet,
     ...eyeSet,
   };
+}
 
+export function createPainterlyTextures(arg1 = 4, arg2 = 4) {
+  const { THREE, maxAnisotropy } = resolveThreeAndAnisotropy(arg1, arg2);
+
+  let byAniso = painterlyTextureCache.get(THREE);
+  if (!byAniso) {
+    byAniso = new Map();
+    painterlyTextureCache.set(THREE, byAniso);
+  }
+  let entry = byAniso.get(maxAnisotropy);
+  if (!entry) {
+    entry = { bundle: buildPainterlyTextureBundle(THREE, maxAnisotropy), refs: 0 };
+    byAniso.set(maxAnisotropy, entry);
+  }
+  entry.refs += 1;
+  // Hand each caller its own shallow view so a double dispose() by one owner can only
+  // release that owner's reference once.
+  const bundle = { ...entry.bundle };
+
+  // Reference-counted dispose: a shared cached set is only released on the GPU once every
+  // material library that acquired it has disposed it, so one stage tearing down never
+  // destroys textures another stage is still rendering with.
+  let released = false;
   bundle.dispose = function disposePainterlyTextures() {
+    if (released) return;
+    released = true;
+    if (entry.refs <= 0) return;
+    entry.refs -= 1;
+    if (entry.refs > 0) return;
+    if (byAniso.get(maxAnisotropy) === entry) byAniso.delete(maxAnisotropy);
     for (const val of Object.values(bundle)) {
       if (val && typeof val.dispose === "function" && val !== bundle.dispose) {
         val.dispose();
