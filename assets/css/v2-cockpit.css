@@ -2808,3 +2808,114 @@ html .v3-badge-filter-chip.v3-ib-purple:hover, html .v3-badge-filter-chip[data-i
   html #search-form #search { padding-left: 30px; font-size: 0.84rem; }
   .v3-card-fin-telemetry .v2-card-head .v2-kicker { font-size: 0.64rem; }
 }
+
+
+/* ----------------------------------------------------------------------------
+   Inspector Drawer ("envelope") — deduplicated brief, key facts, compact badges
+   ---------------------------------------------------------------------------- */
+.v2-drawer-title { overflow-wrap: anywhere; }
+.v2-drawer-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(118px, 1fr));
+  gap: 6px;
+  margin: -4px 0 0;
+}
+.v2-drawer-fact {
+  min-width: 0;
+  padding: 6px 9px 7px;
+  border-radius: 8px;
+  background: var(--v2-surface-2);
+  border: 1px solid var(--v2-border);
+}
+.v2-drawer-fact dt {
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 0.62rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin-bottom: 1px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.v2-drawer-fact dd {
+  margin: 0;
+  font-size: 0.84rem;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.v2-drawer-fact.is-danger dd { color: var(--v2-danger-fg); }
+.v2-drawer-fact.is-warn dd { color: var(--v2-accent-fg, var(--accent)); }
+.v2-drawer-fact.is-good dd { color: var(--v2-good-fg); }
+.v2-drawer-fact.is-info dd { color: var(--v2-info-fg); }
+
+.v2-drawer-brief { display: flex; flex-direction: column; gap: 6px; }
+.v2-drawer-copy {
+  color: var(--text);
+  font-size: 0.88rem;
+  line-height: 1.58;
+  overflow-wrap: anywhere;
+}
+.v2-drawer-copy.is-clamped {
+  display: -webkit-box;
+  -webkit-line-clamp: 12;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.v2-drawer-code {
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 0.8em;
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: var(--v2-surface-3, var(--v2-surface-2));
+  border: 1px solid var(--v2-border);
+  color: var(--v2-info-fg, var(--text));
+  overflow-wrap: anywhere;
+  word-break: normal;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+.v2-drawer-expand {
+  align-self: flex-start;
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--v2-border-strong);
+  background: transparent;
+  color: var(--accent);
+  font-size: 0.74rem;
+  cursor: pointer;
+}
+.v2-drawer-excerpt-note {
+  margin: 0;
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 0.68rem;
+  color: var(--muted);
+}
+
+.v3-ib-inspector.is-compact { gap: 8px; }
+.v3-ib-chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.v3-ib-chip-row .v3-ib { cursor: default; }
+.v3-ib-chip-row button.v3-ib { cursor: pointer; }
+.v3-ib-explain > summary {
+  cursor: pointer;
+  list-style: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 0.68rem;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  padding: 2px 0;
+}
+.v3-ib-explain > summary::-webkit-details-marker { display: none; }
+.v3-ib-explain > summary::before { content: "▸"; font-size: 0.7rem; }
+.v3-ib-explain[open] > summary::before { content: "▾"; }
+.v3-ib-explain > summary:hover { color: var(--text); }
+.v3-ib-explain[open] > .v3-ib-detail-list { margin-top: 6px; }

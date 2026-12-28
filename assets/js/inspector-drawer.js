@@ -8,6 +8,13 @@ import { mountSignalMarketStrip } from "./prediction-markets-ui.js";
 import { openShareStudio } from "./share-studio.js";
 import { buildIntelligenceProfile, renderInspectorBadgesSection } from "./intelligence-badges.js";
 import { fmtAge, fmtUsd } from "./util.js";
+import {
+  bodyNeedsRecovery,
+  buildEnvelopeDisplay,
+  buildKeyFacts,
+  recoverAdvisoryDetail,
+  splitCodeSegments,
+} from "./envelope-display.js";
 
 let drawerEl = null;
 let lastFocus = null;
@@ -186,6 +193,57 @@ export function findRelatedSignals(item, allSignals, nowMs = Date.now()) {
   return scored.slice(0, 5).map((x) => x.s);
 }
 
+
+let drawerGeneration = 0;
+
+function richTextNodes(text) {
+  return splitCodeSegments(text).map((seg) => (seg.code ? el("code", { class: "v2-drawer-code" }, seg.text) : seg.text));
+}
+
+const BODY_COLLAPSE_CHARS = 1500;
+
+function renderEnvelopeBody(body, truncatedAtSource) {
+  if (!body) return null;
+  const para = el("p", { class: "v2-drawer-summary v2-drawer-copy" }, richTextNodes(body));
+  const section = el("section", { class: "v2-drawer-brief" }, [para]);
+  if (body.length > BODY_COLLAPSE_CHARS) {
+    para.classList.add("is-clamped");
+    const toggle = el(
+      "button",
+      {
+        type: "button",
+        class: "v2-drawer-expand",
+        "aria-expanded": "false",
+        onClick: () => {
+          const clamped = para.classList.toggle("is-clamped");
+          toggle.setAttribute("aria-expanded", String(!clamped));
+          toggle.textContent = clamped ? "Read full brief ↓" : "Show less ↑";
+        },
+      },
+      "Read full brief ↓",
+    );
+    section.append(toggle);
+  }
+  if (truncatedAtSource) {
+    section.append(el("p", { class: "v2-drawer-excerpt-note" }, "Excerpt from the feed — open the source for the complete text."));
+  }
+  return section;
+}
+
+function renderKeyFacts(facts) {
+  if (!facts?.length) return null;
+  return el(
+    "dl",
+    { class: "v2-drawer-facts", "aria-label": "Key facts" },
+    facts.map((f) =>
+      el("div", { class: `v2-drawer-fact${f.tone ? ` is-${f.tone}` : ""}` }, [
+        el("dt", {}, f.label),
+        el("dd", {}, f.value),
+      ]),
+    ),
+  );
+}
+
 export function openInspector(item, ctx = {}) {
   if (!item) return;
   currentContext = ctx;
@@ -259,6 +317,11 @@ export function openInspector(item, ctx = {}) {
   // Related signals
   const related = item.related?.length ? item.related : findRelatedSignals(item, ctx.signals);
 
+  const generation = ++drawerGeneration;
+  const display = buildEnvelopeDisplay(item);
+  const factsStrip = renderKeyFacts(buildKeyFacts(item, display));
+  const bodySection = renderEnvelopeBody(display.body, display.bodyTruncated && !display.advisoryId);
+
   const mdCitation = `- **${item.title}** (${item.source || item.category || "Mushroom"})${item.url ? ` — ${item.url}` : ""}${item.summary ? `\n  > ${item.summary}` : ""}`;
   const rawPayload = item.raw || item;
 
@@ -277,9 +340,10 @@ export function openInspector(item, ctx = {}) {
       }, "✕"),
     ]),
     el("div", { class: "v2-drawer-body" }, [
-      el("h2", { class: "v2-drawer-title" }, item.title || "Untitled signal"),
-      item.subtitle ? el("p", { class: "v2-drawer-lead" }, item.subtitle) : null,
-      item.summary && item.summary !== item.subtitle ? el("p", { class: "v2-drawer-summary" }, item.summary) : null,
+      el("h2", { class: "v2-drawer-title" }, display.headline || item.title || "Untitled signal"),
+      factsStrip,
+      display.lead ? el("p", { class: "v2-drawer-lead" }, richTextNodes(display.lead)) : null,
+      bodySection,
 
       sparkSection,
       marketStrip
@@ -402,6 +466,22 @@ export function openInspector(item, ctx = {}) {
   document.documentElement.classList.add("v2-drawer-open");
   requestAnimationFrame(() => backdrop.classList.add("is-open"));
   panel.focus();
+
+  // Stored CVE summaries are clipped at ingest (280 chars), often before the actual impact.
+  // Recover the full advisory text from NVD (CORS-enabled) and upgrade the open envelope in place.
+  if (bodySection && bodyNeedsRecovery(item, display)) {
+    const note = el("p", { class: "v2-drawer-excerpt-note" }, "Loading full advisory text…");
+    bodySection.append(note);
+    recoverAdvisoryDetail(display.advisoryId).then((full) => {
+      if (generation !== drawerGeneration || !note.isConnected) return;
+      if (full && full.length > display.body.replace(/…$/, "").length) {
+        const upgraded = renderEnvelopeBody(full, false);
+        bodySection.replaceWith(upgraded);
+      } else {
+        note.textContent = "Excerpt from the feed — open the source for the complete advisory.";
+      }
+    });
+  }
 }
 
 export function openSignalInInspector(signal, ctx = {}) {
@@ -422,6 +502,7 @@ export function openSignalInInspector(signal, ctx = {}) {
       score: signal.score,
       subtitle: signal.soundByte,
       summary: signal.summary,
+      detail: signal.detail || "",
       url: signal.url,
       metrics: signal.metrics,
       tags: signal.tags,

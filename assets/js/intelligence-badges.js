@@ -1016,49 +1016,63 @@ export function renderInspectorBadgesSection(profile, onBadgeClick = null) {
   if (!badges.length) return null;
 
   const section = document.createElement("section");
-  section.className = "v2-drawer-section v3-ib-inspector";
+  section.className = "v2-drawer-section v3-ib-inspector is-compact";
 
   const heading = document.createElement("h3");
   heading.className = "v2-drawer-kicker";
   heading.textContent = `Intelligence Badges · ${profile.signalType.replace(/_/g, " ")} (${badges.length})`;
   section.append(heading);
 
+  // Compact chip row: one pill per badge, full baseline definition on hover/focus tooltip.
+  const chips = document.createElement("div");
+  chips.className = "v3-ib-chip-row";
+  chips.setAttribute("role", "list");
+
   const list = document.createElement("ul");
   list.className = "v3-ib-detail-list";
 
   for (const b of badges) {
+    const tip = `${b.basis.methodology} (Baseline: ${b.basis.baseline}) · ${b.tier} · ${b.family} · ${b.basis.period}`;
+    const chip = document.createElement(onBadgeClick ? "button" : "span");
+    if (onBadgeClick) {
+      chip.type = "button";
+      chip.addEventListener("click", () => onBadgeClick(b));
+    }
+    chip.className = `v3-ib v3-ib-${b.color} tier-${b.tier}`;
+    chip.dataset.family = b.family;
+    chip.dataset.badge = b.label;
+    chip.dataset.ibColor = b.color;
+    chip.dataset.ibTier = b.tier;
+    chip.title = tip;
+    chip.setAttribute("aria-label", `${b.label}: ${tip}`);
+    chip.setAttribute("role", "listitem");
+    chip.textContent = b.label;
+    chips.append(chip);
+
     const li = document.createElement("li");
     li.className = "v3-ib-detail-row";
-
     const top = document.createElement("div");
     top.className = "v3-ib-detail-top";
-
-    const pill = document.createElement(onBadgeClick ? "button" : "span");
-    if (onBadgeClick) {
-      pill.type = "button";
-      pill.addEventListener("click", () => onBadgeClick(b));
-    }
-    pill.className = `v3-ib v3-ib-${b.color} tier-${b.tier}`;
-    pill.dataset.family = b.family;
-    pill.dataset.badge = b.label;
-    pill.dataset.ibColor = b.color;
-    pill.dataset.ibTier = b.tier;
-    pill.textContent = b.label;
-
+    const label = document.createElement("span");
+    label.className = `v3-ib v3-ib-${b.color} tier-${b.tier}`;
+    label.textContent = b.label;
     const meta = document.createElement("span");
     meta.className = "v3-ib-detail-meta";
     meta.textContent = `${b.tier} · ${b.family} · ${b.basis.period}`;
-
-    top.append(pill, meta);
-
+    top.append(label, meta);
     const desc = document.createElement("p");
     desc.className = "v3-ib-detail-method";
     desc.textContent = `${b.basis.methodology} (Baseline: ${b.basis.baseline})`;
-
     li.append(top, desc);
     list.append(li);
   }
 
-  section.append(list);
+  const explain = document.createElement("details");
+  explain.className = "v3-ib-explain";
+  const summary = document.createElement("summary");
+  summary.textContent = "Explain badges";
+  explain.append(summary, list);
+
+  section.append(chips, explain);
   return section;
 }
