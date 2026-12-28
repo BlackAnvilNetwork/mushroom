@@ -14,6 +14,7 @@ import { renderSparklineSvg } from "./sparklines.js";
 import { matchesTierFilter, rankSignal, renderRankBadge, renderRankingBar } from "./ranking.js";
 import { buildIntelligenceProfile, renderBadgeStrip } from "./intelligence-badges.js";
 import { createShareButton } from "./share-studio.js";
+import { FRANKFURTER_HOME, frankfurterRangeUrl, parseFrankfurterSeries } from "./frankfurter.js";
 
 export const DOMAINS = [
   {
@@ -1134,15 +1135,12 @@ async function liveCoin(id, title) {
 async function liveFx() {
   const end = new Date().toISOString().slice(0, 10);
   const start = new Date(Date.now() - 150 * 86400000).toISOString().slice(0, 10);
-  const json = await fetchJson(`https://api.frankfurter.app/${start}..${end}?from=USD&to=EUR`);
-  const points = Object.entries(json.rates || {})
-    .map(([t, rates]) => ({ t, v: Number(rates.EUR) }))
-    .filter((point) => point.v > 0)
-    .sort((a, b) => a.t.localeCompare(b.t));
+  const json = await fetchJson(frankfurterRangeUrl(start, end, "USD", "EUR"));
+  const points = parseFrankfurterSeries(json, "EUR");
   return {
     id: "usd-eur",
     title: "EUR per USD",
-    url: "https://www.frankfurter.app/",
+    url: FRANKFURTER_HOME,
     domain: "market",
     unit: "EUR",
     kind: "fx",

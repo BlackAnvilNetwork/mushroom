@@ -11,6 +11,11 @@ import {
   stripHtml,
   utcParts,
 } from "./util.js";
+import {
+  FRANKFURTER_MAJORS,
+  frankfurterLatestUrl,
+  frankfurterSignals,
+} from "./frankfurter.js";
 import { WAVE2_ADAPTERS } from "./adapters-wave2.js";
 import { NEWS_ADAPTERS } from "./adapters-news.js";
 import { WAVE3_ADAPTERS } from "./adapters-wave3.js";
@@ -589,23 +594,10 @@ const CORE_ADAPTERS = [
     pillar: "markets",
     priority: 1,
     kind: "metric",
-    url: "https://api.frankfurter.dev/v1/latest?from=USD",
+    url: frankfurterLatestUrl("USD", FRANKFURTER_MAJORS),
     async collect() {
       const json = await fetchJson(this.url);
-      const majors = ["EUR", "GBP", "JPY", "CHF", "CAD", "SEK", "AUD", "CNY", "INR", "MXN", "BRL"];
-      return majors
-        .filter((code) => json.rates?.[code] != null)
-        .map((code) => ({
-          title: `USD/${code}`,
-          summary: `1 USD buys ${json.rates[code]} ${code} (ECB fixing ${json.date}).`,
-          soundByte: `USD/${code} ${json.rates[code]} on the ${json.date} ECB fixing.`,
-          url: "https://www.frankfurter.app/",
-          timestamp: `${json.date}T16:00:00Z`,
-          tags: [code, "fx"],
-          kind: "metric",
-          metrics: { pair: `USD/${code}`, rate: json.rates[code] },
-          key: code,
-        }));
+      return frankfurterSignals(json);
     },
   }),
   adapter({
