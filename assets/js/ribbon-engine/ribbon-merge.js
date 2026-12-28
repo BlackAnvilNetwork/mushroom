@@ -386,9 +386,14 @@ export function createRigDrawBatch(THREE, rigOrInstance, options = {}) {
  * before rendering. Requires WEBGL_multi_draw to reduce draw calls.
  */
 export function createArenaDrawBatcher(THREE, scene, options = {}) {
-  const maxInstances = options.maxInstances || 2048;
-  const maxVertices = options.maxVertices || 400000;
-  const maxIndices = options.maxIndices || 1200000;
+  const initialInstances = options.maxInstances || 32;
+  const initialVerticesCap = options.maxVertices || 65536;
+  const initialIndicesCap = options.maxIndices || 196608;
+  const nextPow2 = (n) => {
+    let p = 1;
+    while (p < n) p <<= 1;
+    return p;
+  };
   const groups = new Map(); // key -> { batch, geometryIds: Map<BufferGeometry, number> }
   const fighters = new Map(); // key -> entries[]
   const failed = new Set();
@@ -414,7 +419,12 @@ export function createArenaDrawBatcher(THREE, scene, options = {}) {
     let g = groups.get(key);
     if (g) return g;
     if (failed.has(key)) return null;
-    const batch = new THREE.BatchedMesh(maxInstances, maxVertices, maxIndices, mesh.material);
+    const geo = mesh.geometry;
+    const vCount = geo?.attributes?.position?.count || 256;
+    const iCount = geo?.index ? geo.index.count : vCount;
+    const initVerts = Math.max(2048, Math.min(initialVerticesCap, nextPow2(vCount * 4)));
+    const initIdx = Math.max(6144, Math.min(initialIndicesCap, nextPow2(iCount * 4)));
+    const batch = new THREE.BatchedMesh(initialInstances, initVerts, initIdx, mesh.material);
     batch.name = `arenaStageBatch_${groups.size}`;
     batch.castShadow = mesh.castShadow;
     batch.receiveShadow = mesh.receiveShadow;
@@ -425,7 +435,7 @@ export function createArenaDrawBatcher(THREE, scene, options = {}) {
     batch.matrixAutoUpdate = false;
     batch.userData = { arenaBatch: true };
     scene.add(batch);
-    g = { batch, geometryIds: new Map(), live: 0 };
+    g = { batch, geometryIds: new Map(), live: 0, capVerts: initVerts, capIdx: initIdx };
     groups.set(key, g);
     return g;
   }
@@ -450,8 +460,28 @@ export function createArenaDrawBatcher(THREE, scene, options = {}) {
       let iid;
       try {
         if (gid === undefined) {
+          const vNeed = mesh.geometry.attributes.position.count;
+          const iNeed = mesh.geometry.index ? mesh.geometry.index.count : vNeed;
+          if (
+            typeof g.batch.setGeometrySize === "function" &&
+            (g.batch.unusedVertexCount < vNeed || g.batch.unusedIndexCount < iNeed)
+          ) {
+            let newVerts = g.capVerts;
+            let newIdx = g.capIdx;
+            while (newVerts - (g.capVerts - g.batch.unusedVertexCount) < vNeed) newVerts *= 2;
+            while (newIdx - (g.capIdx - g.batch.unusedIndexCount) < iNeed) newIdx *= 2;
+            g.batch.setGeometrySize(newVerts, newIdx);
+            g.capVerts = newVerts;
+            g.capIdx = newIdx;
+          }
           gid = g.batch.addGeometry(mesh.geometry);
           g.geometryIds.set(mesh.geometry, gid);
+        }
+        if (
+          typeof g.batch.setInstanceCount === "function" &&
+          g.batch.instanceCount >= g.batch.maxInstanceCount
+        ) {
+          g.batch.setInstanceCount(g.batch.maxInstanceCount * 2);
         }
         iid = g.batch.addInstance(gid);
       } catch (err) {

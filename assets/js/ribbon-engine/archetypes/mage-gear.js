@@ -600,7 +600,17 @@ function std(params) {
   return new THREE.MeshStandardMaterial(params);
 }
 
+const MAGE_MATERIAL_SET_CACHE = new WeakMap();
+let DEFAULT_MAGE_MATERIAL_SET = null;
+
 function buildMageMaterialSet(materials) {
+  const cacheKey = materials && typeof materials === "object" && !isThreeNamespace(materials) ? materials : null;
+  if (cacheKey) {
+    const cached = MAGE_MATERIAL_SET_CACHE.get(cacheKey);
+    if (cached) return cached;
+  } else if (DEFAULT_MAGE_MATERIAL_SET) {
+    return DEFAULT_MAGE_MATERIAL_SET;
+  }
   const { lookup, textures } = resolveMaterials(materials);
   const own = [];
   const pick = (keys, factory) => {
@@ -624,16 +634,17 @@ function buildMageMaterialSet(materials) {
       metalness: 0.0,
     }),
   );
-  const gillTex = hookTexture(textures, ["createMageGillTexture", "mageGillTexture", "createGillsTextures"]) ;
-  const gill = pick(["mageGill"], () =>
-    std({
-      color: (gillTex && gillTex.map) || createMageGillTexture() ? 0xffffff : new THREE.Color(MAGE_PALETTE.gillLight),
-      map: (gillTex && gillTex.map) || createMageGillTexture(),
+  const gillTex = hookTexture(textures, ["createMageGillTexture", "mageGillTexture", "createGillsTextures"]);
+  const gill = pick(["mageGill"], () => {
+    const gillMap = (gillTex && gillTex.map) || createMageGillTexture();
+    return std({
+      color: gillMap ? 0xffffff : new THREE.Color(MAGE_PALETTE.gillLight),
+      map: gillMap,
       roughness: 0.78,
       metalness: 0.0,
       side: THREE.DoubleSide,
-    }),
-  );
+    });
+  });
   const leather = pick(["mageLeather", "leatherDark"], () => std({ color: new THREE.Color(MAGE_PALETTE.leatherDark), roughness: 0.58 }));
   const leatherBrown = pick(["mageLeatherBrown", "leatherBrown"], () => std({ color: new THREE.Color(MAGE_PALETTE.leatherBrown), roughness: 0.6 }));
   const gold = pick(["mageGold", "filigreeGold"], () => std({ color: new THREE.Color(MAGE_PALETTE.antiqueGold), metalness: 0.88, roughness: 0.3 }));
@@ -651,18 +662,19 @@ function buildMageMaterialSet(materials) {
     }),
   );
   const cloakTex = hookTexture(textures, ["createMageCloakTexture", "mageCloakTexture"]);
-  const cloak = pick(["mageCloak"], () =>
-    new THREE.MeshPhysicalMaterial({
-      color: (cloakTex && cloakTex.map) || createMageCloakTexture() ? 0xffffff : new THREE.Color(MAGE_PALETTE.cloakRoyal),
-      map: (cloakTex && cloakTex.map) || createMageCloakTexture(),
+  const cloak = pick(["mageCloak"], () => {
+    const cloakMap = (cloakTex && cloakTex.map) || createMageCloakTexture();
+    return new THREE.MeshPhysicalMaterial({
+      color: cloakMap ? 0xffffff : new THREE.Color(MAGE_PALETTE.cloakRoyal),
+      map: cloakMap,
       roughness: 0.82,
       metalness: 0.0,
       sheen: 0.45,
       sheenColor: new THREE.Color("#8d74d6"),
       sheenRoughness: 0.7,
       side: THREE.DoubleSide,
-    }),
-  );
+    });
+  });
   const mantle = pick(["mageMantle"], () =>
     new THREE.MeshPhysicalMaterial({
       color: 0xffffff,
@@ -700,7 +712,10 @@ function buildMageMaterialSet(materials) {
     std({ color: 0xffffff, map: (bannerTex && bannerTex.map) || createMageBannerTexture(), roughness: 0.8, side: THREE.DoubleSide }),
   );
   const feather = pick(["mageFeather"], () => std({ color: new THREE.Color(MAGE_PALETTE.featherGold), roughness: 0.6, side: THREE.DoubleSide }));
-  return { cap, gill, leather, leatherBrown, gold, brass, amethyst, cloak, mantle, vest, cream, plum, boot, wood, orb, core, banner, feather, own };
+  const result = { cap, gill, leather, leatherBrown, gold, brass, amethyst, cloak, mantle, vest, cream, plum, boot, wood, orb, core, banner, feather, own };
+  if (cacheKey) MAGE_MATERIAL_SET_CACHE.set(cacheKey, result);
+  else DEFAULT_MAGE_MATERIAL_SET = result;
+  return result;
 }
 
 // ---------------------------------------------------------------------------

@@ -41,6 +41,12 @@ import {
   isUltimateFinisherMove,
   getFinisherVfxDurationSec,
   computeFinisherRingOutSchedule,
+  FIGHT_STYLES,
+  FIGHT_STYLE_IDS,
+  CHOREO_EXCHANGES,
+  CHOREO_EXCHANGE_IDS,
+  resolveFightStyle,
+  createChoreographyDirector,
 } from "./combat/index.js";
 
 function el(tag, attrs = {}, children = []) {
@@ -323,6 +329,23 @@ class ArenaHDRBloomPipeline {
     r.clear(true, true, true);
     r.render(scene, camera);
 
+    if (opts.skipBloom) {
+      // Skip all 5 bright-pass + half/quarter Gaussian blur passes when no HDR VFX exist;
+      // keeps NoToneMapping constant so Three.js never recompiles scene shaders on VFX start.
+      this.compositeMat.uniforms.tScene.value = this.hdrRT.texture;
+      this.compositeMat.uniforms.tBloomHalf.value = this.bloomHalfA.texture;
+      this.compositeMat.uniforms.tBloomQtr.value = this.bloomQtrA.texture;
+      this.compositeMat.uniforms.uBloomStrength.value = 0.0;
+      this.compositeMat.uniforms.uTimeSlow.value = 0.0;
+      this.quadMesh.material = this.compositeMat;
+      r.setRenderTarget(null);
+      r.setClearColor(0x000000, 0);
+      r.clear(true, true, true);
+      r.render(this.quadScene, this.quadCam);
+      r.toneMapping = prevToneMapping;
+      return;
+    }
+
     this.brightMat.uniforms.tDiffuse.value = this.hdrRT.texture;
     this.quadMesh.material = this.brightMat;
     r.setRenderTarget(this.bloomHalfA);
@@ -430,6 +453,7 @@ function createArenaRibbonStage() {
         powerPreference: "high-performance",
       });
       // Offscreen layer is supersampled by STAGE_SCALE already; never let Retina/4K DPR multiply fill cost.
+      renderer.debug.checkShaderErrors = false;
       renderer.setPixelRatio(Math.min(1, Math.min(window.devicePixelRatio || 1, 1.5)));
       renderer.setSize(STAGE_W * STAGE_SCALE, STAGE_H * STAGE_SCALE, false);
       renderer.setClearColor(0x000000, 0);
@@ -529,6 +553,7 @@ function createArenaRibbonStage() {
           vfxEnabled: true,
           groundPlaneTilt: 0.38,
           arenaMode: true,
+          arenaPlatforms: PLATFORMS,
           vfxTimeScale: ARENA_VFX_TIME_SCALE,
           maxTotalLightIntensity: 13.5,
           maxActiveLightColumns: 1,
@@ -574,6 +599,9 @@ function createArenaRibbonStage() {
     // remaining per-bone meshes by material into one multi-draw BatchedMesh per material.
     try {
       if (typeof ribbon.optimizeRigForArena === "function") ribbon.optimizeRigForArena(instance);
+    if (fighter?.fightStyle?.id && typeof instance.animator?.setFightStyle === "function") {
+      try { instance.animator.setFightStyle(fighter.fightStyle.id); } catch {}
+    }
     } catch (err) { console.warn("[arena] rig optimization failed", err); }
     const pivot = new THREE.Group(); // facing / KO tilt wrapper (animator owns joints, not root)
     pivot.name = "arenaRibbonPivot";
@@ -709,7 +737,7 @@ function createArenaRibbonStage() {
     try {
       if (typeof a?.isOneShotActive === "function" && a.isOneShotActive()) {
         const cur = typeof a.getAnimation === "function" ? a.getAnimation() : rec.oneShot;
-        return cur === "attack" || cur === "cast" || cur === "hit" || cur === "victory";
+        return cur !== "jump" && cur !== "idle" && cur !== "walk" && cur !== "run";
       }
     } catch {}
     return false;
@@ -740,20 +768,32 @@ function createArenaRibbonStage() {
     } else {
       rec.prevVictory = false;
       rec.prevKo = null;
-      if (attacking && rec.prevAttack <= 0) {
+      if (f.fightStyle?.id && rec.appliedStyle !== f.fightStyle.id) {
+        rec.appliedStyle = f.fightStyle.id;
+        try { rec.instance.animator?.setFightStyle?.(f.fightStyle.id); } catch {}
+      }
+      if (f.choreoAnim && f.choreoAnim.seq !== rec.prevChoreoSeq) {
+        rec.prevChoreoSeq = f.choreoAnim.seq;
+        oneShot(rec, f.choreoAnim.name, f.choreoAnim.dur || 0.42, now);
+        setExpression(rec, f.choreoAnim.expr || "angry", now, (f.choreoAnim.dur || 0.42) + 0.12);
+      } else if (attacking && rec.prevAttack <= 0) {
         const cast = f.ribbonAttackKind === "cast" || (rec.archetype === "arcaneSage" && f.ribbonAttackKind !== "melee");
-        oneShot(rec, cast ? "cast" : "attack", 0.42, now);
+        const styleMoves = f.fightStyle?.basicMoves;
+        const pickMove = !cast && styleMoves?.length
+          ? styleMoves[(f.vfxSequence || 0) % styleMoves.length]
+          : (cast ? "cast" : "attack");
+        oneShot(rec, pickMove, 0.44, now);
         setExpression(rec, "angry", now, 0.5);
-      } else if (hurt && rec.prevHit <= 0) {
-        oneShot(rec, "hit", 0.38, now);
+      } else if (hurt && rec.prevHit <= 0 && !combatOneShotPlaying(rec)) {
+        oneShot(rec, f.hitstun > 0.28 ? "hit_heavy" : "hit", 0.38, now);
         setExpression(rec, "hurt", now, 0.45);
       } else if (air && !rec.prevAir && !combatOneShotPlaying(rec)) {
-        // Don't let a take-off jump cut an in-progress attack/cast/hit/victory short.
+        // Don't let a take-off jump cut an in-progress attack/cast/hit/victory/choreo short.
         oneShot(rec, "jump", 0.5, now);
         setExpression(rec, speed > 200 ? "angry" : "surprised", now, 0.5);
       }
       const oneShotActive = rec.oneShot && now < rec.oneShotUntil && rec.oneShot !== "victory";
-      if (oneShotActive && (rec.oneShot === "attack" || rec.oneShot === "cast" || rec.oneShot === "hit")) {
+      if (oneShotActive && rec.oneShot !== "jump") {
         setLoco(rec, rec.oneShot);
       } else if (air) {
         // "jump" is itself a one-shot in the ribbon animator: never let the airborne locomotion
@@ -817,7 +857,28 @@ function createArenaRibbonStage() {
     rec.pivot.rotation.z = tiltZ;
     rec.pivot.rotation.x = tiltX;
 
-    try { rec.instance.animator?.update?.(dt); } catch {}
+    const animDt = (f.localHitstop || 0) > 0 ? dt * 0.06 : dt;
+    try { rec.instance.animator?.update?.(animDt); } catch {}
+  }
+
+  function triggerChoreoVfx(ev, fA, fB) {
+    if (stage.status !== "ready" || !stage.vfx3d || !ev) return;
+    const runtimeFighters = new Map();
+    if (fA) {
+      runtimeFighters.set(fA.id, {
+        id: fA.id, side: "A", characterId: fA.archetypeId || "paladinChampion",
+        x: fA.x, y: fA.y, facing: fA.facing || 1, element: ev.element || fA.combatElement || "physical",
+      });
+    }
+    if (fB) {
+      runtimeFighters.set(fB.id, {
+        id: fB.id, side: "B", characterId: fB.archetypeId || "paladinChampion",
+        x: fB.x, y: fB.y, facing: fB.facing || -1, element: ev.element || fB.combatElement || "physical",
+      });
+    }
+    try {
+      stage.vfx3d.handleEvent(ev, { fighters: runtimeFighters });
+    } catch {}
   }
 
   function triggerAbilityVfx(attacker, target, ability, allFighters, opts = {}) {
@@ -982,9 +1043,20 @@ function createArenaRibbonStage() {
     if (stage.batcher) stage.batcher.update();
     renderer.setViewport(0, 0, stage.cellW, stage.cellH);
     if (stage.bloomPipeline) {
+      const vfx = stage.vfx3d;
+      const timeSlow = vfx?.mood?.timeSlowTint || 0;
+      const hasBloom = Boolean(
+        vfx && (
+          vfx.effects.length > 0 ||
+          vfx.particles.length > 0 ||
+          vfx.weaponTrails.size > 0 ||
+          timeSlow > 0.01
+        )
+      );
       stage.bloomPipeline.render(scene, camera, {
         bloomStrength: 0.13,
-        timeSlow: stage.vfx3d?.mood?.timeSlowTint || 0,
+        timeSlow,
+        skipBloom: !hasBloom,
       });
     } else {
       renderer.clear(true, true, true);
@@ -1017,6 +1089,7 @@ function createArenaRibbonStage() {
   stage.sync = sync;
   stage.driveAnimation = driveAnimation;
   stage.triggerAbilityVfx = triggerAbilityVfx;
+  stage.triggerChoreoVfx = triggerChoreoVfx;
   stage.clearVfx = clearVfx;
   stage.renderAll = renderAll;
   stage.dispose = dispose;
@@ -1196,25 +1269,67 @@ export function ringSmashSlideProgress(t, dur = RING_SMASH_SLIDE_SEC) {
 }
 const TOP_N = 10;
 
-const PLATFORMS = [
-  { id: "main",  x: 74,  y: 424, w: 812, h: 34, solid: true,  tier: "main" },
-  { id: "left",  x: 108, y: 310, w: 214, h: 16, solid: false, tier: "mid" },
-  { id: "right", x: 638, y: 310, w: 214, h: 16, solid: false, tier: "mid" },
-  { id: "apex",  x: 364, y: 204, w: 232, h: 18, solid: false, tier: "apex" },
+// 5 fightable oil-rig deck surfaces mapped cleanly onto 960 x 520 logical stage space:
+// 1. Stepped top deck: flat left (28%-43%, y 31%) -> ramp (43%-48.5%) -> upper roof (48.5%-94%, y 24%)
+// 2. Mid-right main deck: flat (51%-92.5%, y 51.5%)
+// 3. Lower-right deck above waterline: flat (58%-88%, y 75.5%)
+// 4. Small mid-left protruding ledge: flat (23%-32.5%, y 62.5%)
+// 5. Far bottom-left low waterline deck: flat (4.5%-27%, y 77.5%)
+export const PLATFORMS = [
+  {
+    id: "top_deck",
+    x: 269, y: 125, w: 633, h: 18,
+    solid: false, tier: "apex",
+    segments: [
+      { x0: 269, y0: 161, x1: 413, y1: 161 },
+      { x0: 413, y0: 161, x1: 466, y1: 125 },
+      { x0: 466, y0: 125, x1: 902, y1: 125 },
+    ],
+  },
+  { id: "mid_right",   x: 490, y: 268, w: 398, h: 16, solid: false, tier: "mid" },
+  { id: "lower_right", x: 557, y: 393, w: 288, h: 24, solid: true,  tier: "main" },
+  { id: "mid_left",    x: 221, y: 325, w: 91,  h: 14, solid: false, tier: "mid" },
+  { id: "lower_left",  x: 43,  y: 403, w: 216, h: 24, solid: true,  tier: "main" },
 ];
 
-// 10 well-spaced starting positions across all 4 tiers (#1 on Apex, #2-#3 on Mids, #4-#10 on Main & Mids)
+export function getPlatformSurfaceY(p, sx) {
+  if (Array.isArray(p?.segments) && p.segments.length) {
+    for (const seg of p.segments) {
+      if (sx >= seg.x0 && sx <= seg.x1) {
+        const span = seg.x1 - seg.x0;
+        if (span <= 0.001) return seg.y0;
+        return seg.y0 + (seg.y1 - seg.y0) * ((sx - seg.x0) / span);
+      }
+    }
+    const first = p.segments[0];
+    const last = p.segments[p.segments.length - 1];
+    return sx < first.x0 ? first.y0 : last.y1;
+  }
+  return p.y;
+}
+
+function findPlatformAt(sx, sy, tol = 14) {
+  for (const p of PLATFORMS) {
+    if (sx >= p.x + 4 && sx <= p.x + p.w - 4) {
+      const py = getPlatformSurfaceY(p, sx);
+      if (Math.abs(sy - py) <= tol) return p;
+    }
+  }
+  return null;
+}
+
+// 10 well-spaced starting positions across all 5 fightable decks
 const SPAWN_SLOTS = [
-  { x: 480, y: 204, plat: "apex" },   // #1 Apex Summit
-  { x: 192, y: 310, plat: "left" },   // #2 Left Mid
-  { x: 768, y: 310, plat: "right" },  // #3 Right Mid
-  { x: 278, y: 310, plat: "left" },   // #4 Left Mid Inner
-  { x: 682, y: 310, plat: "right" },  // #5 Right Mid Inner
-  { x: 152, y: 424, plat: "main" },   // #6 Main Far Left
-  { x: 300, y: 424, plat: "main" },   // #7 Main Mid-Left
-  { x: 480, y: 424, plat: "main" },   // #8 Main Center
-  { x: 660, y: 424, plat: "main" },   // #9 Main Mid-Right
-  { x: 808, y: 424, plat: "main" },   // #10 Main Far Right
+  { x: 685, y: 125, plat: "top_deck" },     // #1 Apex Summit Roof
+  { x: 815, y: 125, plat: "top_deck" },     // #2 Upper Roof Right
+  { x: 342, y: 161, plat: "top_deck" },     // #3 Left Upper Deck
+  { x: 565, y: 268, plat: "mid_right" },    // #4 Mid-Right Deck Left
+  { x: 785, y: 268, plat: "mid_right" },    // #5 Mid-Right Deck Right
+  { x: 266, y: 325, plat: "mid_left" },     // #6 Mid-Left Catwalk Ledge
+  { x: 632, y: 393, plat: "lower_right" },  // #7 Lower-Right Deck Left
+  { x: 772, y: 393, plat: "lower_right" },  // #8 Lower-Right Deck Right
+  { x: 205, y: 403, plat: "lower_left" },   // #9 Lower-Left Waterline Inner
+  { x: 105, y: 403, plat: "lower_left" },   // #10 Lower-Left Waterline Outer
 ];
 
 export function renderAttentionArenaSection({
@@ -1481,6 +1596,7 @@ export function renderAttentionArenaSection({
   let rafId = 0;
   let lastTs = 0;
   let clock = 0;
+  let nextAmbientAbilityAt = 1.6;
   let hudDirtyAt = 0;
   let isStageVisible = true;
 
@@ -1498,8 +1614,8 @@ export function renderAttentionArenaSection({
   function createFighter(contender, rankIdx, fromRespawn = false) {
     const slot = SPAWN_SLOTS[rankIdx % SPAWN_SLOTS.length];
     const stats = computeFighterStats(contender);
-    const sx = clamp(slot.x, 118, STAGE_W - 118);
-    const sy = fromRespawn ? 112 : slot.y;
+    const sx = clamp(slot.x, 54, STAGE_W - 54);
+    const sy = fromRespawn ? 82 : slot.y;
     const tint = RANK_TINTS[rankIdx % RANK_TINTS.length];
     const archetypeId = pickRibbonArchetype(contender, { rank: rankIdx + 1 });
     const combatProfile = getCharacterProfile(archetypeId);
@@ -1510,6 +1626,11 @@ export function renderAttentionArenaSection({
     return {
       archetypeId,
       classKit,
+      fightStyle: resolveFightStyle({ id: contender.id, archetypeId, contender, rank: rankIdx + 1 }),
+      choreoId: null,
+      choreoRole: null,
+      choreoAnim: null,
+      localHitstop: 0,
       combatProfile,
       combatWeaponId: classKit.defaultWeaponId,
       combatElement: combatProfile.elementalAffinity.primary,
@@ -1548,7 +1669,7 @@ export function renderAttentionArenaSection({
       koState: null, // null | "launched" | "slain" | "gone"
       koTimer: 0,
       respawnHalo: fromRespawn ? 1.6 : 0,
-      attackCd: 0.45 + (rankIdx * 0.16),
+      attackCd: 1.8 + (rankIdx * 0.52),
       attackAnim: 0,
       vfxSequence: 0,
       magicVfxSequence: 0,
@@ -2271,8 +2392,11 @@ export function renderAttentionArenaSection({
     attacker.activeAbilityUntil = nowSec + 2.6;
     attacker.activeAbilityElement = ability.element;
     attacker.ribbonAttackKind = ability.animationKind;
-    attacker.attackAnim = ability.isUltimate ? 0.42 : 0.28;
-    attacker.attackCd = Math.max(0.9, Math.min(2.1, ability.cooldownSec * 0.55));
+    attacker.attackAnim = ability.isUltimate ? 0.48 : 0.34;
+    attacker.attackCd = Math.max(3.2, Math.min(5.4, ability.cooldownSec * 1.15));
+    if (!opts.isFinishingKo && !opts.free) {
+      nextAmbientAbilityAt = clock + (ability.isUltimate ? 3.4 : 2.4);
+    }
     if (target) attacker.facing = target.x >= attacker.x ? 1 : -1;
 
     // 1. Heal Sustain (Forest Ranger: heal_spores)
@@ -3106,6 +3230,34 @@ export function renderAttentionArenaSection({
   // =========================================================================
   // 2.5D PLATFORMER PHYSICS & 10-WARRIOR DATA-STAT COMBAT AI
   // =========================================================================
+  const choreographyDirector = createChoreographyDirector({
+    getFighter: (id) => fighters.get(id),
+    getSurfaceBounds: (fA, fB) => {
+      const p = findPlatformAt(fA.x, fA.y) || findPlatformAt(fB.x, fB.y);
+      if (p) return { minX: p.x + 18, maxX: p.x + p.w - 18 };
+      return { minX: 54, maxX: STAGE_W - 54 };
+    },
+    onVfx: (ev, fA, fB) => {
+      ribbonStage.triggerChoreoVfx(ev, fA, fB);
+    },
+    onCameraShake: (dur, amp) => {
+      shakeTime = Math.max(shakeTime, dur);
+      shakeAmp = Math.max(shakeAmp, amp);
+    },
+    onBeatDamage: (atk, def, dmgSpec) => {
+      if (!atk || !def || def.koState) return;
+      const hits = dmgSpec.hits || 1;
+      for (let h = 0; h < hits; h += 1) {
+        const amt = Math.max(5, Math.round(atk.stats.atk * 0.24 * (dmgSpec.mult || 0.7) / hits));
+        def.hp = Math.max(14, def.hp - amt);
+        def.dmgPct = Math.min(999, Math.round(def.dmgPct + amt * (dmgSpec.crit ? 1.15 : 0.75)));
+        def.hitFlash = 0.14;
+        spawnDamagePopup(def.x + (h - (hits - 1) * 0.5) * 14, def.y - 66 - h * 12, amt, dmgSpec.crit ? "crit" : "hit");
+      }
+      hudDirtyAt = 0;
+    },
+  });
+
   function stepPhysicsAndAI(dt) {
     if (hitFreeze > 0) {
       hitFreeze = Math.max(0, hitFreeze - dt);
@@ -3116,38 +3268,47 @@ export function renderAttentionArenaSection({
     list.length = 0;
     for (const fighter of fighters.values()) list.push(fighter);
 
-    // Advance active deterministic Relevancy Clash / Challenger KO
+    // Step synchronized multi-beat choreographed exchanges!
+    choreographyDirector.step(dt, fighters, activeClash);
+
+    // Advance active deterministic Relevancy Clash / Challenger KO with a 3-beat choreographed climax!
     if (activeClash) {
       activeClash.elapsed += dt;
       const wF = fighters.get(activeClash.winnerId);
       const lF = fighters.get(activeClash.loserId);
-      if (wF && lF && !activeClash.koTriggered) {
+      if (wF && lF && !activeClash.koTriggered && !activeClash.choreoStarted) {
         const dx = lF.x - wF.x;
         const dy = lF.y - wF.y;
         wF.facing = dx >= 0 ? 1 : -1;
         lF.facing = dx >= 0 ? -1 : 1;
         if (Math.abs(dx) > 66) {
-          wF.vx = Math.sign(dx) * Math.max(300, wF.stats.spd * 1.45);
-          lF.vx = -Math.sign(dx) * Math.max(210, lF.stats.spd * 1.05);
+          wF.vx = Math.sign(dx) * Math.max(320, wF.stats.spd * 1.55);
+          lF.vx = -Math.sign(dx) * Math.max(220, lF.stats.spd * 1.1);
         }
         if (dy < -45 && wF.onGround) {
-          wF.vy = -565;
+          wF.vy = -580;
           wF.onGround = false;
         }
-        if ((Math.abs(dx) < 86 && Math.abs(dy) < 72) || activeClash.elapsed > 0.68) {
-          if (Math.abs(dx) > 96) {
-            wF.x = lF.x - Math.sign(dx || 1) * 62;
+        if ((Math.abs(dx) < 92 && Math.abs(dy) < 76) || activeClash.elapsed > 0.65) {
+          if (Math.abs(dx) > 96 || Math.abs(dy) > 76) {
+            wF.x = clamp(lF.x - Math.sign(dx || 1) * 58, 60, STAGE_W - 60);
             wF.y = lF.y;
           }
-          activeClash.koTriggered = true;
-          executeClassAbility(wF, lF, null, { isFinishingKo: true, free: true });
-          if (activeClash.entry.leveledUp) {
-          }
-          renderVsBar();
-          renderDeck();
-          renderSmashHud();
+          activeClash.choreoStarted = true;
+          activeClash.minEndElapsed = Math.max(activeClash.minEndElapsed || 2.4, activeClash.elapsed + 2.2);
+          choreographyDirector.startExchange(wF, lF, "clash_finisher_climax", {
+            force: true,
+            onFinishKo: (winner, loser) => {
+              if (!activeClash || activeClash.koTriggered) return;
+              activeClash.koTriggered = true;
+              executeClassAbility(winner, loser, null, { isFinishingKo: true, free: true });
+              renderVsBar();
+              renderDeck();
+              renderSmashHud();
+            },
+          });
         }
-      } else if (activeClash.elapsed > (activeClash.minEndElapsed || 1.7)) {
+      } else if (activeClash.koTriggered && activeClash.elapsed > (activeClash.minEndElapsed || 2.1)) {
         activeClash = null;
         syncFightersFromSession();
         renderVsBar();
@@ -3162,6 +3323,10 @@ export function renderAttentionArenaSection({
       if (f.hitFlash > 0) f.hitFlash = Math.max(0, f.hitFlash - dt);
       if (f.hitstun > 0) f.hitstun = Math.max(0, f.hitstun - dt);
       if (f.dropThroughTimer > 0) f.dropThroughTimer = Math.max(0, f.dropThroughTimer - dt);
+      if (f.localHitstop > 0) {
+        f.localHitstop = Math.max(0, f.localHitstop - dt);
+        continue;
+      }
 
       // Phase A — Impact Hold inside peak of the Finisher VFX;
       // Phase B — Ring-Out Throw RIGHT BEFORE the finisher effect fades out!
@@ -3284,7 +3449,7 @@ export function renderAttentionArenaSection({
         castBannerHideAt = 0;
       }
 
-      const isLocked = activeClash && !activeClash.koTriggered && (f.id === activeClash.winnerId || f.id === activeClash.loserId);
+      const isLocked = (activeClash && !activeClash.koTriggered && (f.id === activeClash.winnerId || f.id === activeClash.loserId)) || choreographyDirector.isInExchange(f.id);
       if (f.hitstun <= 0 && !isLocked) {
         f.aiTimer -= dt;
         // Refresh the nearest target only when its timer expires; compute spacing in the same pass.
@@ -3309,8 +3474,8 @@ export function renderAttentionArenaSection({
               nearest = other;
             }
           }
-          if (ody < 42 && Math.abs(odx) < 58 && Math.abs(odx) > 0.1) {
-            sepVx += Math.sign(odx) * (58 - Math.abs(odx)) * 2.6;
+          if (ody < 40 && Math.abs(odx) < 48 && Math.abs(odx) > 0.1) {
+            sepVx += Math.sign(odx) * (48 - Math.abs(odx)) * 1.35;
           }
         }
 
@@ -3324,56 +3489,61 @@ export function renderAttentionArenaSection({
             const dy = target.y - f.y;
             const distSq = dx * dx + dy * dy;
 
-            // Higher-relevancy stories defend upper tiers (#1 Summit, #2-#3 Mids); #4-#10 fight across main & jump up to challenge!
+            // Higher-relevancy stories patrol upper oil-rig decks (#1 Upper Roof, #2-#3 Mid-Right / Left Upper)
             let goalX = target.x;
             let goalY = target.y;
-            if (f.rank === 1 && distSq > 32400) {
-              goalX = 480 + Math.sin(clock * 0.9) * 55;
-              goalY = 204;
-            } else if ((f.rank === 2 || f.rank === 3) && distSq > 40000) {
-              goalX = f.rank === 2 ? 215 : 745;
-              goalY = 310;
+            if (f.rank === 1 && distSq > 34000) {
+              goalX = 685 + Math.sin(clock * 0.9) * 95;
+              goalY = 125;
+            } else if ((f.rank === 2 || f.rank === 3) && distSq > 42000) {
+              goalX = f.rank === 2 ? 680 : 340;
+              goalY = f.rank === 2 ? 268 : 161;
             }
 
             const gdx = goalX - f.x;
             const gdy = goalY - f.y;
             f.facing = dx >= 0 ? 1 : -1;
 
-            if (f.x < 116 && f.vx < 0) {
+            if (f.x < 56 && f.vx < 0) {
               f.vx += 950 * dt;
-            } else if (f.x > STAGE_W - 116 && f.vx > 0) {
+            } else if (f.x > STAGE_W - 56 && f.vx > 0) {
               f.vx -= 950 * dt;
             } else {
               const kitAI = f.classKit?.tacticalAI;
-              const idealMin = kitAI?.kiteRange || 0;
+              const styleRange = f.fightStyle?.preferredRange || 80;
+              const idealMin = kitAI?.kiteRange ? Math.min(kitAI.kiteRange, 115) : Math.max(66, styleRange - 12);
+              const idealMax = idealMin + 56;
               const absDx = Math.abs(dx);
               let moveDir = 0;
-              if (idealMin > 0 && absDx < idealMin && Math.abs(dy) < 64) {
-                // Ranged Ranger / Sage kites away from close melee pressure!
-                moveDir = -Math.sign(dx || 1) * 0.88;
-              } else if (Math.abs(gdx) > (idealMin > 0 ? Math.max(58, idealMin + 35) : 58)) {
-                moveDir = Math.sign(gdx) * 0.85;
+              if (Math.abs(dy) < 42 && absDx >= idealMin && absDx <= idealMax) {
+                // Realistic footsies band: hold stance and subtly shift weight/reach instead of jittering!
+                moveDir = Math.sin(clock * 1.25 + f.rank * 1.7) * 0.14;
+              } else if (idealMin > 0 && absDx < idealMin && Math.abs(dy) < 56) {
+                moveDir = -Math.sign(dx || 1) * 0.52;
+              } else if (Math.abs(gdx) > idealMax) {
+                moveDir = Math.sign(gdx) * 0.62;
               }
               const desiredVx = (moveDir * f.stats.spd + sepVx) * statusSpeedMult;
-              f.vx += (clamp(desiredVx, -260, 260) - f.vx) * Math.min(1, dt * 6.5);
+              f.vx += (clamp(desiredVx, -190, 190) - f.vx) * Math.min(1, dt * 5.2);
             }
 
-            if (gdy < -55 && f.onGround && Math.random() < 0.065) {
-              f.vy = -560 - Math.random() * 45;
+            if (gdy < -65 && f.onGround && Math.random() < 0.012) {
+              f.vy = -560 - Math.random() * 40;
               f.onGround = false;
               f.jumpsLeft = 1;
-              spawnParticles(f.x, f.y - 4, "#e2e8f0", 4, 80);
-            } else if (gdy > 75 && f.onGround && f.y < 410 && Math.random() < 0.025) {
+              spawnParticles(f.x, f.y - 4, "#e2e8f0", 3, 70);
+            } else if (gdy > 85 && f.onGround && f.y < 390 && Math.random() < 0.007) {
               f.dropThroughTimer = 0.28;
               f.onGround = false;
               f.y += 4;
             }
 
-            if (f.attackCd <= 0 && !target.koState) {
+            // Pace ambient class abilities so they punctuate the fight cleanly instead of spamming VFX
+            if (f.attackCd <= 0 && !target.koState && clock >= nextAmbientAbilityAt && !choreographyDirector.isInExchange(target.id)) {
               const kitRange = f.classKit?.tacticalAI?.engageRange || 110;
               const dist = Math.sqrt(distSq);
               const needsHeal = f.archetypeId === "rangerHero" && (f.hp / Math.max(1, f.maxHp)) <= 0.56;
-              if (needsHeal || (dist <= kitRange && Math.abs(dy) < 115)) {
+              if (needsHeal || (dist <= kitRange && Math.abs(dy) < 110)) {
                 executeClassAbility(f, target);
               }
             }
@@ -3382,6 +3552,7 @@ export function renderAttentionArenaSection({
       }
 
       const prevY = f.y;
+      const wasGrounded = f.onGround;
       f.vy += GRAVITY * dt;
       f.x += f.vx * dt;
       f.y += f.vy * dt;
@@ -3393,35 +3564,47 @@ export function renderAttentionArenaSection({
 
       f.onGround = false;
       if (f.vy >= 0) {
+        let bestPlat = null;
+        let bestSurfY = Infinity;
         for (const p of PLATFORMS) {
           if (!p.solid && f.dropThroughTimer > 0) continue;
-          if (f.x >= p.x + 10 && f.x <= p.x + p.w - 10 && prevY <= p.y + 8 && f.y >= p.y) {
-            f.y = p.y;
-            f.vy = 0;
-            f.onGround = true;
-            f.jumpsLeft = 2;
-            break;
+          if (f.x >= p.x + 6 && f.x <= p.x + p.w - 6) {
+            const surfY = getPlatformSurfaceY(p, f.x);
+            const snapTol = wasGrounded && p.segments ? 22 : 10;
+            if (prevY <= surfY + snapTol && f.y >= surfY - (wasGrounded && p.segments ? 16 : 0)) {
+              if (surfY < bestSurfY) {
+                bestSurfY = surfY;
+                bestPlat = p;
+              }
+            }
           }
+        }
+        if (bestPlat) {
+          f.y = bestSurfY;
+          f.vy = 0;
+          f.onGround = true;
+          f.jumpsLeft = 2;
         }
       }
 
-      // Active Top-10 fighters double-jump recover back onto the ledge if knocked off!
-      if (!f.onGround && f.y > 448 && !f.koState) {
+      // Active Top-10 fighters double-jump recover toward the nearest lower oil-rig deck if knocked over the waterline!
+      if (!f.onGround && f.y > 442 && !f.koState) {
         if (f.jumpsLeft > 0) {
-          f.vy = -595;
-          f.vx = (f.x < STAGE_W / 2 ? 1 : -1) * 265;
+          const targetDeckX = f.x < 420 ? 155 : 700;
+          f.vy = -610;
+          f.vx = Math.sign(targetDeckX - f.x || 1) * 265;
           f.jumpsLeft -= 1;
           spawnParticles(f.x, f.y, "#38bdf8", 6, 120);
         } else if (f.y > STAGE_H + 28) {
-          f.x = 480 + (Math.random() - 0.5) * 280;
-          f.y = 104;
+          f.x = 680 + (Math.random() - 0.5) * 240;
+          f.y = 76;
           f.vx = 0;
           f.vy = 0;
           f.respawnHalo = 1.25;
         }
       }
 
-      f.x = clamp(f.x, 54, STAGE_W - 54);
+      f.x = clamp(f.x, 46, STAGE_W - 46);
     }
 
     // Step Projectiles, Slashes, Particles, Popups, Blast Pillars, Loot Orbs
@@ -3505,58 +3688,143 @@ export function renderAttentionArenaSection({
   // 2.5D STACKED PAPER-THEATER / SMASH BATTLEFIELD CANVAS RENDERER
   // =========================================================================
   function drawStaticPlatform(g, p, light) {
-    const { x, y, w, h, tier } = p;
+    const { id, x, y, w, h, tier, segments } = p;
     g.save();
 
-    g.fillStyle = light ? "rgba(62, 54, 42, 0.14)" : "rgba(2, 6, 14, 0.45)";
-    g.beginPath();
-    g.ellipse(x + w / 2, y + h + 15, w * 0.45, tier === "main" ? 15 : 8, 0, 0, Math.PI * 2);
-    g.fill();
+    const steelDark = light ? "#4a463f" : "#111927";
+    const steelMid = light ? "#6e685d" : "#243247";
+    const trussStroke = light ? "rgba(74, 70, 63, 0.45)" : "rgba(148, 163, 184, 0.24)";
+    const rivetCol = light ? "rgba(245, 240, 228, 0.55)" : "rgba(203, 213, 225, 0.35)";
 
-    const bevelGrad = g.createLinearGradient(x, y, x, y + h + 8);
+    // Vertical pilings & industrial structural supports anchoring decks into the rig & waterline
+    if (id === "lower_right" || id === "lower_left") {
+      const pilingXs = id === "lower_right"
+        ? [x + 28, x + w * 0.5, x + w - 28]
+        : [x + 26, x + w - 28];
+      for (const px of pilingXs) {
+        const pg = g.createLinearGradient(px - 9, y, px + 9, y);
+        pg.addColorStop(0, steelDark);
+        pg.addColorStop(0.45, steelMid);
+        pg.addColorStop(1, steelDark);
+        g.fillStyle = pg;
+        g.fillRect(px - 8, y + h - 2, 16, STAGE_H - (y + h) + 6);
+        g.fillStyle = light ? "rgba(45, 110, 118, 0.35)" : "rgba(45, 212, 191, 0.20)";
+        g.fillRect(px - 10, STAGE_H - 42, 20, 6);
+      }
+      if (pilingXs.length >= 2) {
+        g.strokeStyle = trussStroke;
+        g.lineWidth = 3;
+        g.beginPath();
+        g.moveTo(pilingXs[0], y + h + 6);
+        g.lineTo(pilingXs[pilingXs.length - 1], STAGE_H - 34);
+        g.moveTo(pilingXs[pilingXs.length - 1], y + h + 6);
+        g.lineTo(pilingXs[0], STAGE_H - 34);
+        g.stroke();
+      }
+    } else if (id === "mid_left") {
+      g.strokeStyle = steelMid;
+      g.lineWidth = 5;
+      g.beginPath();
+      g.moveTo(x + w - 10, y + h);
+      g.lineTo(x + 12, y + h + 38);
+      g.moveTo(x + 14, y + h);
+      g.lineTo(x + 14, y + h + 44);
+      g.stroke();
+    } else if (id === "mid_right") {
+      g.fillStyle = steelDark;
+      g.fillRect(x + 92, y + h - 2, 12, 112);
+      g.fillRect(x + w - 68, y + h - 2, 12, 112);
+      g.strokeStyle = trussStroke;
+      g.lineWidth = 2.5;
+      g.beginPath();
+      g.moveTo(x + 98, y + h + 6);
+      g.lineTo(x + w - 62, y + h + 104);
+      g.moveTo(x + w - 62, y + h + 6);
+      g.lineTo(x + 98, y + h + 104);
+      g.stroke();
+    } else if (id === "top_deck") {
+      g.fillStyle = steelDark;
+      g.fillRect(528, 138, 12, 132);
+      g.fillRect(838, 138, 12, 132);
+      g.fillRect(300, 174, 10, 152);
+      g.strokeStyle = trussStroke;
+      g.lineWidth = 2.2;
+      g.beginPath();
+      g.moveTo(534, 146); g.lineTo(844, 264);
+      g.moveTo(844, 146); g.lineTo(534, 264);
+      g.stroke();
+    }
+
+    // Build top-surface polyline (handles both flat decks and the stepped/sloped top deck!)
+    const pts = Array.isArray(segments) && segments.length
+      ? [{ x: segments[0].x0, y: segments[0].y0 }, ...segments.map((s) => ({ x: s.x1, y: s.y1 }))]
+      : [{ x, y }, { x: x + w, y }];
+
+    // Under-beam steel girder body
+    const bevelGrad = g.createLinearGradient(x, y, x, y + h + 14);
     if (tier === "apex") {
-      bevelGrad.addColorStop(0, light ? "#927245" : "#44341e");
-      bevelGrad.addColorStop(1, light ? "#614928" : "#22180c");
+      bevelGrad.addColorStop(0, light ? "#876c44" : "#3a2e1d");
+      bevelGrad.addColorStop(1, light ? "#594529" : "#1b150c");
     } else {
-      bevelGrad.addColorStop(0, light ? "#7c7467" : "#253143");
-      bevelGrad.addColorStop(1, light ? "#514b41" : "#111827");
+      bevelGrad.addColorStop(0, steelMid);
+      bevelGrad.addColorStop(1, steelDark);
     }
     g.fillStyle = bevelGrad;
     g.beginPath();
-    g.moveTo(x + 6, y + 6);
-    g.lineTo(x + w - 6, y + 6);
-    g.lineTo(x + w - 20, y + h + 6);
-    g.lineTo(x + 20, y + h + 6);
+    g.moveTo(pts[0].x, pts[0].y + 4);
+    for (let i = 1; i < pts.length; i += 1) g.lineTo(pts[i].x, pts[i].y + 4);
+    for (let i = pts.length - 1; i >= 0; i -= 1) g.lineTo(pts[i].x, pts[i].y + h);
     g.closePath();
     g.fill();
 
-    const topGrad = g.createLinearGradient(x, y - 4, x, y + 10);
-    if (tier === "apex") {
-      topGrad.addColorStop(0, light ? "#f59e0b" : "#fbbf24");
-      topGrad.addColorStop(1, light ? "#b45309" : "#92400e");
-    } else {
-      topGrad.addColorStop(0, light ? "#5a8f69" : "#2dd4bf");
-      topGrad.addColorStop(1, light ? "#3d664a" : "#0f766e");
+    // Industrial steel girder cross-ribs & rivets along the deck beam
+    g.strokeStyle = trussStroke;
+    g.lineWidth = 1.4;
+    for (let i = 0; i < pts.length - 1; i += 1) {
+      const a = pts[i];
+      const b = pts[i + 1];
+      const segLen = Math.hypot(b.x - a.x, b.y - a.y);
+      const steps = Math.max(2, Math.floor(segLen / 28));
+      for (let s = 1; s < steps; s += 1) {
+        const t = s / steps;
+        const rx = a.x + (b.x - a.x) * t;
+        const ry = a.y + (b.y - a.y) * t;
+        g.beginPath();
+        g.moveTo(rx, ry + 5);
+        g.lineTo(rx, ry + h - 2);
+        g.stroke();
+        g.fillStyle = rivetCol;
+        g.fillRect(rx - 1, ry + h * 0.55, 2, 2);
+      }
     }
-    g.fillStyle = topGrad;
-    g.beginPath();
-    g.roundRect(x, y - 2, w, 10, 5);
-    g.fill();
 
+    // Crisp walkable steel catwalk top plate (exact surface where fighters' feet land!)
+    g.lineCap = "round";
+    g.lineJoin = "round";
     g.strokeStyle = tier === "apex"
-      ? "rgba(254, 240, 138, 0.85)"
-      : (light ? "rgba(236, 253, 245, 0.7)" : "rgba(153, 246, 228, 0.65)");
-    g.lineWidth = 1.5;
+      ? (light ? "#d97706" : "#f59e0b")
+      : (tier === "main" ? (light ? "#4a7c59" : "#14b8a6") : (light ? "#5c7a7a" : "#2dd4bf"));
+    g.lineWidth = 6;
     g.beginPath();
-    g.moveTo(x + 8, y);
-    g.lineTo(x + w - 8, y);
+    g.moveTo(pts[0].x + 2, pts[0].y + 1);
+    for (let i = 1; i < pts.length; i += 1) g.lineTo(pts[i].x - (i === pts.length - 1 ? 2 : 0), pts[i].y + 1);
+    g.stroke();
+
+    // Specular edge highlight right along the walkable deck lip
+    g.strokeStyle = tier === "apex"
+      ? "rgba(254, 240, 138, 0.88)"
+      : (light ? "rgba(236, 253, 245, 0.78)" : "rgba(153, 246, 228, 0.72)");
+    g.lineWidth = 1.6;
+    g.beginPath();
+    g.moveTo(pts[0].x + 4, pts[0].y - 1);
+    for (let i = 1; i < pts.length; i += 1) g.lineTo(pts[i].x - (i === pts.length - 1 ? 4 : 0), pts[i].y - 1);
     g.stroke();
 
     if (tier === "apex") {
-      g.font = "700 9px ui-monospace, SFMono-Regular, Menlo, monospace";
+      g.font = "700 8.5px ui-monospace, SFMono-Regular, Menlo, monospace";
       g.textAlign = "center";
-      g.fillStyle = light ? "rgba(254, 243, 199, 0.92)" : "rgba(253, 224, 71, 0.9)";
-      g.fillText("SUMMIT THRONE · #1 RELEVANCY", x + w / 2, y + 18);
+      g.fillStyle = light ? "rgba(254, 243, 199, 0.92)" : "rgba(253, 224, 71, 0.88)";
+      g.fillText("SUMMIT ROOF DECK · #1 RELEVANCY", 684, 140);
     }
 
     g.restore();
@@ -3629,7 +3897,26 @@ export function renderAttentionArenaSection({
     drawBgMushroom(225, 370, 72, 150, 0.35);
     drawBgMushroom(748, 362, 78, 155, 0.35);
 
-    // LAYER 2: Static Multi-Tier Smash Platforms (cached!)
+    // LAYER 1.5: Subtle Offshore Rig Waterline & Surface Reflections (cached!)
+    const waterY = STAGE_H - 44;
+    const waterGrad = g.createLinearGradient(0, waterY, 0, STAGE_H);
+    if (light) {
+      waterGrad.addColorStop(0, "rgba(74, 118, 128, 0.30)");
+      waterGrad.addColorStop(1, "rgba(42, 72, 86, 0.50)");
+    } else {
+      waterGrad.addColorStop(0, "rgba(14, 42, 68, 0.55)");
+      waterGrad.addColorStop(1, "rgba(6, 18, 34, 0.88)");
+    }
+    g.fillStyle = waterGrad;
+    g.fillRect(0, waterY, STAGE_W, STAGE_H - waterY);
+    g.strokeStyle = light ? "rgba(235, 248, 250, 0.42)" : "rgba(56, 189, 248, 0.28)";
+    g.lineWidth = 1.4;
+    g.beginPath();
+    g.moveTo(0, waterY + 1);
+    g.lineTo(STAGE_W, waterY + 1);
+    g.stroke();
+
+    // LAYER 2: Static 5-Deck Multi-Tier Rig Platforms (cached!)
     for (const p of PLATFORMS) drawStaticPlatform(g, p, light);
     g.restore();
   }
@@ -3700,25 +3987,88 @@ export function renderAttentionArenaSection({
     ctx.closePath();
   }
 
-  function drawSpacedDigits(ctx, text, spacing, mode) {
-    const chars = Array.from(text);
-    const widths = chars.map((c) => ctx.measureText(c).width);
-    const total = widths.reduce((a, b) => a + b, 0) + spacing * Math.max(0, chars.length - 1);
+  const dmgGlyphWidthCache = new Map();
+  const dmgGradientCache = new WeakMap();
+  const critCloudGradCache = new WeakMap();
+
+  function getDmgCharWidth(ctx, fontPx, ch) {
+    const key = fontPx + ":" + ch;
+    let w = dmgGlyphWidthCache.get(key);
+    if (w === undefined) {
+      w = ctx.measureText(ch).width;
+      dmgGlyphWidthCache.set(key, w);
+    }
+    return w;
+  }
+
+  function getDmgFillGradient(ctx, kind, fontPx) {
+    let byCtx = dmgGradientCache.get(ctx);
+    if (!byCtx) {
+      byCtx = new Map();
+      dmgGradientCache.set(ctx, byCtx);
+    }
+    const key = kind + ":" + fontPx;
+    let fg = byCtx.get(key);
+    if (!fg) {
+      fg = ctx.createLinearGradient(0, -fontPx * 0.55, 0, fontPx * 0.55);
+      if (kind === "crit") {
+        fg.addColorStop(0, "#fff655");
+        fg.addColorStop(0.5, "#ffd018");
+        fg.addColorStop(1, "#e59b00");
+      } else if (kind === "heal") {
+        fg.addColorStop(0, "#d9ffe0");
+        fg.addColorStop(0.5, "#5ee87a");
+        fg.addColorStop(1, "#22b84a");
+      } else {
+        fg.addColorStop(0, "#fffdf2");
+        fg.addColorStop(0.55, "#fff1c2");
+        fg.addColorStop(1, "#f6cf62");
+      }
+      byCtx.set(key, fg);
+    }
+    return fg;
+  }
+
+  function getCritCloudGradient(ctx, rx) {
+    let byCtx = critCloudGradCache.get(ctx);
+    if (!byCtx) {
+      byCtx = new Map();
+      critCloudGradCache.set(ctx, byCtx);
+    }
+    const qrx = Math.round(rx / 4) * 4;
+    let grad = byCtx.get(qrx);
+    if (!grad) {
+      grad = ctx.createRadialGradient(0, -2, 3, 0, 0, Math.max(4, qrx));
+      grad.addColorStop(0, "#dc5c35");
+      grad.addColorStop(0.38, "#d85832");
+      grad.addColorStop(0.7, "#c03e22");
+      grad.addColorStop(1, "#8c2414");
+      byCtx.set(qrx, grad);
+    }
+    return grad;
+  }
+
+  function drawSpacedDigits(ctx, text, spacing, mode, fontPx) {
+    const len = text.length;
+    let total = spacing * Math.max(0, len - 1);
+    for (let i = 0; i < len; i += 1) total += getDmgCharWidth(ctx, fontPx, text[i]);
     let x = -total / 2;
     const prevAlign = ctx.textAlign;
     ctx.textAlign = "left";
-    for (let i = 0; i < chars.length; i += 1) {
-      if (mode === "stroke") ctx.strokeText(chars[i], x, 0);
-      else ctx.fillText(chars[i], x, 0);
-      x += widths[i] + spacing;
+    for (let i = 0; i < len; i += 1) {
+      const ch = text[i];
+      if (mode === "stroke") ctx.strokeText(ch, x, 0);
+      else ctx.fillText(ch, x, 0);
+      x += getDmgCharWidth(ctx, fontPx, ch) + spacing;
     }
     ctx.textAlign = prevAlign;
     return total;
   }
 
-  function measureSpacedDigits(ctx, text, spacing) {
-    const chars = Array.from(text);
-    return chars.reduce((a, c) => a + ctx.measureText(c).width, 0) + spacing * Math.max(0, chars.length - 1);
+  function measureSpacedDigits(ctx, text, spacing, fontPx) {
+    let total = spacing * Math.max(0, text.length - 1);
+    for (let i = 0; i < text.length; i += 1) total += getDmgCharWidth(ctx, fontPx, text[i]);
+    return total;
   }
 
   function drawDamagePopup(ctx, p) {
@@ -3738,23 +4088,19 @@ export function renderAttentionArenaSection({
       const fontPx = 27;
       ctx.font = "900 " + fontPx + "px " + DAMAGE_FONT;
       const spacing = 3.2;
-      const textW = measureSpacedDigits(ctx, p.text, spacing);
+      const textW = measureSpacedDigits(ctx, p.text, spacing, fontPx);
       const rx = Math.max(40, textW * 0.5 + 22);
       const ry = 31;
+      // Fast offset drop-shadow fill (eliminates expensive per-frame ctx.shadowBlur rasterization)
       ctx.save();
-      ctx.shadowColor = "rgba(18, 4, 2, 0.6)";
-      ctx.shadowBlur = 7;
-      ctx.shadowOffsetY = 2.5;
-      traceSpikyCritCloud(ctx, rx, ry, p.seed || 0);
-      const grad = ctx.createRadialGradient(0, -2, 3, 0, 0, rx);
-      grad.addColorStop(0, "#dc5c35");
-      grad.addColorStop(0.38, "#d85832");
-      grad.addColorStop(0.7, "#c03e22");
-      grad.addColorStop(1, "#8c2414");
-      ctx.fillStyle = grad;
+      ctx.translate(0, 3);
+      traceSpikyCritCloud(ctx, rx * 1.03, ry * 1.03, p.seed || 0);
+      ctx.fillStyle = "rgba(18, 4, 2, 0.52)";
       ctx.fill();
       ctx.restore();
       traceSpikyCritCloud(ctx, rx, ry, p.seed || 0);
+      ctx.fillStyle = getCritCloudGradient(ctx, rx);
+      ctx.fill();
       ctx.lineWidth = 2.6;
       ctx.strokeStyle = "#3a0c08";
       ctx.stroke();
@@ -3777,32 +4123,18 @@ export function renderAttentionArenaSection({
       ctx.font = "900 " + fontPx + "px " + DAMAGE_FONT;
       ctx.lineWidth = 6.2;
       ctx.strokeStyle = "#110b08";
-      drawSpacedDigits(ctx, p.text, spacing, "stroke");
-      const fg = ctx.createLinearGradient(0, -fontPx * 0.55, 0, fontPx * 0.55);
-      fg.addColorStop(0, "#fff655");
-      fg.addColorStop(0.5, "#ffd018");
-      fg.addColorStop(1, "#e59b00");
-      ctx.fillStyle = fg;
-      drawSpacedDigits(ctx, p.text, spacing, "fill");
+      drawSpacedDigits(ctx, p.text, spacing, "stroke", fontPx);
+      ctx.fillStyle = getDmgFillGradient(ctx, "crit", fontPx);
+      drawSpacedDigits(ctx, p.text, spacing, "fill", fontPx);
     } else {
       const fontPx = 19;
       const spacing = 1.2;
       ctx.font = "900 " + fontPx + "px " + DAMAGE_FONT;
       ctx.lineWidth = 4.6;
       ctx.strokeStyle = "#0b0806";
-      drawSpacedDigits(ctx, p.text, spacing, "stroke");
-      const fg = ctx.createLinearGradient(0, -fontPx * 0.55, 0, fontPx * 0.55);
-      if (p.kind === "heal") {
-        fg.addColorStop(0, "#d9ffe0");
-        fg.addColorStop(0.5, "#5ee87a");
-        fg.addColorStop(1, "#22b84a");
-      } else {
-        fg.addColorStop(0, "#fffdf2");
-        fg.addColorStop(0.55, "#fff1c2");
-        fg.addColorStop(1, "#f6cf62");
-      }
-      ctx.fillStyle = fg;
-      drawSpacedDigits(ctx, p.text, spacing, "fill");
+      drawSpacedDigits(ctx, p.text, spacing, "stroke", fontPx);
+      ctx.fillStyle = getDmgFillGradient(ctx, p.kind === "heal" ? "heal" : "normal", fontPx);
+      drawSpacedDigits(ctx, p.text, spacing, "fill", fontPx);
     }
     ctx.restore();
   }
@@ -4185,6 +4517,9 @@ export function renderAttentionArenaSection({
           rank: f.rank,
           archetypeId: f.archetypeId,
           className: f.classKit?.name,
+          fightStyle: f.fightStyle?.id || null,
+          fightStyleLabel: f.fightStyle?.label || null,
+          inExchange: choreographyDirector.isInExchange(f.id),
           x: f.x,
           y: f.y,
           hp: f.hp,
@@ -4193,6 +4528,37 @@ export function renderAttentionArenaSection({
           activeAbilityName: f.activeAbilityName,
           statuses: f.statuses ? [...f.statuses.keys()] : [],
         })),
+        getChoreographyState: () => ({
+          styles: FIGHT_STYLE_IDS,
+          patterns: CHOREO_EXCHANGE_IDS,
+          activeExchanges: choreographyDirector.getSnapshot(),
+          platforms: PLATFORMS.map((p) => ({ id: p.id, x: p.x, y: p.y, w: p.w, hasSegments: Boolean(p.segments?.length) })),
+        }),
+        triggerExchange: (patternId = null) => {
+          const alive = [...fighters.values()].filter((f) => !f.koState);
+          if (alive.length < 2) return null;
+          let pair = null;
+          let bestD = Infinity;
+          for (let i = 0; i < alive.length; i += 1) {
+            for (let j = i + 1; j < alive.length; j += 1) {
+              const d = Math.hypot(alive[i].x - alive[j].x, alive[i].y - alive[j].y);
+              if (d < bestD) { bestD = d; pair = [alive[i], alive[j]]; }
+            }
+          }
+          if (!pair) return null;
+          const [a, b] = pair;
+          if (Math.abs(a.y - b.y) > 40 || Math.abs(a.x - b.x) > 130) {
+            const p = findPlatformAt(a.x, a.y) || PLATFORMS[1];
+            a.x = clamp(p.x + p.w * 0.42, p.x + 28, p.x + p.w - 28);
+            b.x = clamp(a.x + 68, p.x + 28, p.x + p.w - 28);
+            a.y = getPlatformSurfaceY(p, a.x);
+            b.y = getPlatformSurfaceY(p, b.x);
+            a.onGround = true; b.onGround = true;
+            a.vx = 0; a.vy = 0; b.vx = 0; b.vy = 0;
+          }
+          const ex = choreographyDirector.startExchange(a, b, patternId, { force: true });
+          return ex ? { id: ex.id, patternId: ex.pattern.id, label: ex.pattern.label, aId: a.id, bId: b.id } : null;
+        },
         castByArchetype: (archetypeId, moveId = null) => {
           const caster = [...fighters.values()].find((f) => !f.koState && f.archetypeId === archetypeId) || [...fighters.values()].find((f) => !f.koState);
           if (!caster) return null;
@@ -4228,6 +4594,8 @@ export function renderAttentionArenaSection({
     const t0 = performance.now();
     activeClash = null;
     lastShownDuel = null;
+    choreographyDirector.clear();
+    nextAmbientAbilityAt = clock + 1.6;
     session = getOrCreateSession(deskFilter, true);
     ribbonStage.clearVfx();
     fighters.clear();

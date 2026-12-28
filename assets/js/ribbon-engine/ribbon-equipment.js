@@ -2338,6 +2338,9 @@ export const EQUIPMENT_CATALOG = {
           g.name = "ranger_tunic_bundle";
           const tunicParts = buildRangerTunicAndBelt(THREE, materialLibrary);
           tunicParts.chest.scale.set(0.80, 0.96, 0.78);
+          for (const unused of [tunicParts.waist, tunicParts.shoulders?.left, tunicParts.shoulders?.right]) {
+            unused?.traverse?.((o) => { if (o.geometry) o.geometry.dispose(); });
+          }
           const scarf = buildRangerScarf(THREE, materialLibrary);
           scarf.scale.set(0.92, 0.94, 0.92);
           g.add(tunicParts.chest, scarf);
@@ -2363,22 +2366,22 @@ export const EQUIPMENT_CATALOG = {
       {
         socket: "leftShoulder",
         offset: { position: [0, 0, 0], rotation: [0, 0, 0] },
-        builder: (THREE, materialLibrary) => buildRangerTunicAndBelt(THREE, materialLibrary).shoulders.left,
+        builder: (THREE, materialLibrary) => { const p = buildRangerTunicAndBelt(THREE, materialLibrary); for (const u of [p.chest, p.waist, p.shoulders?.right]) u?.traverse?.((o) => { if (o.geometry) o.geometry.dispose(); }); return p.shoulders.left; },
       },
       {
         socket: "rightShoulder",
         offset: { position: [0, 0, 0], rotation: [0, 0, 0] },
-        builder: (THREE, materialLibrary) => buildRangerTunicAndBelt(THREE, materialLibrary).shoulders.right,
+        builder: (THREE, materialLibrary) => { const p = buildRangerTunicAndBelt(THREE, materialLibrary); for (const u of [p.chest, p.waist, p.shoulders?.left]) u?.traverse?.((o) => { if (o.geometry) o.geometry.dispose(); }); return p.shoulders.right; },
       },
       {
         socket: "leftForearm",
         offset: { position: [0, 0, 0], rotation: [0, 0, 0] },
-        builder: (THREE, materialLibrary) => buildRangerBracers(THREE, materialLibrary).left,
+        builder: (THREE, materialLibrary) => { const p = buildRangerBracers(THREE, materialLibrary); for (const u of [p.right]) u?.traverse?.((o) => { if (o.geometry) o.geometry.dispose(); }); return p.left; },
       },
       {
         socket: "rightForearm",
         offset: { position: [0, 0, 0], rotation: [0, 0, 0] },
-        builder: (THREE, materialLibrary) => buildRangerBracers(THREE, materialLibrary).right,
+        builder: (THREE, materialLibrary) => { const p = buildRangerBracers(THREE, materialLibrary); for (const u of [p.left]) u?.traverse?.((o) => { if (o.geometry) o.geometry.dispose(); }); return p.right; },
       },
     ],
   },
@@ -2397,12 +2400,12 @@ export const EQUIPMENT_CATALOG = {
       {
         socket: "leftFoot",
         offset: { position: [0, 0, 0], rotation: [0, 0, 0] },
-        builder: (THREE, materialLibrary) => buildRangerBoots(THREE, materialLibrary).left,
+        builder: (THREE, materialLibrary) => { const p = buildRangerBoots(THREE, materialLibrary); for (const u of [p.right]) u?.traverse?.((o) => { if (o.geometry) o.geometry.dispose(); }); return p.left; },
       },
       {
         socket: "rightFoot",
         offset: { position: [0, 0, 0], rotation: [0, 0, 0] },
-        builder: (THREE, materialLibrary) => buildRangerBoots(THREE, materialLibrary).right,
+        builder: (THREE, materialLibrary) => { const p = buildRangerBoots(THREE, materialLibrary); for (const u of [p.left]) u?.traverse?.((o) => { if (o.geometry) o.geometry.dispose(); }); return p.right; },
       },
     ],
   },
@@ -2418,12 +2421,12 @@ export const EQUIPMENT_CATALOG = {
       {
         socket: "leftThigh",
         offset: { position: [0, 0, 0], rotation: [0, 0, 0] },
-        builder: (THREE, materialLibrary) => buildRangerTrousers(THREE, materialLibrary).left,
+        builder: (THREE, materialLibrary) => { const p = buildRangerTrousers(THREE, materialLibrary); for (const u of [p.right]) u?.traverse?.((o) => { if (o.geometry) o.geometry.dispose(); }); return p.left; },
       },
       {
         socket: "rightThigh",
         offset: { position: [0, 0, 0], rotation: [0, 0, 0] },
-        builder: (THREE, materialLibrary) => buildRangerTrousers(THREE, materialLibrary).right,
+        builder: (THREE, materialLibrary) => { const p = buildRangerTrousers(THREE, materialLibrary); for (const u of [p.left]) u?.traverse?.((o) => { if (o.geometry) o.geometry.dispose(); }); return p.right; },
       },
     ],
   },

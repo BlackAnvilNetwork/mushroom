@@ -12,3 +12,4 @@ export * from "./combat-vfx.js";
 export { CombatVFX3D, ELEMENT_HDR_PALETTES } from "./combat-vfx-3d.js";
 export { CombatStage3D } from "./combat-stage-3d.js";
 export * from "./class-kits.js";
+export * from "./fight-choreography.js";
