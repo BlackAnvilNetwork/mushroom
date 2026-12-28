@@ -1017,6 +1017,8 @@ export class CombatVFX3D {
     const dummy = new THREE.Object3D();
     this._dummy = dummy;
     this._tmpColor = new THREE.Color();
+    this._dirVec = new THREE.Vector3();
+    this._zAxis = new THREE.Vector3(0, 0, 1);
 
     // 1. Stretched additive sparks / speed streaks / glowing embers
     const sparkGeo = new THREE.BoxGeometry(0.032, 0.032, 0.24);
@@ -2983,6 +2985,13 @@ ${fs}`;
       if (live.has(id)) continue;
       this._arrowViews.delete(id);
       this.root.remove(v.mesh);
+      v.mesh.traverse((child) => {
+        if (child.geometry) child.geometry.dispose();
+        if (child.material) {
+          if (Array.isArray(child.material)) child.material.forEach((m) => m.dispose());
+          else child.material.dispose();
+        }
+      });
       if (v.ribbon) {
         this.root.remove(v.ribbon);
         v.ribbon.geometry.dispose();
@@ -3037,10 +3046,13 @@ ${fs}`;
 
       // Reset weapon trail for this fighter
       const old = this.weaponTrails.get(ev.fighterId);
-      if (old?.mesh) {
-        this.root.remove(old.mesh);
-        old.mesh.geometry?.dispose();
+      if (old) {
+        if (old.mesh) {
+          this.root.remove(old.mesh);
+          old.mesh.geometry?.dispose();
+        }
         old.mat?.dispose();
+        this.weaponTrails.delete(ev.fighterId);
       }
       const styleIdx = fighter?.characterId === "rangerHero" ? 1.0 : fighter?.characterId === "arcaneSage" ? 2.0 : 0.0;
       const pal = getPalette(elem);
@@ -3440,12 +3452,12 @@ ${fs}`;
     const scale = this.vfxTimeScale;
     if (!(scale > 0) || scale === 1) {
       this._advance(dt);
+      this._syncParticleInstances();
       return;
     }
     // Fast-forward by simulating scale normal frames' worth of VFX time, split into
-    // sub-steps no larger than one authored frame step. This keeps the per-step dt clamp,
-    // particle drag (applied once per step) and shader progression identical to playing
-    // the effect back at scale-x, without skipping peak frames on large steps.
+    // sub-steps no larger than one authored frame step. Particle InstancedMesh matrices
+    // and colors are synced ONCE after all sub-steps complete instead of per sub-step.
     const baseDt = Math.min(0.05, Math.max(0.001, dt));
     let remaining = baseDt * scale;
     const stepDt = Math.min(baseDt, 0.05);
@@ -3456,6 +3468,7 @@ ${fs}`;
       remaining -= chunk;
       guard += 1;
     }
+    this._syncParticleInstances();
   }
 
   _advance(dt) {
@@ -3482,18 +3495,23 @@ ${fs}`;
       }
     }
 
-    // Fade out weapon ribbon trails after swing completes
+    // Fade out and cleanly dispose weapon ribbon trails after swing completes
     for (const [id, tr] of this.weaponTrails.entries()) {
       const idleAge = this.time - tr.lastUpdate;
       if (tr.mat) {
         tr.mat.uniforms.uTime.value = this.time;
         tr.mat.uniforms.uOpacity.value = idleAge > 0.12 ? Math.max(0, 1 - (idleAge - 0.12) / 0.35) : 1.0;
       }
-      if (idleAge > 0.5 && tr.mesh) {
-        this.root.remove(tr.mesh);
-        tr.mesh.geometry?.dispose();
-        tr.mesh = null;
+      if (idleAge > 0.5) {
+        if (tr.mesh) {
+          this.root.remove(tr.mesh);
+          tr.mesh.geometry?.dispose();
+          tr.mesh = null;
+        }
+        tr.mat?.dispose();
+        tr.mat = null;
         tr.points.length = 0;
+        this.weaponTrails.delete(id);
       }
     }
 
@@ -3517,20 +3535,14 @@ ${fs}`;
       }
     }
 
-    // Update InstancedMesh particles
-    let sCount = 0;
-    let oCount = 0;
-    let dCount = 0;
-    const dummy = this._dummy;
-    const tmpCol = this._tmpColor;
-    const dirVec = new this.THREE.Vector3();
-    const zAxis = new this.THREE.Vector3(0, 0, 1);
-
-    for (let i = this.particles.length - 1; i >= 0; i--) {
-      const p = this.particles[i];
+    // Simulate particle physics (O(1) swap-and-pop removal)
+    const particles = this.particles;
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const p = particles[i];
       p.life -= clampedDt;
       if (p.life <= 0) {
-        this.particles.splice(i, 1);
+        particles[i] = particles[particles.length - 1];
+        particles.pop();
         continue;
       }
       if (p.orbitCenter && p.orbitSwirl) {
@@ -3557,7 +3569,21 @@ ${fs}`;
         p.vy = Math.abs(p.vy) * 0.35;
       }
       p.rot += p.rotSpd * clampedDt;
+    }
+  }
 
+  _syncParticleInstances() {
+    let sCount = 0;
+    let oCount = 0;
+    let dCount = 0;
+    const dummy = this._dummy;
+    const tmpCol = this._tmpColor;
+    const dirVec = this._dirVec;
+    const zAxis = this._zAxis;
+    const particles = this.particles;
+
+    for (let i = 0; i < particles.length; i++) {
+      const p = particles[i];
       const lifeRatio = p.life / p.maxLife;
       const sc = p.scale * Math.min(1, lifeRatio * 2.2);
       dummy.position.set(p.x, p.y, p.z);

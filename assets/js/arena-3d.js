@@ -329,6 +329,23 @@ class ArenaHDRBloomPipeline {
     r.clear(true, true, true);
     r.render(scene, camera);
 
+    if (opts.skipBloom) {
+      // Skip all 5 bright-pass + half/quarter Gaussian blur passes when no HDR VFX exist;
+      // keeps NoToneMapping constant so Three.js never recompiles scene shaders on VFX start.
+      this.compositeMat.uniforms.tScene.value = this.hdrRT.texture;
+      this.compositeMat.uniforms.tBloomHalf.value = this.bloomHalfA.texture;
+      this.compositeMat.uniforms.tBloomQtr.value = this.bloomQtrA.texture;
+      this.compositeMat.uniforms.uBloomStrength.value = 0.0;
+      this.compositeMat.uniforms.uTimeSlow.value = 0.0;
+      this.quadMesh.material = this.compositeMat;
+      r.setRenderTarget(null);
+      r.setClearColor(0x000000, 0);
+      r.clear(true, true, true);
+      r.render(this.quadScene, this.quadCam);
+      r.toneMapping = prevToneMapping;
+      return;
+    }
+
     this.brightMat.uniforms.tDiffuse.value = this.hdrRT.texture;
     this.quadMesh.material = this.brightMat;
     r.setRenderTarget(this.bloomHalfA);
@@ -436,6 +453,7 @@ function createArenaRibbonStage() {
         powerPreference: "high-performance",
       });
       // Offscreen layer is supersampled by STAGE_SCALE already; never let Retina/4K DPR multiply fill cost.
+      renderer.debug.checkShaderErrors = false;
       renderer.setPixelRatio(Math.min(1, Math.min(window.devicePixelRatio || 1, 1.5)));
       renderer.setSize(STAGE_W * STAGE_SCALE, STAGE_H * STAGE_SCALE, false);
       renderer.setClearColor(0x000000, 0);
@@ -1025,9 +1043,20 @@ function createArenaRibbonStage() {
     if (stage.batcher) stage.batcher.update();
     renderer.setViewport(0, 0, stage.cellW, stage.cellH);
     if (stage.bloomPipeline) {
+      const vfx = stage.vfx3d;
+      const timeSlow = vfx?.mood?.timeSlowTint || 0;
+      const hasBloom = Boolean(
+        vfx && (
+          vfx.effects.length > 0 ||
+          vfx.particles.length > 0 ||
+          vfx.weaponTrails.size > 0 ||
+          timeSlow > 0.01
+        )
+      );
       stage.bloomPipeline.render(scene, camera, {
         bloomStrength: 0.13,
-        timeSlow: stage.vfx3d?.mood?.timeSlowTint || 0,
+        timeSlow,
+        skipBloom: !hasBloom,
       });
     } else {
       renderer.clear(true, true, true);
@@ -3958,25 +3987,88 @@ export function renderAttentionArenaSection({
     ctx.closePath();
   }
 
-  function drawSpacedDigits(ctx, text, spacing, mode) {
-    const chars = Array.from(text);
-    const widths = chars.map((c) => ctx.measureText(c).width);
-    const total = widths.reduce((a, b) => a + b, 0) + spacing * Math.max(0, chars.length - 1);
+  const dmgGlyphWidthCache = new Map();
+  const dmgGradientCache = new WeakMap();
+  const critCloudGradCache = new WeakMap();
+
+  function getDmgCharWidth(ctx, fontPx, ch) {
+    const key = fontPx + ":" + ch;
+    let w = dmgGlyphWidthCache.get(key);
+    if (w === undefined) {
+      w = ctx.measureText(ch).width;
+      dmgGlyphWidthCache.set(key, w);
+    }
+    return w;
+  }
+
+  function getDmgFillGradient(ctx, kind, fontPx) {
+    let byCtx = dmgGradientCache.get(ctx);
+    if (!byCtx) {
+      byCtx = new Map();
+      dmgGradientCache.set(ctx, byCtx);
+    }
+    const key = kind + ":" + fontPx;
+    let fg = byCtx.get(key);
+    if (!fg) {
+      fg = ctx.createLinearGradient(0, -fontPx * 0.55, 0, fontPx * 0.55);
+      if (kind === "crit") {
+        fg.addColorStop(0, "#fff655");
+        fg.addColorStop(0.5, "#ffd018");
+        fg.addColorStop(1, "#e59b00");
+      } else if (kind === "heal") {
+        fg.addColorStop(0, "#d9ffe0");
+        fg.addColorStop(0.5, "#5ee87a");
+        fg.addColorStop(1, "#22b84a");
+      } else {
+        fg.addColorStop(0, "#fffdf2");
+        fg.addColorStop(0.55, "#fff1c2");
+        fg.addColorStop(1, "#f6cf62");
+      }
+      byCtx.set(key, fg);
+    }
+    return fg;
+  }
+
+  function getCritCloudGradient(ctx, rx) {
+    let byCtx = critCloudGradCache.get(ctx);
+    if (!byCtx) {
+      byCtx = new Map();
+      critCloudGradCache.set(ctx, byCtx);
+    }
+    const qrx = Math.round(rx / 4) * 4;
+    let grad = byCtx.get(qrx);
+    if (!grad) {
+      grad = ctx.createRadialGradient(0, -2, 3, 0, 0, Math.max(4, qrx));
+      grad.addColorStop(0, "#dc5c35");
+      grad.addColorStop(0.38, "#d85832");
+      grad.addColorStop(0.7, "#c03e22");
+      grad.addColorStop(1, "#8c2414");
+      byCtx.set(qrx, grad);
+    }
+    return grad;
+  }
+
+  function drawSpacedDigits(ctx, text, spacing, mode, fontPx) {
+    const len = text.length;
+    let total = spacing * Math.max(0, len - 1);
+    for (let i = 0; i < len; i += 1) total += getDmgCharWidth(ctx, fontPx, text[i]);
     let x = -total / 2;
     const prevAlign = ctx.textAlign;
     ctx.textAlign = "left";
-    for (let i = 0; i < chars.length; i += 1) {
-      if (mode === "stroke") ctx.strokeText(chars[i], x, 0);
-      else ctx.fillText(chars[i], x, 0);
-      x += widths[i] + spacing;
+    for (let i = 0; i < len; i += 1) {
+      const ch = text[i];
+      if (mode === "stroke") ctx.strokeText(ch, x, 0);
+      else ctx.fillText(ch, x, 0);
+      x += getDmgCharWidth(ctx, fontPx, ch) + spacing;
     }
     ctx.textAlign = prevAlign;
     return total;
   }
 
-  function measureSpacedDigits(ctx, text, spacing) {
-    const chars = Array.from(text);
-    return chars.reduce((a, c) => a + ctx.measureText(c).width, 0) + spacing * Math.max(0, chars.length - 1);
+  function measureSpacedDigits(ctx, text, spacing, fontPx) {
+    let total = spacing * Math.max(0, text.length - 1);
+    for (let i = 0; i < text.length; i += 1) total += getDmgCharWidth(ctx, fontPx, text[i]);
+    return total;
   }
 
   function drawDamagePopup(ctx, p) {
@@ -3996,23 +4088,19 @@ export function renderAttentionArenaSection({
       const fontPx = 27;
       ctx.font = "900 " + fontPx + "px " + DAMAGE_FONT;
       const spacing = 3.2;
-      const textW = measureSpacedDigits(ctx, p.text, spacing);
+      const textW = measureSpacedDigits(ctx, p.text, spacing, fontPx);
       const rx = Math.max(40, textW * 0.5 + 22);
       const ry = 31;
+      // Fast offset drop-shadow fill (eliminates expensive per-frame ctx.shadowBlur rasterization)
       ctx.save();
-      ctx.shadowColor = "rgba(18, 4, 2, 0.6)";
-      ctx.shadowBlur = 7;
-      ctx.shadowOffsetY = 2.5;
-      traceSpikyCritCloud(ctx, rx, ry, p.seed || 0);
-      const grad = ctx.createRadialGradient(0, -2, 3, 0, 0, rx);
-      grad.addColorStop(0, "#dc5c35");
-      grad.addColorStop(0.38, "#d85832");
-      grad.addColorStop(0.7, "#c03e22");
-      grad.addColorStop(1, "#8c2414");
-      ctx.fillStyle = grad;
+      ctx.translate(0, 3);
+      traceSpikyCritCloud(ctx, rx * 1.03, ry * 1.03, p.seed || 0);
+      ctx.fillStyle = "rgba(18, 4, 2, 0.52)";
       ctx.fill();
       ctx.restore();
       traceSpikyCritCloud(ctx, rx, ry, p.seed || 0);
+      ctx.fillStyle = getCritCloudGradient(ctx, rx);
+      ctx.fill();
       ctx.lineWidth = 2.6;
       ctx.strokeStyle = "#3a0c08";
       ctx.stroke();
@@ -4035,32 +4123,18 @@ export function renderAttentionArenaSection({
       ctx.font = "900 " + fontPx + "px " + DAMAGE_FONT;
       ctx.lineWidth = 6.2;
       ctx.strokeStyle = "#110b08";
-      drawSpacedDigits(ctx, p.text, spacing, "stroke");
-      const fg = ctx.createLinearGradient(0, -fontPx * 0.55, 0, fontPx * 0.55);
-      fg.addColorStop(0, "#fff655");
-      fg.addColorStop(0.5, "#ffd018");
-      fg.addColorStop(1, "#e59b00");
-      ctx.fillStyle = fg;
-      drawSpacedDigits(ctx, p.text, spacing, "fill");
+      drawSpacedDigits(ctx, p.text, spacing, "stroke", fontPx);
+      ctx.fillStyle = getDmgFillGradient(ctx, "crit", fontPx);
+      drawSpacedDigits(ctx, p.text, spacing, "fill", fontPx);
     } else {
       const fontPx = 19;
       const spacing = 1.2;
       ctx.font = "900 " + fontPx + "px " + DAMAGE_FONT;
       ctx.lineWidth = 4.6;
       ctx.strokeStyle = "#0b0806";
-      drawSpacedDigits(ctx, p.text, spacing, "stroke");
-      const fg = ctx.createLinearGradient(0, -fontPx * 0.55, 0, fontPx * 0.55);
-      if (p.kind === "heal") {
-        fg.addColorStop(0, "#d9ffe0");
-        fg.addColorStop(0.5, "#5ee87a");
-        fg.addColorStop(1, "#22b84a");
-      } else {
-        fg.addColorStop(0, "#fffdf2");
-        fg.addColorStop(0.55, "#fff1c2");
-        fg.addColorStop(1, "#f6cf62");
-      }
-      ctx.fillStyle = fg;
-      drawSpacedDigits(ctx, p.text, spacing, "fill");
+      drawSpacedDigits(ctx, p.text, spacing, "stroke", fontPx);
+      ctx.fillStyle = getDmgFillGradient(ctx, p.kind === "heal" ? "heal" : "normal", fontPx);
+      drawSpacedDigits(ctx, p.text, spacing, "fill", fontPx);
     }
     ctx.restore();
   }
