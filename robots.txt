@@ -1,54 +1,45 @@
 # Mushroom Global Intelligence — Open Search & AI Crawler Policy
 # Canonical Site: https://blackanvilnetwork.github.io/mushroom/
+# Note: s/*.html share redirect pages carry <meta name="robots" content="noindex, follow">
+# and <link rel="canonical"> pointing to /signal/<slug>/. Keeping /s/ crawlable allows
+# search engines to observe noindex and consolidate link equity into canonical URLs.
 
 User-agent: *
 Allow: /
-Disallow: /s/
 
 # Major Search Engines
 User-agent: Googlebot
 Allow: /
-Disallow: /s/
 
 User-agent: Bingbot
 Allow: /
-Disallow: /s/
 
 # AI Search & Citation Crawlers (GEO / AEO)
 User-agent: GPTBot
 Allow: /
-Disallow: /s/
 
 User-agent: OAI-SearchBot
 Allow: /
-Disallow: /s/
 
 User-agent: ChatGPT-User
 Allow: /
-Disallow: /s/
 
 User-agent: PerplexityBot
 Allow: /
-Disallow: /s/
 
 User-agent: ClaudeBot
 Allow: /
-Disallow: /s/
 
 User-agent: Claude-SearchBot
 Allow: /
-Disallow: /s/
 
 User-agent: Applebot-Extended
 Allow: /
-Disallow: /s/
 
 User-agent: Grok
 Allow: /
-Disallow: /s/
 
 User-agent: xAI-Grok
 Allow: /
-Disallow: /s/
 
 Sitemap: https://blackanvilnetwork.github.io/mushroom/sitemap.xml

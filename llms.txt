@@ -33,5 +33,13 @@ Mushroom aggregates 4,997+ live public signals across 6 intelligence desks (Mark
 - [Polymarket + Kalshi Prediction Markets](https://blackanvilnetwork.github.io/mushroom/data/prediction-markets.json): Normalized prediction contracts with YES/NO odds, 1h/24h deltas, volume, and liquidity.
 - [Current 15-Minute World Window](https://blackanvilnetwork.github.io/mushroom/data/windows/current.json): Current 15-minute briefing, alerts, movers, and GDELT events.
 - [Measured Top 100 Crypto](https://blackanvilnetwork.github.io/mushroom/data/crypto-top100.json): Top 100 crypto assets with market cap, 24h/7d changes, and sectors.
-- [Agent Manifest](https://blackanvilnetwork.github.io/mushroom/data/agent-manifest.json): Machine-readable index of endpoints and capabilities.
+- [Publisher Families](https://blackanvilnetwork.github.io/mushroom/data/publisher-families.json): Canonical source authority and publisher family ownership graph.
+- [Global Radio Stations](https://blackanvilnetwork.github.io/mushroom/data/radio-stations.json): Curated live international news & OSINT broadcast streams.
+- [Agent Manifest](https://blackanvilnetwork.github.io/mushroom/data/agent-manifest.json): Machine-readable index of endpoints, WASM ABI exports, and capabilities.
 - [XML Sitemap](https://blackanvilnetwork.github.io/mushroom/sitemap.xml): Complete index of canonical hub and signal URLs.
+
+## Deterministic Rust/WASM Engine & Browser Agent API
+
+- [WASM Binary](https://blackanvilnetwork.github.io/mushroom/assets/wasm/mushroom_core.wasm): Deterministic Rust/WebAssembly signal ranking and telemetry kernel.
+- [WASM Loader](https://blackanvilnetwork.github.io/mushroom/assets/js/mushroom-wasm.js): Zero-dependency ES module loader for `mushroom_core.wasm`.
+- Browser Agent Runtime: `window.MushroomAgent` exposes `querySignals()`, `buildContextPack()`, `matchMarkets()`, `getMarkets()`, `getCrypto()`, and `getRadio()` for programmatic inspection.

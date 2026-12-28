@@ -11,6 +11,9 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { getSiteConfig } from "./site-config.mjs";
 import { cleanText, stripHtml } from "../assets/js/share-utils.js";
+import { fmtPct as hubFmtPct, fmtSignedCents as hubFmtSignedCents } from "./build-seo-hubs.mjs";
+import { fmtPct as shareFmtPct, fmtSignedCents as shareFmtSignedCents, renderCanonicalSignalHtml } from "./build-share-pages.mjs";
+import { fmtPct as ssrFmtPct, fmtSignedCents as ssrFmtSignedCents } from "./build-ssr-shell.mjs";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(__dirname, "..");
@@ -210,4 +213,67 @@ test("s/*.html carry noindex,follow + canonical to /signal/<slug>/ and /signal/*
       assertNoLeakedHtmlTags(metaVal, rel);
     }
   }
+});
+
+test("SEO/SSR/share formatters never coerce null or blank strings to 0% or 0.0c", () => {
+  for (const bad of [null, undefined, "", "   ", NaN]) {
+    assert.equal(hubFmtPct(bad), "—");
+    assert.equal(hubFmtSignedCents(bad), "—");
+    assert.equal(ssrFmtPct(bad), "—");
+    assert.equal(ssrFmtSignedCents(bad), "—");
+    assert.equal(shareFmtPct(bad), null);
+    assert.equal(shareFmtSignedCents(bad), null);
+  }
+  assert.equal(hubFmtPct(0), "0%");
+  assert.equal(hubFmtSignedCents(0), "0.0¢");
+  assert.equal(shareFmtSignedCents(4.2), "+4.2¢");
+  assert.equal(shareFmtSignedCents(-12.4), "-12¢");
+});
+
+test("robots.txt allows crawling /s/ so crawlers observe noindex + canonical, and llms.txt exposes Agent/WASM endpoints", async () => {
+  const [robots, llms] = await Promise.all([
+    readFile(join(ROOT, "robots.txt"), "utf8"),
+    readFile(join(ROOT, "llms.txt"), "utf8"),
+  ]);
+  assert.doesNotMatch(robots, /^Disallow:\s*\/s\//m, "robots.txt must not Disallow /s/ (blocks noindex + canonical discovery)");
+  for (const needle of [
+    "data/publisher-families.json",
+    "data/radio-stations.json",
+    "assets/wasm/mushroom_core.wasm",
+    "assets/js/mushroom-wasm.js",
+    "window.MushroomAgent",
+  ]) {
+    assert.ok(llms.includes(needle), `llms.txt must reference ${needle}`);
+  }
+});
+
+test("renderCanonicalSignalHtml omits bogus (0.0c 24h) and renders em-dash KPI when change24h is null", () => {
+  const sig = {
+    id: "test-null-change-001",
+    title: "Central bank raises benchmark rate to 31-year high",
+    summary: "Policy rate adjusted amid persistent inflation.",
+    source: "Reuters",
+    timestamp: "2026-12-28T00:00:00Z",
+    score: 84,
+  };
+  const htmlNull = renderCanonicalSignalHtml(sig, {
+    marketMatch: { matches: [{ market: { question: "Rate hike by Q1?", venue: "polymarket", yesProb: 0.83, change24h: null, volume24h: 420000 } }] },
+    generatedAt: "2026-12-28T00:00:00Z",
+  });
+  assert.doesNotMatch(htmlNull, /\(0\.0¢ 24h\)/, "null change24h must not emit (0.0¢ 24h) in meta/JSON-LD");
+  assert.match(htmlNull, /<div class="label">24h Move<\/div><div class="val ">—<\/div>/, "null change24h must render em-dash in 24h Move KPI");
+
+  const htmlZero = renderCanonicalSignalHtml(sig, {
+    marketMatch: { matches: [{ market: { question: "Rate hike by Q1?", venue: "polymarket", yesProb: 0.83, change24h: 0, volume24h: 420000 } }] },
+    generatedAt: "2026-12-28T00:00:00Z",
+  });
+  assert.match(htmlZero, /\(0\.0¢ 24h\)/, "explicit numeric 0 change24h should still render (0.0¢ 24h)");
+});
+
+test("app.js handles empty hash Back navigation, ?q= SearchAction cleanup, and atomic Stage-2 hydration", async () => {
+  const appSrc = await readFile(join(ROOT, "assets", "js", "app.js"), "utf8");
+  assert.match(appSrc, /const next = rawNext \|\| "digest";/, "hashchange must default empty hash to digest");
+  assert.match(appSrc, /function clearSearchQueryParam\(/, "app.js must strip stale ?q= when clearing search or leaving Explore");
+  assert.match(appSrc, /const nextBySource = new Map\(\);[\s\S]*?state\.bySource = nextBySource;/, "Stage-2 hydration must build nextBySource off-state and swap atomically");
+  assert.doesNotMatch(appSrc, /state\.bySource\.clear\(\);[\s\S]{0,400}yieldToMain\(\)/, "Stage-2 hydration must not clear state.bySource before awaiting yieldToMain()");
 });

@@ -414,6 +414,7 @@ async function boot() {
       state.query = qParam.trim();
       const inp = document.querySelector("#search");
       if (inp) inp.value = state.query;
+      syncSearchFormUi();
       if (!location.hash || location.hash === "#digest") state.view = "explore";
     }
   } catch {
@@ -498,14 +499,17 @@ async function boot() {
     window.__MUSHROOM_WASM_STATUS__ = ws;
   }
   if (Array.isArray(seed.signals) && seed.signals.length) {
-    state.bySource.clear();
+    // Build the full map off-state across yieldToMain() slices, then swap atomically
+    // so concurrent callbacks/renders never observe a cleared or half-populated bySource.
+    const nextBySource = new Map();
     const list = seed.signals;
     for (let i = 0; i < list.length; i++) {
       const signal = list[i];
-      if (!state.bySource.has(signal.sourceId)) state.bySource.set(signal.sourceId, []);
-      state.bySource.get(signal.sourceId).push(signal);
+      if (!nextBySource.has(signal.sourceId)) nextBySource.set(signal.sourceId, []);
+      nextBySource.get(signal.sourceId).push(signal);
       if (i > 0 && i % 600 === 0) await yieldToMain();
     }
+    state.bySource = nextBySource;
     for (const row of seed.health || []) setHealth(row);
     state.seedGeneratedAt = seed.generated_at || null;
     state.seedReady = true;
@@ -517,8 +521,8 @@ async function boot() {
   let cacheHits = 0;
   for (const entry of cache.entries()) {
     const seedRow = state.health.get(entry.sourceId);
-    const cacheTime = Date.parse(entry.fetchedAt || 0);
-    const seedTime = Date.parse(seedRow?.fetchedAt || 0);
+    const cacheTime = safeTimeMs(entry.fetchedAt);
+    const seedTime = safeTimeMs(seedRow?.fetchedAt);
     if (entry.signals?.length && cacheTime >= seedTime) {
       state.bySource.set(entry.sourceId, entry.signals);
       setHealth(entry);
@@ -1060,11 +1064,35 @@ function visibleSignals({ pillar = state.pillar } = {}) {
   }
   if (terms.length) rows = rows.filter((signal) => terms.every((term) => haystack(signal).includes(term)));
   rows = rows.slice();
-  if (state.sort === "time") rows.sort((a, b) => Date.parse(b.timestamp) - Date.parse(a.timestamp));
+  if (state.sort === "time") rows.sort((a, b) => safeTimeMs(b.timestamp) - safeTimeMs(a.timestamp));
   else if (state.sort === "relevance" && terms.length) {
     rows.sort((a, b) => relevance(b, terms) - relevance(a, terms) || b.score - a.score);
-  } else rows.sort((a, b) => b.score - a.score || Date.parse(b.timestamp) - Date.parse(a.timestamp));
+  } else rows.sort((a, b) => b.score - a.score || safeTimeMs(b.timestamp) - safeTimeMs(a.timestamp));
   return rows;
+}
+
+function safeTimeMs(val) {
+  if (val === null || val === undefined || val === "") return 0;
+  const ms = typeof val === "number" ? val : Date.parse(val);
+  return Number.isFinite(ms) ? ms : 0;
+}
+
+function syncSearchFormUi() {
+  const form = document.querySelector("#search-form");
+  const input = document.querySelector("#search");
+  if (form && input) form.classList.toggle("has-value", Boolean(input.value));
+}
+
+function clearSearchQueryParam() {
+  try {
+    const url = new URL(location.href);
+    if (url.searchParams.has("q")) {
+      url.searchParams.delete("q");
+      history.replaceState(null, "", url.pathname + url.search + url.hash);
+    }
+  } catch {
+    /* ignore */
+  }
 }
 
 function filtersAreActive() {
@@ -1080,6 +1108,8 @@ function clearExploreFilters() {
   state.pageSize = 100;
   const input = document.querySelector("#search");
   if (input) input.value = "";
+  syncSearchFormUi();
+  clearSearchQueryParam();
   render();
 }
 
@@ -1168,6 +1198,7 @@ function paintChrome() {
   }
   const search = document.querySelector("#search");
   if (search && search.value !== state.query && document.activeElement !== search) search.value = state.query;
+  syncSearchFormUi();
 }
 
 async function refreshObservatoryLive() {
@@ -3478,6 +3509,8 @@ function bindShell() {
       if (state.view !== "explore") {
         state.query = "";
         input.value = "";
+        syncSearchFormUi();
+        clearSearchQueryParam();
       }
       location.hash = state.view;
       window.scrollTo({ top: 0, behavior: "instant" });
@@ -3585,7 +3618,8 @@ function bindShell() {
       handleDeepLinkIfPresent(state.signals, inspectorCtx());
       return;
     }
-    const next = location.hash.replace(/^#/, "").split("&")[0];
+    const rawNext = location.hash.replace(/^#/, "").split("&")[0];
+    const next = rawNext || "digest";
     if (VIEWS.some(([id]) => id === next) && next !== state.view) {
       state.view = next;
       render();
@@ -3636,6 +3670,7 @@ function bindShell() {
           input.value = "";
           state.query = "";
           syncSearchClass();
+          clearSearchQueryParam();
           if (state.view === "explore") render();
         } else {
           input.blur();
