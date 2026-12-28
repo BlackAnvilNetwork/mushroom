@@ -230,6 +230,35 @@ function renderEnvelopeBody(body, truncatedAtSource) {
   return section;
 }
 
+
+const ENVELOPE_ART = "assets/img/envelope";
+
+function artImg(name, className, alt = "") {
+  return el("img", {
+    class: className,
+    src: `${ENVELOPE_ART}/${name}.webp`,
+    alt,
+    loading: "lazy",
+    decoding: "async",
+    draggable: "false",
+    "aria-hidden": alt ? null : "true",
+  });
+}
+
+function artDivider(kind = "crystal") {
+  return artImg(kind === "gold" ? "divider-gold" : "divider-crystal", `v2-drawer-divider is-${kind}`);
+}
+
+function drawerCorners() {
+  return ["tl", "tr", "bl", "br"].map((c) =>
+    artImg(`corner-${c}`, `v2-drawer-corner is-${c}`),
+  );
+}
+
+function actionLabel(icon, text) {
+  return [artImg(icon, "v2-drawer-action-icon"), el("span", {}, text)];
+}
+
 function renderKeyFacts(facts) {
   if (!facts?.length) return null;
   return el(
@@ -325,10 +354,20 @@ export function openInspector(item, ctx = {}) {
   const mdCitation = `- **${item.title}** (${item.source || item.category || "Mushroom"})${item.url ? ` — ${item.url}` : ""}${item.summary ? `\n  > ${item.summary}` : ""}`;
   const rawPayload = item.raw || item;
 
+  const tierSeal = el("span", {
+    class: "v2-drawer-tier-seal",
+    title: `Signal Rank ${rankObj?.score ?? ""}/100`,
+  }, [
+    artImg("tier-seal", "v2-drawer-tier-seal-art"),
+    renderRankBadge(rankObj),
+  ]);
+
   panel.replaceChildren(
+    ...drawerCorners(),
     el("header", { class: "v2-drawer-head" }, [
+      artImg("envelope-flap", "v2-drawer-flap"),
       el("div", { class: "v2-drawer-badges" }, [
-        renderRankBadge(rankObj),
+        tierSeal,
         el("span", { class: `v2-badge ${toneClass}` }, item.badge || item.category || "Signal"),
         item.kind ? el("span", { class: "v2-badge is-neutral" }, String(item.kind)) : null,
       ]),
@@ -337,13 +376,14 @@ export function openInspector(item, ctx = {}) {
         class: "v2-drawer-close",
         "aria-label": "Close inspector",
         onClick: () => closeInspector(),
-      }, "✕"),
+      }, [artImg("icon-close", "v2-drawer-close-art")]),
     ]),
     el("div", { class: "v2-drawer-body" }, [
       el("h2", { class: "v2-drawer-title" }, display.headline || item.title || "Untitled signal"),
       factsStrip,
       display.lead ? el("p", { class: "v2-drawer-lead" }, richTextNodes(display.lead)) : null,
       bodySection,
+      artDivider("crystal"),
 
       sparkSection,
       marketStrip
@@ -358,6 +398,7 @@ export function openInspector(item, ctx = {}) {
           ctx.onBadgeFilter(badge);
         }
       }),
+      rankObj?.breakdown && Object.keys(rankObj.breakdown).length ? artDivider("gold") : null,
       rankObj?.breakdown && Object.keys(rankObj.breakdown).length
         ? el("section", { class: "v2-drawer-section v3-rank-breakdown" }, [
             el("h3", { class: "v2-drawer-kicker" }, `Signal Rank Breakdown · ${rankObj.score}/100 (${rankObj.tier}-Tier)`),
@@ -374,6 +415,7 @@ export function openInspector(item, ctx = {}) {
           ])
         : null,
 
+      metricsEntries.length ? artDivider("crystal") : null,
       metricsEntries.length
         ? el("section", { class: "v2-drawer-section" }, [
             el("h3", { class: "v2-drawer-kicker" }, "Telemetry & Metadata"),
@@ -394,6 +436,7 @@ export function openInspector(item, ctx = {}) {
         ? el("div", { class: "v2-drawer-tags" }, item.tags.slice(0, 10).map((t) => el("span", {}, String(t))))
         : null,
 
+      related.length ? artDivider("gold") : null,
       related.length
         ? el("section", { class: "v2-drawer-section" }, [
             el("h3", { class: "v2-drawer-kicker" }, "Related in this pull"),
@@ -431,13 +474,13 @@ export function openInspector(item, ctx = {}) {
           "button",
           {
             type: "button",
-            class: "v2-btn v2-btn-primary",
+            class: "v2-btn v2-btn-primary v2-drawer-share",
             onClick: () => openShareStudio(item.raw || item, { ...currentContext, marketMatch, rankObj }),
           },
-          "Share Brief ↗",
+          actionLabel("icon-share", "Share Brief"),
         ),
         item.url
-          ? el("a", { class: "v2-btn", href: item.url, target: "_blank", rel: "noreferrer" }, "Open source ↗")
+          ? el("a", { class: "v2-btn", href: item.url, target: "_blank", rel: "noreferrer" }, actionLabel("icon-open", "Open source"))
           : null,
         el(
           "button",
@@ -446,7 +489,7 @@ export function openInspector(item, ctx = {}) {
             class: "v2-btn",
             onClick: () => copyString(JSON.stringify(rawPayload, null, 2), statusEl, "Copied JSON"),
           },
-          "Copy JSON",
+          actionLabel("icon-copy-json", "Copy JSON"),
         ),
         el(
           "button",
@@ -455,7 +498,7 @@ export function openInspector(item, ctx = {}) {
             class: "v2-btn",
             onClick: () => copyString(mdCitation, statusEl, "Copied Markdown"),
           },
-          "Copy MD",
+          actionLabel("icon-copy-md", "Copy MD"),
         ),
       ]),
       statusEl,
