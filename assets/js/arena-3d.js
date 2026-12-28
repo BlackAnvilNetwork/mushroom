@@ -19,6 +19,7 @@
 import { createArenaSession, injectWave } from "./arena-engine.js";
 import { selectAttackVfxStyle, selectMagicImpactVfxStyle, selectMagicVfxStyle } from "./arena-vfx.js";
 import { mountSignalMarketStrip } from "./prediction-markets-ui.js";
+import { createShareButton } from "./share-studio.js";
 import { emitEvent, triggerRecalc } from "./live-motion.js";
 import { registerThreeDisposer, unregisterThreeDisposer } from "./three-visuals.js";
 import { openCombatLab } from "./combat-lab.js";
@@ -3081,7 +3082,19 @@ export function renderAttentionArenaSection({
 
       const champHead = el("div", { class: "vi-champ-head" }, [
         el("span", { class: "vi-champ-kicker" }, isChamp ? "👑 #1 SUMMIT LEADER · REIGNING UPDATE" : "🍄 #" + rankNum + " SELECTED UPDATE · " + dk.role.toUpperCase()),
-        el("span", { class: "vi-lv-pill is-" + focused.levelTier }, "LV " + focused.level + " " + focused.levelTag + " · " + focused.effectivePower + " REL"),
+        el("div", { class: "msh-card-foot-actions" }, [
+          el("span", { class: "vi-lv-pill is-" + focused.levelTier }, "LV " + focused.level + " " + focused.levelTag + " · " + focused.effectivePower + " REL"),
+          createShareButton(
+            () => ({
+              ...(focused.signal || {}),
+              id: focused.signal?.id || focused.id,
+              title: focused.signal?.title || focused.title,
+              pmMatch: focused.pmMatch || focused.signal?.pmMatch || null,
+              effectivePower: focused.effectivePower,
+            }),
+            { label: "Share", title: "Share this Battle Arena leader to X & social" },
+          ),
+        ]),
       ]);
       const champTitle = el("button", {
         type: "button",

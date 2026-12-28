@@ -12,6 +12,16 @@ import { buildBoard, loadBoardSeries, renderWorldBoard } from "./world-board.js"
 import { renderObservatoryHero } from "./observatory-hero.js";
 import { countMarketBackedSignals } from "./observatory-live-select.js";
 import { closeInspector, isInspectorOpen, openInspector, openSignalInInspector } from "./inspector-drawer.js";
+import {
+  closeArticleSpotlight,
+  closeShareStudio,
+  createShareButton,
+  handleDeepLinkIfPresent,
+  isArticleSpotlightOpen,
+  isShareStudioOpen,
+  loadShareIndex,
+  setShareRuntimeContext,
+} from "./share-studio.js";
 import { closeCommandPalette, initCommandPalette, isCommandPaletteOpen, openCommandPalette } from "./command-palette.js";
 import { renderGdeltPulseSvg } from "./sparklines.js";
 import { renderTop100CryptoPanel } from "./measured-top100.js";
@@ -364,6 +374,8 @@ function agentRuntimeState() {
 
 async function boot() {
   bindShell();
+  setShareRuntimeContext(() => inspectorCtx());
+  loadShareIndex();
   installMushroomAgent(agentRuntimeState);
   loadJson("./data/radio-stations.json")
     .then((snap) => {
@@ -422,6 +434,7 @@ async function boot() {
   state.seedGeneratedAt = seed.generated_at || null;
   state.seedReady = true;
   rebuild();
+  handleDeepLinkIfPresent(state.signals, inspectorCtx());
   ensureBoardSeries();
   state.cacheMode = await cache.open();
   let cacheHits = 0;
@@ -2167,10 +2180,13 @@ function renderPillarGrid(categories) {
     const col = h("article", { class: `pillar pillar-${pillar.id}` }, [
       h("header", {}, [h("h2", {}, pillar.label), h("span", { class: "pill" }, String(bytes.length))]),
       ...bytes.map((item) =>
-        h("a", { class: "byte", href: item.url, target: "_blank", rel: "noreferrer" }, [
-          h("strong", {}, item.title),
-          h("span", {}, item.why_it_matters),
-          h("small", {}, `${item.source} · ${item.score != null ? Number(item.score).toFixed(2) : "—"}`),
+        h("div", { class: "msh-row-with-share" }, [
+          h("a", { class: "byte", href: item.url, target: "_blank", rel: "noreferrer" }, [
+            h("strong", {}, item.title),
+            h("span", {}, item.why_it_matters),
+            h("small", {}, `${item.source} · ${item.score != null ? Number(item.score).toFixed(2) : "—"}`),
+          ]),
+          createShareButton({ ...item, category: pillar.label, categoryId: pillar.id }, { compact: true, title: `Share "${item.title}"` }),
         ]),
       ),
     ]);
@@ -2186,7 +2202,13 @@ function renderOpportunitiesSection(opportunities) {
   for (const item of opportunities) {
     list.append(
       h("article", { class: "card pillar-jobs" }, [
-        h("header", {}, [h("span", { class: "pill" }, item.kind || "opportunity"), h("small", {}, item.source || "")]),
+        h("header", {}, [
+          h("span", { class: "pill" }, item.kind || "opportunity"),
+          h("div", { class: "msh-card-foot-actions" }, [
+            h("small", {}, item.source || ""),
+            createShareButton({ ...item, category: "Jobs & Talent", categoryId: "jobs" }, { compact: true, title: `Share "${item.title}"` }),
+          ]),
+        ]),
         h("a", { href: item.url, target: "_blank", rel: "noreferrer" }, h("h3", {}, item.title)),
         h("p", {}, item.why_it_matters),
       ]),
@@ -2298,7 +2320,7 @@ function renderDeskRundown() {
           {},
           top.length
             ? top.map(({ signal, text }) =>
-                h("li", {}, [
+                h("li", { class: "msh-row-with-share" }, [
                   signal.url
                     ? h(
                         "a",
@@ -2310,7 +2332,8 @@ function renderDeskRundown() {
                         },
                         text,
                       )
-                    : text,
+                    : h("span", {}, text),
+                  createShareButton(signal, { compact: true, title: `Share "${signal.title}"` }),
                 ]),
               )
             : [h("li", { class: "muted" }, "No signals yet")],
@@ -2536,9 +2559,12 @@ function renderExplore() {
         })(),
         h("footer", {}, [
           h("span", { class: "v3-exp-cat" }, signal.category),
-          signal.url
-            ? h("a", { href: signal.url, target: "_blank", rel: "noreferrer", onClick: (e) => e.stopPropagation() }, "Source ↗")
-            : null,
+          h("div", { class: "msh-card-foot-actions" }, [
+            createShareButton(signal, { label: "Share", title: `Share "${signal.title}"` }),
+            signal.url
+              ? h("a", { href: signal.url, target: "_blank", rel: "noreferrer", onClick: (e) => e.stopPropagation() }, "Source ↗")
+              : null,
+          ]),
         ]),
       ],
     );
@@ -2666,9 +2692,12 @@ function signalCard(signal) {
       })(),
       h("footer", {}, [
         h("span", {}, signal.source),
-        signal.url
-          ? h("a", { href: signal.url, target: "_blank", rel: "noreferrer", onClick: (event) => event.stopPropagation() }, "Open")
-          : null,
+        h("div", { class: "msh-card-foot-actions" }, [
+          createShareButton(signal, { label: "Share", title: `Share "${signal.title}"` }),
+          signal.url
+            ? h("a", { href: signal.url, target: "_blank", rel: "noreferrer", onClick: (event) => event.stopPropagation() }, "Open")
+            : null,
+        ]),
       ]),
     ],
   );
@@ -3432,6 +3461,10 @@ function bindShell() {
     updateBackToTop();
   }
   window.addEventListener("hashchange", () => {
+    if (/^#signal[\/=\:]/i.test(location.hash)) {
+      handleDeepLinkIfPresent(state.signals, inspectorCtx());
+      return;
+    }
     const next = location.hash.replace(/^#/, "").split("&")[0];
     if (VIEWS.some(([id]) => id === next) && next !== state.view) {
       state.view = next;
@@ -3449,6 +3482,14 @@ function bindShell() {
       openCommandPalette("");
     }
     if (event.key === "Escape") {
+      if (isShareStudioOpen()) {
+        closeShareStudio();
+        return;
+      }
+      if (isArticleSpotlightOpen()) {
+        closeArticleSpotlight();
+        return;
+      }
       if (isCombatLabOpen()) {
         closeCombatLab();
         return;

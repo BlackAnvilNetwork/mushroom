@@ -10,6 +10,7 @@ import { buildIntelligenceProfile, renderBadgeStrip } from "./intelligence-badge
 import { countMarketBackedSignals, selectLiveGeopoliticsItems, selectMarketBackedArticles } from "./observatory-live-select.js";
 import { renderDeltaBar, renderGdeltPulseSvg, renderRegimeGaugeSvg, renderSparklineSvg } from "./sparklines.js";
 import { mountSignalMarketStrip } from "./prediction-markets-ui.js";
+import { createShareButton } from "./share-studio.js";
 import { mountMarketRegimeScene } from "./three-visuals.js";
 import { renderAttentionArenaSection } from "./arena-3d.js";
 import { renderRibbonRigStageSection } from "./ribbon-rig-stage.js";
@@ -486,7 +487,7 @@ export function renderObservatoryHero({
                 role: "button",
                 tabIndex: "0",
                 onClick: (event) => {
-                  if (event.target?.closest?.(".pm-strip a, .pm-strip button")) return;
+                  if (event.target?.closest?.(".pm-strip a, .pm-strip button, .msh-share-btn")) return;
                   onInspectSignal?.(signal);
                 },
                 onKeydown: (event) => {
@@ -503,7 +504,10 @@ export function renderObservatoryHero({
                     renderRankBadge(rank),
                     spreadPill,
                   ]),
-                  el("span", { class: "v3-mb-card-meta" }, `${signal.source || signal.sourceId || "Live"} · ${fmtAge(signal.timestamp, nowMs)}`),
+                  el("div", { class: "msh-card-foot-actions" }, [
+                    el("span", { class: "v3-mb-card-meta" }, `${signal.source || signal.sourceId || "Live"} · ${fmtAge(signal.timestamp, nowMs)}`),
+                    createShareButton(signal, { compact: true, title: `Share "${signal.title}"` }),
+                  ]),
                 ]),
                 el("h3", { class: "v3-mb-title" }, signal.title),
                 marketStrip,
@@ -548,7 +552,19 @@ export function renderObservatoryHero({
                 { class: "v2-clusters" },
                 liveGeoItems.map((item) => {
                   const ageStr = item.timestamp ? fmtAge(item.timestamp, nowMs) : "";
-                  return el(
+                  const shareTarget = item.signal || {
+                    id: item.id || `geo-${String(item.title || "").slice(0, 32)}`,
+                    title: item.title,
+                    summary: item.summary,
+                    category: "Geopolitics & Narratives",
+                    categoryId: "geopolitics",
+                    source: item.source || (item.isCluster ? `${item.count} sources` : "Mushroom"),
+                    url: item.url,
+                    timestamp: item.timestamp || null,
+                    _rank: item.rank,
+                  };
+                  return el("div", { class: "msh-row-with-share" }, [
+                    el(
                     "button",
                     {
                       type: "button",
@@ -593,7 +609,9 @@ export function renderObservatoryHero({
                         ageStr ? el("span", { class: "v2-cluster-age" }, ageStr) : null,
                       ]),
                     ],
-                  );
+                  ),
+                    createShareButton(shareTarget, { compact: true, title: `Share "${item.title}"` }),
+                  ]);
                 }),
               )
             : el("p", { class: "muted" }, "No live geopolitical stories detected in this window."),
@@ -685,7 +703,7 @@ export function renderObservatoryHero({
               { class: "v2-alert-list v3-alert-grid" },
               visibleAlerts.slice(0, 8).map((alert) => {
                 const b = alertSeverityBadge(alert);
-                return el("li", {}, [
+                return el("li", { class: "msh-row-with-share" }, [
                   el(
                     "button",
                     {
@@ -717,6 +735,15 @@ export function renderObservatoryHero({
                       el("span", { class: "v2-alert-title" }, alert.title),
                       el("span", { class: "v2-row-arrow", "aria-hidden": "true" }, "›"),
                     ],
+                  ),
+                  createShareButton(
+                    {
+                      ...alert,
+                      category: "Earth & Physical Hazards",
+                      categoryId: "earth",
+                      source: alert.source || "Hazard Monitor",
+                    },
+                    { compact: true, title: `Share "${alert.title}"` },
                   ),
                 ]);
               }),

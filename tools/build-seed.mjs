@@ -8,6 +8,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ADAPTERS } from "../assets/js/adapters.js";
 import { buildDigest } from "../assets/js/digest.js";
+import { buildSharePages } from "./build-share-pages.mjs";
 import { getWasmStatus, initMushroomWasm, processSignalsWasm } from "../assets/js/mushroom-wasm.js";
 import { primeSignalRanks } from "../assets/js/ranking.js";
 import { sanitizeSignal } from "../assets/js/signal-hygiene.js";
@@ -287,6 +288,9 @@ for (const [sourceId, rows] of bySource) {
     JSON.stringify({ generated_at: generatedAt, source_id: sourceId, signals: rows }),
   );
 }
+
+const shareIndexRes = await buildSharePages({ rootDir: root, signals, limit: 200 });
+console.log(`Generated ${shareIndexRes.count} static share pages in s/ and data/share-index.json`);
 
 console.log(
   `\n${signals.length} signals · ${ok} sources ok · ${failed} failed · adapters ${adapterCount} · engine ${wasmStatus.engine}` +
