@@ -13,7 +13,10 @@ import {
   countXChars,
   extractLeadMetric,
   extractMarketTensionSummary,
+  findRelatedForSpotlight,
   parseDeepLinkParams,
+  rememberSharedSignal,
+  resolveDeepLinkState,
   resolveDeskInfo,
   resolveShareUrl,
   shortSignalId,
@@ -35,8 +38,25 @@ let shareIndexPromise = null;
 let runtimeCtxGetter = null;
 let activeModal = null;
 let activeSpotlight = null;
+let activeDeepLinkState = null;
 let lastFocusBeforeModal = null;
 let originalDocTitle = null;
+
+function clearDeepLinkTimeout() {
+  if (activeDeepLinkState?.timeoutId) {
+    clearTimeout(activeDeepLinkState.timeoutId);
+    activeDeepLinkState.timeoutId = 0;
+  }
+}
+
+export function hasPendingDeepLink() {
+  return Boolean(
+    activeDeepLinkState &&
+      (activeDeepLinkState.status === "loading" ||
+        activeDeepLinkState.status === "cached" ||
+        activeDeepLinkState.status === "fallback"),
+  );
+}
 
 function el(tag, attrs = {}, children = []) {
   const node = document.createElement(tag);
@@ -195,6 +215,9 @@ export async function openShareStudio(rawSignal, overrideCtx = {}) {
     signal.marketMatch ||
     (typeof ctx.getMarketMatch === "function" ? ctx.getMarketMatch(signal) : null);
   const rankObj = ctx.rankObj || signal._rank || signal.rank || null;
+
+  // Persist a compact snapshot in same-browser localStorage so live-only share links resolve immediately
+  rememberSharedSignal(signal);
 
   // Resolve shareIndex (fast if already cached, else quick await)
   const shareIndex = shareIndexCache || (await loadShareIndex());
@@ -471,6 +494,7 @@ export async function openShareStudio(rawSignal, overrideCtx = {}) {
       type: "button",
       class: "msh-btn msh-btn-gold",
       onClick: async () => {
+        rememberSharedSignal(signal);
         await copyText(urlInfo.url);
         showToast("Copied canonical Mushroom link");
       },
@@ -613,13 +637,18 @@ export function isArticleSpotlightOpen() {
   return Boolean(activeSpotlight && activeSpotlight.isConnected);
 }
 
-export function closeArticleSpotlight({ clearUrl = true } = {}) {
+export function closeArticleSpotlight({ clearUrl = true, immediate = false } = {}) {
+  if (clearUrl) {
+    clearDeepLinkTimeout();
+    activeDeepLinkState = null;
+  }
   if (!activeSpotlight) return;
   activeSpotlight.classList.remove("is-open");
   const ref = activeSpotlight;
   activeSpotlight = null;
   document.documentElement.classList.remove("msh-spotlight-open");
-  setTimeout(() => ref.remove(), 180);
+  if (immediate) ref.remove();
+  else setTimeout(() => ref.remove(), 180);
 
   if (originalDocTitle) {
     document.title = originalDocTitle;
@@ -640,31 +669,7 @@ export function closeArticleSpotlight({ clearUrl = true } = {}) {
   }
 }
 
-function findRelatedForSpotlight(signal, allSignals = []) {
-  if (!Array.isArray(allSignals) || !allSignals.length) return [];
-  const desk = resolveDeskInfo(signal).key;
-  const words = new Set(
-    String(signal.title || "")
-      .toLowerCase()
-      .replace(/[^a-z0-9\s]/g, " ")
-      .split(/\s+/)
-      .filter((w) => w.length > 3),
-  );
-  const scored = [];
-  for (const s of allSignals) {
-    if (!s || s.id === signal.id || s.title === signal.title) continue;
-    let pts = 0;
-    if (resolveDeskInfo(s).key === desk) pts += 2;
-    if (s.sourceId && s.sourceId === signal.sourceId) pts += 1;
-    const t = String(s.title || "").toLowerCase();
-    for (const w of words) {
-      if (t.includes(w)) pts += 2;
-    }
-    if (pts > 0) scored.push({ s, pts });
-  }
-  scored.sort((a, b) => b.pts - a.pts || (Number(b.s.score) || 0) - (Number(a.s.score) || 0));
-  return scored.slice(0, 4).map((x) => x.s);
-}
+
 
 /**
  * Open the authoritative Shared Article Spotlight when arriving from a shared link.
@@ -673,7 +678,7 @@ export function openArticleSpotlight(rawSignal, overrideCtx = {}) {
   const signal = normalizeSignalInput(rawSignal);
   if (!signal) return;
 
-  if (isArticleSpotlightOpen()) closeArticleSpotlight({ clearUrl: false });
+  if (isArticleSpotlightOpen()) closeArticleSpotlight({ clearUrl: false, immediate: true });
 
   const ctx = getCtx(overrideCtx);
   const marketMatch =
@@ -696,7 +701,11 @@ export function openArticleSpotlight(rawSignal, overrideCtx = {}) {
   const metricPairs = [];
   if (signal.source) metricPairs.push(["Source", signal.source]);
   metricPairs.push(["Desk", desk.label]);
-  metricPairs.push(["Relevancy", `${rel.score}/100 (Tier ${rel.tier})`]);
+  if (!signal._isLoading) {
+    metricPairs.push(["Relevancy", `${rel.score}/100 (Tier ${rel.tier})`]);
+  } else {
+    metricPairs.push(["Status", "Checking full snapshot & live feeds…"]);
+  }
   if (signal.timestamp) metricPairs.push(["Observed", fmtAge(signal.timestamp)]);
   if (leadMetric) metricPairs.push(["Key Reading", leadMetric]);
   if (signal.metrics && typeof signal.metrics === "object") {
@@ -743,8 +752,16 @@ export function openArticleSpotlight(rawSignal, overrideCtx = {}) {
       el("div", { class: "msh-spot-content" }, [
         el("div", { class: "msh-spot-pills" }, [
           el("span", { class: "msh-spot-pill is-desk", style: `border-color:${desk.color};color:${desk.color}` }, desk.label),
-          el("span", { class: "msh-spot-pill is-rel" }, `RELEVANCY ${rel.score}/100 · TIER ${rel.tier}`),
+          !signal._isLoading
+            ? el("span", { class: "msh-spot-pill is-rel" }, `RELEVANCY ${rel.score}/100 · TIER ${rel.tier}`)
+            : null,
           signal.timestamp ? el("span", { class: "msh-spot-pill" }, fmtAge(signal.timestamp)) : null,
+          signal._isLoading
+            ? el("span", { class: "msh-spot-pill is-loading" }, "Locating live brief…")
+            : null,
+          signal._fromSharedCache
+            ? el("span", { class: "msh-spot-pill is-cached" }, "Saved share snapshot")
+            : null,
           signal._isFallback ? el("span", { class: "msh-spot-pill" }, "Archived link snapshot") : null,
         ]),
 
@@ -770,15 +787,17 @@ export function openArticleSpotlight(rawSignal, overrideCtx = {}) {
         ),
 
         el("div", { class: "msh-spot-actions" }, [
-          el(
-            "button",
-            {
-              type: "button",
-              class: "msh-btn msh-btn-gold",
-              onClick: () => openShareStudio(signal, ctx),
-            },
-            [el("span", { class: "msh-share-ico", html: SHARE_ICON_SVG }), el("span", {}, "Share This Brief")],
-          ),
+          !signal._isLoading
+            ? el(
+                "button",
+                {
+                  type: "button",
+                  class: "msh-btn msh-btn-gold",
+                  onClick: () => openShareStudio(signal, ctx),
+                },
+                [el("span", { class: "msh-share-ico", html: SHARE_ICON_SVG }), el("span", {}, "Share This Brief")],
+              )
+            : null,
           signal.url
             ? el("a", { class: "msh-btn", href: signal.url, target: "_blank", rel: "noopener noreferrer" }, "Read Original Source ↗")
             : null,
@@ -837,40 +856,91 @@ export function openArticleSpotlight(rawSignal, overrideCtx = {}) {
 }
 
 /**
- * Inspect current URL for ?signal=<id> or #signal/<id> and open Article Spotlight.
+ * Settle a pending loading deep-link spotlight cleanly to its final state
+ * once full seed hydration and initial live feed refresh have completed (or timed out).
  */
-export function handleDeepLinkIfPresent(signals = [], overrideCtx = {}) {
-  if (typeof location === "undefined") return false;
-  const parsed = parseDeepLinkParams(location.search, location.hash);
+export function settlePendingDeepLink(signals = null, overrideCtx = {}) {
+  if (!activeDeepLinkState || activeDeepLinkState.status !== "loading") return false;
+  const latestCtx = { ...activeDeepLinkState.ctx, ...overrideCtx };
+  const latestSignals = Array.isArray(signals) ? signals : latestCtx.signals || [];
+  return handleDeepLinkIfPresent(latestSignals, latestCtx, { isLoading: false });
+}
+
+/**
+ * Inspect current URL for ?s=<id>, ?signal=<id>, or #signal/<id> and open/upgrade Article Spotlight.
+ * Supports multi-stage hydration (hero-seed -> seed-snapshot -> IndexedDB cache -> live RSS sweep)
+ * without flashing a false "Archived link snapshot" while feeds are still loading.
+ */
+export function handleDeepLinkIfPresent(signals = [], overrideCtx = {}, options = {}) {
+  const searchStr = options.search ?? (typeof location !== "undefined" ? location.search : "");
+  const hashStr = options.hash ?? (typeof location !== "undefined" ? location.hash : "");
+  const parsed = parseDeepLinkParams(searchStr, hashStr);
   if (!parsed) return false;
 
   const { signalId, fallback } = parsed;
   const needle = signalId.toLowerCase();
-  const found = (signals || []).find((s) => {
-    if (!s || !s.id) return false;
-    const sid = String(s.id).toLowerCase();
-    return sid === needle || sid.startsWith(needle) || shortSignalId(s.id) === needle;
-  });
+  const isLoading = Boolean(options.isLoading);
+  const settleTimeoutMs = Number.isFinite(Number(options.settleTimeoutMs)) ? Number(options.settleTimeoutMs) : 9000;
+  const mergedCtx = { ...overrideCtx, signals };
 
-  if (found) {
-    openArticleSpotlight(found, { ...overrideCtx, signals });
+  // Pre-warm shareIndex in background if not yet loaded
+  if (!shareIndexCache) loadShareIndex().catch(() => {});
+
+  const resolved = resolveDeepLinkState(signals, parsed, { isLoading, storage: options.storage });
+  if (!resolved) return false;
+
+  // If already resolved to this exact real signal and spotlight is open, avoid redundant re-render
+  if (
+    resolved.status === "resolved" &&
+    activeDeepLinkState?.needle === needle &&
+    activeDeepLinkState?.status === "resolved" &&
+    activeDeepLinkState?.resolvedId === resolved.signal.id &&
+    isArticleSpotlightOpen()
+  ) {
     return true;
   }
 
-  // Fallback synthetic brief so expired/live-only links NEVER dead-end
-  const synthetic = {
-    id: signalId,
-    title: fallback.title || `Shared Mushroom Brief (#${shortSignalId(signalId).toUpperCase()})`,
-    summary:
-      fallback.summary ||
-      "This live intelligence signal has rotated out of the active 15-minute window. Enter the live Mushroom Observatory to explore current signals across all desks.",
-    category: fallback.category || "Global Intelligence",
-    source: fallback.source || "Mushroom Observatory",
-    url: fallback.url || null,
-    timestamp: null,
-    score: 0.78,
-    _isFallback: true,
+  // Never downgrade a valid same-browser cached snapshot to an empty archived fallback
+  if (
+    resolved.status === "fallback" &&
+    activeDeepLinkState?.needle === needle &&
+    activeDeepLinkState?.status === "cached" &&
+    isArticleSpotlightOpen()
+  ) {
+    clearDeepLinkTimeout();
+    return true;
+  }
+
+  // If already showing loading state for this same signal and still loading, keep the timer and avoid flicker
+  if (
+    resolved.status === "loading" &&
+    activeDeepLinkState?.needle === needle &&
+    activeDeepLinkState?.status === "loading" &&
+    isArticleSpotlightOpen()
+  ) {
+    activeDeepLinkState.ctx = mergedCtx;
+    return true;
+  }
+
+  clearDeepLinkTimeout();
+
+  let timeoutId = 0;
+  if (resolved.status === "loading" && settleTimeoutMs > 0) {
+    timeoutId = setTimeout(() => {
+      settlePendingDeepLink(null, {});
+    }, settleTimeoutMs);
+  }
+
+  activeDeepLinkState = {
+    signalId,
+    needle,
+    status: resolved.status,
+    resolvedId: resolved.status === "resolved" ? resolved.signal.id : null,
+    fallback,
+    ctx: mergedCtx,
+    timeoutId,
   };
-  openArticleSpotlight(synthetic, { ...overrideCtx, signals });
+
+  openArticleSpotlight(resolved.signal, mergedCtx);
   return true;
 }

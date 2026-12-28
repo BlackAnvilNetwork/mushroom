@@ -536,3 +536,295 @@ export function buildPlatformShareUrls({ text, title, summary, shareUrl, include
     email: `mailto:?subject=${encodeURIComponent(`[Mushroom Brief] ${safeTitle}`)}&body=${mailBody}`,
   };
 }
+
+// ============================================================================
+// DEEP-LINK RESOLUTION, SAME-BROWSER SHARED CACHE & RELATED SIGNAL FILTERING
+// ============================================================================
+
+export const SHARED_SIGNAL_CACHE_KEY = "mushroom.sharedSignals.v1";
+export const SHARED_SIGNAL_CACHE_LIMIT = 50;
+
+const NOVELTY_FUNGI_RE = /\b(?:inat_mushrooms|inaturalist|recent fungi|fungi|mycology)\b/i;
+
+const RELATED_STOPWORDS = new Set([
+  "shared",
+  "mushroom",
+  "brief",
+  "intelligence",
+  "signal",
+  "archived",
+  "snapshot",
+  "locating",
+  "live",
+  "observatory",
+  "global",
+  "about",
+  "with",
+  "from",
+  "that",
+  "this",
+  "have",
+  "will",
+  "after",
+  "into",
+  "over",
+  "under",
+  "more",
+  "than",
+  "were",
+  "been",
+  "their",
+  "what",
+  "when",
+  "where",
+  "which",
+  "while",
+  "your",
+  "they",
+  "them",
+  "then",
+  "also",
+  "just",
+  "says",
+  "said",
+]);
+
+/**
+ * Returns true if a signal comes from a novelty fungi / iNaturalist observation feed.
+ */
+export function isNoveltyFungiSignal(signal) {
+  if (!signal || typeof signal !== "object") return false;
+  const hay = `${signal.sourceId || ""} ${signal.source || ""} ${signal.category || ""}`;
+  return NOVELTY_FUNGI_RE.test(hay);
+}
+
+/**
+ * Match a deep-link signal ID (full SHA, prefix, or 12-char shortSignalId) against a signal list.
+ */
+export function findSignalByDeepLinkId(signals, signalId) {
+  const needle = String(signalId || "").trim().toLowerCase();
+  if (!needle || !Array.isArray(signals) || !signals.length) return null;
+  const needleShort = shortSignalId(needle);
+  return (
+    signals.find((s) => {
+      if (!s || typeof s !== "object") return false;
+      const sid = String(s.id || "").trim().toLowerCase();
+      if (sid && (sid === needle || sid.startsWith(needle) || shortSignalId(sid) === needle)) {
+        return true;
+      }
+      const computed = shortSignalId(s);
+      return computed === needle || (needle.length >= 12 && computed === needleShort);
+    }) || null
+  );
+}
+
+function resolveStorage(storage) {
+  if (storage !== undefined) return storage;
+  try {
+    return typeof globalThis !== "undefined" && globalThis.localStorage ? globalThis.localStorage : null;
+  } catch {
+    return null;
+  }
+}
+
+function readSharedSignalCache(storage) {
+  const store = resolveStorage(storage);
+  if (!store || typeof store.getItem !== "function") return [];
+  try {
+    const raw = store.getItem(SHARED_SIGNAL_CACHE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Persist a compact snapshot of a shared signal in localStorage (LRU, capped at 50 entries)
+ * so same-browser visits to live-only ?s=<shortId> links render immediately with full metadata.
+ */
+export function rememberSharedSignal(signal, storage) {
+  if (!signal || typeof signal !== "object") return false;
+  if (signal._isFallback || signal._isLoading) return false;
+  const title = cleanText(signal.title || "", 200);
+  if (!title) return false;
+  const store = resolveStorage(storage);
+  if (!store || typeof store.setItem !== "function") return false;
+
+  const sid = shortSignalId(signal);
+  const compact = {
+    id: String(signal.id || sid),
+    shortId: sid,
+    title,
+    summary: cleanText(signal.summary || "", 420) || null,
+    soundByte: cleanText(signal.soundByte || "", 320) || null,
+    why_it_matters: cleanText(signal.why_it_matters || "", 320) || null,
+    category: cleanText(signal.category || "", 80) || null,
+    categoryId: signal.categoryId ? String(signal.categoryId) : null,
+    desk: signal.desk ? String(signal.desk) : null,
+    source: cleanText(signal.source || "", 100) || null,
+    sourceId: signal.sourceId ? String(signal.sourceId) : null,
+    url: signal.url ? String(signal.url) : null,
+    timestamp: signal.timestamp || null,
+    score: Number.isFinite(Number(signal.score)) ? Number(signal.score) : null,
+    savedAt: Date.now(),
+  };
+
+  try {
+    const existing = readSharedSignalCache(store).filter(
+      (entry) => entry && entry.shortId !== sid && String(entry.id || "").toLowerCase() !== compact.id.toLowerCase(),
+    );
+    existing.unshift(compact);
+    if (existing.length > SHARED_SIGNAL_CACHE_LIMIT) {
+      existing.length = SHARED_SIGNAL_CACHE_LIMIT;
+    }
+    store.setItem(SHARED_SIGNAL_CACHE_KEY, JSON.stringify(existing));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Look up a previously shared signal from the same-browser localStorage cache.
+ */
+export function lookupCachedSharedSignal(signalId, storage) {
+  const needle = String(signalId || "").trim().toLowerCase();
+  if (!needle) return null;
+  const entries = readSharedSignalCache(storage);
+  const hit = entries.find((entry) => {
+    if (!entry || typeof entry !== "object") return false;
+    const eid = String(entry.id || "").toLowerCase();
+    const eshort = String(entry.shortId || shortSignalId(entry)).toLowerCase();
+    return eshort === needle || eid === needle || (eid && eid.startsWith(needle));
+  });
+  if (!hit) return null;
+  return { ...hit, _fromSharedCache: true };
+}
+
+/**
+ * Select up to 4 related intelligence briefs for the Article Spotlight.
+ * - Excludes novelty fungi / iNaturalist observation feeds unless the shared signal itself is fungi/mycology.
+ * - Never tokenizes synthetic fallback/loading titles ("Shared Mushroom Brief", etc.).
+ * - For generic fallback/loading briefs, returns diverse high-relevancy Observatory signals.
+ */
+export function findRelatedForSpotlight(signal, allSignals = []) {
+  if (!signal || !Array.isArray(allSignals) || !allSignals.length) return [];
+  const allowFungi = isNoveltyFungiSignal(signal);
+  const isGenericSynthetic = Boolean(signal._isFallback || signal._isLoading);
+
+  const candidates = allSignals.filter((s) => {
+    if (!s || s.id === signal.id || s.title === signal.title) return false;
+    if (!s.title) return false;
+    if (!allowFungi && isNoveltyFungiSignal(s)) return false;
+    return true;
+  });
+
+  if (!candidates.length) return [];
+
+  if (isGenericSynthetic) {
+    const ranked = [...candidates].sort((a, b) => {
+      const ra = computeRelevancy(a).score;
+      const rb = computeRelevancy(b).score;
+      return rb - ra || (Number(b.score) || 0) - (Number(a.score) || 0);
+    });
+    const picked = [];
+    const seenSources = new Set();
+    for (const s of ranked) {
+      if (picked.length >= 4) break;
+      const srcKey = String(s.sourceId || s.source || "").toLowerCase();
+      if (srcKey && seenSources.has(srcKey)) continue;
+      if (srcKey) seenSources.add(srcKey);
+      picked.push(s);
+    }
+    if (picked.length < 4) {
+      for (const s of ranked) {
+        if (picked.length >= 4) break;
+        if (!picked.includes(s)) picked.push(s);
+      }
+    }
+    return picked;
+  }
+
+  const desk = resolveDeskInfo(signal).key;
+  const words = new Set(
+    String(signal.title || "")
+      .toLowerCase()
+      .replace(/[^a-z0-9s]/g, " ")
+      .split(/s+/)
+      .filter((w) => w.length > 3 && !RELATED_STOPWORDS.has(w)),
+  );
+  const scored = [];
+  for (const s of candidates) {
+    let pts = 0;
+    if (resolveDeskInfo(s).key === desk) pts += 2;
+    if (s.sourceId && s.sourceId === signal.sourceId) pts += 1;
+    const t = String(s.title || "").toLowerCase();
+    for (const w of words) {
+      if (t.includes(w)) pts += 2;
+    }
+    if (pts > 0) scored.push({ s, pts, rel: computeRelevancy(s).score });
+  }
+  scored.sort((a, b) => b.pts - a.pts || b.rel - a.rel || (Number(b.s.score) || 0) - (Number(a.s.score) || 0));
+  return scored.slice(0, 4).map((x) => x.s);
+}
+
+/**
+ * Pure multi-stage deep-link resolver:
+ * 1. Match live/seed signals -> status: "resolved"
+ * 2. Match same-browser localStorage shared cache -> status: "cached"
+ * 3. While seed hydration or live refresh is still in flight -> status: "loading"
+ * 4. After all loading finishes without a match -> status: "fallback"
+ */
+export function resolveDeepLinkState(signals = [], parsed = null, { isLoading = false, storage } = {}) {
+  if (!parsed || !parsed.signalId) return null;
+  const { signalId, fallback = {} } = parsed;
+
+  const found = findSignalByDeepLinkId(signals, signalId);
+  if (found) {
+    return { status: "resolved", signal: found };
+  }
+
+  const cached = lookupCachedSharedSignal(signalId, storage);
+  if (cached) {
+    return { status: "cached", signal: cached };
+  }
+
+  const shortUpper = shortSignalId(signalId).toUpperCase();
+  if (isLoading) {
+    return {
+      status: "loading",
+      signal: {
+        id: signalId,
+        title: fallback.title || `Locating live intelligence brief (#${shortUpper})`,
+        summary:
+          fallback.summary ||
+          "Hydrating the full Observatory snapshot and checking live feeds for this shared brief…",
+        category: fallback.category || "Global Intelligence",
+        source: fallback.source || "Mushroom Observatory",
+        url: fallback.url || null,
+        timestamp: null,
+        score: null,
+        _isLoading: true,
+      },
+    };
+  }
+
+  return {
+    status: "fallback",
+    signal: {
+      id: signalId,
+      title: fallback.title || `Shared Mushroom Brief (#${shortUpper})`,
+      summary:
+        fallback.summary ||
+        "This live intelligence signal has rotated out of the active 15-minute window. Enter the live Mushroom Observatory to explore current signals across all desks.",
+      category: fallback.category || "Global Intelligence",
+      source: fallback.source || "Mushroom Observatory",
+      url: fallback.url || null,
+      timestamp: null,
+      score: 0.78,
+      _isFallback: true,
+    },
+  };
+}
