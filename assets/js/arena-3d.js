@@ -4223,32 +4223,6 @@ export function renderAttentionArenaSection({
     // SINGLE BLIT for Sky + Hills + Silhouettes + 4-Tier Smash Platforms!
     ctx.drawImage(stageCacheCanvas, 0, 0, STAGE_W, STAGE_H);
 
-    // Subtle live ambient motion: gently swaying mycelium roots & pulsing main rim (batched paths, zero gradients!)
-    ctx.lineWidth = 2.0;
-    ctx.strokeStyle = light ? "rgba(13, 148, 136, 0.34)" : "rgba(56, 189, 248, 0.34)";
-    ctx.beginPath();
-    const mainPlat = PLATFORMS[0];
-    for (let i = 0; i < 9; i += 1) {
-      const rx = mainPlat.x + (mainPlat.w / 10) * (i + 1);
-      const rLen = 28 + ((i * 19) % 22);
-      const sway = Math.sin(clock * 1.4 + i) * 3.5;
-      ctx.moveTo(rx, mainPlat.y + mainPlat.h - 2);
-      ctx.quadraticCurveTo(rx + sway, mainPlat.y + mainPlat.h + rLen * 0.5, rx - sway * 0.6, mainPlat.y + mainPlat.h + rLen);
-    }
-    ctx.stroke();
-
-    const pulse = 0.45 + Math.sin(clock * 2.4) * 0.25;
-    ctx.globalAlpha = light ? pulse * 0.65 : pulse;
-    ctx.strokeStyle = light ? "#0e7490" : "#38bdf8";
-    ctx.lineWidth = 2;
-    ctx.setLineDash([14, 18]);
-    ctx.beginPath();
-    ctx.moveTo(mainPlat.x + 48, mainPlat.y + 20);
-    ctx.lineTo(mainPlat.x + mainPlat.w - 48, mainPlat.y + 20);
-    ctx.stroke();
-    ctx.setLineDash([]);
-    ctx.globalAlpha = 1;
-
     // Floating spores (zero per-frame string allocations)
     const sporeColors = light
       ? { gold: "#b45309", cyan: "#0e7490", emerald: "#059669" }
