@@ -1,0 +1,348 @@
+/* Hand-drawn theme for static Mushroom hubs and signal pages. */
+:root:not([data-theme="light"]) {
+  --bg:#141e25;
+  --surface:#162129;
+  --surface-2:#1b2931;
+  --text:#d9d2c3;
+  --muted:#cbb892;
+  --border:rgba(203,184,146,.32);
+  --border-soft:rgba(203,184,146,.22);
+}
+
+:root:not([data-theme="light"]) html,
+:root:not([data-theme="light"]) body {
+  background:#141e25 url("../img/envelope/drawer-bg.webp") repeat;
+  background-size:360px 220px;
+  color:#d9d2c3;
+}
+
+:root:not([data-theme="light"]) h1,
+:root:not([data-theme="light"]) h2,
+:root:not([data-theme="light"]) h3,
+:root:not([data-theme="light"]) h4,
+:root:not([data-theme="light"]) .brand,
+:root:not([data-theme="light"]) .kpi .val {
+  color:#f5efe2;
+}
+
+:root:not([data-theme="light"]) p,
+:root:not([data-theme="light"]) li,
+:root:not([data-theme="light"]) td,
+:root:not([data-theme="light"]) .lead,
+:root:not([data-theme="light"]) .card p,
+:root:not([data-theme="light"]) .faq-item p {
+  color:#d9d2c3;
+}
+
+:root:not([data-theme="light"]) .kicker,
+:root:not([data-theme="light"]) .meta,
+:root:not([data-theme="light"]) .breadcrumbs,
+:root:not([data-theme="light"]) .kpi .label,
+:root:not([data-theme="light"]) .kpi .sub {
+  color:#cbb892;
+}
+
+:root:not([data-theme="light"]) .site-header {
+  box-sizing:border-box;
+  border-style:solid;
+  border-color:transparent;
+  border-width:12px 36px 10px 36px;
+  border-image-source:url("../img/ui/header-bar.webp");
+  border-image-slice:48 150 42 150 fill;
+  border-image-width:12px 36px 10px 36px;
+  border-image-repeat:stretch;
+  border-radius:0;
+  background:transparent;
+  box-shadow:none;
+  padding:0;
+  backdrop-filter:none;
+  -webkit-backdrop-filter:none;
+  background-color:#141e25;
+}
+
+:root:not([data-theme="light"]) .header-inner {
+  min-height:56px;
+  padding:2px 0;
+}
+
+:root:not([data-theme="light"]) .brand .brand-crest {
+  display:block;
+  width:30px;
+  height:48px;
+  object-fit:contain;
+  flex:0 0 auto;
+}
+
+:root:not([data-theme="light"]) .hub-nav a {
+  padding:17px 14px 7px;
+  border:0;
+  border-radius:0;
+  color:#e4edf0;
+  background:url("../img/ui/tab-inactive.webp") center/100% 100% no-repeat;
+}
+
+:root:not([data-theme="light"]) .hub-nav a[aria-current="page"] {
+  color:#ffe7ad;
+  background:url("../img/ui/tab-active.webp") center/100% 100% no-repeat;
+  font-weight:600;
+}
+
+:root:not([data-theme="light"]) .hero {
+  box-sizing:border-box;
+  border-style:solid;
+  border-color:transparent;
+  border-width:23px 31px 21px 31px;
+  border-image-source:url("../img/ui/hero-frame.webp");
+  border-image-slice:76 104 70 104 fill;
+  border-image-width:23px 31px 21px 31px;
+  border-image-repeat:stretch;
+  border-radius:0;
+  background:transparent;
+  box-shadow:none;
+  position:relative;
+  padding:24px 18px 14px;
+  margin-top:24px;
+}
+
+:root:not([data-theme="light"]) .hero::before {
+  content:"";
+  position:absolute;
+  top:-23px;
+  left:50%;
+  width:112px;
+  height:42px;
+  transform:translateX(-50%);
+  background:url("../img/ui/hero-crystal.webp") center/contain no-repeat;
+  pointer-events:none;
+}
+
+:root:not([data-theme="light"]) .card {
+  box-sizing:border-box;
+  border-style:solid;
+  border-color:transparent;
+  border-width:12px 12px 12px 12px;
+  border-image-source:url("../img/ui/card-frame.webp");
+  border-image-slice:36 34 36 34 fill;
+  border-image-width:12px 12px 12px 12px;
+  border-image-repeat:stretch;
+  border-radius:0;
+  background:transparent;
+  box-shadow:none;
+  padding:12px 14px;
+}
+
+:root:not([data-theme="light"]) .kpi,
+:root:not([data-theme="light"]) .table-wrap {
+  box-sizing:border-box;
+  border-style:solid;
+  border-color:transparent;
+  border-width:11px 18px 10px 18px;
+  border-image-source:url("../img/ui/chart-frame.webp");
+  border-image-slice:62 100 58 100 fill;
+  border-image-width:11px 18px 10px 18px;
+  border-image-repeat:stretch;
+  border-radius:0;
+  background:transparent;
+  box-shadow:none;
+  padding:8px 10px;
+}
+
+:root:not([data-theme="light"]) .answer-box,
+:root:not([data-theme="light"]) .faq-item {
+  box-sizing:border-box;
+  border-style:solid;
+  border-color:transparent;
+  border-width:12px 12px 12px 12px;
+  border-image-source:url("../img/ui/card-frame.webp");
+  border-image-slice:36 34 36 34 fill;
+  border-image-width:12px 12px 12px 12px;
+  border-image-repeat:stretch;
+  border-radius:0;
+  background:transparent;
+  box-shadow:none;
+  padding:12px 14px;
+}
+
+:root:not([data-theme="light"]) body:has(.hub-nav a[aria-current="page"][href$="dark-movers/"]) .hero,
+:root:not([data-theme="light"]) body:has(.hub-nav a[aria-current="page"][href$="dark-movers/"]) .table-wrap {
+  box-sizing:border-box;
+  border-style:solid;
+  border-color:transparent;
+  border-width:15px 21px 15px 21px;
+  border-image-source:url("../img/ui/alert-banner.webp");
+  border-image-slice:38 52 38 52 fill;
+  border-image-width:15px 21px 15px 21px;
+  border-image-repeat:stretch;
+  border-radius:0;
+  background:transparent;
+  box-shadow:none;
+  padding:12px 14px;
+}
+
+:root:not([data-theme="light"]) body:has(.hub-nav a[aria-current="page"][href$="dark-movers/"]) .hero {
+  margin-top:24px;
+}
+
+:root:not([data-theme="light"]) body:has(.hub-nav a[aria-current="page"][href$="dark-movers/"]) .hero::before {
+  display:none;
+}
+
+:root:not([data-theme="light"]) main > h2::after {
+  content:"";
+  display:inline-block;
+  vertical-align:middle;
+  width:120px;
+  height:16px;
+  margin-left:12px;
+  background:url("../img/envelope/divider-gold.webp") left center/contain no-repeat;
+}
+
+:root:not([data-theme="light"]) .btn {
+  border:6px solid transparent;
+  border-width:6px 10px;
+  border-image:url("../img/envelope/btn-slate.webp") 20 30 fill / 6px 10px stretch;
+  border-radius:0;
+  background:transparent;
+  color:#f5efe2;
+  padding:3px 7px;
+}
+
+:root:not([data-theme="light"]) .btn.btn-primary {
+  border:6px solid transparent;
+  border-width:6px 10px;
+  border-image:url("../img/envelope/btn-gold.webp") 20 30 fill / 6px 10px stretch;
+  border-radius:0;
+  background:transparent;
+  color:#2a1c0c;
+  padding:3px 7px;
+}
+
+:root:not([data-theme="light"]) .pill {
+  border:0;
+  border-radius:0;
+  background:url("../img/envelope/pill-outline.webp") center/100% 100% no-repeat;
+  padding:3px 10px;
+}
+
+:root:not([data-theme="light"]) th,
+:root:not([data-theme="light"]) td {
+  border-color:rgba(203,184,146,.18);
+}
+
+:root:not([data-theme="light"]) th {
+  color:#f5efe2;
+}
+
+:root:not([data-theme="light"]) .site-footer {
+  border-top:0;
+  padding-top:64px;
+  background:url("../img/envelope/footer-vine.webp") center top/min(700px,100%) 52px no-repeat;
+  color:#cbb892;
+}
+
+@media (max-width:640px) {
+:root:not([data-theme="light"]) .site-header {
+  box-sizing:border-box;
+  border-style:solid;
+  border-color:transparent;
+  border-width:6px 18px 5px 18px;
+  border-image-source:url("../img/ui/header-bar.webp");
+  border-image-slice:48 150 42 150 fill;
+  border-image-width:6px 18px 5px 18px;
+  border-image-repeat:stretch;
+  border-radius:0;
+  background:transparent;
+  box-shadow:none;
+  padding:0;
+  background-color:#141e25;
+}
+}
+
+@media (max-width:640px) {
+:root:not([data-theme="light"]) .hero {
+  box-sizing:border-box;
+  border-style:solid;
+  border-color:transparent;
+  border-width:13px 18px 12px 18px;
+  border-image-source:url("../img/ui/hero-frame.webp");
+  border-image-slice:76 104 70 104 fill;
+  border-image-width:13px 18px 12px 18px;
+  border-image-repeat:stretch;
+  border-radius:0;
+  background:transparent;
+  box-shadow:none;
+  padding:12px 6px 6px;
+}
+}
+
+@media (max-width:640px) {
+:root:not([data-theme="light"]) body:has(.hub-nav a[aria-current="page"][href$="dark-movers/"]) .hero {
+  box-sizing:border-box;
+  border-style:solid;
+  border-color:transparent;
+  border-width:10px 13px 10px 13px;
+  border-image-source:url("../img/ui/alert-banner.webp");
+  border-image-slice:38 52 38 52 fill;
+  border-image-width:10px 13px 10px 13px;
+  border-image-repeat:stretch;
+  border-radius:0;
+  background:transparent;
+  box-shadow:none;
+  padding:10px 6px;
+}
+}
+
+@media (max-width:640px) {
+:root:not([data-theme="light"]) .hero::before {
+  top:-13px;
+  width:72px;
+  height:27px;
+}
+}
+
+@media (max-width:640px) {
+:root:not([data-theme="light"]) .hub-nav {
+  gap:4px;
+}
+}
+
+@media (max-width:640px) {
+:root:not([data-theme="light"]) .hub-nav a {
+  padding:14px 8px 6px;
+  font-size:12px;
+}
+}
+
+@media (max-width:640px) {
+:root:not([data-theme="light"]) .card-grid {
+  grid-template-columns:minmax(0,1fr);
+}
+}
+
+:root:not([data-theme="light"]) .hero::after {
+  content: "";
+  position: absolute;
+  top: -23px;
+  left: 12px;
+  right: 12px;
+  height: 30px;
+  background: url("../img/ui/hero-vines.webp") center top / 180px 30px repeat-x;
+  pointer-events: none;
+  z-index: 2;
+}
+:root:not([data-theme="light"]) body:has(.hub-nav a[aria-current="page"][href$="dark-movers/"]) .hero::after {
+  display: none;
+}
+@media (max-width: 640px) {
+  :root:not([data-theme="light"]) .hero::after {
+    top: -13px;
+    height: 20px;
+    background-size: 120px 20px;
+  }
+}
+
+@media (max-width: 640px) {
+  :root:not([data-theme="light"]) .hero {
+    padding-top: 18px;
+  }
+}

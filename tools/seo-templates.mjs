@@ -256,13 +256,14 @@ export function renderHubPage({
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,650&family=IBM+Plex+Mono:wght@400;500&family=Outfit:wght@400;500;600&display=swap" rel="stylesheet">
   <style>${HUB_CSS}</style>
+  <link rel="stylesheet" href="${escapeHtml(rootPrefix)}assets/css/hub-theme.css">
 ${ldScripts}
 </head>
 <body>
   <header class="site-header">
     <div class="wrap header-inner">
       <a class="brand" href="${escapeHtml(rootPrefix)}">
-        <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 4c2 4 2 6 0 8 4-1 8 1 9 6 1 6-4 11-9 12-5-1-10-6-9-12 1-5 5-7 9-6-2-2-2-4 0-8z"/></svg>
+        <img class="brand-crest" src="${escapeHtml(rootPrefix)}assets/img/ui/brand-crest.webp" width="30" height="48" alt="" aria-hidden="true" decoding="async">
         <span>Mushroom<em>Global Intelligence</em></span>
       </a>
       <nav class="hub-nav" aria-label="Primary navigation">${navHtml}</nav>
