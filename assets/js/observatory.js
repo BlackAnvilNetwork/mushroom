@@ -941,7 +941,7 @@ function runObservatoryEnhancements() {
 
 function ensureObservatoryUpgradesCss() {
   if (typeof document === "undefined") return;
-  if (document.getElementById("observatory-upgrades-css")) return;
+  if (document.getElementById("mushroom-bundle-css") || document.getElementById("observatory-upgrades-css")) return;
   const link = document.createElement("link");
   link.id = "observatory-upgrades-css";
   link.rel = "stylesheet";

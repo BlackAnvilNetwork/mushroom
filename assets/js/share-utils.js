@@ -74,13 +74,92 @@ export function shortSignalId(signalOrId) {
   return (h1 + h2).slice(0, 12);
 }
 
+const NAMED_ENTITIES = {
+  amp: "&",
+  lt: "<",
+  gt: ">",
+  quot: '"',
+  apos: "'",
+  nbsp: " ",
+  mdash: "—",
+  ndash: "–",
+  rsquo: "’",
+  lsquo: "‘",
+  rdquo: "”",
+  ldquo: "“",
+  hellip: "…",
+  middot: "·",
+  bull: "•",
+  copy: "©",
+  reg: "®",
+  trade: "™",
+};
+
 /**
- * Clean single-line text helper.
+ * Decode common HTML entities (named + decimal/hex numeric) up to two passes
+ * so double-encoded RSS payloads like &amp;lt;p&amp;gt; are cleanly resolved.
+ */
+export function decodeHtmlEntities(value) {
+  let s = String(value ?? "");
+  for (let pass = 0; pass < 2; pass++) {
+    const next = s.replace(/&(#x[0-9a-fA-F]+|#[0-9]+|[a-zA-Z]+);/g, (match, ent) => {
+      if (ent.startsWith("#x") || ent.startsWith("#X")) {
+        const code = Number.parseInt(ent.slice(2), 16);
+        return Number.isFinite(code) && code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : match;
+      }
+      if (ent.startsWith("#")) {
+        const code = Number.parseInt(ent.slice(1), 10);
+        return Number.isFinite(code) && code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : match;
+      }
+      const mapped = NAMED_ENTITIES[ent.toLowerCase()];
+      return mapped !== undefined ? mapped : match;
+    });
+    if (next === s) break;
+    s = next;
+  }
+  return s;
+}
+
+/**
+ * Strip raw & double-encoded HTML tags, scripts/styles, and RSS boilerplate,
+ * returning clean plain text safe for meta descriptions, OG tags, and SSR HTML.
+ */
+export function stripHtml(value) {
+  if (value == null) return "";
+  let s = decodeHtmlEntities(String(value));
+  // Drop script/style blocks completely
+  s = s.replace(/<(script|style|noscript)[^>]*>[\s\S]*?<\/\1>/gi, " ");
+  // Replace block-level / line-break tags with spaces so words don't glue together
+  s = s.replace(/<\/?(?:p|div|br|li|ul|ol|h[1-6]|blockquote|tr|td|th|article|section|header|footer)[^>]*>/gi, " ");
+  // Strip any remaining HTML tags
+  s = s.replace(/<[^>]+>/g, " ");
+  // Decode entities once more in case tags wrapped entity-encoded text
+  s = decodeHtmlEntities(s);
+  // Strip stray angle-bracket remnants from truncated RSS tags
+  s = s.replace(/<\/?[a-z][a-z0-9:-]*(?:\s[^>]*)?$/i, " ");
+  return s.replace(/\s+/g, " ").trim();
+}
+
+/**
+ * Clean single-line plain text helper (HTML-stripped & entity-decoded).
  */
 export function cleanText(value, maxLen = 0) {
-  const s = String(value || "").replace(/\s+/g, " ").trim();
+  const s = stripHtml(value);
   if (!maxLen || s.length <= maxLen) return s;
   return s.slice(0, Math.max(1, maxLen - 1)).trimEnd() + "…";
+}
+
+/**
+ * Canonical semantic slug + shortId for /signal/<slug>-<shortId>/ URLs.
+ */
+export function canonicalSignalSlug(signal, shortId = null) {
+  const sid = shortId || shortSignalId(signal);
+  const titleSlug = slugify(cleanText(signal?.title || "signal"), 56);
+  return `${titleSlug}-${sid}`;
+}
+
+export function canonicalSignalPath(signal, shortId = null) {
+  return `signal/${canonicalSignalSlug(signal, shortId)}/`;
 }
 
 /**

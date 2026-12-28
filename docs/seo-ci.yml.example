@@ -1,0 +1,33 @@
+name: SEO, GEO & Core Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  verify-seo-and-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Rebuild static SEO/GEO/SSR artifacts and verify clean generation
+        run: node tools/build-seo.mjs
+
+      - name: Run SEO, GEO/AEO, SSR & CWV verification suite
+        run: node tools/test-seo.mjs
+
+      - name: Run core unit tests
+        run: |
+          node tools/test-share-studio.mjs
+          node tools/test-market-tension.mjs
+          node tools/test-refresh-scheduler.mjs
+          node tools/test-prediction-markets.mjs
