@@ -8,6 +8,13 @@ import { mountSignalMarketStrip } from "./prediction-markets-ui.js";
 import { openShareStudio } from "./share-studio.js";
 import { buildIntelligenceProfile, renderInspectorBadgesSection } from "./intelligence-badges.js";
 import { fmtAge, fmtUsd } from "./util.js";
+import {
+  bodyNeedsRecovery,
+  buildEnvelopeDisplay,
+  buildKeyFacts,
+  recoverAdvisoryDetail,
+  splitCodeSegments,
+} from "./envelope-display.js";
 
 let drawerEl = null;
 let lastFocus = null;
@@ -186,6 +193,103 @@ export function findRelatedSignals(item, allSignals, nowMs = Date.now()) {
   return scored.slice(0, 5).map((x) => x.s);
 }
 
+
+let drawerGeneration = 0;
+
+function richTextNodes(text) {
+  return splitCodeSegments(text).map((seg) => (seg.code ? el("code", { class: "v2-drawer-code" }, seg.text) : seg.text));
+}
+
+const BODY_COLLAPSE_CHARS = 1500;
+
+function renderEnvelopeBody(body, truncatedAtSource) {
+  if (!body) return null;
+  const para = el("p", { class: "v2-drawer-summary v2-drawer-copy" }, richTextNodes(body));
+  const section = el("section", { class: "v2-drawer-brief" }, [para]);
+  if (body.length > BODY_COLLAPSE_CHARS) {
+    para.classList.add("is-clamped");
+    const toggle = el(
+      "button",
+      {
+        type: "button",
+        class: "v2-drawer-expand",
+        "aria-expanded": "false",
+        onClick: () => {
+          const clamped = para.classList.toggle("is-clamped");
+          toggle.setAttribute("aria-expanded", String(!clamped));
+          toggle.textContent = clamped ? "Read full brief ↓" : "Show less ↑";
+        },
+      },
+      "Read full brief ↓",
+    );
+    section.append(toggle);
+  }
+  if (truncatedAtSource) {
+    section.append(el("p", { class: "v2-drawer-excerpt-note" }, "Excerpt from the feed — open the source for the complete text."));
+  }
+  return section;
+}
+
+
+const ENVELOPE_ART = "assets/img/envelope";
+
+function artImg(name, className, alt = "") {
+  return el("img", {
+    class: className,
+    src: `${ENVELOPE_ART}/${name}.webp`,
+    alt,
+    loading: "lazy",
+    decoding: "async",
+    draggable: "false",
+    "aria-hidden": alt ? null : "true",
+  });
+}
+
+function artDivider(kind = "crystal") {
+  return artImg(kind === "gold" ? "divider-gold" : "divider-crystal", `v2-drawer-divider is-${kind}`);
+}
+
+function drawerCorners() {
+  return ["tl", "tr", "bl", "br"].map((c) =>
+    artImg(`corner-${c}`, `v2-drawer-corner is-${c}`),
+  );
+}
+
+function actionLabel(_icon, text) {
+  return [el("span", {}, text)];
+}
+
+function parseFactor(value) {
+  const m = String(value ?? "").match(/(-?\d+(?:\.\d+)?)\s*\/\s*(\d+(?:\.\d+)?)/);
+  if (!m) return { text: String(value ?? ""), filled: 0 };
+  const val = Number(m[1]);
+  const max = Number(m[2]);
+  const ratio = max > 0 ? Math.max(0, Math.min(1, val / max)) : 0;
+  return { text: String(value), filled: Math.round(ratio * 10) };
+}
+
+function renderPipMeter(filled) {
+  const meter = el("span", { class: "v2-rank-pips", "aria-hidden": "true" });
+  for (let i = 0; i < 10; i++) {
+    meter.append(el("i", { class: i < filled ? "is-on" : "" }));
+  }
+  return meter;
+}
+
+function renderKeyFacts(facts) {
+  if (!facts?.length) return null;
+  return el(
+    "dl",
+    { class: "v2-drawer-facts", "aria-label": "Key facts" },
+    facts.map((f) =>
+      el("div", { class: `v2-drawer-fact${f.tone ? ` is-${f.tone}` : ""}` }, [
+        el("dt", {}, f.label),
+        el("dd", {}, f.value),
+      ]),
+    ),
+  );
+}
+
 export function openInspector(item, ctx = {}) {
   if (!item) return;
   currentContext = ctx;
@@ -259,13 +363,28 @@ export function openInspector(item, ctx = {}) {
   // Related signals
   const related = item.related?.length ? item.related : findRelatedSignals(item, ctx.signals);
 
+  const generation = ++drawerGeneration;
+  const display = buildEnvelopeDisplay(item);
+  const factsStrip = renderKeyFacts(buildKeyFacts(item, display));
+  const bodySection = renderEnvelopeBody(display.body, display.bodyTruncated && !display.advisoryId);
+
   const mdCitation = `- **${item.title}** (${item.source || item.category || "Mushroom"})${item.url ? ` — ${item.url}` : ""}${item.summary ? `\n  > ${item.summary}` : ""}`;
   const rawPayload = item.raw || item;
 
+  const tierSeal = el("span", {
+    class: "v2-drawer-tier-seal",
+    title: `Signal Rank ${rankObj?.score ?? ""}/100`,
+  }, [
+    artImg("wax-seal", "v2-drawer-tier-seal-art"),
+    renderRankBadge(rankObj),
+  ]);
+
   panel.replaceChildren(
+    ...drawerCorners(),
     el("header", { class: "v2-drawer-head" }, [
+      artImg("envelope-flap", "v2-drawer-flap"),
       el("div", { class: "v2-drawer-badges" }, [
-        renderRankBadge(rankObj),
+        tierSeal,
         el("span", { class: `v2-badge ${toneClass}` }, item.badge || item.category || "Signal"),
         item.kind ? el("span", { class: "v2-badge is-neutral" }, String(item.kind)) : null,
       ]),
@@ -274,12 +393,14 @@ export function openInspector(item, ctx = {}) {
         class: "v2-drawer-close",
         "aria-label": "Close inspector",
         onClick: () => closeInspector(),
-      }, "✕"),
+      }, [artImg("icon-close", "v2-drawer-close-art")]),
     ]),
     el("div", { class: "v2-drawer-body" }, [
-      el("h2", { class: "v2-drawer-title" }, item.title || "Untitled signal"),
-      item.subtitle ? el("p", { class: "v2-drawer-lead" }, item.subtitle) : null,
-      item.summary && item.summary !== item.subtitle ? el("p", { class: "v2-drawer-summary" }, item.summary) : null,
+      el("h2", { class: "v2-drawer-title" }, display.headline || item.title || "Untitled signal"),
+      factsStrip,
+      display.lead ? el("p", { class: "v2-drawer-lead" }, richTextNodes(display.lead)) : null,
+      bodySection,
+      artDivider("crystal"),
 
       sparkSection,
       marketStrip
@@ -294,22 +415,26 @@ export function openInspector(item, ctx = {}) {
           ctx.onBadgeFilter(badge);
         }
       }),
+      rankObj?.breakdown && Object.keys(rankObj.breakdown).length ? artDivider("gold") : null,
       rankObj?.breakdown && Object.keys(rankObj.breakdown).length
         ? el("section", { class: "v2-drawer-section v3-rank-breakdown" }, [
             el("h3", { class: "v2-drawer-kicker" }, `Signal Rank Breakdown · ${rankObj.score}/100 (${rankObj.tier}-Tier)`),
             el(
               "div",
               { class: "v3-rank-factors" },
-              Object.entries(rankObj.breakdown).map(([k, v]) =>
-                el("div", { class: "v3-rank-factor" }, [
+              Object.entries(rankObj.breakdown).map(([k, v]) => {
+                const parsed = parseFactor(v);
+                return el("div", { class: "v3-rank-factor" }, [
                   el("span", {}, k),
-                  el("strong", {}, String(v)),
-                ]),
-              ),
+                  el("strong", {}, parsed.text),
+                  renderPipMeter(parsed.filled),
+                ]);
+              }),
             ),
           ])
         : null,
 
+      metricsEntries.length ? artDivider("crystal") : null,
       metricsEntries.length
         ? el("section", { class: "v2-drawer-section" }, [
             el("h3", { class: "v2-drawer-kicker" }, "Telemetry & Metadata"),
@@ -330,6 +455,7 @@ export function openInspector(item, ctx = {}) {
         ? el("div", { class: "v2-drawer-tags" }, item.tags.slice(0, 10).map((t) => el("span", {}, String(t))))
         : null,
 
+      related.length ? artDivider("gold") : null,
       related.length
         ? el("section", { class: "v2-drawer-section" }, [
             el("h3", { class: "v2-drawer-kicker" }, "Related in this pull"),
@@ -362,18 +488,19 @@ export function openInspector(item, ctx = {}) {
       ]),
     ]),
     el("footer", { class: "v2-drawer-foot" }, [
+      artImg("footer-vine", "v2-drawer-footer-vine"),
       el("div", { class: "v2-drawer-actions" }, [
         el(
           "button",
           {
             type: "button",
-            class: "v2-btn v2-btn-primary",
+            class: "v2-btn v2-btn-primary v2-drawer-share",
             onClick: () => openShareStudio(item.raw || item, { ...currentContext, marketMatch, rankObj }),
           },
-          "Share Brief ↗",
+          actionLabel("icon-share", "Share Brief"),
         ),
         item.url
-          ? el("a", { class: "v2-btn", href: item.url, target: "_blank", rel: "noreferrer" }, "Open source ↗")
+          ? el("a", { class: "v2-btn", href: item.url, target: "_blank", rel: "noreferrer" }, actionLabel("icon-open", "Open source"))
           : null,
         el(
           "button",
@@ -382,7 +509,7 @@ export function openInspector(item, ctx = {}) {
             class: "v2-btn",
             onClick: () => copyString(JSON.stringify(rawPayload, null, 2), statusEl, "Copied JSON"),
           },
-          "Copy JSON",
+          actionLabel("icon-copy-json", "Copy JSON"),
         ),
         el(
           "button",
@@ -391,7 +518,7 @@ export function openInspector(item, ctx = {}) {
             class: "v2-btn",
             onClick: () => copyString(mdCitation, statusEl, "Copied Markdown"),
           },
-          "Copy MD",
+          actionLabel("icon-copy-md", "Copy MD"),
         ),
       ]),
       statusEl,
@@ -402,6 +529,22 @@ export function openInspector(item, ctx = {}) {
   document.documentElement.classList.add("v2-drawer-open");
   requestAnimationFrame(() => backdrop.classList.add("is-open"));
   panel.focus();
+
+  // Stored CVE summaries are clipped at ingest (280 chars), often before the actual impact.
+  // Recover the full advisory text from NVD (CORS-enabled) and upgrade the open envelope in place.
+  if (bodySection && bodyNeedsRecovery(item, display)) {
+    const note = el("p", { class: "v2-drawer-excerpt-note" }, "Loading full advisory text…");
+    bodySection.append(note);
+    recoverAdvisoryDetail(display.advisoryId).then((full) => {
+      if (generation !== drawerGeneration || !note.isConnected) return;
+      if (full && full.length > display.body.replace(/…$/, "").length) {
+        const upgraded = renderEnvelopeBody(full, false);
+        bodySection.replaceWith(upgraded);
+      } else {
+        note.textContent = "Excerpt from the feed — open the source for the complete advisory.";
+      }
+    });
+  }
 }
 
 export function openSignalInInspector(signal, ctx = {}) {
@@ -422,6 +565,7 @@ export function openSignalInInspector(signal, ctx = {}) {
       score: signal.score,
       subtitle: signal.soundByte,
       summary: signal.summary,
+      detail: signal.detail || "",
       url: signal.url,
       metrics: signal.metrics,
       tags: signal.tags,

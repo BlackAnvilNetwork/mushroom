@@ -393,10 +393,14 @@ export async function materialize(adapter, rawItems, fetchedAt = new Date().toIS
     if (seen.has(id)) continue;
     seen.add(id);
     const summary = clip(raw.summary || raw.title, 280);
+    // Keep the full description for the Inspector Drawer when the card summary had to be clipped.
+    const fullDetail = stripHtml(String(raw.detail || raw.summary || "")).replace(/\s+/g, " ").trim();
+    const detail = fullDetail.length > summary.length && fullDetail !== summary ? clip(fullDetail, 2400) : "";
     const item = {
       id,
       title: clip(raw.title, 220),
       summary,
+      ...(detail ? { detail } : {}),
       soundByte: clip(raw.soundByte || summary, 220),
       category: adapter.categoryLabel,
       categoryId: adapter.categoryId,
