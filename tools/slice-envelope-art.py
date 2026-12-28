@@ -282,6 +282,88 @@ def make_drawer_bg(src: np.ndarray) -> Image.Image:
     return im
 
 
+def extract_footer_vine(crop: np.ndarray) -> np.ndarray:
+    """Cut the footer separator (centre crystal, leaves, hairline rule) out of the slate.
+
+    The slate differs above and below the rule, and a border-sampled background
+    sits far enough from the upper slate that the whole upper band stayed
+    semi-opaque (a dark rectangle with a hard top edge over scrolled articles).
+    Estimate the slate per row from background-only bands instead, and map the
+    colour distance from that row's slate to alpha.
+    """
+    rgb = crop.astype(np.float32)
+    h, w = rgb.shape[:2]
+    bands = np.concatenate([rgb[:, 60:250], rgb[:, 470:640]], axis=1)
+    row_bg = np.median(bands, axis=1)
+    # Rows 30..33 carry the hairline rule and ornament bases; borrow neighbour slate.
+    for y in range(30, min(34, h)):
+        row_bg[y] = row_bg[28] if y <= 31 else row_bg[min(35, h - 1)]
+    bg = np.repeat(row_bg[:, None, :], w, axis=1)
+    dist = np.sqrt(((rgb - bg) ** 2).sum(axis=2))
+    floor, ceil = 9.0, 26.0
+    alpha = np.clip((dist - floor) / (ceil - floor), 0.0, 1.0)
+    blurred = np.asarray(
+        Image.fromarray((alpha * 255).astype(np.uint8), "L").filter(ImageFilter.GaussianBlur(0.5))
+    ).astype(np.float32) / 255.0
+    alpha = np.where(alpha <= 0.0, np.minimum(blurred, 0.12), np.maximum(alpha, blurred * 0.85))
+    alpha[alpha < 0.04] = 0.0
+    out = np.dstack([rgb, alpha * 255.0])
+    semi = (alpha > 0.02) & (alpha < 0.98)
+    if semi.any():
+        a = alpha[semi][:, None]
+        fg = (rgb[semi] - (1.0 - a) * bg[semi]) / np.maximum(a, 0.2)
+        out[semi, :3] = np.clip(fg, 0, 255)
+    return out
+
+
+def drop_footer_side_stubs(rgba: np.ndarray) -> np.ndarray:
+    """Remove the left and right vine stubs (and their glow) from the footer separator.
+
+    Keeps the centre crystal, leaves and hairline rule. The rule is continued
+    through the former stub columns by mirroring the clean rule beside them,
+    then both ends fade to transparent so the line has no hard cutoff.
+    """
+    out = rgba.copy()
+    h, w = out.shape[:2]
+    # Hairline rule occupies this band on the 700x52 sprite.
+    rule_y0, rule_y1 = 30, 35
+    # Stub columns, inclusive. Clean rule sits just inside these bounds.
+    left_end = 54
+    right_start = 650
+    left_join = 55
+    right_join = 649
+
+    for x in range(0, left_end + 1):
+        src = left_join + (left_join - x)
+        if 0 <= src < w:
+            out[rule_y0:rule_y1, x] = out[rule_y0:rule_y1, src]
+    for x in range(right_start, w):
+        src = right_join - (x - right_join)
+        if 0 <= src < w:
+            out[rule_y0:rule_y1, x] = out[rule_y0:rule_y1, src]
+
+    # Drop stub vines, side glows, and faint leftover specks beside them.
+    left_clear = min(w, 78)
+    right_clear = max(0, w - 78)
+    for y in range(h):
+        if rule_y0 <= y < rule_y1:
+            continue
+        out[y, :left_clear, 3] = 0
+        out[y, right_clear:, 3] = 0
+
+    fade = 96
+    xs = np.arange(w, dtype=np.float32)
+    left_t = np.clip(xs / fade, 0.0, 1.0)
+    right_t = np.clip((w - 1 - xs) / fade, 0.0, 1.0)
+    ramp = np.minimum(left_t, right_t)
+    ramp = ramp * ramp * (3.0 - 2.0 * ramp)
+    out[:, :, 3] *= ramp[None, :]
+    out[out[:, :, 3] < 1.0, 3] = 0
+    clear = out[:, :, 3] <= 0
+    out[clear, :3] = 0
+    return out
+
+
 def main() -> int:
     OUT.mkdir(parents=True, exist_ok=True)
     src = np.asarray(Image.open(MOCK).convert("RGB"))
@@ -300,11 +382,7 @@ def main() -> int:
         if name in {"pill-outline", "pill-fill", "icon-scroll"}:
             hard = 18.0
         if name == "footer-vine":
-            rgba = soft_extract(crop, floor=6.0, ceil=22.0)
-            # Keep faint leaves and the hairline rule even when close to slate.
-            rgb = crop.astype(np.float32)
-            green = (rgb[:, :, 1] > rgb[:, :, 0] + 6) & (rgb[:, :, 1] > rgb[:, :, 2] + 2) & (rgb[:, :, 1] > 36)
-            rgba[green, 3] = np.maximum(rgba[green, 3], 210)
+            rgba = extract_footer_vine(crop)
         else:
             rgba = remove_bg(crop, hard=hard, soft=8.0)
         if name in {"corner-bl", "corner-br"}:
@@ -318,6 +396,9 @@ def main() -> int:
         rgba = trim(rgba, pad=1)
         pil = Image.fromarray(np.clip(rgba, 0, 255).astype(np.uint8), "RGBA")
         pil = resize_max(pil, MAX_SIDE[name])
+        if name == "footer-vine":
+            cleaned = drop_footer_side_stubs(np.asarray(pil).astype(np.float32))
+            pil = Image.fromarray(np.clip(cleaned, 0, 255).astype(np.uint8), "RGBA")
         dest = OUT / f"{name}.webp"
         pil.save(dest, "WEBP", quality=84, method=6)
         print(f"{name:18} {pil.size[0]:4}x{pil.size[1]:<4} {dest.stat().st_size/1024:6.1f} KB")
