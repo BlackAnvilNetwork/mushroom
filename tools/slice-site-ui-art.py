@@ -292,119 +292,133 @@ def trim(im: Image.Image) -> Image.Image:
                     min(im.width, int(xs.max()) + 3), min(im.height, int(ys.max()) + 3)))
 
 
-# Corner cuts (top, right, bottom, left), followed by donor ranges for each edge.
-NINE = {
-    "modal-frame": ((112, 104, 104, 104), ((344, 397), (175, 245), (180, 320), (175, 245))),
-    "hero-frame":  ((76, 104, 70, 104),   ((325, 385), (95, 130), (180, 320), (95, 130))),
-    "chart-frame": ((62, 100, 58, 100),   ((180, 320), (120, 195), (180, 320), (120, 195))),
-    "card-s-tier": ((48, 43, 48, 43),     ((50, 86), (62, 112), (50, 86), (62, 112))),
-    "card-frame":  ((36, 34, 36, 34),     ((75, 140), (110, 175), (75, 140), (110, 175))),
-    "alert-banner":((38, 52, 38, 52),     ((100, 200), (60, 100), (100, 200), (60, 100))),
-    "header-bar":  ((48, 150, 42, 150),   ((350, 450), (70, 90), (350, 450), (70, 90))),
-    "search-bar":  ((30, 62, 30, 116),    ((250, 400), (50, 68), (250, 400), (50, 68))),
-    "ticker-frame":((28, 100, 28, 100),   ((150, 270), (38, 52), (150, 270), (38, 52))),
+# Corner cuts (top, right, bottom, left), donor ranges for each straight rail,
+# and the interior fill. Corners stay at native pixels; each edge between them
+# becomes one continuous rail sampled (median) from a clean stretch of that
+# edge, so border-image stretch never smears vines, crystals or filigree and
+# never repeats ornament clumps.
+RAILS = {
+    "modal-frame":  ((120, 120, 120, 120), {"bottom": (210, 290), "left": (190, 240), "right": (190, 240)}, (22, 33, 41, 249)),
+    "hero-frame":   ((80, 80, 80, 80),     {"top": (80, 110), "bottom": (200, 290), "left": (95, 125), "right": (95, 125)}, (22, 33, 41, 242)),
+    "chart-frame":  ((64, 64, 64, 64),     {"top": (150, 200), "bottom": (150, 200), "left": (130, 180), "right": (130, 180)}, (22, 33, 41, 242)),
+    "card-s-tier":  ((70, 70, 70, 70),     {"top": (72, 86), "bottom": (72, 86), "left": (80, 96), "right": (80, 96)}, (43, 35, 25, 242)),
+    "card-frame":   ((46, 46, 46, 46),     {"top": (100, 128), "bottom": (100, 128), "left": (130, 165), "right": (130, 165)}, (22, 33, 41, 242)),
+    "alert-banner": ((56, 56, 56, 56),     {"top": (120, 180), "bottom": (120, 180), "left": (70, 95), "right": (70, 95)}, (43, 23, 27, 242)),
+    "header-bar":   ((80, 150, 80, 150),   {"top": (420, 540), "bottom": (420, 540), "left": (85, 105), "right": (85, 105)}, (22, 33, 41, 242)),
+    "search-bar":   ((44, 80, 44, 170),    {"top": (300, 420), "bottom": (300, 420), "left": (58, 74), "right": (58, 74)}, (22, 33, 41, 242)),
+    "ticker-frame": ((46, 120, 46, 120),   {"top": (200, 300), "bottom": (200, 300), "left": (50, 68), "right": (50, 68)}, (22, 33, 41, 242)),
+    # Tabs: the raised centre plaque is removed from the frame (the top rail is
+    # continued from the shoulders) and saved separately as a native-aspect crest.
+    "tab-active":   ((92, 84, 30, 84),     {"top": (62, 76), "bottom": (150, 300), "left": (100, 120), "right": (100, 120)}, (43, 39, 29, 242)),
+    "tab-inactive": ((62, 74, 22, 74),     {"top": (62, 76), "bottom": (150, 300), "left": (75, 95), "right": (75, 95)}, (22, 33, 41, 242)),
 }
 
 
 def prepare_nine_slice(im: Image.Image, name: str) -> Image.Image:
-    """Keep original corners and tile clean, hand-painted sections along each edge."""
-    if name not in NINE:
+    """Keep native corners; replace each edge with a clean continuous rail."""
+    if name not in RAILS:
         return im
-    (t, r, b, l), donors = NINE[name]
+    (t, r, b, l), donors, fill = RAILS[name]
+    fill = np.array(fill, np.float32)
     src = np.asarray(im).astype(np.float32).copy()
     h, w = src.shape[:2]
-    fill = np.array([*FILLS.get(name, (22, 33, 41)), 250 if name == "modal-frame" else 242], np.float32)
     out = src.copy()
 
-    def tiled(seg, length, axis):
-        n = seg.shape[axis]
-        idx = np.arange(length) % (2 * n)
-        idx = np.where(idx < n, idx, 2 * n - 1 - idx)
-        return np.take(seg, idx, axis=axis)
-
-    # Normalize dark interior paint before copying edges, retaining ornaments.
-    rgb = src[..., :3]
-    yy, xx = np.mgrid[:h, :w]
-    dist = np.sqrt(((rgb - fill[:3]) ** 2).sum(axis=2))
-    inside = (xx >= l // 2) & (xx < w-r//2) & (yy >= t//2) & (yy < h-b//2)
-    slate = (dist < 42) & (src[..., 3] > 150) & inside
-    if name not in ("alert-banner", "card-s-tier"):
-        slate &= slate_mask(rgb) | (dist < 12)
-    if name == "search-bar":
-        slate &= xx >= l
-    weight = np.clip((42-dist)/18, 0, 1) * slate
-
-    # Preserve the chart's technical crosshairs.
-    if name == "chart-frame":
-        lum = rgb.mean(axis=2)
-        base = np.asarray(Image.fromarray(np.clip(lum,0,255).astype(np.uint8)).filter(ImageFilter.MedianFilter(9))).astype(np.float32)
-        cross = (lum-base > 7) & ((xx < l) | (xx >= w-r)) & ((yy < t) | (yy >= h-b))
-        weight[cross] = 0
-
-    src[..., :3] = rgb*(1-weight[...,None]) + fill[:3]*weight[...,None]
-    src[..., 3] = src[...,3]*(1-weight) + fill[3]*weight
-    out = src.copy()
-
-    top = src[:t, donors[0][0]:donors[0][1]].copy()
-    if name == "hero-frame":
-        # Build a continuous upper rail from the hero's lower wooden rail.
-        # Undistorted vine ornaments are overlaid separately by CSS.
-        rail = src[h-b:, 180:320][::-1].copy()
+    if "top" in donors:
+        top = np.median(src[:t, donors["top"][0]:donors["top"][1]], axis=1)
+    else:
+        # Modal top: reuse the mossy lower rail, flipped, aligned to the outer edge.
+        rail = np.median(src[h-b:, donors["bottom"][0]:donors["bottom"][1]], axis=1)[::-1]
         def first_opaque(col):
             ys = np.where(col[..., 3] > 180)[0]
             return int(ys[0]) if len(ys) else 0
-        rail_start = int(np.median([first_opaque(rail[:, x]) for x in range(rail.shape[1])]))
-        target_start = first_opaque(src[:t, 12]) + 5
-        shift = target_start - rail_start
-        top = np.zeros((t, rail.shape[1], 4), np.float32)
+        shift = first_opaque(src[:t, 12]) - first_opaque(rail)
+        top = np.zeros_like(rail)
+        top[:] = fill
+        top[:, 3] = 0
         for y in range(t):
-            sy = y-shift
-            if 0 <= sy < rail.shape[0]:
+            sy = y - shift
+            if 0 <= sy < len(rail):
                 top[y] = rail[sy]
-            elif sy >= rail.shape[0]:
+            elif sy >= len(rail):
                 top[y] = fill
+    bot = np.median(src[h-b:, donors["bottom"][0]:donors["bottom"][1]], axis=1)
+    left = np.median(src[donors["left"][0]:donors["left"][1], :l], axis=0)
+    right = np.median(src[donors["right"][0]:donors["right"][1], w-r:], axis=0)
 
-    if name == "modal-frame":
-        # Use the mossy lower vine, flipped, so the upper edge has no
-        # repeated or cut-off crystals.
-        rail = src[h-b:, 180:320][::-1].copy()
-        def first_opaque(col):
-            ys = np.where(col[..., 3] > 180)[0]
-            return int(ys[0]) if len(ys) else 0
-        rail_start = int(np.median([first_opaque(rail[:, x]) for x in range(rail.shape[1])]))
-        target_start = first_opaque(src[:t, 12])
-        shift = target_start - rail_start
-        top = np.zeros((t, rail.shape[1], 4), np.float32)
-        for y in range(t):
-            sy = y-shift
-            if 0 <= sy < rail.shape[0]:
-                top[y] = rail[sy]
-            elif sy >= rail.shape[0]:
-                top[y] = fill
-    right = src[donors[1][0]:donors[1][1], w-r:]
-    bottom = src[h-b:, donors[2][0]:donors[2][1]]
-    left = src[donors[3][0]:donors[3][1], :l]
+    out[:t, l:w-r] = top[:, None, :]
+    out[h-b:, l:w-r] = bot[:, None, :]
+    out[t:h-b, :l] = left[None, :, :]
+    out[t:h-b, w-r:] = right[None, :, :]
 
-    if name not in ("search-bar", "header-bar"):
-        out[:t, l:w-r] = tiled(top, w-r-l, 1)
-        out[h-b:, l:w-r] = tiled(bottom, w-r-l, 1)
-        out[t:h-b, :l] = tiled(left, h-b-t, 0)
-        out[t:h-b, w-r:] = tiled(right, h-b-t, 0)
+    blend = 6
+    for k in range(blend):
+        a = (k + 1) / (blend + 1)
+        for band in (slice(0, t), slice(h-b, h)):
+            out[band, l+k] = out[band, l+k] * a + src[band, l+k] * (1 - a)
+            out[band, w-r-1-k] = out[band, w-r-1-k] * a + src[band, w-r-1-k] * (1 - a)
+        for band in (slice(0, l), slice(w-r, w)):
+            out[t+k, band] = out[t+k, band] * a + src[t+k, band] * (1 - a)
+            out[h-b-1-k, band] = out[h-b-1-k, band] * a + src[h-b-1-k, band] * (1 - a)
     out[t:h-b, l:w-r] = fill
+    return Image.fromarray(np.clip(out, 0, 255).astype(np.uint8), "RGBA")
 
-    # Fade the inner ends of each edge into the centre fill to avoid seams.
-    if name not in ("search-bar", "chart-frame"):
-        dist_in = np.minimum.reduce([
-            np.abs(yy - t), np.abs(yy - (h-b-1)),
-            np.abs(xx - l), np.abs(xx - (w-r-1))
-        ]).astype(np.float32)
-        horizontal = ((xx >= l) & (xx < w-r)) & (((yy >= t-12) & (yy < t)) | ((yy >= h-b) & (yy < h-b+12)))
-        vertical = ((yy >= t) & (yy < h-b)) & (((xx >= l-12) & (xx < l)) | ((xx >= w-r) & (xx < w-r+12)))
-        d = np.sqrt(((out[..., :3] - fill[:3]) ** 2).sum(axis=2))
-        paintable = (horizontal | vertical) & (out[..., 3] > 150) & (d < 65)
-        f = np.clip(1 - dist_in / 12.0, 0, 1) * paintable
-        out = out * (1-f[..., None]) + fill * f[..., None]
-    return Image.fromarray(np.clip(out,0,255).astype(np.uint8), "RGBA")
+
+def _fade_edges(a: np.ndarray, fx: float, fy_top: float, fy_bottom: float) -> np.ndarray:
+    h, w = a.shape[:2]
+    x = np.arange(w, dtype=np.float32)
+    y = np.arange(h, dtype=np.float32)
+    mx = np.clip(np.minimum(x, w - 1 - x) / fx, 0, 1) if fx else np.ones(w, np.float32)
+    mt = np.clip(y / fy_top, 0, 1) if fy_top else np.ones(h, np.float32)
+    mb = np.clip((h - 1 - y) / fy_bottom, 0, 1) if fy_bottom else np.ones(h, np.float32)
+    a[..., 3] *= mx[None, :] * mt[:, None] * mb[:, None]
+    return a
+
+
+def save_stier_crests(im: Image.Image):
+    """Native-aspect centre crests of the gold S-tier card, overlaid by CSS."""
+    boxes = {
+        "stier-crest-top": ((62, 0, 182, 56), (10, 0, 8)),
+        "stier-crest-bottom": ((62, 258, 182, 314), (10, 8, 0)),
+        "stier-crest-left": ((0, 118, 46, 198), (0, 10, 10)),
+        "stier-crest-right": ((197, 118, 243, 198), (0, 10, 10)),
+    }
+    for out_name, (box, (fx, ft, fb)) in boxes.items():
+        a = np.asarray(im.crop(box)).astype(np.float32).copy()
+        if "left" in out_name:
+            # fade only the inner (right) edge
+            w = a.shape[1]
+            x = np.arange(w, dtype=np.float32)
+            a[..., 3] *= np.clip((w - 1 - x) / 8.0, 0, 1)[None, :]
+            y = np.arange(a.shape[0], dtype=np.float32)
+            a[..., 3] *= (np.clip(y / 10.0, 0, 1) * np.clip((a.shape[0] - 1 - y) / 10.0, 0, 1))[:, None]
+        elif "right" in out_name:
+            x = np.arange(a.shape[1], dtype=np.float32)
+            a[..., 3] *= np.clip(x / 8.0, 0, 1)[None, :]
+            y = np.arange(a.shape[0], dtype=np.float32)
+            a[..., 3] *= (np.clip(y / 10.0, 0, 1) * np.clip((a.shape[0] - 1 - y) / 10.0, 0, 1))[:, None]
+        else:
+            a = _fade_edges(a, fx, ft, fb)
+        Image.fromarray(np.clip(a, 0, 255).astype(np.uint8), "RGBA").save(
+            OUT / (out_name + ".webp"), "WEBP", quality=92, method=6, alpha_quality=100, lossless=False)
+
+
+def save_tab_plaque(im: Image.Image, name: str):
+    from PIL import ImageDraw
+    specs = {
+        "tab-active": ((96, 0, 366, 86), [(104, 42), (110, 32), (122, 20), (146, 6), (314, 6), (330, 18), (338, 34), (340, 76), (102, 76)]),
+        "tab-inactive": ((108, 0, 346, 60), [(116, 32), (124, 14), (140, 4), (314, 4), (330, 14), (338, 32), (342, 50), (112, 50)]),
+    }
+    if name not in specs:
+        return
+    box, poly = specs[name]
+    c = im.crop(box)
+    m = Image.new("L", c.size, 0)
+    ImageDraw.Draw(m).polygon([(x - box[0], y - box[1]) for x, y in poly], fill=255)
+    a = np.asarray(c).astype(np.float32).copy()
+    a[..., 3] *= np.asarray(m, np.float32) / 255.0
+    Image.fromarray(np.clip(a, 0, 255).astype(np.uint8), "RGBA").save(
+        OUT / (name.replace("tab-", "tab-crest-") + ".webp"), "WEBP", quality=92, method=6, alpha_quality=100)
 
 
 def save_centre_ornament(im: Image.Image, name: str):
@@ -465,13 +479,16 @@ def main():
             mask = (ellipse <= 1) | top | bottom
             rgba[~mask, 3] = 0
         im = trim(Image.fromarray(np.clip(rgba, 0, 255).astype(np.uint8), "RGBA"))
-        if max(im.size) > max_side:
+        if name not in RAILS and max(im.size) > max_side:
             scale = max_side / max(im.size)
             im = im.resize((round(im.width * scale), round(im.height * scale)), Image.Resampling.LANCZOS)
         save_centre_ornament(im, name)
+        if name == "card-s-tier":
+            save_stier_crests(im)
+        save_tab_plaque(im, name)
         im = prepare_nine_slice(im, name)
         dest = OUT / f"{name}.webp"
-        im.save(dest, "WEBP", quality=78, method=6, alpha_quality=90)
+        im.save(dest, "WEBP", quality=92, method=6, alpha_quality=100)
         size = dest.stat().st_size
         total += size
         print(f"{dest.name}: {im.width}x{im.height}, {size} bytes")

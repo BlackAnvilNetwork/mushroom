@@ -46,10 +46,10 @@
   box-sizing:border-box;
   border-style:solid;
   border-color:transparent;
-  border-width:12px 36px 10px 36px;
+  border-width: 19px 36px 19px 36px;
   border-image-source:url("../img/ui/header-bar.webp");
-  border-image-slice:48 150 42 150 fill;
-  border-image-width:12px 36px 10px 36px;
+  border-image-slice: 80 150 80 150 fill;
+  border-image-width: 19px 36px 19px 36px;
   border-image-repeat:stretch;
   border-radius:0;
   background:transparent;
@@ -75,15 +75,24 @@
 
 :root:not([data-theme="light"]) .hub-nav a {
   padding:17px 14px 7px;
-  border:0;
+  border-style:solid;
+  border-color:transparent;
+  border-width:18px 22px 6px 22px;
+  border-image-source:url("../img/ui/tab-inactive.webp");
+  border-image-slice:62 74 22 74 fill;
+  border-image-width:18px 22px 6px 22px;
+  border-image-repeat:stretch;
   border-radius:0;
   color:#e4edf0;
-  background:url("../img/ui/tab-inactive.webp") center/100% 100% no-repeat;
+  background:transparent;
 }
 
 :root:not([data-theme="light"]) .hub-nav a[aria-current="page"] {
   color:#ffe7ad;
-  background:url("../img/ui/tab-active.webp") center/100% 100% no-repeat;
+  border-width:23px 21px 8px 21px;
+  border-image-source:url("../img/ui/tab-active.webp");
+  border-image-slice:92 84 30 84 fill;
+  border-image-width:23px 21px 8px 21px;
   font-weight:600;
 }
 
@@ -91,10 +100,10 @@
   box-sizing:border-box;
   border-style:solid;
   border-color:transparent;
-  border-width:23px 31px 21px 31px;
+  border-width: 24px 24px 24px 24px;
   border-image-source:url("../img/ui/hero-frame.webp");
-  border-image-slice:76 104 70 104 fill;
-  border-image-width:23px 31px 21px 31px;
+  border-image-slice: 80 80 80 80 fill;
+  border-image-width: 24px 24px 24px 24px;
   border-image-repeat:stretch;
   border-radius:0;
   background:transparent;
@@ -120,10 +129,10 @@
   box-sizing:border-box;
   border-style:solid;
   border-color:transparent;
-  border-width:12px 12px 12px 12px;
+  border-width: 16px 16px 16px 16px;
   border-image-source:url("../img/ui/card-frame.webp");
-  border-image-slice:36 34 36 34 fill;
-  border-image-width:12px 12px 12px 12px;
+  border-image-slice: 46 46 46 46 fill;
+  border-image-width: 16px 16px 16px 16px;
   border-image-repeat:stretch;
   border-radius:0;
   background:transparent;
@@ -136,10 +145,10 @@
   box-sizing:border-box;
   border-style:solid;
   border-color:transparent;
-  border-width:11px 18px 10px 18px;
+  border-width: 12px 12px 12px 12px;
   border-image-source:url("../img/ui/chart-frame.webp");
-  border-image-slice:62 100 58 100 fill;
-  border-image-width:11px 18px 10px 18px;
+  border-image-slice: 64 64 64 64 fill;
+  border-image-width: 12px 12px 12px 12px;
   border-image-repeat:stretch;
   border-radius:0;
   background:transparent;
@@ -152,10 +161,10 @@
   box-sizing:border-box;
   border-style:solid;
   border-color:transparent;
-  border-width:12px 12px 12px 12px;
+  border-width: 16px 16px 16px 16px;
   border-image-source:url("../img/ui/card-frame.webp");
-  border-image-slice:36 34 36 34 fill;
-  border-image-width:12px 12px 12px 12px;
+  border-image-slice: 46 46 46 46 fill;
+  border-image-width: 16px 16px 16px 16px;
   border-image-repeat:stretch;
   border-radius:0;
   background:transparent;
@@ -168,10 +177,10 @@
   box-sizing:border-box;
   border-style:solid;
   border-color:transparent;
-  border-width:15px 21px 15px 21px;
+  border-width: 23px 23px 23px 23px;
   border-image-source:url("../img/ui/alert-banner.webp");
-  border-image-slice:38 52 38 52 fill;
-  border-image-width:15px 21px 15px 21px;
+  border-image-slice: 56 56 56 56 fill;
+  border-image-width: 23px 23px 23px 23px;
   border-image-repeat:stretch;
   border-radius:0;
   background:transparent;
@@ -245,10 +254,10 @@
   box-sizing:border-box;
   border-style:solid;
   border-color:transparent;
-  border-width:6px 18px 5px 18px;
+  border-width: 10px 18px 10px 18px;
   border-image-source:url("../img/ui/header-bar.webp");
-  border-image-slice:48 150 42 150 fill;
-  border-image-width:6px 18px 5px 18px;
+  border-image-slice: 80 150 80 150 fill;
+  border-image-width: 10px 18px 10px 18px;
   border-image-repeat:stretch;
   border-radius:0;
   background:transparent;
@@ -263,10 +272,10 @@
   box-sizing:border-box;
   border-style:solid;
   border-color:transparent;
-  border-width:13px 18px 12px 18px;
+  border-width: 14px 14px 14px 14px;
   border-image-source:url("../img/ui/hero-frame.webp");
-  border-image-slice:76 104 70 104 fill;
-  border-image-width:13px 18px 12px 18px;
+  border-image-slice: 80 80 80 80 fill;
+  border-image-width: 14px 14px 14px 14px;
   border-image-repeat:stretch;
   border-radius:0;
   background:transparent;
@@ -280,10 +289,10 @@
   box-sizing:border-box;
   border-style:solid;
   border-color:transparent;
-  border-width:10px 13px 10px 13px;
+  border-width: 14px 14px 14px 14px;
   border-image-source:url("../img/ui/alert-banner.webp");
-  border-image-slice:38 52 38 52 fill;
-  border-image-width:10px 13px 10px 13px;
+  border-image-slice: 56 56 56 56 fill;
+  border-image-width: 14px 14px 14px 14px;
   border-image-repeat:stretch;
   border-radius:0;
   background:transparent;
@@ -319,17 +328,6 @@
 }
 }
 
-:root:not([data-theme="light"]) .hero::after {
-  content: "";
-  position: absolute;
-  top: -23px;
-  left: 12px;
-  right: 12px;
-  height: 30px;
-  background: url("../img/ui/hero-vines.webp") center top / 180px 30px repeat-x;
-  pointer-events: none;
-  z-index: 2;
-}
 :root:not([data-theme="light"]) body:has(.hub-nav a[aria-current="page"][href$="dark-movers/"]) .hero::after {
   display: none;
 }
@@ -345,4 +343,25 @@
   :root:not([data-theme="light"]) .hero {
     padding-top: 18px;
   }
+}
+
+:root:not([data-theme="light"]) .hub-nav a {
+  position: relative;
+}
+:root:not([data-theme="light"]) .hub-nav a::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: -18px;
+  width: 70px;
+  height: 18px;
+  transform: translateX(-50%);
+  background: url("../img/ui/tab-crest-inactive.webp") center / contain no-repeat;
+  pointer-events: none;
+}
+:root:not([data-theme="light"]) .hub-nav a[aria-current="page"]::before {
+  top: -23px;
+  width: 68px;
+  height: 22px;
+  background-image: url("../img/ui/tab-crest-active.webp");
 }
