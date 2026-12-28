@@ -59,21 +59,22 @@ function easeOutBack(t) {
 }
 
 const CHOREO_ONE_SHOT_DEFAULTS = {
-  feint: 0.34,
-  slash_sweep: 0.44,
-  slash_upper: 0.42,
-  heavy_cleave: 0.62,
-  flurry: 0.58,
-  thrust_lunge: 0.40,
-  spin_kick: 0.48,
-  quick_shot: 0.34,
-  parry: 0.36,
-  clash_lock: 0.55,
-  dodge_duck: 0.36,
-  dodge_backflip: 0.48,
-  guard_break: 0.55,
-  hit_heavy: 0.48,
-  finisher_strike: 0.65,
+  stance_step: 0.60,
+  feint: 0.50,
+  slash_sweep: 0.54,
+  slash_upper: 0.52,
+  heavy_cleave: 0.78,
+  flurry: 0.68,
+  thrust_lunge: 0.50,
+  spin_kick: 0.58,
+  quick_shot: 0.44,
+  parry: 0.48,
+  clash_lock: 0.72,
+  dodge_duck: 0.48,
+  dodge_backflip: 0.60,
+  guard_break: 0.68,
+  hit_heavy: 0.58,
+  finisher_strike: 0.80,
 };
 
 const EXT_ONLY_STATES = new Set([
@@ -536,6 +537,25 @@ export function createRibbonAnimator(THREE, rig, equipment, materialLibrary) {
       P.rightKnee = [0.04 + hop * 0.6 * env, 0, 0];
       P.leftAnkle = [-0.02 + hop * 0.3 * env, 0, -0.09];
       P.rightAnkle = [-0.02 + hop * 0.3 * env, 0, 0.09];
+    } else if (state === "stance_step") {
+      // Measured martial-arts footsies: squared guard, subtle weight shift & probe step
+      const p = clamp01(oneShotT / oneShotDur);
+      const shift = Math.sin(p * Math.PI);
+      const breath = Math.sin(p * Math.PI * 2);
+      pel[1] = BASE_PELVIS_Y - 0.036 - shift * 0.018;
+      pel[2] = shift * 0.035;
+      P.pelvis = [0.09 + shift * 0.04, -0.32 + breath * 0.08, 0];
+      P.torso = [0.12 + shift * 0.05, -0.26 + breath * 0.08, 0];
+      P.neck = [-0.06, 0.24, 0];
+      P.head = [-0.03, 0.28, CAP_JAUNTY_TILT_Z];
+      P.rightShoulder = [-0.88 - shift * 0.14, -0.18, -0.24];
+      P.rightElbow = [-0.82 - shift * 0.10, 0, 0];
+      P.rightWrist = [kind === "sword" ? 1.05 : 0.30, 0.08, 0.18];
+      P.leftShoulder = [-0.58 - shift * 0.12, 0.24, 0.36];
+      P.leftElbow = [-1.05, 0, 0];
+      P.leftWrist = [0.14, 0, 0];
+      P.leftHip = [-0.28 - shift * 0.10, 0.20, 0.14]; P.leftKnee = [0.54 + shift * 0.16, 0, 0]; P.leftAnkle = [-0.24, 0, -0.12];
+      P.rightHip = [0.22 + shift * 0.08, -0.20, -0.14]; P.rightKnee = [0.40 + shift * 0.12, 0, 0]; P.rightAnkle = [-0.24, 0, 0.12];
     } else if (state === "feint") {
       // Brief coiled tension / fake-out bob before an explosive burst
       const p = clamp01(oneShotT / oneShotDur);
@@ -942,7 +962,7 @@ export function createRibbonAnimator(THREE, rig, equipment, materialLibrary) {
     if (state === "pickup") return;
     for (const n of TRACKED_JOINTS) { poseTarget[n][0] = 0; poseTarget[n][1] = 0; poseTarget[n][2] = 0; }
     computeExtendedPose(state, extPhase, poseProxy, pelvisTarget);
-    const effectiveBlend = oneShot ? Math.max(blendRate, 24) : blendRate;
+    const effectiveBlend = oneShot ? Math.max(blendRate, 18) : blendRate;
     const a = 1 - Math.exp(-effectiveBlend * dt);
     for (const n of TRACKED_JOINTS) {
       const c = poseCurrent[n];

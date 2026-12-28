@@ -47,7 +47,7 @@ test("ribbon animator supports all 5 fight-style stances and all 15 choreographe
   }
 
   const choreoStates = [
-    "feint", "slash_sweep", "slash_upper", "heavy_cleave", "flurry",
+    "stance_step", "feint", "slash_sweep", "slash_upper", "heavy_cleave", "flurry",
     "thrust_lunge", "spin_kick", "quick_shot", "parry", "clash_lock",
     "dodge_duck", "dodge_backflip", "guard_break", "hit_heavy", "finisher_strike",
   ];
@@ -90,7 +90,7 @@ test("ChoreographyDirector coordinates multi-beat exchanges, hitstop, VFX, damag
   assert.ok(fB.choreoAnim?.name, "Defender received choreoAnim");
 
   // Run full exchange to completion
-  for (let i = 0; i < 180; i += 1) {
+  for (let i = 0; i < 280; i += 1) {
     if (fA.localHitstop > 0) fA.localHitstop = Math.max(0, fA.localHitstop - 0.016);
     if (fB.localHitstop > 0) fB.localHitstop = Math.max(0, fB.localHitstop - 0.016);
     director.step(0.016, fighters, null);
@@ -104,7 +104,7 @@ test("ChoreographyDirector coordinates multi-beat exchanges, hitstop, VFX, damag
     force: true,
     onFinishKo: () => { koFired = true; },
   });
-  for (let i = 0; i < 120; i += 1) {
+  for (let i = 0; i < 180; i += 1) {
     if (fA.localHitstop > 0) fA.localHitstop = Math.max(0, fA.localHitstop - 0.016);
     if (fB.localHitstop > 0) fB.localHitstop = Math.max(0, fB.localHitstop - 0.016);
     director.step(0.016, fighters, null);

@@ -1567,6 +1567,7 @@ export function renderAttentionArenaSection({
   let rafId = 0;
   let lastTs = 0;
   let clock = 0;
+  let nextAmbientAbilityAt = 1.6;
   let hudDirtyAt = 0;
   let isStageVisible = true;
 
@@ -1639,7 +1640,7 @@ export function renderAttentionArenaSection({
       koState: null, // null | "launched" | "slain" | "gone"
       koTimer: 0,
       respawnHalo: fromRespawn ? 1.6 : 0,
-      attackCd: 0.45 + (rankIdx * 0.16),
+      attackCd: 1.8 + (rankIdx * 0.52),
       attackAnim: 0,
       vfxSequence: 0,
       magicVfxSequence: 0,
@@ -2362,8 +2363,11 @@ export function renderAttentionArenaSection({
     attacker.activeAbilityUntil = nowSec + 2.6;
     attacker.activeAbilityElement = ability.element;
     attacker.ribbonAttackKind = ability.animationKind;
-    attacker.attackAnim = ability.isUltimate ? 0.42 : 0.28;
-    attacker.attackCd = Math.max(0.9, Math.min(2.1, ability.cooldownSec * 0.55));
+    attacker.attackAnim = ability.isUltimate ? 0.48 : 0.34;
+    attacker.attackCd = Math.max(3.2, Math.min(5.4, ability.cooldownSec * 1.15));
+    if (!opts.isFinishingKo && !opts.free) {
+      nextAmbientAbilityAt = clock + (ability.isUltimate ? 3.4 : 2.4);
+    }
     if (target) attacker.facing = target.x >= attacker.x ? 1 : -1;
 
     // 1. Heal Sustain (Forest Ranger: heal_spores)
@@ -3441,8 +3445,8 @@ export function renderAttentionArenaSection({
               nearest = other;
             }
           }
-          if (ody < 42 && Math.abs(odx) < 58 && Math.abs(odx) > 0.1) {
-            sepVx += Math.sign(odx) * (58 - Math.abs(odx)) * 2.6;
+          if (ody < 40 && Math.abs(odx) < 48 && Math.abs(odx) > 0.1) {
+            sepVx += Math.sign(odx) * (48 - Math.abs(odx)) * 1.35;
           }
         }
 
@@ -3477,35 +3481,40 @@ export function renderAttentionArenaSection({
               f.vx -= 950 * dt;
             } else {
               const kitAI = f.classKit?.tacticalAI;
-              const idealMin = kitAI?.kiteRange || 0;
+              const styleRange = f.fightStyle?.preferredRange || 80;
+              const idealMin = kitAI?.kiteRange ? Math.min(kitAI.kiteRange, 115) : Math.max(66, styleRange - 12);
+              const idealMax = idealMin + 56;
               const absDx = Math.abs(dx);
               let moveDir = 0;
-              if (idealMin > 0 && absDx < idealMin && Math.abs(dy) < 64) {
-                // Ranged Ranger / Sage kites away from close melee pressure!
-                moveDir = -Math.sign(dx || 1) * 0.88;
-              } else if (Math.abs(gdx) > (idealMin > 0 ? Math.max(58, idealMin + 35) : 58)) {
-                moveDir = Math.sign(gdx) * 0.85;
+              if (Math.abs(dy) < 42 && absDx >= idealMin && absDx <= idealMax) {
+                // Realistic footsies band: hold stance and subtly shift weight/reach instead of jittering!
+                moveDir = Math.sin(clock * 1.25 + f.rank * 1.7) * 0.14;
+              } else if (idealMin > 0 && absDx < idealMin && Math.abs(dy) < 56) {
+                moveDir = -Math.sign(dx || 1) * 0.52;
+              } else if (Math.abs(gdx) > idealMax) {
+                moveDir = Math.sign(gdx) * 0.62;
               }
               const desiredVx = (moveDir * f.stats.spd + sepVx) * statusSpeedMult;
-              f.vx += (clamp(desiredVx, -260, 260) - f.vx) * Math.min(1, dt * 6.5);
+              f.vx += (clamp(desiredVx, -190, 190) - f.vx) * Math.min(1, dt * 5.2);
             }
 
-            if (gdy < -55 && f.onGround && Math.random() < 0.065) {
-              f.vy = -560 - Math.random() * 45;
+            if (gdy < -65 && f.onGround && Math.random() < 0.012) {
+              f.vy = -560 - Math.random() * 40;
               f.onGround = false;
               f.jumpsLeft = 1;
-              spawnParticles(f.x, f.y - 4, "#e2e8f0", 4, 80);
-            } else if (gdy > 75 && f.onGround && f.y < 410 && Math.random() < 0.025) {
+              spawnParticles(f.x, f.y - 4, "#e2e8f0", 3, 70);
+            } else if (gdy > 85 && f.onGround && f.y < 390 && Math.random() < 0.007) {
               f.dropThroughTimer = 0.28;
               f.onGround = false;
               f.y += 4;
             }
 
-            if (f.attackCd <= 0 && !target.koState) {
+            // Pace ambient class abilities so they punctuate the fight cleanly instead of spamming VFX
+            if (f.attackCd <= 0 && !target.koState && clock >= nextAmbientAbilityAt && !choreographyDirector.isInExchange(target.id)) {
               const kitRange = f.classKit?.tacticalAI?.engageRange || 110;
               const dist = Math.sqrt(distSq);
               const needsHeal = f.archetypeId === "rangerHero" && (f.hp / Math.max(1, f.maxHp)) <= 0.56;
-              if (needsHeal || (dist <= kitRange && Math.abs(dy) < 115)) {
+              if (needsHeal || (dist <= kitRange && Math.abs(dy) < 110)) {
                 executeClassAbility(f, target);
               }
             }
@@ -4512,6 +4521,7 @@ export function renderAttentionArenaSection({
     activeClash = null;
     lastShownDuel = null;
     choreographyDirector.clear();
+    nextAmbientAbilityAt = clock + 1.6;
     session = getOrCreateSession(deskFilter, true);
     ribbonStage.clearVfx();
     fighters.clear();
