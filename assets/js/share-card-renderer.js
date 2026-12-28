@@ -76,42 +76,72 @@ function roundRectPath(ctx, x, y, w, h, r) {
   ctx.closePath();
 }
 
-function wrapLines(ctx, text, maxWidth, maxLines) {
-  const words = String(text || "").trim().split(/\s+/).filter(Boolean);
-  if (!words.length) return [];
-  const lines = [];
-  let line = words[0];
+function ellipsizeToWidth(ctx, text, maxWidth) {
+  const ell = "…";
+  let s = String(text || "").trimEnd();
+  if (ctx.measureText(s + ell).width <= maxWidth) return s + ell;
+  const chars = Array.from(s);
+  while (chars.length && ctx.measureText(chars.join("").trimEnd() + ell).width > maxWidth) chars.pop();
+  const kept = chars.join("").trimEnd();
+  if (kept) return kept + ell;
+  // Degenerate slot: even the ellipsis alone is too wide, so keep only what fits.
+  let bare = Array.from(s);
+  while (bare.length && ctx.measureText(bare.join("")).width > maxWidth) bare.pop();
+  return bare.join("");
+}
 
-  for (let i = 1; i < words.length; i++) {
-    const test = line + " " + words[i];
-    if (ctx.measureText(test).width <= maxWidth) {
-      line = test;
+// Split a single token that is wider than maxWidth into character chunks that each fit.
+function breakLongWord(ctx, word, maxWidth) {
+  const chunks = [];
+  let cur = "";
+  for (const ch of Array.from(word)) {
+    if (cur && ctx.measureText(cur + ch).width > maxWidth) {
+      chunks.push(cur);
+      cur = ch;
     } else {
-      lines.push(line);
-      line = words[i];
-      if (lines.length === maxLines - 1) {
-        const rest = [line, ...words.slice(i + 1)].join(" ");
-        let finalLine = rest;
-        while (finalLine.length > 4 && ctx.measureText(finalLine + "…").width > maxWidth) {
-          finalLine = finalLine.slice(0, -1).trimEnd();
-        }
-        lines.push(finalLine === rest ? finalLine : finalLine + "…");
-        return lines;
-      }
+      cur += ch;
     }
   }
+  if (cur) chunks.push(cur);
+  return chunks;
+}
+
+function wrapLines(ctx, text, maxWidth, maxLines) {
+  const words = String(text || "").trim().split(/\s+/).filter(Boolean);
+  if (!words.length || !(maxLines > 0)) return [];
+  // Pre-break unbroken tokens (URLs, long compound words) so no line can exceed maxWidth.
+  const pieces = [];
+  for (const word of words) {
+    if (ctx.measureText(word).width <= maxWidth) pieces.push({ text: word, join: " " });
+    else breakLongWord(ctx, word, maxWidth).forEach((chunk, i) => pieces.push({ text: chunk, join: i === 0 ? " " : "" }));
+  }
+
+  const lines = [];
+  let line = "";
+  for (let i = 0; i < pieces.length; i++) {
+    const piece = pieces[i];
+    const test = line ? line + piece.join + piece.text : piece.text;
+    if (!line || ctx.measureText(test).width <= maxWidth) {
+      line = test;
+      continue;
+    }
+    if (lines.length === maxLines - 1) {
+      // This is the last allowed line: fold the rest in and ellipsize to fit.
+      const rest = line + pieces.slice(i).map((p) => p.join + p.text).join("");
+      lines.push(ellipsizeToWidth(ctx, rest, maxWidth));
+      return lines;
+    }
+    lines.push(line);
+    line = piece.text;
+  }
   lines.push(line);
-  return lines.slice(0, maxLines);
+  return lines;
 }
 
 function fitSingleLine(ctx, text, maxWidth) {
   const raw = String(text || "").trim();
   if (!raw || ctx.measureText(raw).width <= maxWidth) return raw;
-  let s = raw;
-  while (s.length > 3 && ctx.measureText(s + "…").width > maxWidth) {
-    s = s.slice(0, -1).trimEnd();
-  }
-  return s + "…";
+  return ellipsizeToWidth(ctx, raw, maxWidth);
 }
 
 function fmtUsdCompact(n) {

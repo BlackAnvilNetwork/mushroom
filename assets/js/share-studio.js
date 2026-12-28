@@ -40,6 +40,9 @@ let activeModal = null;
 let activeSpotlight = null;
 let activeDeepLinkState = null;
 let lastFocusBeforeModal = null;
+// Monotonic token so a slower, earlier openShareStudio() call (still awaiting the share index)
+// can never append a second modal on top of a newer one.
+let shareStudioOpenSeq = 0;
 let originalDocTitle = null;
 
 function clearDeepLinkTimeout() {
@@ -124,18 +127,43 @@ function getEffectiveOrigin() {
 
 async function copyText(str) {
   if (navigator.clipboard?.writeText) {
-    await navigator.clipboard.writeText(str);
-    return true;
+    try {
+      await navigator.clipboard.writeText(str);
+      return true;
+    } catch {
+      /* permission denied / insecure context: fall through to the legacy path */
+    }
   }
   const ta = document.createElement("textarea");
   ta.value = str;
   ta.style.position = "fixed";
   ta.style.opacity = "0";
+  ta.setAttribute("readonly", "");
   document.body.appendChild(ta);
-  ta.select();
-  document.execCommand("copy");
-  ta.remove();
-  return true;
+  const previouslyFocused = document.activeElement;
+  let ok = false;
+  try {
+    ta.select();
+    ta.setSelectionRange(0, ta.value.length);
+    ok = Boolean(document.execCommand("copy"));
+  } catch {
+    ok = false;
+  } finally {
+    ta.remove();
+    if (previouslyFocused && typeof previouslyFocused.focus === "function") {
+      try {
+        previouslyFocused.focus({ preventScroll: true });
+      } catch {
+        /* ignore */
+      }
+    }
+  }
+  return ok;
+}
+
+function isShareDismissed(err) {
+  // navigator.share rejects with AbortError when the user closes the share sheet.
+  return Boolean(err && err.name === "AbortError");
 }
 
 function normalizeSignalInput(raw) {
@@ -205,8 +233,9 @@ export async function openShareStudio(rawSignal, overrideCtx = {}) {
   const signal = normalizeSignalInput(rawSignal);
   if (!signal) return;
 
+  const openSeq = ++shareStudioOpenSeq;
   if (isShareStudioOpen()) closeShareStudio();
-  lastFocusBeforeModal = document.activeElement;
+  const focusBeforeOpen = document.activeElement;
 
   const ctx = getCtx(overrideCtx);
   const marketMatch =
@@ -221,6 +250,11 @@ export async function openShareStudio(rawSignal, overrideCtx = {}) {
 
   // Resolve shareIndex (fast if already cached, else quick await)
   const shareIndex = shareIndexCache || (await loadShareIndex());
+  // A newer open request started while we were awaiting: drop this stale one.
+  if (openSeq !== shareStudioOpenSeq) return;
+  if (isShareStudioOpen()) closeShareStudio();
+  lastFocusBeforeModal =
+    focusBeforeOpen && !focusBeforeOpen.closest?.(".msh-share-backdrop") ? focusBeforeOpen : lastFocusBeforeModal;
   const urlInfo = resolveShareUrl(signal, { shareIndex, baseOrigin: getEffectiveOrigin() });
   const desk = resolveDeskInfo(signal);
   const rel = computeRelevancy(signal, rankObj);
@@ -463,8 +497,10 @@ export async function openShareStudio(rawSignal, overrideCtx = {}) {
                   showToast("Shared brief + editorial card!");
                   return;
                 }
-              } catch {
-                /* fallback to link+text share */
+              } catch (err) {
+                // Closing the share sheet rejects with AbortError: don't pop a second sheet.
+                if (isShareDismissed(err)) return;
+                /* otherwise fall back to link+text share */
               }
               try {
                 await navigator.share(shareData);
@@ -495,8 +531,13 @@ export async function openShareStudio(rawSignal, overrideCtx = {}) {
       class: "msh-btn msh-btn-gold",
       onClick: async () => {
         rememberSharedSignal(signal);
-        await copyText(urlInfo.url);
-        showToast("Copied canonical Mushroom link");
+        const ok = await copyText(urlInfo.url);
+        if (ok) showToast("Copied canonical Mushroom link");
+        else {
+          urlInput.focus();
+          urlInput.select();
+          showToast("Clipboard blocked — link selected, press Ctrl/Cmd+C to copy.", "error");
+        }
       },
     },
     "Copy Link",
@@ -508,8 +549,13 @@ export async function openShareStudio(rawSignal, overrideCtx = {}) {
       type: "button",
       class: "msh-btn",
       onClick: async () => {
-        await copyText(composer.value);
-        showToast(includeLink ? "Copied post text + link" : "Copied post text");
+        const ok = await copyText(composer.value);
+        if (ok) showToast(includeLink ? "Copied post text + link" : "Copied post text");
+        else {
+          composer.focus();
+          composer.select();
+          showToast("Clipboard blocked — post text selected, press Ctrl/Cmd+C to copy.", "error");
+        }
       },
     },
     "Copy Post Text",
