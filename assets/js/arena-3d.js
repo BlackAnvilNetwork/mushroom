@@ -1476,7 +1476,13 @@ export function renderAttentionArenaSection({
     el("span", {}, [el("i", { style: "background:" + SEG_COLORS.conquest.css }), "👑 = #1 Summit Leader"]),
   ]);
   // Cast banner intentionally not mounted: the stage shows only numeric damage popups.
-  stageWrap.append(canvas, tetherSvg, cardLayer, stageLegend);
+  // Foreground 2D overlay (contact shadows, rank rings, halos, hit flashes, rank badges, crowns,
+  // ring-smash glass FX and damage popups). It sits ABOVE the WebGL fighter layer, which is mounted
+  // directly between the background canvas and this overlay, so the WebGL pixels are composited by
+  // the GPU instead of being read back into the 2D canvas every frame (ReadPixels stall).
+  const overlayCanvas = el("canvas", { class: "vi-smash-overlay", "aria-hidden": "true" });
+  overlayCanvas.style.cssText = "position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:1;";
+  stageWrap.append(canvas, overlayCanvas, tetherSvg, cardLayer, stageLegend);
 
   // Bottom Top-10 Smash Fighter Roster Strip
   const smashHud = el("div", { class: "vi-smash-hud vi-smash-hud-top10", "aria-label": "Top 10 Active Smash Fighters Roster" });
@@ -1498,7 +1504,11 @@ export function renderAttentionArenaSection({
   // RUNTIME STATE (10 Individual Update Warriors, Projectiles, Slashes, KOs)
   // =========================================================================
   // No desynchronized: the canvas must composite in lockstep with the floating DOM warrior cards and tethers.
-  const ctx = canvas.getContext("2d", { alpha: false }) || canvas.getContext("2d");
+  const bgCtx = canvas.getContext("2d", { alpha: false }) || canvas.getContext("2d");
+  const overlayCtx = overlayCanvas.getContext("2d");
+  // "ctx" is the current 2D paint target: the background canvas before the 3D fighter layer,
+  // the transparent overlay canvas after it. All existing draw code is unchanged.
+  let ctx = bgCtx;
   const fighters = new Map(); // contenderId -> Fighter
   // Reuse hot-path buffers; the arena has a small bounded active roster.
   const fighterStepScratch = [];
@@ -1523,6 +1533,7 @@ export function renderAttentionArenaSection({
   let stageCssH = STAGE_H;
   let canvasTargetW = STAGE_W;
   let canvasTargetH = STAGE_H;
+  let canvasShakeTransform = "";
 
   // Pre-rendered static 4-tier Smash Battlefield offscreen cache (rebuilt ONLY on resize or theme switch)
   const stageCacheCanvas = document.createElement("canvas");
@@ -1571,6 +1582,38 @@ export function renderAttentionArenaSection({
       canvas.width = canvasTargetW;
       canvas.height = canvasTargetH;
     }
+    if (overlayCanvas.width !== canvasTargetW || overlayCanvas.height !== canvasTargetH) {
+      overlayCanvas.width = canvasTargetW;
+      overlayCanvas.height = canvasTargetH;
+    }
+  }
+
+  // Mount the shared WebGL stage canvas directly in the stage (between background + overlay).
+  let glLayer = null;
+  let glLayerTransform = "";
+  let glLayerOpacity = "";
+  let glLayerVisible = null;
+  function mountGlLayer() {
+    const gl = ribbonStage.renderer && ribbonStage.renderer.domElement;
+    if (!gl || glLayer === gl) return;
+    gl.classList.add("vi-smash-gl-layer");
+    gl.setAttribute("aria-hidden", "true");
+    gl.style.cssText = "position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:1;display:block;visibility:hidden;";
+    stageWrap.insertBefore(gl, overlayCanvas);
+    glLayer = gl;
+    glLayerVisible = false;
+  }
+  function syncGlLayer(visible, opacity, transform) {
+    if (!glLayer) mountGlLayer();
+    if (!glLayer) return;
+    if (glLayerVisible !== visible) {
+      glLayer.style.visibility = visible ? "visible" : "hidden";
+      glLayerVisible = visible;
+    }
+    if (!visible) return;
+    const op = opacity >= 1 ? "1" : opacity.toFixed(3);
+    if (glLayerOpacity !== op) { glLayer.style.opacity = op; glLayerOpacity = op; }
+    if (glLayerTransform !== transform) { glLayer.style.transform = transform; glLayerTransform = transform; }
   }
 
   const spores = Array.from({ length: 28 }, (_, i) => ({
@@ -4158,12 +4201,23 @@ export function renderAttentionArenaSection({
     const light = isLightTheme();
     ensureStageCache(light);
 
+    ctx = bgCtx;
     ctx.save();
     ctx.scale(canvasTargetW / STAGE_W, canvasTargetH / STAGE_H);
 
+    // Screen shake is applied as a CSS transform on all three stacked layers (background,
+    // WebGL fighters, foreground overlay) so they shake together exactly as before.
+    let shakeTransform = "";
     if (shakeTime > 0) {
       const mag = shakeAmp * (shakeTime / 0.3);
-      ctx.translate((Math.random() - 0.5) * mag, (Math.random() - 0.5) * mag);
+      const shx = (Math.random() - 0.5) * mag * (stageCssW / STAGE_W);
+      const shy = (Math.random() - 0.5) * mag * (stageCssH / STAGE_H);
+      shakeTransform = "translate(" + shx.toFixed(2) + "px," + shy.toFixed(2) + "px)";
+    }
+    if (canvasShakeTransform !== shakeTransform) {
+      canvas.style.transform = shakeTransform;
+      overlayCanvas.style.transform = shakeTransform;
+      canvasShakeTransform = shakeTransform;
     }
 
     // SINGLE BLIT for Sky + Hills + Silhouettes + 4-Tier Smash Platforms!
@@ -4261,11 +4315,17 @@ export function renderAttentionArenaSection({
     if (ribbonReady) {
       const renderDt = reduced ? 0 : Math.min(0.05, Math.max(0.008, (performance.now() - (ribbonLastTs || performance.now())) / 1000 || 1 / 60));
       ribbonStage.renderAll(sortedFighters, renderDt);
-      ctx.save();
-      ctx.globalAlpha = reveal;
-      ctx.drawImage(ribbonStage.renderer.domElement, 0, 0, STAGE_W, STAGE_H);
-      ctx.restore();
     }
+    // LAYER 3 (3D fighters + CombatVFX3D): the transparent WebGL canvas is displayed directly
+    // between the background canvas and the foreground overlay, so no per-frame GPU readback.
+    if (ribbonStage.renderer && ribbonStage.renderer.domElement) syncGlLayer(ribbonReady, reveal, shakeTransform);
+
+    // Everything after the fighter layer paints onto the transparent foreground overlay.
+    ctx.restore();
+    ctx = overlayCtx || bgCtx;
+    if (overlayCtx) overlayCtx.clearRect(0, 0, overlayCanvas.width, overlayCanvas.height);
+    ctx.save();
+    ctx.scale(canvasTargetW / STAGE_W, canvasTargetH / STAGE_H);
     ctx.font = "800 9px ui-monospace, SFMono-Regular, Menlo, monospace";
     ctx.textAlign = "center";
 

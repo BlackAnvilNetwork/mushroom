@@ -156,7 +156,7 @@ export function renderObservatoryHero({
     const arenaPlaceholder = el("section", {
       class: "vi-arena-lazy-host",
       "aria-label": "3D Attention Battle Arena",
-      style: "min-height:420px;border-radius:16px;border:1px solid rgba(228,177,90,.16);background:rgba(17,23,18,.55);display:grid;place-items:center;color:#9fb0a3;font:13px/1.4 ui-monospace,monospace",
+      style: "border-radius:16px;border:1px solid rgba(228,177,90,.16);background:rgba(17,23,18,.55);display:grid;place-items:center;color:#9fb0a3;font:13px/1.4 ui-monospace,monospace",
     }, "Loading 3D Attention Arena…");
     const rigPlaceholder = el("div", { class: "vi-rig-lazy-host", style: "min-height:1px" });
     wrap.append(arenaPlaceholder);

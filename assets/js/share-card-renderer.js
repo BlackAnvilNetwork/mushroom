@@ -17,7 +17,8 @@ import {
 
 export const CARD_WIDTH = 1200;
 export const CARD_HEIGHT = 630;
-export const FRAME_ASSET_URL = "./assets/img/share-card-frame.png";
+export const FRAME_ASSET_URL = "./assets/img/share-card-frame.webp";
+export const FRAME_ASSET_FALLBACK_URL = "./assets/img/share-card-frame.png";
 
 // Exact pixel-measured interior slots for assets/img/share-card-frame.png (1200x630)
 const SLOTS = {
@@ -34,31 +35,36 @@ const SLOTS = {
 let frameImgCache = null;
 let frameImgPromise = null;
 
+function loadFrameImage(src) {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.crossOrigin = "anonymous";
+    img.onload = () => resolve(img);
+    img.onerror = () => resolve(null);
+    img.src = src;
+  });
+}
+
 /**
- * Preload assets/img/share-card-frame.png once and cache the decoded HTMLImageElement.
+ * Load the hand-drawn frame (crisp RGBA WebP, ~219 KB) once and cache the decoded HTMLImageElement.
+ * The original PNG is fetched ONLY if the WebP fails to load/decode.
+ * Nothing is requested until Share Studio opens or a card render asks for the frame.
  * Gracefully resolves to null in headless/Node environments without Image support.
  */
 export function preloadShareCardFrame(src = FRAME_ASSET_URL) {
   if (frameImgCache) return Promise.resolve(frameImgCache);
   if (typeof Image === "undefined") return Promise.resolve(null);
   if (!frameImgPromise) {
-    frameImgPromise = new Promise((resolve) => {
-      const img = new Image();
-      img.crossOrigin = "anonymous";
-      img.onload = () => {
-        frameImgCache = img;
-        resolve(img);
-      };
-      img.onerror = () => resolve(null);
-      img.src = src;
+    frameImgPromise = loadFrameImage(src).then((img) => {
+      if (img || src !== FRAME_ASSET_URL) return img;
+      return loadFrameImage(FRAME_ASSET_FALLBACK_URL);
+    }).then((img) => {
+      if (img) frameImgCache = img;
+      else frameImgPromise = null; // allow a retry on the next open
+      return img;
     });
   }
   return frameImgPromise;
-}
-
-// Kick off eager preload in browser contexts so Share Studio opens instantaneously
-if (typeof Image !== "undefined" && typeof document !== "undefined") {
-  preloadShareCardFrame();
 }
 
 function roundRectPath(ctx, x, y, w, h, r) {

@@ -158,14 +158,32 @@ const UP_PRICE_RE = /\b(surg(?:e|es|ed|ing)|rall(?:y|ies|ied)|soar(?:s|ed|ing)?|
 
 function clamp(n, lo, hi) { return Math.max(lo, Math.min(hi, n)); }
 
+// Memoized by exact input text: market-tension rebuilds re-run concept matching over
+// thousands of signals x markets, and the same titles/questions recur every rebuild.
+// Callers only read the returned array (wrap it in a Set), so sharing it is safe.
+const CONCEPT_CACHE_LIMIT = 20000;
+const conceptCache = new Map();
+
 export function extractConcepts(text) {
+  if (!text) return [];
+  const key = typeof text === "string" ? text : String(text);
+  const cached = conceptCache.get(key);
+  if (cached) return cached;
   const hits = [];
-  if (!text) return hits;
   for (const c of CONCEPTS) {
     for (const pat of c.patterns) {
       if (pat.test(text)) { hits.push(c.id); break; }
     }
   }
+  if (conceptCache.size >= CONCEPT_CACHE_LIMIT) {
+    // Drop the oldest quarter (Map preserves insertion order) to keep memory bounded.
+    let drop = CONCEPT_CACHE_LIMIT >> 2;
+    for (const k of conceptCache.keys()) {
+      conceptCache.delete(k);
+      if (--drop <= 0) break;
+    }
+  }
+  conceptCache.set(key, hits);
   return hits;
 }
 
