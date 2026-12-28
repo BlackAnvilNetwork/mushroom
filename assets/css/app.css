@@ -1,3 +1,24 @@
+/* Metric-matched fallbacks: while the Google webfonts download (display=swap), text
+   renders in a local font scaled to the webfont's metrics, so the swap causes no layout shift. */
+@font-face {
+  font-family: "Outfit Fallback";
+  src: local("Arial"), local("Liberation Sans"), local("Arimo");
+  size-adjust: 98.3%;
+  ascent-override: 101.7%;
+  descent-override: 27.5%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: "Fraunces Fallback";
+  src: local("Georgia"), local("Liberation Serif"), local("Times New Roman");
+  size-adjust: 100%;
+}
+@font-face {
+  font-family: "Plex Mono Fallback";
+  src: local("Courier New"), local("Liberation Mono");
+  size-adjust: 100%;
+}
+
 :root {
   --bg: #10140f;
   --bg-2: #171d16;
@@ -13,9 +34,9 @@
   --info: #7eb6ff;
   --good: #7dcea0;
   --shadow: 0 18px 40px rgba(0, 0, 0, 0.28);
-  --serif: "Fraunces", "Iowan Old Style", Palatino, serif;
-  --sans: "Outfit", "Avenir Next", "Segoe UI", sans-serif;
-  --mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", monospace;
+  --serif: "Fraunces", "Fraunces Fallback", "Iowan Old Style", Palatino, serif;
+  --sans: "Outfit", "Outfit Fallback", "Avenir Next", "Segoe UI", sans-serif;
+  --mono: "IBM Plex Mono", "Plex Mono Fallback", ui-monospace, "SFMono-Regular", monospace;
   color-scheme: dark;
 }
 

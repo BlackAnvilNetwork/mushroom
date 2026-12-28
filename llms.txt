@@ -3,9 +3,9 @@
 > Zero-auth static global OSINT & prediction market intelligence observatory by Newsmash.
 > Canonical URL: https://newsmash.github.io/mushroom/
 > Full Live Snapshot for AI Retrieval: https://newsmash.github.io/mushroom/llms-full.txt
-> Snapshot Updated: 2026-12-18T09:39:37.456Z
+> Snapshot Updated: 2026-12-28T20:32:50.123Z
 
-Mushroom aggregates 4,997+ live public signals across 6 intelligence desks (Markets & Crypto, Geopolitics & News, Earth & Hazards, Cyber & Tech, Culture & Attention, and Jobs & Opportunities), ranks them deterministically via Rust/WebAssembly (`mushroom_core.wasm`), and cross-references headlines against normalized Polymarket and Kalshi prediction market contracts using the Two Forces (Press vs. Money) tension model.
+Mushroom aggregates 3,937+ live public signals across 6 intelligence desks (Markets & Crypto, Geopolitics & News, Earth & Hazards, Cyber & Tech, Culture & Attention, and Jobs & Opportunities), ranks them deterministically via Rust/WebAssembly (`mushroom_core.wasm`), and cross-references headlines against normalized Polymarket and Kalshi prediction market contracts using the Two Forces (Press vs. Money) tension model.
 
 ## Primary Intelligence Hubs (Crawler-Readable HTML)
 

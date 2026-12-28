@@ -3074,3 +3074,17 @@ html[data-theme="light"] #theme:hover {
   .vi-arena-lazy-host.is-crossfade-cover,
   .vi-arena-section.vi-arena-crossfade { transition: none; }
 }
+
+/* QA polish: reserve stable arena chrome heights so the VS bar, roster HUD and
+   lower deck never grow/shift the stage when fighters hydrate after mount. */
+.vi-smash-vs-bar { min-height: 60px; box-sizing: border-box; }
+.vi-smash-hud.vi-smash-hud-top10 { min-height: 160px; box-sizing: border-box; }
+.vi-arena-deck { min-height: 306px; box-sizing: border-box; }
+@media (max-width: 1120px) {
+  .vi-smash-hud.vi-smash-hud-top10 { min-height: 0; }
+}
+@media (max-width: 680px) {
+  .vi-smash-vs-bar { min-height: 142px; }
+  .vi-smash-hud.vi-smash-hud-top10 { min-height: 377px; }
+  .vi-arena-deck { min-height: 708px; }
+}

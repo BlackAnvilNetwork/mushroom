@@ -26,12 +26,11 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,650&family=IBM+Plex+Mono:wght@400;500&family=Outfit:wght@400;500;600&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="./assets/css/bundle.min.css" id="mushroom-bundle-css">
-  <!-- Warm the 3D Battle Arena modules and the hero seed so they download in parallel with app.js from millisecond 0. -->
-  <link rel="preload" href="./assets/js/arena-3d.js" as="script" crossorigin>
+  <style id="ssr-shell-css">.ssr-observatory{max-width:1280px;margin:0 auto;padding:20px 18px 40px;color:#eef4ec}.ssr-hero{padding:22px 24px;border-radius:14px;background:#111712;border:1px solid rgba(228,177,90,.24);border-top:3px solid #e4b15a;margin-bottom:22px}.ssr-eyebrow,.ssr-kicker{font:600 11px/1.2 'IBM Plex Mono','Plex Mono Fallback',monospace;letter-spacing:.1em;text-transform:uppercase;color:#e4b15a;margin:0 0 8px}.ssr-hero h1{margin:0 0 10px;font:600 clamp(22px,3vw,32px)/1.2 'Fraunces','Fraunces Fallback',Georgia,serif;color:#f7faf5}.ssr-lead{margin:0 0 14px;color:#b8c7bb;max-width:787px}.ssr-hub-links,.ssr-desk-links{display:flex;gap:8px;flex-wrap:wrap}.ssr-hub-links a,.ssr-desk-links a{padding:6px 11px;border-radius:8px;border:1px solid rgba(228,177,90,.28);background:#172019;color:#e4b15a;font-size:13px;font-weight:500;text-decoration:none}.ssr-section{margin-bottom:24px}.ssr-section h2{font:600 20px/1.25 'Fraunces','Fraunces Fallback',Georgia,serif;margin:0 0 12px;color:#f5f9f2}.ssr-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:12px}.ssr-card{padding:14px 16px;border-radius:12px;background:#111712;border:1px solid rgba(231,240,228,.12)}.ssr-card h3{margin:0 0 6px;font:600 15px/1.35 'Outfit','Outfit Fallback',sans-serif}.ssr-card h3 a{color:#f5f9f2;text-decoration:none}.ssr-summary{margin:0 0 8px;color:#b6c6b9;font-size:13px}.ssr-meta{margin:0;color:#8fa194;font:12px/1.3 'IBM Plex Mono','Plex Mono Fallback',monospace}.ssr-table-wrap{overflow-x:auto;border:1px solid rgba(231,240,228,.12);border-radius:12px;background:#111712}.ssr-table-wrap table{width:100%;border-collapse:collapse;font-size:13px}.ssr-table-wrap th,.ssr-table-wrap td{padding:9px 11px;text-align:left;border-bottom:1px solid rgba(231,240,228,.08)}.ssr-tension-list{margin:10px 0 0;padding-left:18px;display:grid;gap:6px;color:#c5d3c7}.ssr-tension-list a{color:#e4b15a}</style>
+<link rel="preload" href="./assets/js/arena-3d.js" as="script" crossorigin>
   <link rel="preload" href="./assets/js/arena-engine.js" as="script" crossorigin>
   <link rel="preload" href="./assets/vendor/three.module.min.js" as="script" crossorigin>
   <link rel="preload" href="./data/hero-seed.json" as="fetch" crossorigin>
-  <style id="ssr-shell-css">.ssr-observatory{max-width:1280px;margin:0 auto;padding:20px 18px 40px;color:#eef4ec}.ssr-hero{padding:22px 24px;border-radius:14px;background:#111712;border:1px solid rgba(228,177,90,.24);border-top:3px solid #e4b15a;margin-bottom:22px}.ssr-eyebrow,.ssr-kicker{font:600 11px/1.2 'IBM Plex Mono',monospace;letter-spacing:.1em;text-transform:uppercase;color:#e4b15a;margin:0 0 8px}.ssr-hero h1{margin:0 0 10px;font:600 clamp(22px,3vw,32px)/1.2 'Fraunces',Georgia,serif;color:#f7faf5}.ssr-lead{margin:0 0 14px;color:#b8c7bb;max-width:80ch}.ssr-hub-links,.ssr-desk-links{display:flex;gap:8px;flex-wrap:wrap}.ssr-hub-links a,.ssr-desk-links a{padding:6px 11px;border-radius:8px;border:1px solid rgba(228,177,90,.28);background:#172019;color:#e4b15a;font-size:13px;font-weight:500;text-decoration:none}.ssr-section{margin-bottom:24px}.ssr-section h2{font:600 20px/1.25 'Fraunces',Georgia,serif;margin:0 0 12px;color:#f5f9f2}.ssr-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:12px}.ssr-card{padding:14px 16px;border-radius:12px;background:#111712;border:1px solid rgba(231,240,228,.12)}.ssr-card h3{margin:0 0 6px;font:600 15px/1.35 'Outfit',sans-serif}.ssr-card h3 a{color:#f5f9f2;text-decoration:none}.ssr-summary{margin:0 0 8px;color:#b6c6b9;font-size:13px}.ssr-meta{margin:0;color:#8fa194;font:12px/1.3 'IBM Plex Mono',monospace}.ssr-table-wrap{overflow-x:auto;border:1px solid rgba(231,240,228,.12);border-radius:12px;background:#111712}.ssr-table-wrap table{width:100%;border-collapse:collapse;font-size:13px}.ssr-table-wrap th,.ssr-table-wrap td{padding:9px 11px;text-align:left;border-bottom:1px solid rgba(231,240,228,.08)}.ssr-tension-list{margin:10px 0 0;padding-left:18px;display:grid;gap:6px;color:#c5d3c7}.ssr-tension-list a{color:#e4b15a}</style>
   <script>
     try {
       var theme = localStorage.getItem("mushroom.theme");
@@ -149,7 +148,7 @@
       <section class="ssr-hero">
         <p class="ssr-eyebrow">LIVE 15-MINUTE GLOBAL OSINT &amp; PREDICTION MARKET OBSERVATORY</p>
         <h1>Mushroom — Global OSINT &amp; Prediction Market Intelligence (Polymarket + Kalshi)</h1>
-        <p class="ssr-lead">Tracking 4,997+ real-time signals across Markets, Geopolitics, Earth Hazards, Cyber &amp; Tech, Culture, and Jobs, cross-referenced against Polymarket and Kalshi Press-vs-Money odds. Snapshot updated <time datetime="2026-12-18T09:39:37.456Z">2026-12-18 09:39 UTC</time>.</p>
+        <p class="ssr-lead">Tracking 3,937+ real-time signals across Markets, Geopolitics, Earth Hazards, Cyber &amp; Tech, Culture, and Jobs, cross-referenced against Polymarket and Kalshi Press-vs-Money odds. Snapshot updated <time datetime="2026-12-28T20:32:50.123Z">2026-12-28 20:32 UTC</time>.</p>
         <nav class="ssr-hub-links" aria-label="Intelligence hubs">
           <a href="./dark-movers/">Dark Movers</a>
           <a href="./spreads/">Polymarket vs. Kalshi Spreads</a>
@@ -164,76 +163,76 @@
         <h2>Top Ranked Global Intelligence Signals</h2>
         <div class="ssr-grid">
         <article class="ssr-card">
-          <p class="ssr-kicker">Geopolitics · Tier S (100)</p>
-          <h3><a href="./signal/university-media-fought-in-london-london-city-of-united-da2b1f466fd8/">UNIVERSITY ↔ MEDIA fought in London, London, City of, United Kingdom</a></h3>
-          <p class="ssr-summary">In this 15-minute world window, UNIVERSITY ↔ MEDIA fought in London, London, City of, United Kingdom. Goldstein -9.5; 7 articles.</p>
+          <p class="ssr-kicker">Geopolitics · Tier S (95)</p>
+          <h3><a href="./signal/gunmen-residents-fought-in-abuja-abuja-federal-capital-t-07cd407606e7/">GUNMEN ↔ RESIDENTS fought in Abuja, Abuja Federal Capital Territory, Nigeria</a></h3>
+          <p class="ssr-summary">In this 15-minute world window, GUNMEN ↔ RESIDENTS fought in Abuja, Abuja Federal Capital Territory, Nigeria. Goldstein -10.0; 10 articles.</p>
           <p class="ssr-meta">GDELT 15-minute events</p>
         </article>
         <article class="ssr-card">
-          <p class="ssr-kicker">Geopolitics · Tier S (98)</p>
-          <h3><a href="./signal/m-4-6-south-of-the-fiji-islands-4fb2ba5def21/">M 4.6 - south of the Fiji Islands</a></h3>
-          
-          <p class="ssr-meta">USGS earthquakes</p>
+          <p class="ssr-kicker">Markets · Tier S (95)</p>
+          <h3><a href="./signal/venice-token-d447bbebf616/">Venice Token</a></h3>
+          <p class="ssr-summary">Venice Token $36.82 (+12.0% 24h), rank 42.</p>
+          <p class="ssr-meta">CoinGecko markets</p>
         </article>
         <article class="ssr-card">
-          <p class="ssr-kicker">Earth · Tier S (96)</p>
-          <h3><a href="./signal/m4-6-south-of-fiji-islands-f7aed5f3655e/">M4.6 SOUTH OF FIJI ISLANDS</a></h3>
-          <p class="ssr-summary">Magnitude 4.6 earthquake in SOUTH OF FIJI ISLANDS.</p>
-          <p class="ssr-meta">EMSC quakes</p>
+          <p class="ssr-kicker">Markets · Tier S (95)</p>
+          <h3><a href="./signal/starknet-98b2efde291b/">Starknet</a></h3>
+          <p class="ssr-summary">Starknet $0.05 (-12.6% 24h), rank 99.</p>
+          <p class="ssr-meta">CoinGecko markets</p>
+        </article>
+        <article class="ssr-card">
+          <p class="ssr-kicker">Geopolitics · Tier S (94)</p>
+          <h3><a href="./signal/protester-american-assaulted-in-florida-united-states-c5607c132f91/">PROTESTER ↔ AMERICAN assaulted in Florida, United States</a></h3>
+          <p class="ssr-summary">In this 15-minute world window, PROTESTER ↔ AMERICAN assaulted in Florida, United States. Goldstein -9.0; 30 articles.</p>
+          <p class="ssr-meta">GDELT 15-minute events</p>
         </article>
         <article class="ssr-card">
           <p class="ssr-kicker">Markets · Tier S (93)</p>
-          <h3><a href="./signal/optimism-bridge-d3d3dc9bf659/">Optimism Bridge</a></h3>
-          <p class="ssr-summary">Optimism Bridge TVL $693.46M (+64.1% 1d).</p>
+          <h3><a href="./signal/morpho-midnight-e364d1b6c447/">Morpho Midnight</a></h3>
+          <p class="ssr-summary">Morpho Midnight TVL $96.00M (-46.3% 1d).</p>
           <p class="ssr-meta">DefiLlama protocols</p>
         </article>
         <article class="ssr-card">
           <p class="ssr-kicker">Markets · Tier S (93)</p>
-          <h3><a href="./signal/stellar-defi-hub-30d5423071bd/">Stellar DeFi Hub</a></h3>
-          <p class="ssr-summary">Stellar DeFi Hub TVL $180.37M (+18.7% 1d).</p>
+          <h3><a href="./signal/hashkey-exchange-afc35670392f/">HashKey Exchange</a></h3>
+          <p class="ssr-summary">HashKey Exchange TVL $376.33M (-35.4% 1d).</p>
           <p class="ssr-meta">DefiLlama protocols</p>
         </article>
         <article class="ssr-card">
           <p class="ssr-kicker">Markets · Tier S (93)</p>
-          <h3><a href="./signal/pumpswap-fab88675c815/">PumpSwap</a></h3>
-          <p class="ssr-summary">PumpSwap TVL $184.03M (+17.9% 1d).</p>
+          <h3><a href="./?signal=cd555e3667b9c45fdfb6e6f9d66ba1b3093c31ab">CoinW</a></h3>
+          <p class="ssr-summary">CoinW TVL $65.94M (+30.0% 1d).</p>
           <p class="ssr-meta">DefiLlama protocols</p>
         </article>
         <article class="ssr-card">
           <p class="ssr-kicker">Markets · Tier S (93)</p>
-          <h3><a href="./signal/world-chain-bridge-80f35c5d832e/">World Chain Bridge</a></h3>
-          <p class="ssr-summary">World Chain Bridge TVL $202.36M (+14.7% 1d).</p>
+          <h3><a href="./signal/nexus-btc-7e40267c5ccb/">Nexus BTC</a></h3>
+          <p class="ssr-summary">Nexus BTC TVL $119.05M (+26.2% 1d).</p>
+          <p class="ssr-meta">DefiLlama protocols</p>
+        </article>
+        <article class="ssr-card">
+          <p class="ssr-kicker">Markets · Tier S (93)</p>
+          <h3><a href="./?signal=b3da344bdf90e0169a63546f8639b56bf4bb9c5e">Aera V3</a></h3>
+          <p class="ssr-summary">Aera V3 TVL $116.18M (-20.5% 1d).</p>
+          <p class="ssr-meta">DefiLlama protocols</p>
+        </article>
+        <article class="ssr-card">
+          <p class="ssr-kicker">Markets · Tier S (93)</p>
+          <h3><a href="./signal/sky-money-484b20ed5a1e/">Sky Money</a></h3>
+          <p class="ssr-summary">Sky Money TVL $63.13M (+16.6% 1d).</p>
           <p class="ssr-meta">DefiLlama protocols</p>
         </article>
         <article class="ssr-card">
           <p class="ssr-kicker">Earth · Tier S (93)</p>
-          <h3><a href="./signal/winter-storm-warning-lower-clark-fork-region-214c0f9dac21/">Winter Storm Warning · Lower Clark Fork Region</a></h3>
-          <p class="ssr-summary">Winter Storm Warning issued December 18 at 12:40AM MST until December 21 at 5:00AM MST by NWS Missoula MT</p>
+          <h3><a href="./signal/storm-warning-coastal-waters-from-florence-to-cape-blanc-ba08f1e5d4c3/">Storm Warning · Coastal waters from Florence to Cape Blanco OR out 10 nm; Coastal waters from C…</a></h3>
+          <p class="ssr-summary">Storm Warning issued December 28 at 12:19PM PST until December 29 at 4:00PM PST by NWS Medford OR</p>
           <p class="ssr-meta">NWS alerts</p>
         </article>
         <article class="ssr-card">
-          <p class="ssr-kicker">Earth · Tier S (93)</p>
-          <h3><a href="./signal/winter-storm-watch-kootenai-cabinet-region-e55489b00b9b/">Winter Storm Watch · Kootenai/Cabinet Region</a></h3>
-          <p class="ssr-summary">Winter Storm Watch issued December 18 at 12:40AM MST until December 21 at 5:00AM MST by NWS Missoula MT</p>
-          <p class="ssr-meta">NWS alerts</p>
-        </article>
-        <article class="ssr-card">
-          <p class="ssr-kicker">Earth · Tier S (93)</p>
-          <h3><a href="./signal/winter-storm-warning-southern-clearwater-mountains-d5a4ad0c2efd/">Winter Storm Warning · Southern Clearwater Mountains</a></h3>
-          <p class="ssr-summary">Winter Storm Warning issued December 18 at 12:40AM MST until December 21 at 5:00AM MST by NWS Missoula MT</p>
-          <p class="ssr-meta">NWS alerts</p>
-        </article>
-        <article class="ssr-card">
-          <p class="ssr-kicker">Earth · Tier S (93)</p>
-          <h3><a href="./signal/winter-storm-watch-flathead-mission-valleys-36c778a667e6/">Winter Storm Watch · Flathead/Mission Valleys</a></h3>
-          <p class="ssr-summary">Winter Storm Watch issued December 18 at 12:40AM MST until December 21 at 5:00AM MST by NWS Missoula MT</p>
-          <p class="ssr-meta">NWS alerts</p>
-        </article>
-        <article class="ssr-card">
-          <p class="ssr-kicker">Earth · Tier S (93)</p>
-          <h3><a href="./signal/winter-storm-warning-west-glacier-region-be570020d9d1/">Winter Storm Warning · West Glacier Region</a></h3>
-          <p class="ssr-summary">Winter Storm Warning issued December 18 at 12:40AM MST until December 21 at 5:00AM MST by NWS Missoula MT</p>
-          <p class="ssr-meta">NWS alerts</p>
+          <p class="ssr-kicker">Markets · Tier S (93)</p>
+          <h3><a href="./signal/banana-12-6-51130e254aab/">BANANA +12.6%</a></h3>
+          <p class="ssr-summary">BANANA moved +12.6% in 24 hours to $2.67 on Binance.</p>
+          <p class="ssr-meta">Binance 24h movers</p>
         </article>
         </div>
       </section>
@@ -280,22 +279,22 @@
             <td>$34.3K</td>
           </tr>
           <tr>
-            <td>Will Russia announce a new forced mobilization by December 31, 2026?</td>
+            <td>Will Luigi Mangione be sentenced to life in federal prison?</td>
             <td>polymarket</td>
-            <td>16%</td>
-            <td>+9.6¢</td>
-            <td>$142.9K</td>
+            <td>11%</td>
+            <td>-13¢</td>
+            <td>$33.7K</td>
           </tr>
             </tbody>
           </table>
         </div>
         <h3>Top Press vs. Money Tension Pairs</h3><ul class="ssr-tension-list">
-        <li><a href="./?signal=5abfb03996a9a9207a53ed5814f3f2a9a6f3d02b">Illusio in Transition: Beliefs in Creative Work as expressed by Western Nationals&#39; experiences of w…</a> — <strong>unpriced shock</strong> (7% YES · Breaking press (67) ahead of flat 7% odds)</li>
-        <li><a href="./?signal=d29271e232de6de6e7a09c3a4b8747ae23b33d16">Ukraine attacks Crimean Bridge, Moscow-installed official says</a> — <strong>consensus</strong> (96% YES · Press &amp; capital aligned near 96% YES (+73¢ 24h))</li>
-        <li><a href="./?signal=2fdfca8047159fca9988c6efc45ba7cb873fe19e">Three killed in Ukrainian strike on occupied territory as Crimean Bridge targeted again</a> — <strong>consensus</strong> (96% YES · Press &amp; capital aligned near 96% YES (+73¢ 24h))</li>
-        <li><a href="./signal/three-killed-in-ukrainian-strike-on-occupied-territory-a-a56b87d246ff/">Three killed in Ukrainian strike on occupied territory as Crimean Bridge targeted again</a> — <strong>consensus</strong> (96% YES · Press &amp; capital aligned near 96% YES (+73¢ 24h))</li>
-        <li><a href="./?signal=0f2344d0f24db7bf41d48ac4352700e91d4c9318">Claude Conjectures</a> — <strong>consensus</strong> (61% YES · Press &amp; capital aligned near 61% YES (+21¢ 24h))</li>
-        <li><a href="./?signal=c8b055ab9f0b0f14ab98c49f91772e1d80a4f418">Claude Conjectures</a> — <strong>consensus</strong> (61% YES · Press &amp; capital aligned near 61% YES (+21¢ 24h))</li>
+        <li><a href="./signal/protester-american-assaulted-in-florida-united-states-c5607c132f91/">PROTESTER ↔ AMERICAN assaulted in Florida, United States</a> — <strong>unpriced shock</strong> (18% YES · Breaking press (75) ahead of flat 18% odds (0¢))</li>
+        <li><a href="./signal/russian-united-kingdom-fought-in-australia-28991bba6406/">RUSSIAN ↔ UNITED KINGDOM fought in Australia</a> — <strong>unpriced shock</strong> (9% YES · Breaking press (74) ahead of flat 9% odds (0¢))</li>
+        <li><a href="./signal/actor-government-fought-in-toronto-ontario-canada-3afb074e8c46/">Actor ↔ GOVERNMENT fought in Toronto, Ontario, Canada</a> — <strong>unpriced shock</strong> (7% YES · Breaking press (74) ahead of flat 7% odds (0¢))</li>
+        <li><a href="./signal/alabama-civilian-fought-in-alabama-united-states-bf8370fe4863/">ALABAMA ↔ CIVILIAN fought in Alabama, United States</a> — <strong>unpriced shock</strong> (18% YES · Breaking press (74) ahead of flat 18% odds (0¢))</li>
+        <li><a href="./signal/police-united-states-fought-in-neosho-county-kansas-unit-dd2928b49690/">POLICE ↔ UNITED STATES fought in Neosho County, Kansas, United States</a> — <strong>unpriced shock</strong> (18% YES · Breaking press (73) ahead of flat 18% odds (0¢))</li>
+        <li><a href="./signal/mexico-canadian-assaulted-in-winnipeg-manitoba-canada-e9af10a6c2c8/">MEXICO ↔ CANADIAN assaulted in Winnipeg, Manitoba, Canada</a> — <strong>unpriced shock</strong> (7% YES · Breaking press (73) ahead of flat 7% odds (0¢))</li>
       </ul>
       </section>
 
