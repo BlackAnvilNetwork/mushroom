@@ -59,17 +59,20 @@ test("resolveShareUrl prefers static s/<short-id>.html when present in shareInde
   assert.equal(res.shortId, "da2b1f466fd8");
 });
 
-test("resolveShareUrl falls back to dynamic ?signal= with compact fallback params for live-only signals", () => {
+test("resolveShareUrl falls back to clean ultra-short ?s=<12-char> URL with zero query bloat", () => {
   const res = resolveShareUrl(SAMPLE_SIGNAL, { shareIndex: {} });
   assert.equal(res.isStaticCard, false);
-  const parsed = new URL(res.url);
-  assert.equal(parsed.searchParams.get("signal"), SAMPLE_SIGNAL.id);
-  assert.ok(parsed.searchParams.get("t")?.includes("Fed Chair"));
-  assert.equal(parsed.searchParams.get("d"), "Markets & Crypto");
-  assert.equal(parsed.searchParams.get("src"), "Reuters Macro");
+  assert.equal(res.url, `${SITE_ORIGIN}/?s=da2b1f466fd8`);
+  assert.ok(res.url.length < 65, `URL too long (${res.url.length}): ${res.url}`);
+  assert.ok(!res.url.includes("&t="), "Must not include title query bloat");
+  assert.ok(!res.url.includes("&src="), "Must not include source query bloat");
 });
 
-test("parseDeepLinkParams handles ?signal=, #signal/, and fallback metadata", () => {
+test("parseDeepLinkParams handles ?s=<12-char>, ?signal=<full>, and #signal/<id>", () => {
+  const shortQ = parseDeepLinkParams("?s=26399eb0e1db", "");
+  assert.equal(shortQ.signalId, "26399eb0e1db");
+  assert.equal(shortQ.fallback.summary, null);
+
   const q = parseDeepLinkParams("?signal=abc123&t=Breaking+News&d=Geopolitics&src=AP", "");
   assert.equal(q.signalId, "abc123");
   assert.equal(q.fallback.title, "Breaking News");
@@ -82,28 +85,132 @@ test("parseDeepLinkParams handles ?signal=, #signal/, and fallback metadata", ()
   assert.equal(parseDeepLinkParams("", "#digest"), null);
 });
 
-test("buildShareCopy stays strictly within X 280-char limit across all 3 tones", () => {
+test("extractMarketTensionSummary returns null for empty question or missing/non-numeric yesProb and buildShareCopy never emits empty quotes or bogus 0% YES", () => {
+  const emptyQuestionMatch = {
+    venuesMatched: ["polymarket", "kalshi"],
+    matches: [{ venue: "polymarket", market: { question: "   ", yesProb: null } }],
+  };
+  assert.equal(extractMarketTensionSummary(SAMPLE_SIGNAL, emptyQuestionMatch), null);
+
+  const nullProbMatch = {
+    matches: [{ venue: "polymarket", market: { question: "Valid question?", yesProb: null } }],
+  };
+  assert.equal(extractMarketTensionSummary(SAMPLE_SIGNAL, nullProbMatch), null);
+
+  const stringProbMatch = {
+    matches: [{ venue: "polymarket", market: { question: "Valid question?", yesProb: "" } }],
+  };
+  assert.equal(extractMarketTensionSummary(SAMPLE_SIGNAL, stringProbMatch), null);
+
+  for (const tone of ["breaking", "authority", "data"]) {
+    const out = buildShareCopy(SAMPLE_SIGNAL, {
+      tone,
+      shareUrl: `${SITE_ORIGIN}/?s=da2b1f466fd8`,
+      marketMatch: emptyQuestionMatch,
+    });
+    assert.ok(!out.text.includes('""'), `tone ${tone} must never emit empty quotes`);
+    assert.ok(!out.text.includes("0% YES"), `tone ${tone} must never emit bogus 0% YES`);
+    assert.ok(!out.text.includes("  "), `tone ${tone} must not contain double spaces`);
+  }
+});
+
+test('default breaking tone outputs exact BREAKING + MONEY format with no link and no fluff', () => {
+  const taiwanSignal = {
+    id: "taiwan-01",
+    title: "Taiwan Rejects Trump’s Claim that Island is Part of China",
+    categoryId: "world",
+    source: "Reuters",
+    score: 0.92,
+  };
+  const taiwanMarket = {
+    venuesMatched: ["polymarket", "kalshi"],
+    matches: [
+      {
+        venue: "polymarket",
+        market: {
+          question: "Will China invade Taiwan by December 31, 2027?",
+          yesProb: 0.09,
+        },
+      },
+    ],
+  };
+
+  const out = buildShareCopy(taiwanSignal, {
+    tone: "breaking",
+    shareUrl: `${SITE_ORIGIN}/?s=taiwan01`,
+    marketMatch: taiwanMarket,
+  });
+
+  assert.equal(
+    out.text,
+    'BREAKING: Taiwan Rejects Trump’s Claim that Island is Part of China\n\nMONEY: "Will China invade Taiwan by December 31, 2027?" at 9% YES.',
+  );
+  assert.ok(!out.text.includes("http"), "Default post must not include a link");
+  assert.ok(!out.text.includes("Relevancy"), "Default post must not include Relevancy fluff");
+  assert.ok(!out.text.includes("Polymarket"), "Default post must not include venue clutter");
+  assert.ok(!out.text.includes("PRESS vs. MONEY"), "Default post must not include PRESS vs. MONEY label");
+  assert.equal(out.xCharCount, out.text.length);
+});
+
+test("includeLink: true appends short URL cleanly and stays within 280 X chars", () => {
+  const shortUrl = `${SITE_ORIGIN}/?s=da2b1f466fd8`;
+  const out = buildShareCopy(SAMPLE_SIGNAL, {
+    tone: "breaking",
+    shareUrl: shortUrl,
+    marketMatch: SAMPLE_MARKET_MATCH,
+    includeLink: true,
+  });
+  assert.ok(out.text.endsWith(`\n\n${shortUrl}`));
+  assert.ok(countXChars(out.text, false) <= X_MAX_CHARS);
+});
+
+test("non-market signal falls back to news on top + single DATA line (or headline only if no metric)", () => {
+  const withMetric = buildShareCopy(
+    {
+      id: "opt-1",
+      title: "Optimism Bridge",
+      categoryId: "markets",
+      metrics: { tvl_usd: 693459498, change_pct: 64.14 },
+    },
+    { tone: "breaking", shareUrl: `${SITE_ORIGIN}/?s=opt1` },
+  );
+  assert.equal(withMetric.text, "BREAKING: Optimism Bridge\n\nDATA: TVL $693.46M (+64.1% 24h)");
+  assert.ok(!withMetric.text.includes("http"));
+
+  const headlineOnly = buildShareCopy(
+    { id: "news-1", title: "Central Bank Announces Emergency Liquidity Facility", categoryId: "world" },
+    { tone: "breaking", shareUrl: `${SITE_ORIGIN}/?s=news1` },
+  );
+  assert.equal(headlineOnly.text, "BREAKING: Central Bank Announces Emergency Liquidity Facility");
+});
+
+test("buildShareCopy stays strictly within X 280-char limit across all 3 tones (with and without link)", () => {
   const longSignal = {
     ...SAMPLE_SIGNAL,
     title:
       "Unprecedented multi-region sovereign debt repricing triggers coordinated central bank liquidity swap lines across G10 desks amid volatile energy markets and cross-border capital rotation",
   };
-  for (const tone of ["breaking", "authority", "data"]) {
-    const out = buildShareCopy(longSignal, {
-      tone,
-      shareUrl: `${SITE_ORIGIN}/s/da2b1f466fd8.html`,
-      marketMatch: SAMPLE_MARKET_MATCH,
-    });
-    assert.ok(out.text.length > 20, `tone ${tone} should produce non-empty copy`);
-    assert.ok(
-      countXChars(out.text, true) <= X_MAX_CHARS,
-      `tone ${tone} exceeded 280 X chars: ${countXChars(out.text, true)}`,
-    );
-    assert.equal(out.xRemaining >= 0, true);
+  for (const includeLink of [false, true]) {
+    for (const tone of ["breaking", "authority", "data"]) {
+      const out = buildShareCopy(longSignal, {
+        tone,
+        shareUrl: `${SITE_ORIGIN}/s/da2b1f466fd8.html`,
+        marketMatch: SAMPLE_MARKET_MATCH,
+        includeLink,
+      });
+      assert.ok(out.text.length > 20, `tone ${tone} should produce non-empty copy`);
+      assert.ok(
+        countXChars(out.text, false) <= X_MAX_CHARS,
+        `tone ${tone} (includeLink=${includeLink}) exceeded 280 X chars: ${countXChars(out.text, false)}`,
+      );
+      assert.equal(out.xRemaining >= 0, true);
+      assert.ok(!out.text.includes("Relevancy"), `tone ${tone} must not include Relevancy fluff`);
+      assert.ok(!out.text.includes("Live brief on Mushroom"), `tone ${tone} must not include Mushroom footer fluff`);
+    }
   }
 });
 
-test("data tone highlights Press-vs-Money odds when marketMatch is present", () => {
+test("data tone puts news on top and MONEY split below when marketMatch is present", () => {
   const summary = extractMarketTensionSummary(SAMPLE_SIGNAL, SAMPLE_MARKET_MATCH);
   assert.equal(summary.yesPct, 31);
   assert.equal(summary.verdict, "DIVERGENT");
@@ -114,24 +221,37 @@ test("data tone highlights Press-vs-Money odds when marketMatch is present", () 
     shareUrl: `${SITE_ORIGIN}/s/da2b1f466fd8.html`,
     marketMatch: SAMPLE_MARKET_MATCH,
   });
-  assert.match(out.text, /PRESS vs\. MONEY/i);
-  assert.match(out.text, /31% YES/);
+  assert.ok(out.text.startsWith("Fed Chair signals extended rate pause"));
+  assert.match(out.text, /MONEY: "Will the Fed cut rates before June 2027\?" — 31% YES \/ 69% NO\./);
+  assert.ok(!out.text.includes("http"));
 });
 
-test("buildPlatformShareUrls generates valid intent URLs for all platforms", () => {
-  const urls = buildPlatformShareUrls({
-    text: "Major signal on Mushroom",
+test("buildPlatformShareUrls omits &url= on X by default and preserves links on all other platforms", () => {
+  const shareUrl = `${SITE_ORIGIN}/s/da2b1f466fd8.html`;
+  const noLinkUrls = buildPlatformShareUrls({
+    text: "BREAKING: Major signal",
     title: SAMPLE_SIGNAL.title,
     summary: SAMPLE_SIGNAL.summary,
-    shareUrl: `${SITE_ORIGIN}/s/da2b1f466fd8.html`,
+    shareUrl,
+    includeLink: false,
   });
-  assert.ok(urls.x.startsWith("https://x.com/intent/tweet?"));
-  assert.ok(urls.linkedin.startsWith("https://www.linkedin.com/sharing/share-offsite/?"));
-  assert.ok(urls.reddit.startsWith("https://www.reddit.com/submit?"));
-  assert.ok(urls.telegram.startsWith("https://t.me/share/url?"));
-  assert.ok(urls.whatsapp.startsWith("https://wa.me/?"));
-  assert.ok(urls.hackernews.startsWith("https://news.ycombinator.com/submitlink?"));
-  assert.ok(urls.email.startsWith("mailto:?"));
+  assert.ok(noLinkUrls.x.startsWith("https://x.com/intent/tweet?text="));
+  assert.ok(!noLinkUrls.x.includes("&url="), "X intent must omit &url= when includeLink is false");
+  assert.ok(noLinkUrls.linkedin.startsWith("https://www.linkedin.com/sharing/share-offsite/?"));
+  assert.ok(noLinkUrls.reddit.startsWith("https://www.reddit.com/submit?"));
+  assert.ok(noLinkUrls.telegram.startsWith("https://t.me/share/url?"));
+  assert.ok(noLinkUrls.whatsapp.startsWith("https://wa.me/?"));
+  assert.ok(noLinkUrls.hackernews.startsWith("https://news.ycombinator.com/submitlink?"));
+  assert.ok(noLinkUrls.email.startsWith("mailto:?"));
+
+  const withLinkUrls = buildPlatformShareUrls({
+    text: "BREAKING: Major signal",
+    title: SAMPLE_SIGNAL.title,
+    summary: SAMPLE_SIGNAL.summary,
+    shareUrl,
+    includeLink: true,
+  });
+  assert.ok(withLinkUrls.x.includes("&url="), "X intent should include &url= when includeLink is true and URL is not yet in text");
 });
 
 test("renderStaticShareHtml outputs valid OG & X summary_large_image tags with XSS escaping", () => {
@@ -144,7 +264,7 @@ test("renderStaticShareHtml outputs valid OG & X summary_large_image tags with X
   assert.match(html, /name="twitter:card" content="summary_large_image"/);
   assert.ok(html.includes(OG_IMAGE_URL));
   assert.ok(!html.includes("<script>alert("), "XSS payload must be escaped");
-  assert.match(html, /location\.replace\("\.\.\/\?signal=/);
+  assert.match(html, /location\.replace\("\.\.\/\?s=/);
 });
 
 test("selectSignalsForSharePages diversifies across desks and respects limit", () => {
@@ -173,7 +293,7 @@ test("committed data/share-index.json, s/*.html, and assets/img/og-mushroom.png 
   const pageHtml = await readFile(join(ROOT, firstRel), "utf8");
   assert.match(pageHtml, /property="og:title"/);
   assert.match(pageHtml, /name="twitter:card" content="summary_large_image"/);
-  assert.ok(pageHtml.includes(encodeURIComponent(firstId)) || pageHtml.includes(firstId));
+  assert.ok(pageHtml.includes(shortSignalId(firstId)));
 
   const ogStat = await stat(join(ROOT, "assets", "img", "og-mushroom.png"));
   assert.ok(ogStat.size > 15000, "og-mushroom.png should be a crisp rendered PNG");

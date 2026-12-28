@@ -211,18 +211,22 @@ export function extractMarketTensionSummary(signal, marketMatch = null) {
 
   const top = matches[0];
   const mkt = top?.market && typeof top.market === "object" ? top.market : top;
-  const rawProb =
-    mkt.yesProb ??
-    mkt.yes_prob ??
-    mkt.probability ??
-    mkt.prob ??
-    top.yesProb ??
-    (typeof mkt.yesPct === "number" ? mkt.yesPct / 100 : null);
-  const yesPct = Number.isFinite(Number(rawProb))
-    ? Math.round(Number(rawProb) <= 1 ? Number(rawProb) * 100 : Number(rawProb))
-    : null;
+  const question = cleanText(mkt.question || mkt.eventTitle || mkt.title || top.question || "", 96);
+  if (!question) return null;
 
-  if (yesPct == null || yesPct < 0 || yesPct > 100) return null;
+  const candidates = [
+    mkt.yesProb,
+    mkt.yes_prob,
+    mkt.probability,
+    mkt.prob,
+    top.yesProb,
+    typeof mkt.yesPct === "number" && Number.isFinite(mkt.yesPct) ? mkt.yesPct / 100 : null,
+  ];
+  const rawProb = candidates.find((v) => typeof v === "number" && Number.isFinite(v));
+  if (typeof rawProb !== "number" || !Number.isFinite(rawProb)) return null;
+
+  const yesPct = Math.round(rawProb <= 1 ? rawProb * 100 : rawProb);
+  if (yesPct < 0 || yesPct > 100) return null;
 
   const venues = [];
   const rawVenues = Array.isArray(pm?.venuesMatched) && pm.venuesMatched.length
@@ -256,7 +260,6 @@ export function extractMarketTensionSummary(signal, marketMatch = null) {
       ? Number(mkt.totalVolume)
       : null;
 
-  const question = cleanText(mkt.question || mkt.eventTitle || mkt.title || top.question || "", 96);
   return {
     question,
     yesPct,
@@ -274,13 +277,30 @@ export function extractMarketTensionSummary(signal, marketMatch = null) {
 /**
  * Extract the sharpest single quantitative reading from signal.metrics.
  */
+function fmtUsdShort(n) {
+  const v = Number(n);
+  if (!Number.isFinite(v)) return null;
+  const a = Math.abs(v);
+  if (a >= 1e12) return "$" + (v / 1e12).toFixed(2) + "T";
+  if (a >= 1e9) return "$" + (v / 1e9).toFixed(2) + "B";
+  if (a >= 1e6) return "$" + (v / 1e6).toFixed(2) + "M";
+  if (a >= 1e3) return "$" + (v / 1e3).toFixed(1) + "K";
+  return "$" + v.toFixed(2);
+}
+
 export function extractLeadMetric(signal) {
   const m = signal?.metrics;
   if (!m || typeof m !== "object") return null;
 
-  if (Number.isFinite(Number(m.change_pct))) {
-    const v = Number(m.change_pct);
-    return `${v >= 0 ? "+" : ""}${v.toFixed(1)}% 24h`;
+  if (typeof m.change_pct === "number" && Number.isFinite(m.change_pct)) {
+    const pct = `${m.change_pct >= 0 ? "+" : ""}${m.change_pct.toFixed(1)}% 24h`;
+    if (typeof m.tvl_usd === "number" && Number.isFinite(m.tvl_usd) && m.tvl_usd > 0) {
+      return `TVL ${fmtUsdShort(m.tvl_usd)} (${pct})`;
+    }
+    return pct;
+  }
+  if (typeof m.tvl_usd === "number" && Number.isFinite(m.tvl_usd) && m.tvl_usd > 0) {
+    return `TVL ${fmtUsdShort(m.tvl_usd)}`;
   }
   if (Number.isFinite(Number(m.magnitude))) {
     return `M${Number(m.magnitude).toFixed(1)} magnitude`;
@@ -324,23 +344,11 @@ export function resolveShareUrl(signal, { shareIndex = null, baseOrigin = SITE_O
     };
   }
 
-  const params = new URLSearchParams();
-  const effectiveId = id || shortSignalId(signal);
-  params.set("signal", effectiveId);
-
-  const title = cleanText(signal?.title || "", 120);
-  if (title) params.set("t", title);
-
-  const desk = resolveDeskInfo(signal);
-  if (desk.label) params.set("d", desk.label);
-
-  const src = cleanText(signal?.source || signal?.sourceId || "", 48);
-  if (src) params.set("src", src);
-
+  const sid = shortSignalId(id || signal);
   return {
-    url: `${origin}/?${params.toString()}`,
+    url: `${origin}/?s=${encodeURIComponent(sid)}`,
     isStaticCard: false,
-    shortId: shortSignalId(effectiveId),
+    shortId: sid,
   };
 }
 
@@ -349,7 +357,8 @@ export function resolveShareUrl(signal, { shareIndex = null, baseOrigin = SITE_O
  */
 export function parseDeepLinkParams(search = "", hash = "") {
   const params = new URLSearchParams(String(search || "").replace(/^\?/, ""));
-  let signalId = params.get("signal") || "";
+  const hasFullSignal = params.has("signal");
+  let signalId = params.get("s") || params.get("signal") || "";
 
   if (!signalId && hash) {
     const cleanHash = String(hash).replace(/^#/, "");
@@ -371,7 +380,7 @@ export function parseDeepLinkParams(search = "", hash = "") {
     title: cleanText(params.get("t") || "", 180) || null,
     category: cleanText(params.get("d") || "", 60) || null,
     source: cleanText(params.get("src") || "", 80) || null,
-    summary: cleanText(params.get("s") || "", 320) || null,
+    summary: hasFullSignal ? cleanText(params.get("s") || "", 320) || null : null,
     url: params.get("u") || null,
   };
 
@@ -414,78 +423,81 @@ export function buildShareCopy(
     shareUrl = SITE_ORIGIN,
     marketMatch = null,
     rankObj = null,
+    includeLink = false,
     maxChars = X_MAX_CHARS,
   } = {},
 ) {
   const desk = resolveDeskInfo(signal);
-  const rel = computeRelevancy(signal, rankObj);
   const market = extractMarketTensionSummary(signal, marketMatch);
   const metric = extractLeadMetric(signal);
   const title = cleanText(signal?.title || "Live intelligence signal");
   const summary = cleanText(signal?.soundByte || signal?.summary || signal?.why_it_matters || "");
-  const source = cleanText(signal?.source || signal?.sourceId || "Mushroom");
+  const source = cleanText(signal?.source || signal?.sourceId || "");
 
-  // Budget for tweet text when URL is passed via &url= (X appends space + 23-char t.co link)
-  const textBudget = Math.max(80, maxChars - (X_TCO_URL_LEN + 1));
+  // When includeLink is true, reserve "\n\n" + 23-char t.co URL inside the 280-char X budget
+  const linkCost = includeLink ? X_TCO_URL_LEN + 2 : 0;
+  const textBudget = Math.max(80, maxChars - linkCost);
 
   let body = "";
 
   if (tone === "authority") {
-    const prefix = `[${desk.label.toUpperCase()} BRIEF] `;
-    const suffixParts = [];
-    if (source) suffixParts.push(`Source: ${source}`);
-    suffixParts.push(`Relevancy ${rel.score}/100`);
-    if (market) suffixParts.push(`Markets: ${market.yesPct}% YES`);
-    const suffix = `\n\n${suffixParts.join(" · ")} — via Mushroom`;
-
-    const avail = Math.max(48, textBudget - prefix.length - suffix.length);
-    let core = title;
-    if (summary && summary.toLowerCase() !== title.toLowerCase() && core.length + 30 < avail) {
-      core = `${title}. ${fitText(summary, avail - title.length - 2)}`;
+    if (market && market.question) {
+      const moneyLine = `Market odds: "${fitText(market.question, 96)}" — ${market.yesPct}% YES.`;
+      const avail = Math.max(48, textBudget - moneyLine.length - 2);
+      body = `${fitText(title, avail)}\n\n${moneyLine}`;
+    } else if (metric) {
+      const dataLine = source ? `${metric} · ${source}` : metric;
+      const avail = Math.max(48, textBudget - dataLine.length - 2);
+      body = `${fitText(title, avail)}\n\n${dataLine}`;
+    } else if (summary && summary.toLowerCase() !== title.toLowerCase()) {
+      const head = fitText(title, Math.min(130, textBudget));
+      const rem = textBudget - head.length - 2;
+      body = rem >= 36 ? `${head}\n\n${fitText(summary, rem)}` : head;
     } else {
-      core = fitText(title, avail);
+      body = fitText(title, textBudget);
     }
-    body = `${prefix}${core}${suffix}`;
   } else if (tone === "data") {
-    if (market) {
-      const lead = `PRESS vs. MONEY: Markets price "${fitText(market.question, 62)}" at ${market.yesPct}% YES (${market.venueLabel}).`;
-      const tail = `\n\nRelevancy ${rel.score}/100 · Live brief on Mushroom`;
-      const avail = Math.max(40, textBudget - lead.length - tail.length - 2);
-      const headlineLine = fitText(title, avail);
-      body = `${lead}\n\n${headlineLine}${tail}`;
+    if (market && market.question) {
+      const moneyLine = `MONEY: "${fitText(market.question, 96)}" — ${market.yesPct}% YES / ${market.noPct}% NO.`;
+      const avail = Math.max(48, textBudget - moneyLine.length - 2);
+      body = `${fitText(title, avail)}\n\n${moneyLine}`;
+    } else if (metric) {
+      const dataLine = `DATA: ${metric}`;
+      const avail = Math.max(48, textBudget - dataLine.length - 2);
+      body = `${fitText(title, avail)}\n\n${dataLine}`;
     } else {
-      const stat = metric ? `${metric} · ` : "";
-      const lead = `SIGNAL DATA [${stat}Relevancy ${rel.score}/100 · Tier ${rel.tier}]`;
-      const tail = `\n\nTracked live across ${desk.label} on Mushroom`;
-      const avail = Math.max(44, textBudget - lead.length - tail.length - 2);
-      const headlineLine = fitText(title, avail);
-      body = `${lead}\n\n${headlineLine}${tail}`;
+      body = fitText(title, textBudget);
     }
   } else {
-    // "breaking" — high-virality editorial hook
-    const tag = rel.tier === "S" ? "⚡ MAJOR SIGNAL" : `📡 ${desk.label.toUpperCase()}`;
-    const hookParts = [];
-    if (market) hookParts.push(`Markets at ${market.yesPct}% YES (${market.verdict})`);
-    else if (metric) hookParts.push(metric);
-    hookParts.push(`Rel ${rel.score}/100`);
-    const tail = `\n\n${hookParts.join(" · ")} — Full brief on Mushroom`;
-    const prefix = `${tag}: `;
-    const avail = Math.max(48, textBudget - prefix.length - tail.length);
-    const headlineLine = fitText(title, avail);
-    body = `${prefix}${headlineLine}${tail}`;
+    // "breaking" (default): News on top, money follows — no link, no fluff
+    const prefix = "BREAKING: ";
+    if (market && market.question) {
+      const moneyLine = `MONEY: "${fitText(market.question, 96)}" at ${market.yesPct}% YES.`;
+      const avail = Math.max(48, textBudget - prefix.length - moneyLine.length - 2);
+      body = `${prefix}${fitText(title, avail)}\n\n${moneyLine}`;
+    } else if (metric) {
+      const dataLine = `DATA: ${metric}`;
+      const avail = Math.max(48, textBudget - prefix.length - dataLine.length - 2);
+      body = `${prefix}${fitText(title, avail)}\n\n${dataLine}`;
+    } else {
+      body = `${prefix}${fitText(title, Math.max(48, textBudget - prefix.length))}`;
+    }
   }
 
   // Final safety clamp to strictly guarantee X 280-char bound
-  if (countXChars(body, true) > maxChars) {
+  if (countXChars(body, false) > textBudget) {
     body = fitText(body, textBudget);
   }
 
-  const xCharCount = countXChars(body, true);
+  const finalText = includeLink && shareUrl ? `${body}\n\n${shareUrl}` : body;
+  const xCharCount = countXChars(finalText, false);
 
   return {
     tone,
-    text: body,
-    fullTextWithUrl: `${body}\n${shareUrl}`,
+    text: finalText,
+    bodyText: body,
+    includeLink: Boolean(includeLink),
+    fullTextWithUrl: `${body}\n\n${shareUrl}`,
     shareUrl,
     xCharCount,
     xRemaining: maxChars - xCharCount,
@@ -497,20 +509,25 @@ export function buildShareCopy(
 /**
  * Build one-click share URLs for X, LinkedIn, Reddit, Telegram, WhatsApp, HN, Email.
  */
-export function buildPlatformShareUrls({ text, title, summary, shareUrl }) {
+export function buildPlatformShareUrls({ text, title, summary, shareUrl, includeLink = false }) {
   const safeUrl = String(shareUrl || SITE_ORIGIN);
   const safeText = String(text || title || "Mushroom Global Intelligence");
   const safeTitle = String(title || "Mushroom Global Intelligence");
   const encUrl = encodeURIComponent(safeUrl);
   const encText = encodeURIComponent(safeText);
   const encTitle = encodeURIComponent(safeTitle);
-  const fullWa = encodeURIComponent(`${safeText}\n${safeUrl}`);
+  const textHasUrl = safeText.includes(safeUrl);
+  const fullWa = encodeURIComponent(textHasUrl ? safeText : `${safeText}\n${safeUrl}`);
   const mailBody = encodeURIComponent(
     `${safeTitle}\n\n${summary ? summary + "\n\n" : ""}Read the full live brief on Mushroom:\n${safeUrl}\n`,
   );
 
+  const xUrl = includeLink && !textHasUrl
+    ? `https://x.com/intent/tweet?text=${encText}&url=${encUrl}`
+    : `https://x.com/intent/tweet?text=${encText}`;
+
   return {
-    x: `https://x.com/intent/tweet?text=${encText}&url=${encUrl}`,
+    x: xUrl,
     linkedin: `https://www.linkedin.com/sharing/share-offsite/?url=${encUrl}`,
     reddit: `https://www.reddit.com/submit?url=${encUrl}&title=${encTitle}`,
     telegram: `https://t.me/share/url?url=${encUrl}&text=${encText}`,

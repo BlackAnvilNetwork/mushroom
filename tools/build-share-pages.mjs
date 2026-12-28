@@ -109,12 +109,7 @@ export function renderStaticShareHtml(
   summaryParts.push(metaTail);
   const description = cleanText(summaryParts.join(" — "), 240);
 
-  const qs = new URLSearchParams();
-  qs.set("signal", String(signal?.id || sid));
-  if (rawTitle) qs.set("t", rawTitle.slice(0, 110));
-  if (desk.label) qs.set("d", desk.label);
-  if (signal?.source) qs.set("src", cleanText(signal.source, 48));
-  const redirectTarget = `../?${qs.toString()}`;
+  const redirectTarget = `../?s=${encodeURIComponent(sid)}`;
 
   const escTitle = escapeHtml(pageTitle);
   const escOgTitle = escapeHtml(rawTitle);
