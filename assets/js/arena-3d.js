@@ -16,7 +16,7 @@
  * in from above on a glowing respawn halo!
  */
 
-import { createArenaSession, injectWave } from "./arena-engine.js";
+import { createArenaSession, injectWave, isWithinArenaMaxAge } from "./arena-engine.js";
 import { selectAttackVfxStyle, selectMagicImpactVfxStyle, selectMagicVfxStyle } from "./arena-vfx.js";
 import { mountSignalMarketStrip } from "./prediction-markets-ui.js";
 import { createShareButton } from "./share-studio.js";
@@ -1087,6 +1087,23 @@ function createArenaRibbonStage() {
   // Read-only diagnostics handle for automated verification (renderer stats, fighter records).
   try { if (typeof window !== "undefined") window.__arenaRibbonStage = stage; } catch {}
   stage.init = init;
+  // Boot perf: building the 3D ribbon stage (WebGL renderer, PMREM env, painterly
+  // texture bake, shader compiles) takes seconds of main-thread time. Start it only
+  // after the 2D oil-rig platforms have been painted, so the stage is visible
+  // immediately instead of sitting behind the placeholder while 3D warms up.
+  const startInit = () => {
+    if (stage.status !== "loading" || stage.initStarted) return;
+    stage.initStarted = true;
+    init();
+  };
+  stage.startInit = startInit;
+  if (typeof requestAnimationFrame === "function") {
+    requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(startInit, 0)));
+  } else {
+    setTimeout(startInit, 0);
+  }
+  // Safety net: never leave the 3D layer unstarted (e.g. a background tab with no rAF).
+  setTimeout(startInit, 1500);
   stage.sync = sync;
   stage.driveAnimation = driveAnimation;
   stage.triggerAbilityVfx = triggerAbilityVfx;
@@ -1094,7 +1111,6 @@ function createArenaRibbonStage() {
   stage.clearVfx = clearVfx;
   stage.renderAll = renderAll;
   stage.dispose = dispose;
-  init();
   return stage;
 }
 
@@ -1333,14 +1349,98 @@ const SPAWN_SLOTS = [
   { x: 105, y: 403, plat: "lower_left" },   // #10 Lower-Left Waterline Outer
 ];
 
+// ---------------------------------------------------------------------------
+// Arena roster snapshot cache (localStorage).
+// The static seed snapshot can be days old, and the arena only admits signals
+// <= 36h old, so a cold boot otherwise shows empty platforms until the live
+// sweep lands (~90s). We persist the lightweight set of fresh signals that fed
+// the arena so the next load / refresh spawns the fighters on the first frame,
+// then seamlessly swaps in fresh network data when it arrives.
+// ---------------------------------------------------------------------------
+const ARENA_ROSTER_CACHE_KEY = "mushroom.arenaRoster.v1";
+const ARENA_ROSTER_CACHE_MAX = 140;
+const ARENA_ROSTER_SIGNAL_FIELDS = [
+  "id", "title", "summary", "soundByte", "category", "categoryId", "source", "sourceId", "kind",
+  "url", "timestamp", "publishedAt", "published", "date", "score", "metrics", "tags", "place",
+  "country", "lat", "lon", "image", "authors", "entities",
+];
+
+function compactArenaSignal(sig) {
+  const out = {};
+  for (const k of ARENA_ROSTER_SIGNAL_FIELDS) {
+    const v = sig?.[k];
+    if (v === undefined || v === null) continue;
+    if (typeof v === "string" && v.length > 320) out[k] = v.slice(0, 320);
+    else out[k] = v;
+  }
+  return out;
+}
+
+function countFreshArenaSignals(list, nowMs = Date.now()) {
+  if (!Array.isArray(list)) return 0;
+  let n = 0;
+  for (const sig of list) if (sig && isWithinArenaMaxAge(sig, nowMs)) n += 1;
+  return n;
+}
+
+export function readArenaRosterCache(nowMs = Date.now()) {
+  try {
+    const raw = localStorage.getItem(ARENA_ROSTER_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    const list = Array.isArray(parsed?.signals) ? parsed.signals : null;
+    if (!list || !list.length) return null;
+    const fresh = list.filter((sig) => sig && isWithinArenaMaxAge(sig, nowMs));
+    return fresh.length ? fresh : null;
+  } catch {
+    return null;
+  }
+}
+
+export function writeArenaRosterCache(signals, contenders = [], nowMs = Date.now()) {
+  try {
+    if (!Array.isArray(signals) || !signals.length) return false;
+    const fresh = signals.filter((sig) => sig && sig.id && isWithinArenaMaxAge(sig, nowMs));
+    if (fresh.length < 2) return false;
+    // Keep the signals behind the current contenders first, then the freshest others.
+    const wanted = new Set();
+    for (const c of contenders || []) {
+      const sid = c?.signal?.id || c?.id;
+      if (sid) wanted.add(String(sid));
+    }
+    const primary = [];
+    const rest = [];
+    for (const sig of fresh) (wanted.has(String(sig.id)) ? primary : rest).push(sig);
+    rest.sort((a, b) => (Date.parse(b.timestamp || b.publishedAt || 0) || 0) - (Date.parse(a.timestamp || a.publishedAt || 0) || 0));
+    const picked = primary.concat(rest).slice(0, ARENA_ROSTER_CACHE_MAX).map(compactArenaSignal);
+    localStorage.setItem(ARENA_ROSTER_CACHE_KEY, JSON.stringify({ savedAt: nowMs, signals: picked }));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function chooseArenaBootSignals(signals, nowMs) {
+  const list = Array.isArray(signals) ? signals : [];
+  if (countFreshArenaSignals(list, nowMs) >= 2) return list;
+  const cached = readArenaRosterCache(nowMs);
+  if (cached && cached.length) {
+    // Merge: cached fresh roster first, then current signals (dedupe by id).
+    const seen = new Set(cached.map((s) => String(s.id)));
+    return cached.concat(list.filter((s) => s && !seen.has(String(s.id))));
+  }
+  return list;
+}
+
 export function renderAttentionArenaSection({
-  signals = [],
+  signals: incomingSignals = [],
   clusters = [],
   marketIndex = null,
   getSignalMarketMatch = null,
   nowMs = Date.now(),
   onInspectSignal = null,
 } = {}) {
+  let signals = incomingSignals;
   const ribbonStage = createArenaRibbonStage();
   const sprites = arenaWebGLAvailable && ribbonStage.status !== "failed" ? spriteCache : ensureSpritesLoaded();
   const legacySpriteFallback = () => {
@@ -1399,11 +1499,19 @@ export function renderAttentionArenaSection({
     return created;
   }
 
+  // Frame-0 fighters: if the current signals hold (almost) nothing fresh enough
+  // for the arena, seed the session from the cached roster snapshot instead.
+  const bootSignals = chooseArenaBootSignals(signals, nowMs);
+  if (bootSignals !== signals) {
+    signals = bootSignals;
+  }
+
   let session = getOrCreateSession(deskFilter, false);
 
   const section = el("section", {
     class: "vi-arena-section vi-smash-arena",
     "aria-label": "Top 10 Relevancy 2.5D Mushroom Warrior Smash Arena",
+    "data-arena-roster-source": bootSignals !== incomingSignals ? "cache" : "live",
   });
 
   // =========================================================================
@@ -4755,6 +4863,7 @@ export function renderAttentionArenaSection({
     renderVsBar();
     renderDeck();
     renderSmashHud();
+    rememberArenaRoster(newSignals);
   }
 
   const onSignalsUpdated = (ev) => {
@@ -4776,6 +4885,18 @@ export function renderAttentionArenaSection({
   renderVsBar();
   renderDeck();
   renderSmashHud();
+  const rememberArenaRoster = (sourceSignals = signals) => {
+    if (!session.state.contenders.some((c) => c.alive)) return;
+    const contenders = session.state.contenders.slice();
+    // Prefer the signals that produced the contenders; fall back to the signals
+    // attached to the contenders themselves (boot signals may be a stale seed).
+    const pool = [];
+    if (Array.isArray(sourceSignals)) pool.push(...sourceSignals);
+    if (Array.isArray(signals) && signals !== sourceSignals) pool.push(...signals);
+    for (const c of contenders) if (c?.signal) pool.push(c.signal);
+    setTimeout(() => writeArenaRosterCache(pool, contenders), 0);
+  };
+  rememberArenaRoster();
 
   let disposed = false;
   const reduced = prefersReducedMotion();
