@@ -132,18 +132,22 @@ export function extractMarketTensionSummary(signal, marketMatch = null) {
 
   const top = matches[0];
   const mkt = top?.market && typeof top.market === "object" ? top.market : top;
-  const rawProb =
-    mkt.yesProb ??
-    mkt.yes_prob ??
-    mkt.probability ??
-    mkt.prob ??
-    top.yesProb ??
-    (typeof mkt.yesPct === "number" ? mkt.yesPct / 100 : null);
-  const yesPct = Number.isFinite(Number(rawProb))
-    ? Math.round(Number(rawProb) <= 1 ? Number(rawProb) * 100 : Number(rawProb))
-    : null;
+  const question = cleanText(mkt.question || mkt.eventTitle || mkt.title || top.question || "", 96);
+  if (!question) return null;
 
-  if (yesPct == null || yesPct < 0 || yesPct > 100) return null;
+  const candidates = [
+    mkt.yesProb,
+    mkt.yes_prob,
+    mkt.probability,
+    mkt.prob,
+    top.yesProb,
+    typeof mkt.yesPct === "number" && Number.isFinite(mkt.yesPct) ? mkt.yesPct / 100 : null,
+  ];
+  const rawProb = candidates.find((v) => typeof v === "number" && Number.isFinite(v));
+  if (typeof rawProb !== "number" || !Number.isFinite(rawProb)) return null;
+
+  const yesPct = Math.round(rawProb <= 1 ? rawProb * 100 : rawProb);
+  if (yesPct < 0 || yesPct > 100) return null;
 
   const venues = [];
   const rawVenues = Array.isArray(pm?.venuesMatched) && pm.venuesMatched.length
@@ -177,7 +181,6 @@ export function extractMarketTensionSummary(signal, marketMatch = null) {
       ? Number(mkt.totalVolume)
       : null;
 
-  const question = cleanText(mkt.question || mkt.eventTitle || mkt.title || top.question || "", 96);
   return {
     question,
     yesPct,
@@ -245,23 +248,11 @@ export function resolveShareUrl(signal, { shareIndex = null, baseOrigin = SITE_O
     };
   }
 
-  const params = new URLSearchParams();
-  const effectiveId = id || shortSignalId(signal);
-  params.set("signal", effectiveId);
-
-  const title = cleanText(signal?.title || "", 120);
-  if (title) params.set("t", title);
-
-  const desk = resolveDeskInfo(signal);
-  if (desk.label) params.set("d", desk.label);
-
-  const src = cleanText(signal?.source || signal?.sourceId || "", 48);
-  if (src) params.set("src", src);
-
+  const sid = shortSignalId(id || signal);
   return {
-    url: `${origin}/?${params.toString()}`,
+    url: `${origin}/?s=${encodeURIComponent(sid)}`,
     isStaticCard: false,
-    shortId: shortSignalId(effectiveId),
+    shortId: sid,
   };
 }
 
@@ -270,7 +261,8 @@ export function resolveShareUrl(signal, { shareIndex = null, baseOrigin = SITE_O
  */
 export function parseDeepLinkParams(search = "", hash = "") {
   const params = new URLSearchParams(String(search || "").replace(/^\?/, ""));
-  let signalId = params.get("signal") || "";
+  const hasFullSignal = params.has("signal");
+  let signalId = params.get("s") || params.get("signal") || "";
 
   if (!signalId && hash) {
     const cleanHash = String(hash).replace(/^#/, "");
@@ -292,7 +284,7 @@ export function parseDeepLinkParams(search = "", hash = "") {
     title: cleanText(params.get("t") || "", 180) || null,
     category: cleanText(params.get("d") || "", 60) || null,
     source: cleanText(params.get("src") || "", 80) || null,
-    summary: cleanText(params.get("s") || "", 320) || null,
+    summary: hasFullSignal ? cleanText(params.get("s") || "", 320) || null : null,
     url: params.get("u") || null,
   };
 
@@ -368,7 +360,7 @@ export function buildShareCopy(
     }
     body = `${prefix}${core}${suffix}`;
   } else if (tone === "data") {
-    if (market) {
+    if (market && market.question) {
       const lead = `PRESS vs. MONEY: Markets price "${fitText(market.question, 62)}" at ${market.yesPct}% YES (${market.venueLabel}).`;
       const tail = `\n\nRelevancy ${rel.score}/100 · Live brief on Mushroom`;
       const avail = Math.max(40, textBudget - lead.length - tail.length - 2);
