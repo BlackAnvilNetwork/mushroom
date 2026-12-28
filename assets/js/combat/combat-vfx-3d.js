@@ -1404,28 +1404,57 @@ ${fs}`;
   // platform surface under the effect, NOT at the fighter's current y (which is
   // mid-air while jumping / juggled) and NOT at body height.
   // ------------------------------------------------------------------------
+  _arenaPlatformSurfaceY(p, sx) {
+    if (Array.isArray(p?.segments) && p.segments.length) {
+      for (const seg of p.segments) {
+        if (sx >= seg.x0 && sx <= seg.x1) {
+          const span = seg.x1 - seg.x0;
+          if (span <= 0.001) return seg.y0;
+          const t = (sx - seg.x0) / span;
+          return seg.y0 + (seg.y1 - seg.y0) * t;
+        }
+      }
+      const first = p.segments[0];
+      const last = p.segments[p.segments.length - 1];
+      return sx < first.x0 ? first.y0 : last.y1;
+    }
+    return p.y;
+  }
+
   _arenaPlatformUnder(sx, sy) {
     const plats = this.arenaPlatforms || ARENA_PLATFORMS;
     const within = (p, pad) => sx >= p.x - pad && sx <= p.x + p.w + pad;
     // Highest platform top at or below the point (stage y grows downward).
     let best = null;
+    let bestY = Infinity;
     for (const p of plats) {
       if (!within(p, 6)) continue;
-      if (p.y >= sy - 4 && (!best || p.y < best.y)) best = p;
+      const py = this._arenaPlatformSurfaceY(p, sx);
+      if (py >= sy - 4 && py < bestY) {
+        best = p;
+        bestY = py;
+      }
     }
-    if (best) return best;
+    if (best) return { plat: best, y: bestY };
     // Below every platform under this x (e.g. falling past the main floor):
     // use the lowest platform spanning x, else the main floor.
-    for (const p of plats) if (within(p, 6) && (!best || p.y > best.y)) best = p;
-    return best || plats[0];
+    let low = null;
+    let lowY = -Infinity;
+    for (const p of plats) {
+      if (!within(p, 6)) continue;
+      const py = this._arenaPlatformSurfaceY(p, sx);
+      if (py > lowY) { low = p; lowY = py; }
+    }
+    const chosen = low || plats[0];
+    return { plat: chosen, y: low ? lowY : this._arenaPlatformSurfaceY(chosen, sx) };
   }
 
   // Returns a copy of a local-space position dropped onto the platform surface.
   _arenaGround(pos, eps = ARENA_GROUND_EPSILON) {
     if (!this.arenaMode || !pos) return pos;
     const S = ARENA_VFX_COORD_SCALE;
-    const plat = this._arenaPlatformUnder(pos.x * S, -pos.y * S);
-    return new this.THREE.Vector3(pos.x, -plat.y / S + eps, pos.z);
+    const hit = this._arenaPlatformUnder(pos.x * S, -pos.y * S);
+    return new this.THREE.Vector3(pos.x, -hit.y / S + eps, pos.z);
   }
 
   // Stage-space platform top (stage px) under a stage point, for arrows.
@@ -3170,6 +3199,232 @@ ${fs}`;
       const dF = runtime.fighters.get(ev.fighterId);
       if (dF) this._fxDefeatDissolve(this.mapCoord(dF.x, dF.y, dF.id), dF.element || "divine");
     }
+
+    if (ev.type === "slashSmear") {
+      const pos = this.mapCoord(ev.x ?? casterPos.x, ev.y ?? casterPos.y, ev.fighterId);
+      const facing = ev.facing >= 0 ? 1 : -1;
+      const elem = ev.element || "physical";
+      const pal = this.arenaMode ? this._arenaPaletteFor(elem) : getPalette(elem);
+      const shape = ev.shape || "sweep";
+      const scale = ev.scale || 1.0;
+      this._spawnChoreoSlashArc(pos, facing, pal, shape, scale);
+    }
+
+    if (ev.type === "clashLock") {
+      const pos = this.mapCoord(ev.x ?? 320, ev.y ?? 230);
+      const midPos = new THREE.Vector3(pos.x, pos.y + 0.92, pos.z + 0.15);
+      const pal = this.arenaMode ? this._arenaPaletteFor("divine") : getPalette("divine");
+      const intensity = ev.intensity || 1.0;
+      this._arenaStar(midPos, pal, 2.3 * intensity, 0.24, 4, (ev.spin || 0.35));
+      this._arenaStar(midPos, pal, 1.6 * intensity, 0.20, 8, -(ev.spin || 0.35) * 0.7);
+      this._arenaRing(midPos, pal, 2.2 * intensity, 0.28, 0.0, true);
+      this._arenaNeedles(midPos, pal, Math.round(18 * intensity), {
+        element: "divine",
+        speed: 8.5 * intensity,
+        gravity: 5.5,
+      });
+      this.spawnLight(midPos, pal.glow || 0xffd700, 14.0 * intensity, 0.26, 0.22);
+      this.mood.cameraShake = Math.max(this.mood.cameraShake, 0.18 * intensity);
+    }
+
+    if (ev.type === "speedLines") {
+      const pos = this.mapCoord(ev.x ?? casterPos.x, ev.y ?? casterPos.y, ev.fighterId);
+      const dirX = ev.dirX ?? (fighter?.facing || 1);
+      const dirY = ev.dirY ?? 0;
+      const elem = ev.element || "physical";
+      const pal = this.arenaMode ? this._arenaPaletteFor(elem) : getPalette(elem);
+      const origin = new THREE.Vector3(pos.x, pos.y + 0.78, pos.z);
+      this._spawnSpeedStreaks(origin, dirX, dirY, pal, ev.count || 3, ev.scale || 1.0);
+    }
+
+    if (ev.type === "evadeWhoosh") {
+      const pos = this.mapCoord(ev.x ?? casterPos.x, ev.y ?? casterPos.y, ev.fighterId);
+      const facing = ev.facing >= 0 ? 1 : -1;
+      const elem = ev.element || "arcane";
+      const pal = this.arenaMode ? this._arenaPaletteFor(elem) : getPalette(elem);
+      this._spawnChoreoSlashArc(pos, -facing, pal, ev.kind === "backflip" ? "backflip" : "evade", 0.82);
+    }
+
+    if (ev.type === "guardBreak") {
+      const pos = this.mapCoord(ev.x ?? 350, ev.y ?? 240, ev.targetId);
+      const hitPos = new THREE.Vector3(pos.x, pos.y + 0.9, pos.z + 0.1);
+      const pal = this.arenaMode ? this._arenaPaletteFor("fire") : getPalette("fire");
+      this._arenaStar(hitPos, pal, 2.9, 0.28, 4, 0.2);
+      this._arenaRing(hitPos, pal, 3.2, 0.42, 0.0, true);
+      this._arenaRing(pos, pal, 3.0, 0.45, 0.05, false);
+      this.emitParticles("shard", hitPos, 32, {
+        element: "divine",
+        color: pal.core,
+        colorB: pal.primary,
+        speedMin: 4.5,
+        speedMax: 10.5,
+        gravity: 9.0,
+        lifeMin: 0.26,
+        lifeMax: 0.52,
+        scaleMin: 0.85,
+        scaleMax: 1.55,
+      });
+      this.spawnLight(hitPos, pal.glow || 0xff9f43, 18.0, 0.36);
+      this.mood.cameraShake = Math.max(this.mood.cameraShake, 0.32);
+    }
+  }
+
+  _spawnChoreoSlashArc(basePos, facing, pal, shape = "sweep", scale = 1.0) {
+    const THREE = this.THREE;
+    const makeArc = (pts, width, dur) => {
+      if (pts.length < 3) return;
+      const mat = createRibbonMaterial(THREE, pal, { boost: (pal.boost || 1.35) * 1.15, style: 0.0 });
+      const geom = buildRibbonGeometry(THREE, pts, width * scale);
+      const mesh = new THREE.Mesh(geom, mat);
+      this._tuneArenaHdrGain(mesh);
+      this._installArenaChromaGuard(mat);
+      this._addEffect(mesh, dur, (age, d) => {
+        const p = age / d;
+        mat.uniforms.uTime.value = this.time;
+        mat.uniforms.uOpacity.value = p < 0.22 ? 1.0 : Math.pow(1 - (p - 0.22) / 0.78, 1.35);
+      });
+    };
+
+    const cx = basePos.x;
+    const cy = basePos.y + 0.88;
+    const cz = basePos.z + 0.12;
+    const R = 1.32 * scale;
+    const segs = 12;
+
+    if (shape === "sweep") {
+      const pts = [];
+      for (let i = 0; i <= segs; i++) {
+        const t = i / segs;
+        const a = (-1.15 + t * 2.35) * facing;
+        pts.push(new THREE.Vector3(
+          cx + Math.sin(a) * R * 1.15 + facing * 0.35,
+          cy + (t - 0.5) * 0.24 * scale,
+          cz + Math.cos(a) * R * 0.52,
+        ));
+      }
+      makeArc(pts, 0.42, 0.24);
+      this._arenaNeedles(new THREE.Vector3(cx + facing * 0.9, cy, cz), pal, 10, { dirX: facing, speed: 7.5 });
+    } else if (shape === "upper") {
+      const pts = [];
+      for (let i = 0; i <= segs; i++) {
+        const t = i / segs;
+        const a = -1.25 + t * 2.55;
+        pts.push(new THREE.Vector3(
+          cx + facing * (0.25 + Math.cos(a) * R * 0.95),
+          cy + Math.sin(a) * R * 1.15 + 0.18,
+          cz + Math.sin(t * Math.PI) * 0.32,
+        ));
+      }
+      makeArc(pts, 0.40, 0.25);
+    } else if (shape === "cleave") {
+      const pts = [];
+      for (let i = 0; i <= segs; i++) {
+        const t = i / segs;
+        const a = 1.65 - t * 2.55;
+        pts.push(new THREE.Vector3(
+          cx + facing * (0.18 + Math.cos(a) * R * 1.18),
+          cy + Math.sin(a) * R * 1.25 + 0.12,
+          cz + Math.sin(t * Math.PI) * 0.28,
+        ));
+      }
+      makeArc(pts, 0.54, 0.28);
+      this._arenaRing(basePos, pal, 2.5 * scale, 0.36, 0.05, false);
+    } else if (shape === "flurry") {
+      for (let k = 0; k < 2; k++) {
+        const pts = [];
+        const tilt = k === 0 ? 0.55 : -0.55;
+        for (let i = 0; i <= 9; i++) {
+          const t = i / 9;
+          const a = (-0.95 + t * 1.9) * facing;
+          pts.push(new THREE.Vector3(
+            cx + facing * (0.42 + Math.cos(a * 0.7) * R * 0.78),
+            cy + (t - 0.5) * R * 1.1 * tilt + (k === 0 ? 0.12 : -0.08),
+            cz + Math.sin(t * Math.PI) * 0.30,
+          ));
+        }
+        makeArc(pts, 0.28, 0.18);
+      }
+      this._arenaNeedles(new THREE.Vector3(cx + facing * 1.0, cy, cz), pal, 12, { dirX: facing, speed: 9.0 });
+    } else if (shape === "spin") {
+      const pts = [];
+      for (let i = 0; i <= 16; i++) {
+        const t = i / 16;
+        const a = t * Math.PI * 1.85 * facing;
+        pts.push(new THREE.Vector3(
+          cx + Math.cos(a) * R * 1.05,
+          cy + 0.15 + Math.sin(t * Math.PI) * 0.24,
+          cz + Math.sin(a) * R * 0.65,
+        ));
+      }
+      makeArc(pts, 0.38, 0.26);
+    } else if (shape === "thrust") {
+      const pts = [];
+      for (let i = 0; i <= 8; i++) {
+        const t = i / 8;
+        pts.push(new THREE.Vector3(
+          cx + facing * (-0.2 + t * 2.1 * scale),
+          cy + Math.sin(t * Math.PI) * 0.08,
+          cz + 0.06,
+        ));
+      }
+      makeArc(pts, 0.26, 0.20);
+      this._arenaStar(new THREE.Vector3(cx + facing * 1.55 * scale, cy, cz), pal, 1.8 * scale, 0.18, 4, 0);
+    } else if (shape === "backflip" || shape === "evade") {
+      const pts = [];
+      for (let i = 0; i <= 10; i++) {
+        const t = i / 10;
+        const a = t * Math.PI * (shape === "backflip" ? 1.45 : 0.85);
+        pts.push(new THREE.Vector3(
+          cx + facing * (Math.cos(a) * 0.85 * scale),
+          cy - 0.15 + Math.sin(a) * (shape === "backflip" ? 1.15 : 0.48) * scale,
+          cz - 0.05,
+        ));
+      }
+      makeArc(pts, 0.22, 0.22);
+    }
+  }
+
+  _spawnSpeedStreaks(origin, dirX, dirY, pal, count = 3, scale = 1.0) {
+    const THREE = this.THREE;
+    const len = Math.hypot(dirX, dirY) || 1;
+    const nx = dirX / len;
+    const ny = dirY / len;
+    for (let i = 0; i < count; i++) {
+      const offY = (i - (count - 1) * 0.5) * 0.34 * scale;
+      const pts = [];
+      const streakLen = (1.15 + (i % 2) * 0.45) * scale;
+      for (let s = 0; s <= 5; s++) {
+        const t = s / 5;
+        pts.push(new THREE.Vector3(
+          origin.x - nx * t * streakLen,
+          origin.y + offY - ny * t * streakLen * 0.6,
+          origin.z - 0.05 + (i - 1) * 0.06,
+        ));
+      }
+      const mat = createRibbonMaterial(THREE, pal, { boost: (pal.boost || 1.2) * 0.95, style: 1.0 });
+      const mesh = new THREE.Mesh(buildRibbonGeometry(THREE, pts, 0.11 * scale), mat);
+      this._tuneArenaHdrGain(mesh);
+      this._installArenaChromaGuard(mat);
+      this._addEffect(mesh, 0.18, (age, d) => {
+        const p = age / d;
+        mat.uniforms.uTime.value = this.time;
+        mat.uniforms.uOpacity.value = Math.pow(1 - p, 1.4) * 0.85;
+      });
+    }
+    this.emitParticles("spark", origin, Math.min(18, count * 5), {
+      element: "physical",
+      color: pal.core,
+      colorB: pal.primary,
+      dirX: -nx,
+      dirY: -ny * 0.4,
+      speedMin: 3.5,
+      speedMax: 7.5,
+      gravity: 1.2,
+      lifeMin: 0.12,
+      lifeMax: 0.24,
+      scaleMin: 0.7,
+      scaleMax: 1.25,
+    });
   }
 
   // ============================================================================
