@@ -3,54 +3,30 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Mushroom — live internet data</title>
-  <meta name="description" content="Mushroom is a live 15-minute global intelligence observatory tracking markets, geopolitics, earth hazards, tech, and Press-vs-Money prediction market odds.">
+  <title>Mushroom — Global OSINT &amp; Prediction Market Intelligence (Polymarket + Kalshi)</title>
+  <meta name="description" content="Live 15-minute global OSINT and prediction market intelligence observatory tracking Markets, Geopolitics, Earth Hazards, Cyber/Tech, Dark Movers, and Polymarket vs. Kalshi spreads.">
   <meta name="theme-color" content="#090c0a">
   <link rel="canonical" href="https://blackanvilnetwork.github.io/mushroom/">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Mushroom Global Intelligence">
-  <meta property="og:title" content="Mushroom — Global Intelligence Observatory">
-  <meta property="og:description" content="Live 15-minute multi-source intelligence across markets, geopolitics, earth hazards, tech, and Polymarket/Kalshi Press-vs-Money odds.">
+  <meta property="og:title" content="Mushroom — Global OSINT &amp; Prediction Market Intelligence (Polymarket + Kalshi)">
+  <meta property="og:description" content="Live 15-minute global OSINT and prediction market intelligence observatory tracking Markets, Geopolitics, Earth Hazards, Cyber/Tech, Dark Movers, and Polymarket vs. Kalshi spreads.">
   <meta property="og:url" content="https://blackanvilnetwork.github.io/mushroom/">
   <meta property="og:image" content="https://blackanvilnetwork.github.io/mushroom/assets/img/og-mushroom.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
   <meta property="og:image:alt" content="Mushroom Global Intelligence Observatory — Live multi-source signals and Press vs. Money odds">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="Mushroom — Global Intelligence Observatory">
-  <meta name="twitter:description" content="Live 15-minute multi-source intelligence across markets, geopolitics, earth hazards, tech, and Polymarket/Kalshi Press-vs-Money odds.">
+  <meta name="twitter:title" content="Mushroom — Global OSINT &amp; Prediction Market Intelligence (Polymarket + Kalshi)">
+  <meta name="twitter:description" content="Live 15-minute global OSINT and prediction market intelligence observatory tracking Markets, Geopolitics, Earth Hazards, Cyber/Tech, Dark Movers, and Polymarket vs. Kalshi spreads.">
   <meta name="twitter:image" content="https://blackanvilnetwork.github.io/mushroom/assets/img/og-mushroom.png">
   <link rel="icon" href="./favicon.ico" sizes="48x48">
-  <!-- Warm the 3D Battle Arena modules early so the ribbon fighters appear sooner. -->
-  <link rel="modulepreload" href="./assets/vendor/three.module.min.js">
-  <link rel="modulepreload" href="./assets/vendor/RoomEnvironment.js">
-  <link rel="modulepreload" href="./assets/js/ribbon-engine/index.js">
-  <link rel="modulepreload" href="./assets/js/ribbon-engine/ribbon-materials.js">
-  <link rel="modulepreload" href="./assets/js/ribbon-engine/ribbon-skeleton.js">
-  <link rel="modulepreload" href="./assets/js/ribbon-engine/ribbon-equipment.js">
-  <link rel="modulepreload" href="./assets/js/ribbon-engine/ribbon-animator.js">
-  <link rel="modulepreload" href="./assets/js/ribbon-engine/ribbon-geometry.js">
-  <link rel="modulepreload" href="./assets/js/ribbon-engine/ribbon-merge.js">
-  <link rel="modulepreload" href="./assets/js/ribbon-engine/archetypes/painterly-textures.js">
-  <link rel="modulepreload" href="./assets/js/ribbon-engine/archetypes/ranger-gear.js">
-  <link rel="modulepreload" href="./assets/js/ribbon-engine/archetypes/mage-gear.js">
   <link rel="icon" href="./assets/favicon.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,650&family=IBM+Plex+Mono:wght@400;500&family=Outfit:wght@400;500;600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="./assets/css/app.css">
-  <link rel="stylesheet" href="./assets/css/measured-upgrades.css">
-  <link rel="stylesheet" href="./assets/css/observatory-upgrades.css" id="observatory-upgrades-css">
-  <link rel="stylesheet" href="./assets/css/deep-agents-upgrades.css" id="deep-agents-upgrades-css">
-  <link rel="stylesheet" href="./assets/css/design-system.css" id="design-system-css">
-  <link rel="stylesheet" href="./assets/css/v2-cockpit.css" id="v2-cockpit-css">
-  <link rel="stylesheet" href="./assets/css/radio-map.css" id="radio-map-css">
-  <link rel="stylesheet" href="./assets/css/prediction-markets.css" id="prediction-markets-css">
-  <link rel="stylesheet" href="./assets/css/agent-hub.css" id="agent-hub-css">
-  <link rel="stylesheet" href="./assets/css/editorial-open.css" id="editorial-open-css">
-  <link rel="stylesheet" href="./assets/css/visual-intelligence.css" id="visual-intelligence-css">
-  <link rel="stylesheet" href="./assets/css/combat-lab.css" id="combat-lab-css">
-  <link rel="stylesheet" href="./assets/css/share-studio.css" id="share-studio-css">
+  <link rel="stylesheet" href="./assets/css/bundle.min.css" id="mushroom-bundle-css">
+  <style id="ssr-shell-css">.ssr-observatory{max-width:1280px;margin:0 auto;padding:20px 18px 40px;color:#eef4ec}.ssr-hero{padding:22px 24px;border-radius:14px;background:#111712;border:1px solid rgba(228,177,90,.24);border-top:3px solid #e4b15a;margin-bottom:22px}.ssr-eyebrow,.ssr-kicker{font:600 11px/1.2 'IBM Plex Mono',monospace;letter-spacing:.1em;text-transform:uppercase;color:#e4b15a;margin:0 0 8px}.ssr-hero h1{margin:0 0 10px;font:600 clamp(22px,3vw,32px)/1.2 'Fraunces',Georgia,serif;color:#f7faf5}.ssr-lead{margin:0 0 14px;color:#b8c7bb;max-width:80ch}.ssr-hub-links,.ssr-desk-links{display:flex;gap:8px;flex-wrap:wrap}.ssr-hub-links a,.ssr-desk-links a{padding:6px 11px;border-radius:8px;border:1px solid rgba(228,177,90,.28);background:#172019;color:#e4b15a;font-size:13px;font-weight:500;text-decoration:none}.ssr-section{margin-bottom:24px}.ssr-section h2{font:600 20px/1.25 'Fraunces',Georgia,serif;margin:0 0 12px;color:#f5f9f2}.ssr-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:12px}.ssr-card{padding:14px 16px;border-radius:12px;background:#111712;border:1px solid rgba(231,240,228,.12)}.ssr-card h3{margin:0 0 6px;font:600 15px/1.35 'Outfit',sans-serif}.ssr-card h3 a{color:#f5f9f2;text-decoration:none}.ssr-summary{margin:0 0 8px;color:#b6c6b9;font-size:13px}.ssr-meta{margin:0;color:#8fa194;font:12px/1.3 'IBM Plex Mono',monospace}.ssr-table-wrap{overflow-x:auto;border:1px solid rgba(231,240,228,.12);border-radius:12px;background:#111712}.ssr-table-wrap table{width:100%;border-collapse:collapse;font-size:13px}.ssr-table-wrap th,.ssr-table-wrap td{padding:9px 11px;text-align:left;border-bottom:1px solid rgba(231,240,228,.08)}.ssr-tension-list{margin:10px 0 0;padding-left:18px;display:grid;gap:6px;color:#c5d3c7}.ssr-tension-list a{color:#e4b15a}</style>
   <script>
     try {
       var theme = localStorage.getItem("mushroom.theme");
@@ -60,6 +36,76 @@
         if (meta) meta.setAttribute("content", theme === "light" ? "#f5f1e8" : "#090c0a");
       }
     } catch (error) {}
+  </script>
+  <script type="application/ld+json" id="mushroom-root-jsonld">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "Organization",
+      "@id": "https://blackanvilnetwork.github.io/mushroom/#organization",
+      "name": "Black Anvil Network",
+      "url": "https://blackanvilnetwork.github.io/mushroom/",
+      "logo": {
+        "@type": "ImageObject",
+        "url": "https://blackanvilnetwork.github.io/mushroom/assets/img/og-mushroom.png",
+        "width": 1200,
+        "height": 630
+      },
+      "sameAs": [
+        "https://github.com/BlackAnvilNetwork/mushroom",
+        "https://github.com/BlackAnvilNetwork",
+        "https://x.com/kekfun_xyz"
+      ],
+      "description": "Black Anvil Network builds open-source, zero-auth real-time intelligence and prediction market analytics systems including Mushroom Global Intelligence."
+    },
+    {
+      "@type": "WebSite",
+      "@id": "https://blackanvilnetwork.github.io/mushroom/#website",
+      "name": "Mushroom Global Intelligence",
+      "alternateName": "Mushroom",
+      "url": "https://blackanvilnetwork.github.io/mushroom/",
+      "publisher": {
+        "@id": "https://blackanvilnetwork.github.io/mushroom/#organization"
+      },
+      "inLanguage": "en",
+      "potentialAction": {
+        "@type": "SearchAction",
+        "target": {
+          "@type": "EntryPoint",
+          "urlTemplate": "https://blackanvilnetwork.github.io/mushroom/?q={search_term_string}"
+        },
+        "query-input": "required name=search_term_string"
+      }
+    },
+    {
+      "@type": "WebApplication",
+      "@id": "https://blackanvilnetwork.github.io/mushroom/#application",
+      "name": "Mushroom Global Intelligence",
+      "url": "https://blackanvilnetwork.github.io/mushroom/",
+      "applicationCategory": "NewsApplication",
+      "operatingSystem": "Any",
+      "browserRequirements": "Requires modern ES2022 browser",
+      "isAccessibleForFree": true,
+      "offers": {
+        "@type": "Offer",
+        "price": "0",
+        "priceCurrency": "USD"
+      },
+      "publisher": {
+        "@id": "https://blackanvilnetwork.github.io/mushroom/#organization"
+      },
+      "description": "Live 15-minute global OSINT and prediction market intelligence observatory pairing 100+ public feeds with Polymarket and Kalshi Press-vs-Money odds, Dark Movers, and Venue Fractures.",
+      "featureList": [
+        "Press vs. Money Two Forces Tension Index",
+        "Dark Movers silent prediction market repricing tracker",
+        "Polymarket vs. Kalshi Venue Fracture spread detection",
+        "Rust/WebAssembly deterministic signal ranking across 6 intelligence desks",
+        "Zero-auth static JSON datasets and llms.txt endpoints"
+      ]
+    }
+  ]
+}
   </script>
 </head>
 <body>
@@ -94,25 +140,176 @@
     <button type="button" data-view="radio">Radio</button>
   </nav>
   <main id="main">
-    <div class="skeleton-shell" aria-busy="true" aria-label="Loading snapshot">
-      <p class="sr">Loading the seed snapshot…</p>
-      <div class="skeleton skeleton-title"></div>
-      <div class="skeleton-tape">
-        <div class="skeleton skeleton-tile"></div>
-        <div class="skeleton skeleton-tile"></div>
-        <div class="skeleton skeleton-tile"></div>
-        <div class="skeleton skeleton-tile"></div>
-        <div class="skeleton skeleton-tile"></div>
-        <div class="skeleton skeleton-tile"></div>
-      </div>
-      <div class="skeleton-grid">
-        <div class="skeleton skeleton-panel"></div>
-        <div class="skeleton skeleton-panel"></div>
-      </div>
+    <div class="ssr-observatory" data-ssr-shell="1">
+      <section class="ssr-hero">
+        <p class="ssr-eyebrow">LIVE 15-MINUTE GLOBAL OSINT &amp; PREDICTION MARKET OBSERVATORY</p>
+        <h1>Mushroom — Global OSINT &amp; Prediction Market Intelligence (Polymarket + Kalshi)</h1>
+        <p class="ssr-lead">Tracking 4,997+ real-time signals across Markets, Geopolitics, Earth Hazards, Cyber &amp; Tech, Culture, and Jobs, cross-referenced against Polymarket and Kalshi Press-vs-Money odds. Snapshot updated <time datetime="2026-12-18T09:39:37.456Z">2026-12-18 09:39 UTC</time>.</p>
+        <nav class="ssr-hub-links" aria-label="Intelligence hubs">
+          <a href="./dark-movers/">Dark Movers</a>
+          <a href="./spreads/">Polymarket vs. Kalshi Spreads</a>
+          <a href="./desks/">All 6 Desks</a>
+          <a href="./digest/">Daily Digest</a>
+          <a href="./datasets/">Open JSON Datasets</a>
+          <a href="./methodology/">Methodology</a>
+        </nav>
+      </section>
+
+      <section class="ssr-section" aria-label="Top Observatory Headlines">
+        <h2>Top Ranked Global Intelligence Signals</h2>
+        <div class="ssr-grid">
+        <article class="ssr-card">
+          <p class="ssr-kicker">Geopolitics · Tier S (100)</p>
+          <h3><a href="./signal/university-media-fought-in-london-london-city-of-united-da2b1f466fd8/">UNIVERSITY ↔ MEDIA fought in London, London, City of, United Kingdom</a></h3>
+          <p class="ssr-summary">In this 15-minute world window, UNIVERSITY ↔ MEDIA fought in London, London, City of, United Kingdom. Goldstein -9.5; 7 articles.</p>
+          <p class="ssr-meta">GDELT 15-minute events</p>
+        </article>
+        <article class="ssr-card">
+          <p class="ssr-kicker">Geopolitics · Tier S (98)</p>
+          <h3><a href="./signal/m-4-6-south-of-the-fiji-islands-4fb2ba5def21/">M 4.6 - south of the Fiji Islands</a></h3>
+          
+          <p class="ssr-meta">USGS earthquakes</p>
+        </article>
+        <article class="ssr-card">
+          <p class="ssr-kicker">Earth · Tier S (96)</p>
+          <h3><a href="./signal/m4-6-south-of-fiji-islands-f7aed5f3655e/">M4.6 SOUTH OF FIJI ISLANDS</a></h3>
+          <p class="ssr-summary">Magnitude 4.6 earthquake in SOUTH OF FIJI ISLANDS.</p>
+          <p class="ssr-meta">EMSC quakes</p>
+        </article>
+        <article class="ssr-card">
+          <p class="ssr-kicker">Markets · Tier S (93)</p>
+          <h3><a href="./signal/optimism-bridge-d3d3dc9bf659/">Optimism Bridge</a></h3>
+          <p class="ssr-summary">Optimism Bridge TVL $693.46M (+64.1% 1d).</p>
+          <p class="ssr-meta">DefiLlama protocols</p>
+        </article>
+        <article class="ssr-card">
+          <p class="ssr-kicker">Markets · Tier S (93)</p>
+          <h3><a href="./signal/stellar-defi-hub-30d5423071bd/">Stellar DeFi Hub</a></h3>
+          <p class="ssr-summary">Stellar DeFi Hub TVL $180.37M (+18.7% 1d).</p>
+          <p class="ssr-meta">DefiLlama protocols</p>
+        </article>
+        <article class="ssr-card">
+          <p class="ssr-kicker">Markets · Tier S (93)</p>
+          <h3><a href="./signal/pumpswap-fab88675c815/">PumpSwap</a></h3>
+          <p class="ssr-summary">PumpSwap TVL $184.03M (+17.9% 1d).</p>
+          <p class="ssr-meta">DefiLlama protocols</p>
+        </article>
+        <article class="ssr-card">
+          <p class="ssr-kicker">Markets · Tier S (93)</p>
+          <h3><a href="./signal/world-chain-bridge-80f35c5d832e/">World Chain Bridge</a></h3>
+          <p class="ssr-summary">World Chain Bridge TVL $202.36M (+14.7% 1d).</p>
+          <p class="ssr-meta">DefiLlama protocols</p>
+        </article>
+        <article class="ssr-card">
+          <p class="ssr-kicker">Earth · Tier S (93)</p>
+          <h3><a href="./signal/winter-storm-warning-lower-clark-fork-region-214c0f9dac21/">Winter Storm Warning · Lower Clark Fork Region</a></h3>
+          <p class="ssr-summary">Winter Storm Warning issued December 18 at 12:40AM MST until December 21 at 5:00AM MST by NWS Missoula MT</p>
+          <p class="ssr-meta">NWS alerts</p>
+        </article>
+        <article class="ssr-card">
+          <p class="ssr-kicker">Earth · Tier S (93)</p>
+          <h3><a href="./signal/winter-storm-watch-kootenai-cabinet-region-e55489b00b9b/">Winter Storm Watch · Kootenai/Cabinet Region</a></h3>
+          <p class="ssr-summary">Winter Storm Watch issued December 18 at 12:40AM MST until December 21 at 5:00AM MST by NWS Missoula MT</p>
+          <p class="ssr-meta">NWS alerts</p>
+        </article>
+        <article class="ssr-card">
+          <p class="ssr-kicker">Earth · Tier S (93)</p>
+          <h3><a href="./signal/winter-storm-warning-southern-clearwater-mountains-d5a4ad0c2efd/">Winter Storm Warning · Southern Clearwater Mountains</a></h3>
+          <p class="ssr-summary">Winter Storm Warning issued December 18 at 12:40AM MST until December 21 at 5:00AM MST by NWS Missoula MT</p>
+          <p class="ssr-meta">NWS alerts</p>
+        </article>
+        <article class="ssr-card">
+          <p class="ssr-kicker">Earth · Tier S (93)</p>
+          <h3><a href="./signal/winter-storm-watch-flathead-mission-valleys-36c778a667e6/">Winter Storm Watch · Flathead/Mission Valleys</a></h3>
+          <p class="ssr-summary">Winter Storm Watch issued December 18 at 12:40AM MST until December 21 at 5:00AM MST by NWS Missoula MT</p>
+          <p class="ssr-meta">NWS alerts</p>
+        </article>
+        <article class="ssr-card">
+          <p class="ssr-kicker">Earth · Tier S (93)</p>
+          <h3><a href="./signal/winter-storm-warning-west-glacier-region-be570020d9d1/">Winter Storm Warning · West Glacier Region</a></h3>
+          <p class="ssr-summary">Winter Storm Warning issued December 18 at 12:40AM MST until December 21 at 5:00AM MST by NWS Missoula MT</p>
+          <p class="ssr-meta">NWS alerts</p>
+        </article>
+        </div>
+      </section>
+
+      <section class="ssr-section" aria-label="Live Dark Movers">
+        <h2>Live Dark Movers — Capital Moving Ahead of Press</h2>
+        <div class="ssr-table-wrap">
+          <table>
+            <thead><tr><th>Contract</th><th>Venue</th><th>YES Odds</th><th>Move</th><th>24h Vol</th></tr></thead>
+            <tbody>
+          <tr>
+            <td>Military action against Crimean Bridge by December 31?</td>
+            <td>polymarket</td>
+            <td>96%</td>
+            <td>+73¢</td>
+            <td>$19.8K</td>
+          </tr>
+          <tr>
+            <td>Cloudflare warning revealed as an elliptic-curve weakness by March 31?</td>
+            <td>polymarket</td>
+            <td>66%</td>
+            <td>+20¢</td>
+            <td>$60.5K</td>
+          </tr>
+          <tr>
+            <td>Will the average Ornn B200 rental price in December 2026 be above $8.40?</td>
+            <td>polymarket</td>
+            <td>46%</td>
+            <td>-29¢</td>
+            <td>$25.1K</td>
+          </tr>
+          <tr>
+            <td>Will Anthropic&#39;s valuation hit (HIGH) $2.0T by December 31?</td>
+            <td>polymarket</td>
+            <td>81%</td>
+            <td>+25¢</td>
+            <td>$37.5K</td>
+          </tr>
+          <tr>
+            <td>Will Dejan Šoškić be the next Prime Minister of Serbia?</td>
+            <td>polymarket</td>
+            <td>74%</td>
+            <td>+20¢</td>
+            <td>$34.3K</td>
+          </tr>
+          <tr>
+            <td>Will Russia announce a new forced mobilization by December 31, 2026?</td>
+            <td>polymarket</td>
+            <td>16%</td>
+            <td>+9.6¢</td>
+            <td>$142.9K</td>
+          </tr>
+            </tbody>
+          </table>
+        </div>
+        <h3>Top Press vs. Money Tension Pairs</h3><ul class="ssr-tension-list">
+        <li><a href="./?signal=5abfb03996a9a9207a53ed5814f3f2a9a6f3d02b">Illusio in Transition: Beliefs in Creative Work as expressed by Western Nationals&#39; experiences of w…</a> — <strong>unpriced shock</strong> (7% YES · Breaking press (67) ahead of flat 7% odds)</li>
+        <li><a href="./?signal=d29271e232de6de6e7a09c3a4b8747ae23b33d16">Ukraine attacks Crimean Bridge, Moscow-installed official says</a> — <strong>consensus</strong> (96% YES · Press &amp; capital aligned near 96% YES (+73¢ 24h))</li>
+        <li><a href="./?signal=2fdfca8047159fca9988c6efc45ba7cb873fe19e">Three killed in Ukrainian strike on occupied territory as Crimean Bridge targeted again</a> — <strong>consensus</strong> (96% YES · Press &amp; capital aligned near 96% YES (+73¢ 24h))</li>
+        <li><a href="./signal/three-killed-in-ukrainian-strike-on-occupied-territory-a-a56b87d246ff/">Three killed in Ukrainian strike on occupied territory as Crimean Bridge targeted again</a> — <strong>consensus</strong> (96% YES · Press &amp; capital aligned near 96% YES (+73¢ 24h))</li>
+        <li><a href="./?signal=0f2344d0f24db7bf41d48ac4352700e91d4c9318">Claude Conjectures</a> — <strong>consensus</strong> (61% YES · Press &amp; capital aligned near 61% YES (+21¢ 24h))</li>
+        <li><a href="./?signal=c8b055ab9f0b0f14ab98c49f91772e1d80a4f418">Claude Conjectures</a> — <strong>consensus</strong> (61% YES · Press &amp; capital aligned near 61% YES (+21¢ 24h))</li>
+      </ul>
+      </section>
+
+      <section class="ssr-section" aria-label="Intelligence Desks">
+        <h2>Explore by Intelligence Desk</h2>
+        <nav class="ssr-desk-links">
+        <a href="./desks/markets/">Markets &amp; Crypto</a>
+        <a href="./desks/geopolitics/">Geopolitics &amp; News</a>
+        <a href="./desks/earth/">Earth &amp; Hazards</a>
+        <a href="./desks/cyber/">Cyber &amp; Tech</a>
+        <a href="./desks/culture/">Culture &amp; Attention</a>
+        <a href="./desks/opportunities/">Jobs &amp; Opportunities</a>
+        </nav>
+      </section>
     </div>
   </main>
   <footer class="colophon">
-    <p>Headlines, summaries, and outbound links only. Cached in this browser for 15 minutes, or longer when a source asks for it. No GitHub Actions, no server, no API keys.</p>
+    <p>Headlines, summaries, prediction market odds, and outbound links only. Cached in this browser for 15 minutes, or longer when a source asks for it. Published by Black Anvil Network.</p>
+    <p><a href="./dark-movers/">Dark Movers</a> · <a href="./spreads/">Polymarket vs. Kalshi Spreads</a> · <a href="./desks/">Intelligence Desks</a> · <a href="./digest/">Daily Digest</a> · <a href="./datasets/">Open JSON Datasets</a> · <a href="./methodology/">Methodology</a> · <a href="./llms.txt">llms.txt</a> · <a href="./sitemap.xml">sitemap.xml</a></p>
   </footer>
   <nav class="v2-mobile-dock" aria-label="Mobile navigation">
     <button type="button" data-view="digest" aria-current="page">

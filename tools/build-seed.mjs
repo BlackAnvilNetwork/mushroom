@@ -8,7 +8,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ADAPTERS } from "../assets/js/adapters.js";
 import { buildDigest } from "../assets/js/digest.js";
-import { buildSharePages } from "./build-share-pages.mjs";
+import { buildAllSeo } from "./build-seo.mjs";
 import { getWasmStatus, initMushroomWasm, processSignalsWasm } from "../assets/js/mushroom-wasm.js";
 import { primeSignalRanks } from "../assets/js/ranking.js";
 import { sanitizeSignal } from "../assets/js/signal-hygiene.js";
@@ -289,8 +289,8 @@ for (const [sourceId, rows] of bySource) {
   );
 }
 
-const shareIndexRes = await buildSharePages({ rootDir: root, signals, limit: 200 });
-console.log(`Generated ${shareIndexRes.count} static share pages in s/ and data/share-index.json`);
+const seoRes = await buildAllSeo({ rootDir: root, signals, health, generatedAt, shareLimit: 200 });
+console.log(`Generated ${seoRes.shareRes.count} share pages in s/, ${seoRes.shareRes.canonicalSignals.length} canonical signal/*/ pages, ${seoRes.hubsRes.hubCount} hub pages, ${seoRes.sitemapRes.count} sitemap URLs, hero-seed (${(seoRes.heroRes.bytes / 1024).toFixed(1)} KB), and SSR index.html`);
 
 console.log(
   `\n${signals.length} signals · ${ok} sources ok · ${failed} failed · adapters ${adapterCount} · engine ${wasmStatus.engine}` +

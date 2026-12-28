@@ -11,9 +11,6 @@ import { countMarketBackedSignals, selectLiveGeopoliticsItems, selectMarketBacke
 import { renderDeltaBar, renderGdeltPulseSvg, renderRegimeGaugeSvg, renderSparklineSvg } from "./sparklines.js";
 import { mountSignalMarketStrip } from "./prediction-markets-ui.js";
 import { createShareButton } from "./share-studio.js";
-import { mountMarketRegimeScene } from "./three-visuals.js";
-import { renderAttentionArenaSection } from "./arena-3d.js";
-import { renderRibbonRigStageSection } from "./ribbon-rig-stage.js";
 import { fmtAge, fmtPct, fmtUsd } from "./util.js";
 
 function el(tag, attrs = {}, children = []) {
@@ -156,29 +153,63 @@ export function renderObservatoryHero({
   // =========================================================================
   if (activeDesk === "all") {
     const arenaClusters = (book?.clusters?.length ? book.clusters : digest?.analysis?.clusters) || [];
-    const arenaSection = renderAttentionArenaSection({
-      signals,
-      clusters: arenaClusters,
-      marketIndex,
-      getSignalMarketMatch,
-      nowMs,
-      onInspectSignal,
-    });
-    // Subtle pointer-tracked specular sheen (rAF-throttled)
-    let sheenRaf = 0;
-    arenaSection.addEventListener("pointermove", (e) => {
-      if (sheenRaf) return;
-      sheenRaf = requestAnimationFrame(() => {
-        sheenRaf = 0;
-        const rect = arenaSection.getBoundingClientRect();
-        if (rect.width && rect.height) {
-          arenaSection.style.setProperty("--mx", (((e.clientX - rect.left) / rect.width) * 100).toFixed(1) + "%");
-          arenaSection.style.setProperty("--my", (((e.clientY - rect.top) / rect.height) * 100).toFixed(1) + "%");
+    const arenaPlaceholder = el("section", {
+      class: "vi-arena-lazy-host",
+      "aria-label": "3D Attention Battle Arena",
+      style: "min-height:420px;border-radius:16px;border:1px solid rgba(228,177,90,.16);background:rgba(17,23,18,.55);display:grid;place-items:center;color:#9fb0a3;font:13px/1.4 ui-monospace,monospace",
+    }, "Loading 3D Attention Arena…");
+    const rigPlaceholder = el("div", { class: "vi-rig-lazy-host", style: "min-height:1px" });
+    wrap.append(arenaPlaceholder);
+    wrap.append(rigPlaceholder);
+
+    const hydrateArena3d = () => {
+      if (!arenaPlaceholder.isConnected) return;
+      Promise.all([import("./arena-3d.js"), import("./ribbon-rig-stage.js")])
+        .then(([{ renderAttentionArenaSection }, { renderRibbonRigStageSection }]) => {
+          if (!arenaPlaceholder.isConnected) return;
+          const arenaSection = renderAttentionArenaSection({
+            signals,
+            clusters: arenaClusters,
+            marketIndex,
+            getSignalMarketMatch,
+            nowMs,
+            onInspectSignal,
+          });
+          let sheenRaf = 0;
+          arenaSection.addEventListener("pointermove", (e) => {
+            if (sheenRaf) return;
+            sheenRaf = requestAnimationFrame(() => {
+              sheenRaf = 0;
+              const rect = arenaSection.getBoundingClientRect();
+              if (rect.width && rect.height) {
+                arenaSection.style.setProperty("--mx", (((e.clientX - rect.left) / rect.width) * 100).toFixed(1) + "%");
+                arenaSection.style.setProperty("--my", (((e.clientY - rect.top) / rect.height) * 100).toFixed(1) + "%");
+              }
+            });
+          }, { passive: true });
+          arenaPlaceholder.replaceWith(arenaSection);
+          if (rigPlaceholder.isConnected) {
+            rigPlaceholder.replaceWith(renderRibbonRigStageSection());
+          }
+        })
+        .catch(() => {
+          arenaPlaceholder.textContent = "3D Arena unavailable in this browser.";
+        });
+    };
+
+    if (typeof IntersectionObserver === "function") {
+      const io = new IntersectionObserver((entries) => {
+        if (entries.some((en) => en.isIntersecting)) {
+          io.disconnect();
+          hydrateArena3d();
         }
-      });
-    }, { passive: true });
-    wrap.append(arenaSection);
-    wrap.append(renderRibbonRigStageSection());
+      }, { rootMargin: "240px 0px" });
+      io.observe(arenaPlaceholder);
+    } else if (typeof requestIdleCallback === "function") {
+      requestIdleCallback(hydrateArena3d, { timeout: 600 });
+    } else {
+      setTimeout(hydrateArena3d, 120);
+    }
   }
 
   // =========================================================================
@@ -345,7 +376,7 @@ export function renderObservatoryHero({
 
     // 3D Three.js Live Market Regime & Liquidity Field container
     const regime3dHost = el("div", { class: "vi-regime-stage", "aria-label": "3D Market Regime and Liquidity Field" });
-    mountMarketRegimeScene(regime3dHost, {
+    const regimeOpts = {
       score: regimeScore,
       label: regimeLabel,
       coins: tapeItems.map((c) => ({
@@ -354,7 +385,20 @@ export function renderObservatoryHero({
         price: Number(c.metrics.price_usd || 0),
       })),
       dominance: dom,
-    });
+    };
+    const hydrateRegime3d = () => {
+      if (!regime3dHost.isConnected) return;
+      import("./three-visuals.js")
+        .then(({ mountMarketRegimeScene }) => {
+          if (regime3dHost.isConnected) mountMarketRegimeScene(regime3dHost, regimeOpts);
+        })
+        .catch(() => {});
+    };
+    if (typeof requestIdleCallback === "function") {
+      requestIdleCallback(hydrateRegime3d, { timeout: 500 });
+    } else {
+      setTimeout(hydrateRegime3d, 100);
+    }
 
     const renderMacroViz = (viz) => {
       if (!viz) return null;

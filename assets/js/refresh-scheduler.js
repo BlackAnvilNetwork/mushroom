@@ -476,3 +476,34 @@ export function randomJitterMs(minMs = 50, maxMs = 350, rng = Math.random) {
   const hi = Math.max(lo, Number(maxMs) || lo);
   return Math.round(lo + rng() * (hi - lo));
 }
+
+/**
+ * Yield control back to the browser main thread so user interactions (clicks,
+ * typing, tab switches) stay responsive (INP < 200ms). Uses scheduler.yield()
+ * when available, falling back to setTimeout(0).
+ */
+export function yieldToMain() {
+  if (typeof globalThis !== "undefined" && globalThis.scheduler && typeof globalThis.scheduler.yield === "function") {
+    return globalThis.scheduler.yield();
+  }
+  return new Promise((resolve) => setTimeout(resolve, 0));
+}
+
+/**
+ * Process an array in small chunks, yielding to the main thread between chunks
+ * whenever the elapsed slice exceeds budgetMs (default 16ms).
+ */
+export async function runChunked(items, fn, { chunkSize = 40, budgetMs = 16 } = {}) {
+  const list = Array.isArray(items) ? items : [];
+  let sliceStart = typeof performance !== "undefined" ? performance.now() : Date.now();
+  for (let i = 0; i < list.length; i++) {
+    fn(list[i], i);
+    if ((i + 1) % chunkSize === 0 && i + 1 < list.length) {
+      const now = typeof performance !== "undefined" ? performance.now() : Date.now();
+      if (now - sliceStart >= budgetMs) {
+        await yieldToMain();
+        sliceStart = typeof performance !== "undefined" ? performance.now() : Date.now();
+      }
+    }
+  }
+}

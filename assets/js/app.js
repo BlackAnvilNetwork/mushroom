@@ -1,8 +1,5 @@
-import { openCombatLab, closeCombatLab, isCombatLabOpen } from "./combat-lab.js";
 import { ADAPTERS } from "./adapters.js";
-import { extractBulkContext, loadAllBulkDesks } from "./bulk-live.js";
 import { isFresh, SignalCache } from "./cache.js";
-import { mountMeasured, renderCharts } from "./charts.js";
 import { buildDigest, digestMarkdown, digestPrompt } from "./digest.js";
 import { landPaths, loadAtlas, projectPoint } from "./atlas-map.js";
 import { loadGdeltMentions, loadGdeltWindow, normalizeArchiveEvent } from "./gdelt-live.js";
@@ -24,17 +21,13 @@ import {
 } from "./share-studio.js";
 import { closeCommandPalette, initCommandPalette, isCommandPaletteOpen, openCommandPalette } from "./command-palette.js";
 import { renderGdeltPulseSvg } from "./sparklines.js";
-import { renderTop100CryptoPanel } from "./measured-top100.js";
-import { disposeAllThreeScenes } from "./three-visuals.js";
 import { getWasmStatus, initMushroomWasm } from "./mushroom-wasm.js";
 import { classifyContentDesk, CONTENT_DESKS, matchesTierFilter, primeSignalRanks, rankFeed, rankSignal, renderRankBadge, renderRankingBar } from "./ranking.js";
 import { buildCohortContext, buildIntelligenceProfile, renderBadgeStrip } from "./intelligence-badges.js";
 import { sanitizeSignal, sanitizeSignalUrl } from "./signal-hygiene.js";
-import { applyHashParams, renderRadioView, setRadioHostView } from "./radio-map.js";
 import { buildMarketIndex, matchMarketsForSignal, refreshPolymarketLive } from "./prediction-markets.js";
 import { enrichSignalsWithTension, fetchClobSparkline } from "./market-tension.js";
 import { closeMarketCorrelationModal, isMarketCorrelationModalOpen, mountSignalMarketStrip } from "./prediction-markets-ui.js";
-import { installMushroomAgent, renderAgentHub } from "./agent-hub.js";
 import { announceViewSwitch, beginSweep, emitEvent, endSweep, initLiveMotion, reconcileLiveNumbers, triggerRecalc, updateSweepProgress } from "./live-motion.js";
 import {
   clearBackoffState,
@@ -49,6 +42,7 @@ import {
   selectDueAdapters,
   summarizeRefreshTiers,
   SWEEP_MS,
+  yieldToMain,
 } from "./refresh-scheduler.js";
 import {
   applyClusterBoost,
@@ -67,6 +61,38 @@ import {
 const DECAY_RERANK_MS = 60 * 1000;
 const LS_SWEEP = "mushroom.lastSweep";
 const LS_THEME = "mushroom.theme";
+
+// Lazy dynamic module caches — keeps initial boot JS small & avoids loading Three.js/tabs eagerly
+let _combatLabMod = null;
+let _threeVisualsMod = null;
+let _radioMapMod = null;
+let _chartsMod = null;
+let _top100Mod = null;
+let _bulkLiveMod = null;
+let _agentHubMod = null;
+
+const loadCombatLab = () => (_combatLabMod ? Promise.resolve(_combatLabMod) : import("./combat-lab.js").then((m) => (_combatLabMod = m)));
+const loadRadioMap = () => (_radioMapMod ? Promise.resolve(_radioMapMod) : import("./radio-map.js").then((m) => (_radioMapMod = m)));
+const loadChartsMod = () => (_chartsMod ? Promise.resolve(_chartsMod) : import("./charts.js").then((m) => (_chartsMod = m)));
+const loadTop100Mod = () => (_top100Mod ? Promise.resolve(_top100Mod) : import("./measured-top100.js").then((m) => (_top100Mod = m)));
+const loadBulkLiveMod = () => (_bulkLiveMod ? Promise.resolve(_bulkLiveMod) : import("./bulk-live.js").then((m) => (_bulkLiveMod = m)));
+const loadAgentHubMod = () => (_agentHubMod ? Promise.resolve(_agentHubMod) : import("./agent-hub.js").then((m) => (_agentHubMod = m)));
+
+function openCombatLabLazy() {
+  loadCombatLab().then((m) => m.openCombatLab()).catch(() => {});
+}
+function closeCombatLabLazy() {
+  if (_combatLabMod) _combatLabMod.closeCombatLab();
+}
+function isCombatLabOpenLazy() {
+  return Boolean(_combatLabMod && _combatLabMod.isCombatLabOpen());
+}
+function disposeThreeScenesIfLoaded() {
+  if (_threeVisualsMod && typeof _threeVisualsMod.disposeAllThreeScenes === "function") {
+    _threeVisualsMod.disposeAllThreeScenes();
+  }
+}
+
 
 const state = {
   signals: [],
@@ -376,7 +402,22 @@ async function boot() {
   bindShell();
   setShareRuntimeContext(() => inspectorCtx());
   loadShareIndex();
-  installMushroomAgent(agentRuntimeState);
+  // Support ?q=<term> SearchAction deep link
+  try {
+    const qParam = new URLSearchParams(location.search).get("q");
+    if (qParam && qParam.trim()) {
+      state.query = qParam.trim();
+      const inp = document.querySelector("#search");
+      if (inp) inp.value = state.query;
+      if (!location.hash || location.hash === "#digest") state.view = "explore";
+    }
+  } catch {
+    /* ignore */
+  }
+  // Install agent hub API on idle so initial boot stays lean
+  const installAgentIdle = () => loadAgentHubMod().then((m) => m.installMushroomAgent(agentRuntimeState)).catch(() => {});
+  if (typeof requestIdleCallback === "function") requestIdleCallback(installAgentIdle, { timeout: 1500 });
+  else setTimeout(installAgentIdle, 400);
   loadJson("./data/radio-stations.json")
     .then((snap) => {
       if (snap && Array.isArray(snap.stations)) {
@@ -408,8 +449,15 @@ async function boot() {
       refreshPolymarketIfDue({ force: true }).catch(() => {});
     })
     .catch(() => {});
-  const seedPromise = loadJson("./data/seed-snapshot.json").catch((error) => ({ signals: [], health: [], error: error.message }));
-  const [windowIndex, dayRollup, seedDigest, cryptoTop100] = await Promise.all([windowPromise, rollupPromise, digestSeedPromise, top100Promise]);
+  // Stage 1: Fetch lightweight <120 KB hero-seed.json first for fast LCP
+  const heroSeedPromise = loadJson("./data/hero-seed.json").catch(() => null);
+  const [windowIndex, dayRollup, seedDigest, cryptoTop100, heroSeed] = await Promise.all([
+    windowPromise,
+    rollupPromise,
+    digestSeedPromise,
+    top100Promise,
+    heroSeedPromise,
+  ]);
   state.windowIndex = windowIndex;
   state.dayRollup = dayRollup;
   state.seedDigest = seedDigest;
@@ -417,24 +465,48 @@ async function boot() {
   state.selectedWindow = windowIndex?.newest
     ? (windowIndex.windows || []).find((row) => row.window_iso === windowIndex.newest)?.window || windowIndex.windows?.[0]?.window
     : windowIndex?.windows?.[0]?.window || null;
-  render();
+
+  if (heroSeed && Array.isArray(heroSeed.signals) && heroSeed.signals.length) {
+    for (const signal of heroSeed.signals) {
+      if (!state.bySource.has(signal.sourceId)) state.bySource.set(signal.sourceId, []);
+      state.bySource.get(signal.sourceId).push(signal);
+    }
+    for (const row of heroSeed.health || []) setHealth(row);
+    state.seedGeneratedAt = heroSeed.generated_at || null;
+    state.seedReady = true;
+    rebuild();
+    handleDeepLinkIfPresent(state.signals, inspectorCtx());
+  } else {
+    render();
+  }
   if (state.selectedWindow) ensureWindowPack(state.selectedWindow);
 
-  const [seed] = await Promise.all([seedPromise, wasmPromise]);
+  // Stage 2: Hydrate full 4 MB seed-snapshot.json after first paint + yield between chunks for INP < 200ms
+  await yieldToMain();
+  const [seed] = await Promise.all([
+    loadJson("./data/seed-snapshot.json").catch((error) => ({ signals: [], health: [], error: error.message })),
+    wasmPromise,
+  ]);
   if (typeof window !== "undefined") {
     const ws = getWasmStatus();
     window.__MUSHROOM_WASM_READY__ = ws.ready;
     window.__MUSHROOM_WASM_STATUS__ = ws;
   }
-  for (const signal of seed.signals || []) {
-    if (!state.bySource.has(signal.sourceId)) state.bySource.set(signal.sourceId, []);
-    state.bySource.get(signal.sourceId).push(signal);
+  if (Array.isArray(seed.signals) && seed.signals.length) {
+    state.bySource.clear();
+    const list = seed.signals;
+    for (let i = 0; i < list.length; i++) {
+      const signal = list[i];
+      if (!state.bySource.has(signal.sourceId)) state.bySource.set(signal.sourceId, []);
+      state.bySource.get(signal.sourceId).push(signal);
+      if (i > 0 && i % 600 === 0) await yieldToMain();
+    }
+    for (const row of seed.health || []) setHealth(row);
+    state.seedGeneratedAt = seed.generated_at || null;
+    state.seedReady = true;
+    rebuild();
+    handleDeepLinkIfPresent(state.signals, inspectorCtx());
   }
-  for (const row of seed.health || []) setHealth(row);
-  state.seedGeneratedAt = seed.generated_at || null;
-  state.seedReady = true;
-  rebuild();
-  handleDeepLinkIfPresent(state.signals, inspectorCtx());
   ensureBoardSeries();
   state.cacheMode = await cache.open();
   let cacheHits = 0;
@@ -1018,7 +1090,7 @@ function h(tag, attrs = {}, children = []) {
 function render() {
   initLiveMotion();
   paintChrome();
-  disposeAllThreeScenes();
+  disposeThreeScenesIfLoaded();
   const root = main();
   root.replaceChildren();
   if (state.view === "explore") root.append(renderExplore());
@@ -1028,15 +1100,25 @@ function render() {
     root.append(renderBulk());
     ensureBulkLive();
   } else if (state.view === "agent") root.append(renderAgent());
-  else if (state.view === "radio") root.append(renderRadioView());
+  else if (state.view === "radio") {
+    if (_radioMapMod) {
+      root.append(_radioMapMod.renderRadioView());
+    } else {
+      const radioHost = h("div", { class: "view" }, [h("p", { class: "empty" }, "Loading Global Radio Map…")]);
+      root.append(radioHost);
+      loadRadioMap().then(() => { if (state.view === "radio") render(); }).catch(() => {});
+    }
+  }
   else root.append(renderDigest());
   if (state.view === "digest" && state.worldMode === "map") mountAtlasMap();
-  setRadioHostView(state.view, () => {
-    state.view = "radio";
-    location.hash = "radio";
-    announceViewSwitch("radio");
-    render();
-  });
+  if (_radioMapMod) {
+    _radioMapMod.setRadioHostView(state.view, () => {
+      state.view = "radio";
+      location.hash = "radio";
+      announceViewSwitch("radio");
+      render();
+    });
+  }
   reconcileLiveNumbers(root);
 }
 
@@ -2756,8 +2838,13 @@ function renderChartView() {
   );
 
   if (state.measuredTab === "top100") {
+    if (!_top100Mod) {
+      wrap.append(h("p", { class: "empty" }, "Loading Top 100 Crypto panel…"));
+      loadTop100Mod().then(() => { if (state.view === "charts" && state.measuredTab === "top100") render(); }).catch(() => {});
+      return wrap;
+    }
     wrap.append(
-      renderTop100CryptoPanel({
+      _top100Mod.renderTop100CryptoPanel({
         data: state.cryptoTop100,
         boardSeries: state.boardSeries,
         cohortCtx: state.cohortCtx,
@@ -2839,9 +2926,20 @@ function renderChartView() {
     );
   }
   const grid = h("div", { class: "measured-grid" });
-  grid.innerHTML = renderCharts(state.signals, state.health);
-  wrap.append(grid);
-  mountMeasured(grid);
+  if (_chartsMod) {
+    grid.innerHTML = _chartsMod.renderCharts(state.signals, state.health);
+    wrap.append(grid);
+    _chartsMod.mountMeasured(grid);
+  } else {
+    grid.innerHTML = '<p class="empty">Loading Measured charts…</p>';
+    wrap.append(grid);
+    loadChartsMod().then((m) => {
+      if (state.view === "charts" && grid.isConnected) {
+        grid.innerHTML = m.renderCharts(state.signals, state.health);
+        m.mountMeasured(grid);
+      }
+    }).catch(() => {});
+  }
   return wrap;
 }
 function looksLikeUrl(value) {
@@ -3193,7 +3291,8 @@ async function refreshBulkLive() {
   scheduleRender();
   try {
     const digest = digestNow();
-    state.bulkLive = await loadAllBulkDesks(digest, state.signals);
+    const bulkMod = await loadBulkLiveMod();
+    state.bulkLive = await bulkMod.loadAllBulkDesks(digest, state.signals);
   } catch (error) {
     state.bulkLiveError = error.message || String(error);
   } finally {
@@ -3205,7 +3304,7 @@ async function refreshBulkLive() {
 function renderBulk() {
   const wrap = h("div", { class: "view" });
   const digest = digestNow();
-  const ctx = state.bulkLive?.ctx || extractBulkContext(digest, state.signals);
+  const ctx = state.bulkLive?.ctx || (_bulkLiveMod ? _bulkLiveMod.extractBulkContext(digest, state.signals) : { query: "Loading bulk context…", places: [], topics: [], terms: [], entities: [], countries: [], tickers: [], quakes: [], topTerms: [] });
   const desks = state.bulkLive?.desks || [];
 
   wrap.append(
@@ -3321,7 +3420,10 @@ function renderBulk() {
 }
 
 function renderAgent() {
-  return renderAgentHub(agentRuntimeState);
+  if (_agentHubMod) return _agentHubMod.renderAgentHub(agentRuntimeState);
+  const host = h("div", { class: "view" }, [h("p", { class: "empty" }, "Loading Agent Hub…")]);
+  loadAgentHubMod().then(() => { if (state.view === "agent") render(); }).catch(() => {});
+  return host;
 }
 
 async function copyText(text, message) {
@@ -3470,9 +3572,9 @@ function bindShell() {
       state.view = next;
       render();
     } else if (next === "radio") {
-      applyHashParams(false);
+      loadRadioMap().then((m) => m.applyHashParams(false)).catch(() => {});
     } else if (next === "combat-lab") {
-      openCombatLab();
+      openCombatLabLazy();
     }
   });
   document.addEventListener("keydown", (event) => {
@@ -3490,8 +3592,8 @@ function bindShell() {
         closeArticleSpotlight();
         return;
       }
-      if (isCombatLabOpen()) {
-        closeCombatLab();
+      if (isCombatLabOpenLazy()) {
+        closeCombatLabLazy();
         return;
       }
       if (isMarketCorrelationModalOpen()) {
@@ -3529,7 +3631,7 @@ function bindShell() {
 }
 
 if (location.hash.replace(/^#/, "").split("&")[0] === "combat-lab") {
-  setTimeout(() => openCombatLab(), 150);
+  setTimeout(() => openCombatLabLazy(), 150);
 }
 
 boot().catch((error) => {

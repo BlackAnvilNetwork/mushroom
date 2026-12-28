@@ -1,5 +1,4 @@
 /** World country outlines + interactive 3D Mushroom World Globe & 2D SVG zoom/pan, scaled pins, clustering, region labels, and legend. */
-import { mountWorldGlobeScene } from "./three-visuals.js";
 
 let atlasViewMode = "globe";
 let activeWorldGlobeCtrl = null;
@@ -874,7 +873,9 @@ export function upgradeAtlasMap(host, pinMetaMap = new Map()) {
       activeWorldGlobeCtrl.dispose();
       activeWorldGlobeCtrl = null;
     }
-    activeWorldGlobeCtrl = mountWorldGlobeScene(globeHost, {
+    import("./three-visuals.js").then(({ mountWorldGlobeScene }) => {
+      if (!globeHost.isConnected) return;
+      activeWorldGlobeCtrl = mountWorldGlobeScene(globeHost, {
       pins: globePins,
       countries: [],
       onSelectPin: (pin) => {
@@ -904,7 +905,8 @@ export function upgradeAtlasMap(host, pinMetaMap = new Map()) {
         tooltip.style.left = `${Math.min(rect.width - 210, Math.max(10, cx - rect.left + 12))}px`;
         tooltip.style.top = `${Math.max(10, cy - rect.top - 12)}px`;
       },
-    });
+      });
+    }).catch(() => {});
 
     loadAtlas().then((countries) => {
       if (activeWorldGlobeCtrl && globeHost.isConnected && Array.isArray(countries) && countries.length) {
