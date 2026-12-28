@@ -35,13 +35,15 @@ const ROOT_DIR = resolve(__dirname, "..");
 
 export { escapeHtml };
 
-function fmtPct(prob) {
+export function fmtPct(prob) {
+  if (prob === null || prob === undefined || (typeof prob === "string" && prob.trim() === "")) return null;
   const n = Number(prob);
   if (!Number.isFinite(n)) return null;
   return `${Math.round(n * 100)}%`;
 }
 
-function fmtSignedCents(val) {
+export function fmtSignedCents(val) {
+  if (val === null || val === undefined || (typeof val === "string" && val.trim() === "")) return null;
   const n = Number(val);
   if (!Number.isFinite(n)) return null;
   const rounded = Math.abs(n) >= 10 ? n.toFixed(0) : n.toFixed(1);
@@ -282,7 +284,7 @@ export function renderCanonicalSignalHtml(
         <h2>${escapeHtml(cleanText(topMatch.question || topMatch.title || "Linked Prediction Contract", 160))}</h2>
         <div class="kpi-grid">
           <div class="kpi"><div class="label">Implied Probability</div><div class="val">${escapeHtml(yesPct || "—")}</div><div class="sub">${escapeHtml(cleanText(topMatch.venue || "Prediction Market", 32))}</div></div>
-          <div class="kpi"><div class="label">24h Move</div><div class="val ${Number(topMatch.change24h) > 0 ? "pos" : Number(topMatch.change24h) < 0 ? "neg" : ""}">${escapeHtml(chg24 || "0.0¢")}</div><div class="sub">Contract repricing</div></div>
+          <div class="kpi"><div class="label">24h Move</div><div class="val ${chg24 && Number(topMatch.change24h) > 0 ? "pos" : chg24 && Number(topMatch.change24h) < 0 ? "neg" : ""}">${escapeHtml(chg24 || "—")}</div><div class="sub">Contract repricing</div></div>
           <div class="kpi"><div class="label">24h Volume</div><div class="val">${escapeHtml(vol24 || "—")}</div><div class="sub">Capital conviction</div></div>
           <div class="kpi"><div class="label">Two Forces Regime</div><div class="val"><span class="pill pill-${escapeHtml(regime || "consensus")}">${escapeHtml(regimeLabel(regime))}</span></div><div class="sub">${escapeHtml(thesis || "Press vs. capital alignment")}</div></div>
         </div>

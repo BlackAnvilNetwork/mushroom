@@ -35,12 +35,14 @@ import { DESK_META, DESK_ORDER, renderHubPage } from "./seo-templates.mjs";
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT_DIR = resolve(__dirname, "..");
 
-function fmtPct(prob) {
+export function fmtPct(prob) {
+  if (prob === null || prob === undefined || (typeof prob === "string" && prob.trim() === "")) return "—";
   const n = Number(prob);
   return Number.isFinite(n) ? `${Math.round(n * 100)}%` : "—";
 }
 
-function fmtSignedCents(val) {
+export function fmtSignedCents(val) {
+  if (val === null || val === undefined || (typeof val === "string" && val.trim() === "")) return "—";
   const n = Number(val);
   if (!Number.isFinite(n)) return "—";
   const r = Math.abs(n) >= 10 ? n.toFixed(0) : n.toFixed(1);
@@ -68,56 +70,47 @@ function utcDateStamp(iso) {
 export async function buildRobotsTxt({ rootDir = ROOT_DIR, config = getSiteConfig(rootDir) } = {}) {
   const robots = `# Mushroom Global Intelligence — Open Search & AI Crawler Policy
 # Canonical Site: ${config.baseUrl}
+# Note: s/*.html share redirect pages carry <meta name="robots" content="noindex, follow">
+# and <link rel="canonical"> pointing to /signal/<slug>/. Keeping /s/ crawlable allows
+# search engines to observe noindex and consolidate link equity into canonical URLs.
 
 User-agent: *
 Allow: /
-Disallow: /s/
 
 # Major Search Engines
 User-agent: Googlebot
 Allow: /
-Disallow: /s/
 
 User-agent: Bingbot
 Allow: /
-Disallow: /s/
 
 # AI Search & Citation Crawlers (GEO / AEO)
 User-agent: GPTBot
 Allow: /
-Disallow: /s/
 
 User-agent: OAI-SearchBot
 Allow: /
-Disallow: /s/
 
 User-agent: ChatGPT-User
 Allow: /
-Disallow: /s/
 
 User-agent: PerplexityBot
 Allow: /
-Disallow: /s/
 
 User-agent: ClaudeBot
 Allow: /
-Disallow: /s/
 
 User-agent: Claude-SearchBot
 Allow: /
-Disallow: /s/
 
 User-agent: Applebot-Extended
 Allow: /
-Disallow: /s/
 
 User-agent: Grok
 Allow: /
-Disallow: /s/
 
 User-agent: xAI-Grok
 Allow: /
-Disallow: /s/
 
 Sitemap: ${siteUrl("sitemap.xml", config)}
 `;
@@ -141,8 +134,10 @@ function buildDarkMoversPage({ darkMovers, generatedAt, config, canonicalById })
         .map((dm, idx) => {
           const m = dm.market || {};
           const q = cleanText(m.question || m.title || "Contract", 130);
-          const chg = Number.isFinite(Number(m.change24h)) ? Number(m.change24h) : Number(m.change1h);
-          const chgCls = Number.isFinite(chg) ? (chg > 0 ? "pos" : chg < 0 ? "neg" : "") : "";
+          const has24h = m.change24h !== null && m.change24h !== undefined && m.change24h !== "" && Number.isFinite(Number(m.change24h));
+          const has1h = m.change1h !== null && m.change1h !== undefined && m.change1h !== "" && Number.isFinite(Number(m.change1h));
+          const chg = has24h ? Number(m.change24h) : has1h ? Number(m.change1h) : null;
+          const chgCls = chg !== null ? (chg > 0 ? "pos" : chg < 0 ? "neg" : "") : "";
           const adjSig = dm.adjacentSignals?.[0] || null;
           const adjLink = adjSig && canonicalById.has(adjSig.id)
             ? `<a href="../${escapeHtml(canonicalById.get(adjSig.id).relPath)}">${escapeHtml(cleanText(adjSig.title, 70))}</a>`
@@ -993,8 +988,16 @@ ${DESK_ORDER.map((id) => `- [${DESK_META[id].label}](${siteUrl(`desks/${DESK_MET
 - [Polymarket + Kalshi Prediction Markets](${siteUrl("data/prediction-markets.json", config)}): Normalized prediction contracts with YES/NO odds, 1h/24h deltas, volume, and liquidity.
 - [Current 15-Minute World Window](${siteUrl("data/windows/current.json", config)}): Current 15-minute briefing, alerts, movers, and GDELT events.
 - [Measured Top 100 Crypto](${siteUrl("data/crypto-top100.json", config)}): Top 100 crypto assets with market cap, 24h/7d changes, and sectors.
-- [Agent Manifest](${siteUrl("data/agent-manifest.json", config)}): Machine-readable index of endpoints and capabilities.
+- [Publisher Families](${siteUrl("data/publisher-families.json", config)}): Canonical source authority and publisher family ownership graph.
+- [Global Radio Stations](${siteUrl("data/radio-stations.json", config)}): Curated live international news & OSINT broadcast streams.
+- [Agent Manifest](${siteUrl("data/agent-manifest.json", config)}): Machine-readable index of endpoints, WASM ABI exports, and capabilities.
 - [XML Sitemap](${siteUrl("sitemap.xml", config)}): Complete index of canonical hub and signal URLs.
+
+## Deterministic Rust/WASM Engine & Browser Agent API
+
+- [WASM Binary](${siteUrl("assets/wasm/mushroom_core.wasm", config)}): Deterministic Rust/WebAssembly signal ranking and telemetry kernel.
+- [WASM Loader](${siteUrl("assets/js/mushroom-wasm.js", config)}): Zero-dependency ES module loader for \`mushroom_core.wasm\`.
+- Browser Agent Runtime: \`window.MushroomAgent\` exposes \`querySignals()\`, \`buildContextPack()\`, \`matchMarkets()\`, \`getMarkets()\`, \`getCrypto()\`, and \`getRadio()\` for programmatic inspection.
 `;
 
   const topDmLines = (darkMovers || []).slice(0, 15).map((dm, idx) => {

@@ -27,12 +27,14 @@ import { DESK_META, DESK_ORDER } from "./seo-templates.mjs";
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT_DIR = resolve(__dirname, "..");
 
-function fmtPct(prob) {
+export function fmtPct(prob) {
+  if (prob === null || prob === undefined || (typeof prob === "string" && prob.trim() === "")) return "—";
   const n = Number(prob);
   return Number.isFinite(n) ? `${Math.round(n * 100)}%` : "—";
 }
 
-function fmtSignedCents(val) {
+export function fmtSignedCents(val) {
+  if (val === null || val === undefined || (typeof val === "string" && val.trim() === "")) return "—";
   const n = Number(val);
   if (!Number.isFinite(n)) return "—";
   const r = Math.abs(n) >= 10 ? n.toFixed(0) : n.toFixed(1);
