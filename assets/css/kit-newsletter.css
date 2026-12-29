@@ -1,0 +1,295 @@
+/* Mushroom newsletter dialog. Uses the shared Obsidian Dark and Archival Broadsheet Light tokens. */
+.msh-nl-overlay[hidden],
+.msh-nl-overlay [hidden] {
+  display: none !important;
+}
+
+.msh-nl-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  overflow-y: auto;
+  background: color-mix(in srgb, var(--bg) 72%, transparent);
+  background: rgb(5 8 6 / 72%);
+  overscroll-behavior: contain;
+  animation: msh-nl-fade 140ms ease-out;
+}
+
+.msh-nl-overlay,
+.msh-nl-overlay * {
+  box-sizing: border-box;
+}
+
+.msh-nl-dialog {
+  position: relative;
+  flex: none;
+  width: min(460px, 100%);
+  max-height: calc(100vh - 40px);
+  max-height: calc(100dvh - 40px);
+  margin: auto;
+  overflow-y: auto;
+  padding: 32px 30px 22px;
+  border: 1px solid var(--border-accent);
+  border-top: 3px solid var(--accent);
+  border-radius: 10px 4px 9px 5px;
+  background: var(--panel);
+  color: var(--text);
+  box-shadow: var(--shadow), 3px 3px 0 0 color-mix(in srgb, var(--accent) 18%, transparent);
+  font-family: var(--sans);
+  line-height: 1.5;
+  outline: none;
+}
+
+.msh-nl-dialog::before {
+  content: "";
+  position: absolute;
+  inset: 6px;
+  border: 1px solid color-mix(in srgb, var(--line) 55%, transparent);
+  border-radius: 6px 2px 5px 3px;
+  pointer-events: none;
+}
+
+.msh-nl-kicker {
+  margin: 0 36px 10px 0;
+  color: var(--accent);
+  font: 500 11px/1.4 var(--mono);
+  letter-spacing: .1em;
+  text-transform: uppercase;
+}
+
+.msh-nl-dialog h2 {
+  margin: 0 0 10px;
+  color: var(--text);
+  font: 600 clamp(30px, 6vw, 38px)/1.08 var(--serif);
+  letter-spacing: -.02em;
+}
+
+.msh-nl-description {
+  margin: 0;
+  color: var(--muted);
+  font-size: 15px;
+}
+
+.msh-nl-rule {
+  display: block;
+  width: 100%;
+  height: 10px;
+  margin: 12px 0 16px;
+  color: var(--border-strong);
+}
+
+.msh-nl-form {
+  display: grid;
+  gap: 16px;
+  margin: 0;
+}
+
+.msh-nl-field {
+  display: grid;
+  gap: 6px;
+}
+
+.msh-nl-field label {
+  color: var(--text);
+  font: 500 12px/1.4 var(--mono);
+  letter-spacing: .02em;
+}
+
+.msh-nl-field label span {
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.msh-nl-field input {
+  width: 100%;
+  min-height: 46px;
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: 4px 6px 4px 5px;
+  background: var(--bg);
+  color: var(--text);
+  font: 400 16px/1.4 var(--sans);
+  box-shadow: none;
+}
+
+.msh-nl-field input::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+
+.msh-nl-field input[aria-invalid="true"] {
+  border-color: var(--danger);
+}
+
+.msh-nl-field input:disabled {
+  opacity: .7;
+}
+
+.msh-nl-dialog :is(button, input, a):focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 3px;
+}
+
+.msh-nl-close {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text);
+  font: 400 24px/1 var(--sans);
+  cursor: pointer;
+}
+
+.msh-nl-close:hover {
+  background: var(--surface-hover);
+  border-color: var(--border-strong);
+}
+
+.msh-nl-submit {
+  width: 100%;
+  min-height: 46px;
+  margin: 2px 0 0;
+  padding: 11px 16px;
+  border: 1px solid var(--accent);
+  border-radius: 5px 3px 6px 4px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font: 600 15px/1.3 var(--sans);
+  cursor: pointer;
+}
+
+.msh-nl-submit:hover:not(:disabled) {
+  filter: brightness(1.08);
+}
+
+.msh-nl-submit:disabled {
+  opacity: .7;
+  cursor: wait;
+}
+
+.msh-nl-consent,
+.msh-nl-returning {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.msh-nl-returning {
+  margin-bottom: 16px;
+  padding: 10px 12px;
+  border-left: 2px solid var(--accent);
+  background: var(--surface-hover);
+}
+
+.msh-nl-feedback {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 4px;
+  background: var(--surface-hover);
+  color: var(--text);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.msh-nl-dialog[data-state="error"] .msh-nl-feedback {
+  background: var(--status-error-bg);
+  color: var(--danger);
+}
+
+.msh-nl-success {
+  padding: 6px 0 2px;
+}
+
+.msh-nl-success h3 {
+  margin: 0 0 10px;
+  color: var(--good);
+  font: 600 23px/1.2 var(--serif);
+}
+
+.msh-nl-success p {
+  margin: 0 0 22px;
+  color: var(--text);
+  font-size: 15px;
+}
+
+.msh-nl-fallback {
+  margin: 20px 0 0;
+  padding-top: 14px;
+  border-top: 1px dashed var(--line);
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.msh-nl-fallback a {
+  color: var(--link);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.msh-nl-fallback a:hover {
+  color: var(--link-hover);
+}
+
+.msh-nl-fallback.is-emphasis a {
+  font-weight: 600;
+}
+
+.msh-nl-honeypot {
+  position: absolute;
+  left: -10000px;
+  top: auto;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+
+.msh-nl-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+:root[data-theme="light"] .msh-nl-overlay {
+  background: rgb(42 35 22 / 48%);
+}
+
+@keyframes msh-nl-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@media (max-width: 480px) {
+  .msh-nl-overlay { padding: 12px; }
+  .msh-nl-dialog {
+    max-height: calc(100dvh - 24px);
+    padding: 28px 20px 18px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .msh-nl-overlay { animation: none; }
+}
+
+/* Keep dialog controls legible despite shared button and link styles. */
+#msh-newsletter-dialog .msh-nl-close,
+#msh-newsletter-dialog .msh-nl-close span { color: var(--text); }
+#msh-newsletter-dialog .msh-nl-submit { color: var(--on-accent); background-color: var(--accent); }

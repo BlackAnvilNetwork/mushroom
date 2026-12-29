@@ -27,6 +27,7 @@ import {
   setShareRuntimeContext,
 } from "./share-studio.js";
 import { closeCommandPalette, initCommandPalette, isCommandPaletteOpen, openCommandPalette } from "./command-palette.js";
+import { initKitNewsletter } from "./kit-newsletter.js";
 import { renderGdeltPulseSvg } from "./sparklines.js";
 import { getWasmStatus, initMushroomWasm } from "./mushroom-wasm.js";
 import { classifyContentDesk, CONTENT_DESKS, matchesTierFilter, primeSignalRanks, rankFeed, rankSignal, renderRankBadge, renderRankingBar } from "./ranking.js";
@@ -166,7 +167,7 @@ const state = {
   source: "all",
   sort: "score",
   window: "all",
-  view: (location.hash.replace(/^#/, "").split("&")[0] || "digest"),
+  view: location.hash === "#subscribe" ? "digest" : (location.hash.replace(/^#/, "").split("&")[0] || "digest"),
   pageSize: 100,
   feedStatus: "all",
   feedDesk: "all",
@@ -415,6 +416,7 @@ function agentRuntimeState() {
 
 async function boot() {
   bindShell();
+  initKitNewsletter();
   setShareRuntimeContext(() => inspectorCtx());
   loadShareIndex();
   // Support ?q=<term> SearchAction deep link
