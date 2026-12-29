@@ -990,57 +990,28 @@ export function renderAgentHub(getRuntimeState) {
     onInput: (e) => { uiState.query = e.target.value; refreshBuilderPreview(); },
   });
 
-  const lensButtons = [];
-  const lensRow = el("div", { class: "ah-seg-group", role: "group", "aria-label": "Prediction market lens" }, [
+  const lensSelect = el("select", {
+    class: "ah-select",
+    "aria-label": "Prediction market lens",
+    onChange: (e) => { uiState.marketLens = e.target.value; refreshBuilderPreview(); },
+  }, [
     ["all", "All Signals"],
     ["marketBacked", "Market-Backed Only"],
     ["dualVenue", "Poly + Kalshi Dual-Venue"],
     ["divergent", "Divergent Odds Only"],
-  ].map(([id, label]) => {
-    const btn = el("button", {
-      type: "button",
-      class: "ah-seg-btn" + (uiState.marketLens === id ? " is-active" : ""),
-      "data-lens": id,
-      "aria-pressed": uiState.marketLens === id ? "true" : "false",
-      onClick: () => {
-        uiState.marketLens = id;
-        lensButtons.forEach((b) => {
-          const active = b.dataset.lens === id;
-          b.classList.toggle("is-active", active);
-          b.setAttribute("aria-pressed", active ? "true" : "false");
-        });
-        refreshBuilderPreview();
-      },
-    }, label);
-    lensButtons.push(btn);
-    return btn;
-  }));
+  ].map(([id, label]) => el("option", { value: id }, label)));
+  lensSelect.value = uiState.marketLens;
 
-  const formatButtons = [];
-  const formatRow = el("div", { class: "ah-format-tabs", role: "tablist", "aria-label": "Output format" }, [
+  const formatSelect = el("select", {
+    class: "ah-select",
+    "aria-label": "Output format",
+    onChange: (e) => { uiState.format = e.target.value; refreshBuilderPreview(); },
+  }, [
     ["json", "JSON"],
     ["markdown", "Markdown Brief"],
     ["jsonl", "JSONL"],
-  ].map(([id, label]) => {
-    const btn = el("button", {
-      type: "button",
-      role: "tab",
-      class: "ah-tab-btn" + (uiState.format === id ? " is-active" : ""),
-      "data-format": id,
-      "aria-selected": uiState.format === id ? "true" : "false",
-      onClick: () => {
-        uiState.format = id;
-        formatButtons.forEach((b) => {
-          const active = b.dataset.format === id;
-          b.classList.toggle("is-active", active);
-          b.setAttribute("aria-selected", active ? "true" : "false");
-        });
-        refreshBuilderPreview();
-      },
-    }, label);
-    formatButtons.push(btn);
-    return btn;
-  }));
+  ].map(([id, label]) => el("option", { value: id }, label)));
+  formatSelect.value = uiState.format;
 
   builderSection.append(
     el("div", { class: "ah-section-head" }, [
@@ -1056,12 +1027,11 @@ export function renderAgentHub(getRuntimeState) {
       el("label", { class: "ah-field ah-field-grow" }, [el("span", {}, "Keyword"), queryInput]),
       el("label", { class: "ah-field" }, [el("span", {}, "Limit"), limitSelect]),
     ]),
-    el("div", { class: "ah-lens-bar" }, [
-      el("span", { class: "ah-lens-label" }, "Market Lens"),
-      lensRow,
+    el("div", { class: "ah-controls-grid ah-controls-grid-extra" }, [
+      el("label", { class: "ah-field" }, [el("span", {}, "Market Lens"), lensSelect]),
+      el("label", { class: "ah-field" }, [el("span", {}, "Output Format"), formatSelect]),
     ]),
-    el("div", { class: "ah-output-bar" }, [
-      formatRow,
+    el("div", { class: "ah-output-bar ah-output-bar-actions" }, [
       el("div", { class: "ah-output-actions" }, [copyPackBtn, downloadPackBtn]),
     ]),
     previewPre,

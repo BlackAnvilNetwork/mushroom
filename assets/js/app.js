@@ -1116,6 +1116,99 @@ function cardCopy(signal) {
   return "";
 }
 
+function decodeEntities(text) {
+  return String(text || "")
+    .replace(/<[^>]*>/g, " ")
+    .replace(/&ndash;/g, "–")
+    .replace(/&mdash;/g, "—")
+    .replace(/&nbsp;/g, " ")
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;|&apos;/g, "'")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&amp;/g, "&")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function pctText(value) {
+  const n = Number(value);
+  if (!Number.isFinite(n)) return "";
+  return fmtPct(n);
+}
+
+function compactNum(value) {
+  const n = Number(value);
+  if (!Number.isFinite(n)) return "";
+  return n.toLocaleString("en-US");
+}
+
+/* Explore cards: fuller 2–3 line context built from the summary plus metrics/tags
+   that the title, metric line, and badges do not already spell out. */
+function exploreCardCopy(signal) {
+  const title = decodeEntities(signal.title);
+  const metrics = signal.metrics || {};
+  const summary = decodeEntities(signal.summary);
+  const sound = decodeEntities(signal.soundByte);
+  const usable = (text) => text && !sameText(text, title) && !/^https?:\/\//i.test(text);
+  let base = "";
+  // Summaries carry the extra descriptors (sector, category); sound bites mostly restate the title.
+  if (usable(summary)) base = summary;
+  else if (usable(sound)) base = sound;
+  else if (usable(summary)) base = summary;
+  else if (usable(sound)) base = sound;
+  // Drop a leading repeat of the title ("Morpho Midnight TVL …" -> "TVL …").
+  if (base && title && base.toLowerCase().startsWith(title.toLowerCase())) {
+    const rest = base.slice(title.length).replace(/^[\s:·,–—-]+/, "");
+    if (rest.length >= 8) base = rest.charAt(0).toUpperCase() + rest.slice(1);
+  }
+  base = base.replace(/^In this 15-minute world window,\s*/i, "");
+  base = base.replace(/^GDELT 15-min event \d+:\s*/i, "");
+  // GDELT sound bites restate the headline after the window prefix; keep only the facts after it.
+  if (base && title && base.toLowerCase().startsWith(title.toLowerCase())) {
+    const rest = base.slice(title.length).replace(/^[\s:·,;.–—-]+/, "");
+    base = rest.length >= 4 ? rest.charAt(0).toUpperCase() + rest.slice(1) : "";
+  } else if (base && title && title.toLowerCase().startsWith(base.toLowerCase().replace(/…$/, "").trim())) {
+    base = "";
+  }
+  if (base) base = base.charAt(0).toUpperCase() + base.slice(1);
+
+  const lower = base.toLowerCase();
+  const extras = [];
+  const add = (label, present) => { if (!present && !extras.some((e) => e.toLowerCase() === String(label).toLowerCase())) extras.push(label); };
+  const has = (re) => re.test(lower);
+  if (metrics.change_1h != null && metrics.change_1h !== "") add(pctText(metrics.change_1h) + " 1h", has(/\b1h\b/));
+  if (metrics.change_7d != null && metrics.change_7d !== "") add(pctText(metrics.change_7d) + " 7d", has(/\b7d\b/));
+  if (metrics.market_cap != null && Number(metrics.market_cap) > 0) add("mcap " + fmtUsd(Number(metrics.market_cap)), has(/mcap|market cap/));
+  if (metrics.volume_usd != null && Number(metrics.volume_usd) > 0) add("vol " + fmtUsd(Number(metrics.volume_usd)), has(/\bvol/));
+  if (metrics.rank != null && metrics.rank !== "") add("rank #" + metrics.rank, has(/rank/));
+  if (metrics.cvss != null && metrics.cvss !== "") add("CVSS " + metrics.cvss, has(/cvss/));
+  if (metrics.epss != null && metrics.epss !== "") add("EPSS " + (Number(metrics.epss) * 100).toFixed(1) + "%", has(/epss/));
+  if (metrics.severity && !metrics.cvss) add(String(metrics.severity), lower.includes(String(metrics.severity).toLowerCase()));
+  if (metrics.points != null) add(compactNum(metrics.points) + " points", has(/point/));
+  if (metrics.comments != null) add(compactNum(metrics.comments) + " comments", has(/comment/));
+  if (metrics.tone != null && metrics.tone !== "") add("tone " + Number(metrics.tone).toFixed(1), has(/tone/));
+  if (metrics.sources != null && Number(metrics.sources) > 1) add(metrics.sources + " outlets", has(/outlet|sources/));
+  if (metrics.followers != null) add(compactNum(metrics.followers) + " followers", has(/follower/));
+  if (metrics.uses != null && metrics.change_pct != null) add(pctText(metrics.change_pct) + " vs prior day", has(/versus|vs/));
+
+  const skipTag = /^(gdelt|15min|defi|job|nvd|cve|security|mastodon|hacker-news|top|best|new|ashby|remotive|arbeitnow|world|\d+|[a-z]{2})$/i;
+  const hay = lower + " " + title.toLowerCase();
+  const tags = (Array.isArray(signal.tags) ? signal.tags : [])
+    .map((t) => decodeEntities(t))
+    .filter((t) => t && t.length > 2 && t.length <= 28 && !skipTag.test(t) && !(t.length <= 5 && t === t.toUpperCase() && /[A-Z]/.test(t)) && !hay.includes(t.toLowerCase()) &&
+      !(metrics.symbol && t.toUpperCase() === String(metrics.symbol).toUpperCase()) &&
+      !extras.some((e) => e.toLowerCase() === t.toLowerCase()));
+  if (tags.length) extras.push(tags.slice(0, 2).join(", "));
+
+  const parts = [];
+  if (base) parts.push(base.replace(/[\s.]+$/, ""));
+  if (extras.length) parts.push(extras.join(" · "));
+  let text = parts.join(" · ");
+  if (text && !/[.!?…]$/.test(text)) text += ".";
+  return text;
+}
+
 function rundownText(signal) {
   if (noisyGdelt(signal)) return "";
   const metrics = signal.metrics || {};
@@ -2813,7 +2906,7 @@ function renderExplore() {
         ]),
         h("h3", {}, signal.title),
         metricTxt ? h("p", { class: "metric-line" }, metricTxt) : null,
-        cardCopy(signal) ? h("p", { class: "v3-exp-copy" }, cardCopy(signal)) : null,
+        exploreCardCopy(signal) ? h("p", { class: "v3-exp-copy" }, exploreCardCopy(signal)) : null,
         (() => {
           const pm = getSignalMarketMatch(signal);
           return pm ? mountSignalMarketStrip(signal, pm) : null;

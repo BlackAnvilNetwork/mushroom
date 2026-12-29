@@ -1865,3 +1865,161 @@
   margin: 0 !important;
   border-radius: 6px;
 }
+
+/* ---- UI QA declutter: quiet header, no filigree dividers, dense Explore cards, KPI strips removed ---- */
+
+/* 1. Header: hide pulse/window status, Refresh all, and Light on mobile and PC. */
+header.top .top-meta,
+header.top #live-stats,
+header.top #countdown,
+header.top #refresh,
+header.top #theme {
+  display: none !important;
+}
+/* PC: crest left, search balanced in the middle of the bar. */
+html header.top {
+  grid-template-columns: minmax(0, 1fr) minmax(280px, 560px) minmax(0, 1fr) !important;
+  grid-template-rows: auto !important;
+  align-items: center !important;
+}
+html header.top .brand {
+  justify-self: start !important;
+}
+html header.top #search-form {
+  grid-column: 2 !important;
+  grid-row: 1 !important;
+  width: 100% !important;
+  max-width: 560px !important;
+  justify-self: center !important;
+}
+@media (max-width: 768px) {
+  /* Mobile: one clean row, crest + search, no empty second row. */
+  html header.top {
+    grid-template-columns: auto minmax(0, 1fr) !important;
+    grid-template-rows: auto !important;
+    align-items: center !important;
+  }
+  html header.top #search-form {
+    grid-column: 2 !important;
+    grid-row: 1 !important;
+    max-width: none !important;
+    justify-self: stretch !important;
+  }
+}
+
+/* 2, 4, 5. Remove decorative filigree divider strips on every view header and Explore desk heading. */
+:root #main .view-head::after,
+:root #main .v3-desk-head::after,
+:root #main .v3-exp-band h2::after,
+:root #main .v3-explore-head::after,
+:root:not([data-theme="light"]) #main .view-head::after,
+:root:not([data-theme="light"]) #main .v3-desk-head::after,
+:root:not([data-theme="light"]) #main .v3-exp-band h2::after {
+  content: none !important;
+  display: none !important;
+  background: none !important;
+}
+
+/* 3. Explore signal cards: thinner frame, tighter rhythm, compact single-line meta row. */
+:root:not([data-theme="light"]) #main article.card.v3-exp-card {
+  border-width: 9px !important;
+  border-image-width: 9px !important;
+  padding: 5px 6px !important;
+}
+:root:not([data-theme="light"]) #main article.card.v3-exp-card.is-tier-s {
+  border-width: 9px !important;
+  border-image-width: 9px !important;
+  padding: 5px 6px !important;
+}
+#main article.card.v3-exp-card {
+  gap: 4px !important;
+}
+#main .v3-exp-grid {
+  gap: 10px !important;
+}
+#main .v3-exp-card > h3 {
+  margin: 1px 0 0 !important;
+  line-height: 1.25 !important;
+}
+#main .v3-exp-card > .metric-line {
+  margin: 0 !important;
+  line-height: 1.3 !important;
+}
+#main .v3-exp-card > .v3-exp-copy {
+  margin: 0 !important;
+  font-size: 12.5px !important;
+  line-height: 1.4 !important;
+  display: -webkit-box !important;
+  -webkit-line-clamp: 3 !important;
+  -webkit-box-orient: vertical !important;
+  overflow: hidden !important;
+}
+#main .v3-exp-card > footer {
+  margin-top: 3px !important;
+  padding-top: 0 !important;
+}
+#main .v3-exp-card .v3-exp-card-head {
+  display: flex !important;
+  /* Source + age stay on the meta row when they fit; otherwise they wrap to a
+     second compact line instead of colliding with the delta/outlier badges. */
+  flex-wrap: wrap !important;
+  row-gap: 2px !important;
+  align-items: center !important;
+  gap: 2px 5px !important;
+  min-height: 0 !important;
+}
+#main .v3-exp-card .v3-exp-card-head .v3-exp-badges {
+  display: flex !important;
+  flex: 0 0 auto !important;
+  flex-wrap: nowrap !important;
+  align-items: center !important;
+  width: auto !important;
+  min-width: 0 !important;
+  max-width: 100% !important;
+  gap: 4px !important;
+  overflow: visible !important;
+}
+#main .v3-exp-card .v3-exp-card-head .v3-ib-strip {
+  display: inline-flex !important;
+  flex: 0 0 auto !important;
+  flex-wrap: nowrap !important;
+  min-width: 0 !important;
+  overflow: visible !important;
+}
+#main .v3-exp-card .v3-exp-card-head .v3-ib {
+  flex: 0 0 auto !important;
+  white-space: nowrap !important;
+}
+#main .v3-exp-card .v3-exp-card-head > .meta {
+  flex: 0 1 auto !important;
+  min-width: 0 !important;
+  margin-left: auto !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  font-size: 11px !important;
+}
+#main .v3-exp-card .vi-rank-meter {
+  flex: 0 0 auto !important;
+}
+/* The micro rank bar is redundant next to the numeric rank badge; dropping it keeps
+   rank + delta/outlier badges + source + age together on one compact meta row. */
+#main .v3-exp-card .vi-rank-track {
+  display: none !important;
+}
+@media (max-width: 768px) {
+  #main .v3-exp-card .v3-exp-card-head > .meta {
+    max-width: 100% !important;
+  }
+}
+
+/* 7, 8. Remove the 4-card KPI strips on Measured (overview) and Feeds. */
+#main .v2-measured .v2-kpi-strip:not(.v3-top100-kpis),
+#main .feeds-view .v2-kpi-strip {
+  display: none !important;
+}
+
+/* 6. Agents builder: lens + format are selects in the form grid; only the two actions remain below. */
+#main .ah-output-bar.ah-output-bar-actions {
+  justify-content: flex-end !important;
+}
