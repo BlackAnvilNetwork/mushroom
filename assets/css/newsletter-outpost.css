@@ -122,15 +122,23 @@ html button.msh-outpost-tab:focus-visible {
   z-index: 2147482002;
   width: min(1180px, calc(100vw - 8px), calc((100dvh - 24px) * 1.320685));
   aspect-ratio: 1079 / 817;
-  container-type: inline-size;
   transform: translate(calc(-100% - 40px), -50%);
-  transition: transform 720ms cubic-bezier(.18,.9,.24,1.05);
+  visibility: hidden;
+  transition: transform 720ms cubic-bezier(.18,.9,.24,1.05), visibility 0s linear 720ms;
   pointer-events: none;
   color: #3d2c18;
   font-family: "Outfit", system-ui, sans-serif;
 }
 .msh-outpost-panel.is-open {
   transform: translate(0, -50%);
+  visibility: visible;
+  transition: transform 720ms cubic-bezier(.18,.9,.24,1.05), visibility 0s;
+  pointer-events: none;
+}
+.msh-outpost-scene {
+  position: absolute;
+  inset: 0;
+  container-type: inline-size;
   pointer-events: none;
 }
 .msh-outpost-slab {
@@ -405,44 +413,45 @@ html button.msh-outpost-success-close:hover {
 :root[data-theme="light"] .msh-outpost-panel { color: #3d2c18; }
 
 /* ---- Mobile: portrait painting, signup stays on the same noticeboard ---- */
-@media (max-width: 640px) {
-  .msh-outpost-panel {
-    left: 0;
-    width: min(100vw, calc((100dvh - 12px) * .541118));
-    height: auto;
-    aspect-ratio: 658 / 1216;
-  }
-  .msh-outpost-slab {
+/* Portrait composition: used on phones and in the narrow 40% split column. */
+.msh-outpost-panel.is-portrait .msh-outpost-slab {
     background-image: url("../img/outpost/noticeboard-sunlit-mobile.webp");
   }
-  .msh-outpost-copy {
+.msh-outpost-panel.is-portrait .msh-outpost-copy {
     left: 12%;
     top: 20.5%;
     width: 75%;
     height: 32.5%;
     gap: 2.5cqw;
   }
-  .msh-outpost-title { font-size: 6.5cqw; line-height: 1.1; }
-  .msh-outpost-desc { font-size: 3.8cqw; margin: 0; }
-  .msh-outpost-form { grid-template-columns: minmax(0, 1fr); gap: 2.5cqw; }
-  html .msh-outpost-field input {
+.msh-outpost-panel.is-portrait .msh-outpost-title { font-size: 6.5cqw; line-height: 1.1; }
+.msh-outpost-panel.is-portrait .msh-outpost-desc { font-size: 3.8cqw; margin: 0; }
+.msh-outpost-panel.is-portrait .msh-outpost-form { grid-template-columns: minmax(0, 1fr); gap: 2.5cqw; }
+html .msh-outpost-panel.is-portrait .msh-outpost-field input {
     height: 42px;
     padding: 8px 14px !important;
     font-size: 16px !important;
     text-align: center;
   }
-  .msh-outpost-cta { width: 76%; justify-self: center; height: 44px; }
-  .msh-outpost-cta-label { font-size: 5.2cqw; }
-  .msh-outpost-fallback { font-size: 3cqw; margin-top: .6cqw; }
-  .msh-outpost-feedback { font-size: 3.2cqw; }
-  .msh-outpost-returning { font-size: 3cqw; }
-  .msh-outpost-close { top: 3%; right: 5%; width: 36px; height: 36px; }
-  .msh-outpost-success { gap: 4cqw; }
-  .msh-outpost-seal { width: 16cqw; height: 16cqw; }
-  .msh-outpost-success h3 { font-size: 8cqw; margin-bottom: 2cqw; }
-  .msh-outpost-success p { font-size: 4cqw; }
-  .msh-outpost-success-close { font-size: 3.8cqw; }
+.msh-outpost-panel.is-portrait .msh-outpost-cta { width: 76%; justify-self: center; height: 44px; }
+.msh-outpost-panel.is-portrait .msh-outpost-cta-label { font-size: 5.2cqw; }
+.msh-outpost-panel.is-portrait .msh-outpost-fallback { font-size: 3cqw; margin-top: .6cqw; }
+.msh-outpost-panel.is-portrait .msh-outpost-feedback { font-size: 3.2cqw; }
+.msh-outpost-panel.is-portrait .msh-outpost-returning { font-size: 3cqw; }
+.msh-outpost-panel.is-portrait .msh-outpost-close { top: 3%; right: 5%; width: 36px; height: 36px; }
+.msh-outpost-panel.is-portrait .msh-outpost-success { gap: 4cqw; }
+.msh-outpost-panel.is-portrait .msh-outpost-seal { width: 16cqw; height: 16cqw; }
+.msh-outpost-panel.is-portrait .msh-outpost-success h3 { font-size: 8cqw; margin-bottom: 2cqw; }
+.msh-outpost-panel.is-portrait .msh-outpost-success p { font-size: 4cqw; }
+.msh-outpost-panel.is-portrait .msh-outpost-success-close { font-size: 3.8cqw; }
 
+@media (max-width: 768px) {
+  .msh-outpost-panel {
+    left: 0;
+    width: min(100vw, calc((100dvh - 12px) * .541118));
+    height: auto;
+    aspect-ratio: 658 / 1216;
+  }
   .msh-outpost-tab { width: 62px; height: 92px; top: 62%; }
   .msh-outpost-tab .msh-outpost-envelope { width: 56px; left: 8px; top: 18px; }
   .msh-outpost-tab:hover .msh-outpost-envelope,
@@ -455,6 +464,173 @@ html button.msh-outpost-success-close:hover {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .msh-outpost-panel, .msh-outpost-scrim, .msh-outpost-tab, .msh-outpost-peek, .msh-outpost-cta { transition: none; }
+  .msh-outpost-panel, .msh-outpost-panel.is-open, .msh-outpost-scrim, .msh-outpost-tab, .msh-outpost-peek, .msh-outpost-cta { transition: none; }
   .msh-outpost-tab .msh-outpost-envelope, .msh-outpost-tab.is-peeking .msh-outpost-peek img, .msh-outpost-success, .msh-outpost-seal { animation: none; }
+}
+
+/* ---- 3D pocket dimension: a floating forest island over a transparent sky ---- */
+.msh-outpost-panel.is-3d,
+.msh-outpost-panel.is-3d-pending {
+  background: transparent !important;
+  background-image: none !important;
+}
+.msh-outpost-panel.is-3d .msh-outpost-slab,
+.msh-outpost-panel.is-3d-pending .msh-outpost-slab {
+  background: none !important;
+  background-image: none !important;
+}
+.msh-outpost-panel.is-3d .msh-outpost-slab {
+  filter: none;
+}
+.msh-outpost-3d {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: transparent;
+  pointer-events: none;
+  animation: msh-outpost-3d-in 520ms ease both;
+}
+.msh-outpost-panel.is-3d-pending .msh-outpost-copy { opacity: 0; }
+.msh-outpost-panel.is-3d .msh-outpost-copy { animation: msh-outpost-3d-in 520ms ease both; }
+.msh-outpost-panel.is-3d .msh-outpost-canvas,
+.msh-outpost-panel.is-3d-pending .msh-outpost-canvas { opacity: 0; }
+@keyframes msh-outpost-3d-in { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .msh-outpost-3d, .msh-outpost-panel.is-3d .msh-outpost-copy { animation: none; }
+}
+.msh-outpost-panel.is-3d .msh-outpost-title { font-size: 2.98cqw; }
+.msh-outpost-panel.is-portrait.is-3d .msh-outpost-copy { gap: 2cqw; }
+.msh-outpost-panel.is-portrait.is-3d .msh-outpost-title { font-size: 5.9cqw; }
+.msh-outpost-panel.is-portrait.is-3d .msh-outpost-desc { font-size: 3.5cqw; }
+
+/* ---- Desktop & tablet: the outpost takes the left 40% of the screen ---- */
+@media not all and (max-width: 768px) {
+  .msh-outpost-panel {
+    top: 0;
+    left: 0;
+    width: 40%;
+    height: 100%;
+    aspect-ratio: auto;
+    transform: translateX(calc(-100% - 40px));
+  }
+  .msh-outpost-panel.is-open { transform: translateX(0); }
+  .msh-outpost-scene {
+    inset: auto;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    width: min(100%, calc((100dvh - 12px) * 1.320685));
+    aspect-ratio: 1079 / 817;
+  }
+  .msh-outpost-panel.is-portrait .msh-outpost-scene {
+    width: min(100%, calc((100dvh - 12px) * .541118));
+    aspect-ratio: 658 / 1216;
+  }
+
+  html.msh-outpost-split .msh-outpost-scrim {
+    right: auto;
+    width: 40%;
+    background: var(--v2-backdrop, rgba(5, 8, 6, .68));
+    pointer-events: none;
+  }
+  html.msh-outpost-split .v2-drawer-backdrop {
+    left: 40%;
+    right: 0;
+    width: auto;
+    overflow: hidden;
+    justify-content: center;
+  }
+  html.msh-outpost-split .v2-drawer {
+    width: min(520px, 100%);
+    max-width: 100%;
+  }
+}
+
+/* Sit just above the news envelope, below Share Studio and the command palette. */
+html.msh-outpost-paired .msh-outpost-scrim { z-index: 1201; }
+html.msh-outpost-paired .msh-outpost-panel { z-index: 1202; }
+
+/* ---- Mobile: one view at a time with a small switch ---- */
+.msh-outpost-switch {
+  position: fixed;
+  left: 50%;
+  bottom: max(10px, env(safe-area-inset-bottom));
+  z-index: 1203;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  max-width: calc(100% - 20px);
+  box-sizing: border-box;
+  padding: 4px;
+  background: #f6ead0;
+  border: 1px solid rgba(122, 91, 48, .6);
+  border-radius: 22px 16px 22px 16px;
+  box-shadow: 0 6px 18px rgba(10, 8, 4, .45);
+}
+.msh-outpost-switch[hidden] { display: none; }
+html button.msh-outpost-switch-btn,
+html button.msh-outpost-switch-btn:hover,
+html button.msh-outpost-switch-btn:active {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 36px;
+  height: 36px;
+  margin: 0;
+  padding: 0 14px !important;
+  border: 0 !important;
+  border-radius: 18px 12px 18px 12px !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  color: #4a3418 !important;
+  font: 600 13px/1 "Outfit", system-ui, sans-serif !important;
+  letter-spacing: .01em;
+  white-space: nowrap;
+  cursor: pointer;
+}
+html button.msh-outpost-switch-btn.is-active,
+html button.msh-outpost-switch-btn.is-active:hover {
+  background: #4d612f !important;
+  color: #fff8df !important;
+}
+html button.msh-outpost-switch-btn:focus-visible { outline: 2px solid #8a5a1e !important; outline-offset: 1px; }
+.msh-outpost-switch-art { position: relative; width: 28px; height: 28px; flex: none; }
+.msh-outpost-switch-art img { position: absolute; display: block; height: auto; }
+.msh-outpost-switch-env { left: 0; bottom: -1px; width: 26px; transform: rotate(-8deg); }
+.msh-outpost-switch-pip { right: -5px; top: -3px; width: 15px; z-index: 1; }
+
+@media (max-width: 768px) {
+  html.msh-outpost-news-mobile .msh-outpost-tab { display: none; }
+  html.msh-outpost-news-mobile .v2-drawer-backdrop {
+    flex-direction: column;
+    justify-content: flex-start;
+    align-items: center;
+    background: #1a262e;
+  }
+  html.msh-outpost-news-mobile .v2-drawer {
+    width: 100%;
+    max-width: 100%;
+    flex: 1 1 auto;
+    min-height: 0;
+    height: calc(100% - 64px - env(safe-area-inset-bottom, 0px));
+    margin-bottom: calc(64px + env(safe-area-inset-bottom, 0px));
+  }
+  html.msh-outpost-mobile-post .v2-drawer-backdrop { visibility: hidden; pointer-events: none; }
+  html.msh-outpost-news-mobile .msh-outpost-panel {
+    top: calc((100dvh - 68px) / 2);
+    left: 50%;
+    width: min(100%, calc((100dvh - 76px) * .541118));
+    transform: translate(calc(-150% - 40px), -50%);
+  }
+  html.msh-outpost-news-mobile .msh-outpost-panel.is-open { transform: translate(-50%, -50%); }
+  html.msh-outpost-mobile-post .msh-outpost-scrim {
+    background: rgba(10, 16, 18, .94);
+  }
+  html[data-theme="light"].msh-outpost-mobile-post .msh-outpost-scrim {
+    background: rgba(240, 234, 220, .94);
+  }
 }
