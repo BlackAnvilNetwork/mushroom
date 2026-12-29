@@ -1832,3 +1832,36 @@
     grid-template-columns: minmax(0, 1fr) !important;
   }
 }
+
+/* Full-bleed app layout for Observatory Arena: remove outer box frame, crest, and dead-space padding */
+:root:not([data-theme="light"]) #main .vi-arena-section,
+#main .vi-arena-section {
+  border: 0 !important;
+  border-width: 0 !important;
+  border-image: none !important;
+  border-bottom: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  padding: 0 !important;
+  margin-top: 0 !important;
+  margin-bottom: 12px !important;
+}
+:root:not([data-theme="light"]) #main .vi-arena-section::before,
+:root:not([data-theme="light"]) #main .vi-arena-section::after {
+  content: none !important;
+  display: none !important;
+}
+#main .v3-desk-nav {
+  margin-bottom: 6px !important;
+  padding-bottom: 2px !important;
+}
+#main .vi-smash-arena .vi-arena-head.vi-arena-toolbar {
+  padding: 0 !important;
+  margin-top: 0 !important;
+  margin-bottom: 6px !important;
+}
+#main .vi-smash-arena .vi-arena-viewport.vi-smash-viewport {
+  padding: 0 !important;
+  margin: 0 !important;
+  border-radius: 6px;
+}
