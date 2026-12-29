@@ -643,6 +643,7 @@ export function renderObservatoryHero({
               "article",
               {
                 class: "v2-bento-card v3-mb-card",
+                "data-dark-mover": (signal.isDarkMover || /dark.?mover/i.test(String(signal.source || "")) || (Array.isArray(signal.tags) && signal.tags.includes("dark-mover"))) ? "true" : null,
                 role: "button",
                 tabIndex: "0",
                 onClick: (event) => {

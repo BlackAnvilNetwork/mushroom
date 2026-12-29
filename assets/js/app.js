@@ -2785,6 +2785,8 @@ function renderExplore() {
       "article",
       {
         class: `card v3-exp-card desk-${signal._desk}${signal._rank?.tier === "S" ? " is-tier-s" : ""}`,
+        "data-dark-mover": (signal.isDarkMover || /dark.?mover/i.test(String(signal.source || "")) || (Array.isArray(signal.tags) && signal.tags.includes("dark-mover"))) ? "true" : null,
+        "data-critical": ["critical", "extreme"].includes(String(signal.severity || "").toLowerCase()) ? "true" : null,
         tabIndex: "0",
         onClick: () => openSignalInInspector(signal, inspectorCtx()),
         onKeydown: (event) => {
@@ -2925,7 +2927,8 @@ function signalCard(signal) {
   return h(
     "article",
     {
-      class: `card pillar-${signal.categoryId}`,
+      class: `card pillar-${signal.categoryId}${signal._rank?.tier === "S" ? " is-tier-s" : ""}`,
+      "data-dark-mover": (signal.isDarkMover || /dark.?mover/i.test(String(signal.source || "")) || (Array.isArray(signal.tags) && signal.tags.includes("dark-mover"))) ? "true" : null,
       tabIndex: "0",
       onClick: () => openDetail(signal.id),
       onKeydown: (event) => {
