@@ -22,7 +22,7 @@ import {
   serializeJsonLd,
   siteUrl,
 } from "./site-config.mjs";
-import { DESK_META, DESK_ORDER } from "./seo-templates.mjs";
+import { DESK_META, HUB_DESK_ORDER } from "./seo-templates.mjs";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT_DIR = resolve(__dirname, "..");
@@ -111,7 +111,7 @@ export function buildSsrMainHtml({
         .join("\n")
     : "";
 
-  const deskLinks = DESK_ORDER.map(
+  const deskLinks = HUB_DESK_ORDER.map(
     (id) => `        <a href="./desks/${escapeHtml(DESK_META[id].slug)}/">${escapeHtml(DESK_META[id].label)}</a>`
   ).join("\n");
 

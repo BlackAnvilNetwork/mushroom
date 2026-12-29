@@ -89,6 +89,28 @@ export const DESK_META = {
 
 export const DESK_ORDER = ["markets", "geopolitics", "earth", "cyber", "culture", "opportunities"];
 
+/**
+ * Grants is a funding desk with its own snapshot (data/grants/), not one of the six
+ * signal desks, so it stays out of DESK_ORDER (signal grouping, digest, hero seed).
+ * HUB_DESK_ORDER is the directory/navigation order and lists Grants after Opportunities.
+ */
+export const GRANTS_HUB_META = {
+  id: "grants",
+  slug: "grants",
+  label: "Grants",
+  short: "Grants",
+  h1: "Grants Desk — Open Funding Calls, Award Amounts, Deadlines & Eligibility",
+  title: "Grants Desk — Open Grants, Funding Amounts, Deadlines & Eligibility | Mushroom",
+  description:
+    "Open and upcoming grants from Grants.gov, EU Funding & Tenders, UK Find a grant, Canada, California, Spain and Singapore, with award amounts, funders, deadlines, eligibility and official links.",
+  keywords: "open grants finder, grant funding opportunities, grants deadlines eligibility, government grants database",
+  answerLead:
+    "The Grants desk collects open and upcoming funding calls from public grant portals in the United States, the European Union, the United Kingdom, Canada, Spain and Singapore. Each grant lists the funder, award amount, deadline, who can apply and requirements where the source publishes them, and links to the official listing.",
+};
+DESK_META.grants = GRANTS_HUB_META;
+
+export const HUB_DESK_ORDER = [...DESK_ORDER, "grants"];
+
 export const HUB_CSS = `:root{color-scheme:dark;--bg:#090c0a;--surface:#111712;--surface-2:#172019;--border:rgba(228,177,90,.22);--border-soft:rgba(231,240,228,.12);--text:#eef4ec;--muted:#9fb0a3;--accent:#e4b15a;--accent-ink:#141008;--green:#7fe0a2;--red:#ff8474;--blue:#8cc0ff;--mono:'IBM Plex Mono',ui-monospace,SFMono-Regular,Menlo,monospace;--serif:'Fraunces',Georgia,serif;--sans:'Outfit',system-ui,-apple-system,sans-serif}
 *{box-sizing:border-box}
 html,body{margin:0;padding:0;background:var(--bg);color:var(--text);font:15px/1.6 var(--sans);-webkit-font-smoothing:antialiased}
@@ -294,6 +316,7 @@ ${ldScripts}
             <li><a href="${escapeHtml(rootPrefix)}desks/cyber/">Cyber &amp; Tech</a></li>
             <li><a href="${escapeHtml(rootPrefix)}desks/culture/">Culture &amp; Attention</a></li>
             <li><a href="${escapeHtml(rootPrefix)}desks/opportunities/">Jobs &amp; Opportunities</a></li>
+            <li><a href="${escapeHtml(rootPrefix)}desks/grants/">Grants</a></li>
           </ul>
         </div>
         <div>

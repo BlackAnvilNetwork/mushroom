@@ -30,7 +30,8 @@ import {
   getSiteConfig,
   siteUrl,
 } from "./site-config.mjs";
-import { DESK_META, DESK_ORDER, renderHubPage } from "./seo-templates.mjs";
+import { DESK_META, DESK_ORDER, HUB_DESK_ORDER, renderHubPage } from "./seo-templates.mjs";
+import { buildGrantsHub, loadGrantsSnapshot } from "./build-grants-hub.mjs";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT_DIR = resolve(__dirname, "..");
@@ -353,14 +354,17 @@ function buildSpreadsPage({ tensionRows, generatedAt, config, canonicalById }) {
  * 4. desks/index.html + desks/<desk>/index.html
  */
 function buildDesksIndexPage({ deskCounts, generatedAt, config }) {
-  const cards = DESK_ORDER.map((id) => {
+  const cards = HUB_DESK_ORDER.map((id) => {
     const m = DESK_META[id];
-    const count = deskCounts.get(id) || 0;
+    const countLabel =
+      id === "grants"
+        ? `${(deskCounts.get(id) || 0).toLocaleString("en-US")} open &amp; upcoming grants`
+        : `${deskCounts.get(id) || 0} live signals`;
     return `<article class="card">
       <p class="kicker">${escapeHtml(m.short)} Desk</p>
       <h3><a href="./${escapeHtml(m.slug)}/">${escapeHtml(m.label)}</a></h3>
       <p>${escapeHtml(m.description)}</p>
-      <div class="meta"><span>${count} live signals</span><a href="./${escapeHtml(m.slug)}/">Open Desk →</a></div>
+      <div class="meta"><span>${countLabel}</span><a href="./${escapeHtml(m.slug)}/">Open Desk →</a></div>
     </article>`;
   }).join("");
 
@@ -372,7 +376,7 @@ function buildDesksIndexPage({ deskCounts, generatedAt, config }) {
     url: siteUrl("desks/", config),
     mainEntity: {
       "@type": "ItemList",
-      itemListElement: DESK_ORDER.map((id, idx) => ({
+      itemListElement: HUB_DESK_ORDER.map((id, idx) => ({
         "@type": "ListItem",
         position: idx + 1,
         name: DESK_META[id].label,
@@ -398,7 +402,7 @@ function buildDesksIndexPage({ deskCounts, generatedAt, config }) {
     rootPrefix: "../",
     title: "Global Intelligence Desks — Markets, Geopolitics, Earth, Cyber, Culture & Jobs | Mushroom",
     description:
-      "Browse Mushroom's six live intelligence desks: Markets & Crypto, Geopolitics & News, Earth & Hazards, Cyber & Tech, Culture & Attention, and Jobs & Opportunities.",
+      "Browse Mushroom's six live intelligence desks: Markets & Crypto, Geopolitics & News, Earth & Hazards, Cyber & Tech, Culture & Attention, Jobs & Opportunities, and Grants.",
     activeNav: "desks",
     breadcrumbs: [
       { name: "Observatory", href: "../" },
@@ -444,7 +448,7 @@ function buildSingleDeskPage({ deskId, signals, canonicalById, generatedAt, conf
     })
     .join("");
 
-  const otherDesksHtml = DESK_ORDER.filter((id) => id !== deskId)
+  const otherDesksHtml = HUB_DESK_ORDER.filter((id) => id !== deskId)
     .map((id) => `<a class="btn" href="../${escapeHtml(DESK_META[id].slug)}/">${escapeHtml(DESK_META[id].label)}</a>`)
     .join("");
 
@@ -972,14 +976,14 @@ Mushroom aggregates ${signals.length.toLocaleString("en-US")}+ live public signa
 - [Live Observatory](${config.baseUrl}): Pre-rendered global intelligence dashboard with live headlines, Dark Movers, and Press-vs-Money odds.
 - [Dark Movers Tracker](${siteUrl("dark-movers/", config)}): Polymarket and Kalshi contracts repricing rapidly ahead of mainstream press coverage.
 - [Polymarket vs. Kalshi Spreads](${siteUrl("spreads/", config)}): Verified cross-venue fractures and Press-vs-Money Tension Index.
-- [Intelligence Desks Directory](${siteUrl("desks/", config)}): Topic-cluster hubs for Markets, Geopolitics, Earth Hazards, Cyber/Tech, Culture, and Opportunities.
+- [Intelligence Desks Directory](${siteUrl("desks/", config)}): Topic-cluster hubs for Markets, Geopolitics, Earth Hazards, Cyber/Tech, Culture, Opportunities, and Grants.
 - [Daily Intelligence Digest Archive](${siteUrl("digest/", config)}): Permanent daily briefings with top cross-desk signals and Dark Movers.
 - [Methodology & E-E-A-T](${siteUrl("methodology/", config)}): Two Forces scoring formulas, source provenance, and FAQ.
 - [Open JSON Datasets](${siteUrl("datasets/", config)}): Zero-auth CORS-open JSON endpoints and citation guidelines.
 
 ## Intelligence Desks
 
-${DESK_ORDER.map((id) => `- [${DESK_META[id].label}](${siteUrl(`desks/${DESK_META[id].slug}/`, config)}): ${DESK_META[id].description}`).join("\n")}
+${HUB_DESK_ORDER.map((id) => `- [${DESK_META[id].label}](${siteUrl(`desks/${DESK_META[id].slug}/`, config)}): ${DESK_META[id].description}`).join("\n")}
 
 ## Zero-Auth Static JSON Endpoints
 
@@ -990,6 +994,7 @@ ${DESK_ORDER.map((id) => `- [${DESK_META[id].label}](${siteUrl(`desks/${DESK_MET
 - [Measured Top 100 Crypto](${siteUrl("data/crypto-top100.json", config)}): Top 100 crypto assets with market cap, 24h/7d changes, and sectors.
 - [Publisher Families](${siteUrl("data/publisher-families.json", config)}): Canonical source authority and publisher family ownership graph.
 - [Global Radio Stations](${siteUrl("data/radio-stations.json", config)}): Curated live international news & OSINT broadcast streams.
+- [Grants Snapshot](${siteUrl("data/grants/index.json", config)}): Grants desk index with totals by region, source health, and featured grants; per-source grant files live alongside it under data/grants/.
 - [Agent Manifest](${siteUrl("data/agent-manifest.json", config)}): Machine-readable index of endpoints, WASM ABI exports, and capabilities.
 - [XML Sitemap](${siteUrl("sitemap.xml", config)}): Complete index of canonical hub and signal URLs.
 
@@ -1079,12 +1084,18 @@ export async function buildSeoHubs({
     if (byDesk.has(d)) byDesk.get(d).push(sig);
   }
   const deskCounts = new Map(DESK_ORDER.map((d) => [d, (byDesk.get(d) || []).length]));
+  try {
+    const grantsSnap = await loadGrantsSnapshot(rootDir);
+    deskCounts.set("grants", grantsSnap.grants.length);
+  } catch {
+    deskCounts.set("grants", 0);
+  }
 
   const hubDirs = [
     join(rootDir, "dark-movers"),
     join(rootDir, "spreads"),
     join(rootDir, "desks"),
-    ...DESK_ORDER.map((d) => join(rootDir, "desks", d)),
+    ...HUB_DESK_ORDER.map((d) => join(rootDir, "desks", d)),
     join(rootDir, "digest"),
     join(rootDir, "digest", dateStamp),
     join(rootDir, "methodology"),
@@ -1164,6 +1175,7 @@ export async function buildSeoHubs({
   ];
 
   await Promise.all(writes);
+  await buildGrantsHub({ rootDir, config });
   await buildRobotsTxt({ rootDir, config });
   const llmsStats = await buildLlmsFiles({
     rootDir,
@@ -1179,7 +1191,7 @@ export async function buildSeoHubs({
     "dark-movers/",
     "spreads/",
     "desks/",
-    ...DESK_ORDER.map((d) => `desks/${d}/`),
+    ...HUB_DESK_ORDER.map((d) => `desks/${d}/`),
     "digest/",
     ...[...digestDates].sort().reverse().map((d) => `digest/${d}/`),
     "methodology/",

@@ -61,6 +61,12 @@
     <priority>0.85</priority>
   </url>
   <url>
+    <loc>https://newsmash.github.io/mushroom/desks/grants/</loc>
+    <lastmod>2026-12-28T20:32:50.123Z</lastmod>
+    <changefreq>hourly</changefreq>
+    <priority>0.85</priority>
+  </url>
+  <url>
     <loc>https://newsmash.github.io/mushroom/digest/</loc>
     <lastmod>2026-12-28T20:32:50.123Z</lastmod>
     <changefreq>daily</changefreq>

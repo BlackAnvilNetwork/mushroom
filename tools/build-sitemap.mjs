@@ -10,7 +10,7 @@ import { readdir, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { escapeHtml, getSiteConfig, siteUrl } from "./site-config.mjs";
-import { DESK_ORDER } from "./seo-templates.mjs";
+import { HUB_DESK_ORDER } from "./seo-templates.mjs";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT_DIR = resolve(__dirname, "..");
@@ -47,7 +47,7 @@ export async function buildSitemap({
     "dark-movers/",
     "spreads/",
     "desks/",
-    ...DESK_ORDER.map((d) => `desks/${d}/`),
+    ...HUB_DESK_ORDER.map((d) => `desks/${d}/`),
     "digest/",
     "methodology/",
     "datasets/",

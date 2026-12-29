@@ -12,7 +12,7 @@ Mushroom aggregates 3,937+ live public signals across 6 intelligence desks (Mark
 - [Live Observatory](https://newsmash.github.io/mushroom/): Pre-rendered global intelligence dashboard with live headlines, Dark Movers, and Press-vs-Money odds.
 - [Dark Movers Tracker](https://newsmash.github.io/mushroom/dark-movers/): Polymarket and Kalshi contracts repricing rapidly ahead of mainstream press coverage.
 - [Polymarket vs. Kalshi Spreads](https://newsmash.github.io/mushroom/spreads/): Verified cross-venue fractures and Press-vs-Money Tension Index.
-- [Intelligence Desks Directory](https://newsmash.github.io/mushroom/desks/): Topic-cluster hubs for Markets, Geopolitics, Earth Hazards, Cyber/Tech, Culture, and Opportunities.
+- [Intelligence Desks Directory](https://newsmash.github.io/mushroom/desks/): Topic-cluster hubs for Markets, Geopolitics, Earth Hazards, Cyber/Tech, Culture, Opportunities, and Grants.
 - [Daily Intelligence Digest Archive](https://newsmash.github.io/mushroom/digest/): Permanent daily briefings with top cross-desk signals and Dark Movers.
 - [Methodology & E-E-A-T](https://newsmash.github.io/mushroom/methodology/): Two Forces scoring formulas, source provenance, and FAQ.
 - [Open JSON Datasets](https://newsmash.github.io/mushroom/datasets/): Zero-auth CORS-open JSON endpoints and citation guidelines.
@@ -25,6 +25,7 @@ Mushroom aggregates 3,937+ live public signals across 6 intelligence desks (Mark
 - [Cyber & Tech](https://newsmash.github.io/mushroom/desks/cyber/): Live cybersecurity advisories (CISA KEV, NVD, OSV, EPSS), AI research preprints (arXiv), and developer ecosystem signals scored by Mushroom's deterministic WASM ranker.
 - [Culture & Attention](https://newsmash.github.io/mushroom/desks/culture/): Track breaking cultural attention spikes across Wikipedia pageviews, open social networks, and global trending discourse ranked in real time.
 - [Jobs & Opportunities](https://newsmash.github.io/mushroom/desks/opportunities/): Live hiring velocity and open technical roles aggregated from public ATS boards (Ashby, Greenhouse, Lever, Remotive, Himalayas) with zero-auth JSON access.
+- [Grants](https://newsmash.github.io/mushroom/desks/grants/): Open and upcoming grants from Grants.gov, EU Funding & Tenders, UK Find a grant, Canada, California, Spain and Singapore, with award amounts, funders, deadlines, eligibility and official links.
 
 ## Zero-Auth Static JSON Endpoints
 
@@ -35,6 +36,7 @@ Mushroom aggregates 3,937+ live public signals across 6 intelligence desks (Mark
 - [Measured Top 100 Crypto](https://newsmash.github.io/mushroom/data/crypto-top100.json): Top 100 crypto assets with market cap, 24h/7d changes, and sectors.
 - [Publisher Families](https://newsmash.github.io/mushroom/data/publisher-families.json): Canonical source authority and publisher family ownership graph.
 - [Global Radio Stations](https://newsmash.github.io/mushroom/data/radio-stations.json): Curated live international news & OSINT broadcast streams.
+- [Grants Snapshot](https://newsmash.github.io/mushroom/data/grants/index.json): Grants desk index with totals by region, source health, and featured grants; per-source grant files live alongside it under data/grants/.
 - [Agent Manifest](https://newsmash.github.io/mushroom/data/agent-manifest.json): Machine-readable index of endpoints, WASM ABI exports, and capabilities.
 - [XML Sitemap](https://newsmash.github.io/mushroom/sitemap.xml): Complete index of canonical hub and signal URLs.
 

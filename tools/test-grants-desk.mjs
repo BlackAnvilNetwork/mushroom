@@ -189,3 +189,70 @@ test("Grants desk is wired into Explore without disturbing the six signal desks"
   const src = read("assets/js/grants-data.js");
   assert.doesNotMatch(src, /x-api-key|authorization:\s*["']bearer/i);
 });
+
+
+test("Grants hub page is wired in everywhere the Opportunities desk hub is linked", async () => {
+  const { readdirSync } = await import("node:fs");
+  const hub = read("desks/grants/index.html");
+  assert.match(hub, /<link rel="canonical" href="https:\/\/newsmash\.github\.io\/mushroom\/desks\/grants\/">/);
+  assert.match(hub, /href="\.\.\/\.\.\/#explore&amp;desk=grants"/);
+  for (const label of ["Funder", "Award", "Deadline", "Region"]) assert.ok(hub.includes("<dt>" + label + "</dt>"), label);
+  assert.ok((hub.match(/<article class="card grant-card">/g) || []).length >= 12, "hub lists a sample of grants");
+  assert.match(hub, /Official listing/);
+  assert.doesNotMatch(hub, /days? left/);
+  for (const block of hub.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)) JSON.parse(block[1]);
+
+  // Homepage SSR "Explore by Intelligence Desk" nav
+  const index = read("index.html");
+  const nav = index.match(/<nav class="ssr-desk-links">([\s\S]*?)<\/nav>/)[1];
+  assert.match(nav, /desks\/opportunities\//);
+  assert.match(nav, /href="\.\/desks\/grants\/">Grants</);
+
+  // Desks directory card + JSON-LD
+  const desks = read("desks/index.html");
+  assert.match(desks, /<a href="\.\/grants\/">Grants<\/a>/);
+  assert.match(desks, /"url": "https:\/\/newsmash\.github\.io\/mushroom\/desks\/grants\/"/);
+
+  // Sitemap + AI indexes
+  assert.match(read("sitemap.xml"), /<loc>https:\/\/newsmash\.github\.io\/mushroom\/desks\/grants\/<\/loc>/);
+  for (const f of ["llms.txt", "llms-full.txt"]) {
+    assert.match(read(f), /\[Grants\]\(https:\/\/newsmash\.github\.io\/mushroom\/desks\/grants\/\)/, f);
+  }
+
+  // Footer desk list on every page that lists Opportunities there
+  const pages = [];
+  const walk = (dir) => {
+    for (const e of readdirSync(new URL("../" + dir, import.meta.url), { withFileTypes: true })) {
+      const rel = dir + e.name;
+      if (e.isDirectory()) { if (!["data", "rust", "tools", ".git", "node_modules"].includes(e.name)) walk(rel + "/"); }
+      else if (e.name.endsWith(".html")) pages.push(rel);
+    }
+  };
+  walk("");
+  let checked = 0;
+  for (const p of pages) {
+    const html = read(p);
+    if (/<li><a href="(?:\.\.\/)*desks\/opportunities\/">Jobs &amp; Opportunities<\/a><\/li>/.test(html)) {
+      checked++;
+      assert.equal((html.match(/<li><a href="(?:\.\.\/)*desks\/grants\/">Grants<\/a><\/li>/g) || []).length, 1, p + " footer should link Grants once");
+    }
+  }
+  assert.ok(checked >= 200, "expected footer desk lists on hubs and signal pages, found " + checked);
+
+  // Other-desk buttons on each signal desk page
+  for (const d of ["markets", "geopolitics", "earth", "cyber", "culture", "opportunities"]) {
+    assert.match(read("desks/" + d + "/index.html"), /<a class="btn" href="\.\.\/grants\/">Grants<\/a>/, d);
+  }
+});
+
+test("SEO generators keep Grants in the hub directory without adding it to the signal desks", async () => {
+  const { DESK_ORDER, HUB_DESK_ORDER } = await import("./seo-templates.mjs");
+  assert.equal(DESK_ORDER.length, 6);
+  assert.ok(!DESK_ORDER.includes("grants"));
+  assert.deepEqual(HUB_DESK_ORDER, [...DESK_ORDER, "grants"]);
+  const { buildGrantsHubPage, loadGrantsSnapshot } = await import("./build-grants-hub.mjs");
+  const snap = await loadGrantsSnapshot();
+  assert.ok(snap.grants.length > 1000);
+  const html = buildGrantsHubPage({ ...snap, config: (await import("./site-config.mjs")).getSiteConfig() });
+  assert.match(html, /desks\/grants\//);
+});
