@@ -141,7 +141,7 @@
 }
 
 :root:not([data-theme="light"]) #search-form::before {
-  left: -28px !important;
+  left: -43px !important;
   width: 16px !important;
   height: 16px !important;
   background: #e4d7b8 !important;
@@ -876,7 +876,7 @@
 
 @media (max-width: 720px) {
   :root:not([data-theme="light"]) #search-form::before {
-    left: -22px !important;
+    left: -34px !important;
     width: 13px !important;
     height: 13px !important;
   }
@@ -1224,7 +1224,7 @@
   display: inline-flex !important;
   align-items: center !important;
   justify-content: center !important;
-  padding: 0 14px !important;
+  padding: 8px 14px 0 !important;
   line-height: 1 !important;
   text-align: center !important;
 }
@@ -1257,7 +1257,7 @@
 :root:not([data-theme="light"]) .v2-mobile-dock button[aria-current="page"] {
   border-width: 0 !important;
   border-image: none !important;
-  padding: 0 14px !important;
+  padding: 8px 14px 0 !important;
 }
 
 :root:not([data-theme="light"]) nav.tabs button[data-view][aria-current="page"]::after,
