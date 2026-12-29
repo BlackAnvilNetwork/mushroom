@@ -141,7 +141,7 @@
 }
 
 :root:not([data-theme="light"]) #search-form::before {
-  left: -28px !important;
+  left: -43px !important;
   width: 16px !important;
   height: 16px !important;
   background: #e4d7b8 !important;
@@ -876,7 +876,7 @@
 
 @media (max-width: 720px) {
   :root:not([data-theme="light"]) #search-form::before {
-    left: -22px !important;
+    left: -34px !important;
     width: 13px !important;
     height: 13px !important;
   }
@@ -1175,4 +1175,851 @@
   width: 68px !important;
   height: 22px !important;
   background-image: url("../img/ui/tab-crest-active.webp") !important;
+}
+
+
+/* ---- UI QA polish: fewer borders, centred tab labels, clean search shortcut ---- */
+
+/* Stray progress dash under the brand crest (live sweep fill) reads as an artifact. */
+:root:not([data-theme="light"]) header.top .lm-sweep-track {
+  display: none !important;
+}
+
+/* Search shortcut: plain crisp text, no second framed box inside the search frame. */
+:root:not([data-theme="light"]) #search-form #cmdk-trigger {
+  border: 0 !important;
+  border-image: none !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  width: auto !important;
+  min-width: 0 !important;
+  height: 26px !important;
+  min-height: 0 !important;
+  padding: 0 4px !important;
+  right: 12px !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  white-space: nowrap !important;
+  font-family: "IBM Plex Mono", "Noto Sans Symbols", "Noto Sans Symbols 2", "Segoe UI Symbol", "Apple Symbols", "DejaVu Sans", ui-monospace, monospace !important;
+  font-size: 12px !important;
+  line-height: 1 !important;
+  letter-spacing: 0.04em !important;
+  color: #d9c9a3 !important;
+  opacity: 0.9;
+}
+:root:not([data-theme="light"]) #search-form #cmdk-trigger:hover {
+  filter: none !important;
+  color: #ffe7ad !important;
+  opacity: 1;
+}
+
+/* Nav tabs: paint the plaque on ::after so the label can centre in the full tab,
+   independent of the asymmetric border-image slices. */
+:root:not([data-theme="light"]) nav.tabs button[data-view],
+:root:not([data-theme="light"]) .v2-mobile-dock button {
+  isolation: isolate !important;
+  border-width: 0 !important;
+  border-image: none !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  padding: 8px 14px 0 !important;
+  line-height: 1 !important;
+  text-align: center !important;
+}
+:root:not([data-theme="light"]) nav.tabs button[data-view]::after,
+:root:not([data-theme="light"]) .v2-mobile-dock button::after {
+  content: "" !important;
+  display: block !important;
+  position: absolute !important;
+  inset: 0 !important;
+  z-index: -1 !important;
+  box-sizing: border-box !important;
+  border-style: solid !important;
+  border-color: transparent !important;
+  border-width: 18px 22px 6px 22px !important;
+  border-image-source: url("../img/ui/tab-inactive.webp") !important;
+  border-image-slice: 62 74 22 74 fill !important;
+  border-image-width: 18px 22px 6px 22px !important;
+  border-image-repeat: stretch !important;
+  pointer-events: none !important;
+  background: none !important;
+  left: 0 !important;
+  right: 0 !important;
+  top: 0 !important;
+  bottom: 0 !important;
+  width: auto !important;
+  height: auto !important;
+}
+/* Active plaque kept its own asymmetric border, which pushed the label down. */
+:root:not([data-theme="light"]) nav.tabs button[data-view][aria-current="page"],
+:root:not([data-theme="light"]) .v2-mobile-dock button[aria-current="page"] {
+  border-width: 0 !important;
+  border-image: none !important;
+  padding: 8px 14px 0 !important;
+}
+
+:root:not([data-theme="light"]) nav.tabs button[data-view][aria-current="page"]::after,
+:root:not([data-theme="light"]) .v2-mobile-dock button[aria-current="page"]::after {
+  border-width: 23px 21px 8px 21px !important;
+  border-image-source: url("../img/ui/tab-active.webp") !important;
+  border-image-slice: 92 84 30 84 fill !important;
+  border-image-width: 23px 21px 8px 21px !important;
+}
+:root:not([data-theme="light"]) .v2-mobile-dock button,
+:root:not([data-theme="light"]) .v2-mobile-dock button[aria-current="page"] {
+  padding: 14px 1px 2px !important;
+  flex-direction: column !important;
+  gap: 3px !important;
+}
+
+/* Compact arena roster slots + floating fighter cards: one subtle hairline, no ornate frame. */
+:root:not([data-theme="light"]) #main .vi-smash-slot,
+:root:not([data-theme="light"]) #main .vi-smash-slot.is-champ,
+:root:not([data-theme="light"]) #main .vi-smash-slot.vi-smash-slot-mini,
+:root:not([data-theme="light"]) #main .vi-smash-slot.vi-smash-slot-mini.is-champ {
+  border-image: none !important;
+  border: 1px solid rgba(203, 184, 146, 0.30) !important;
+  border-radius: 3px !important;
+  background: rgba(10, 18, 24, 0.78) !important;
+  box-shadow: none !important;
+  padding: 6px 8px !important;
+}
+:root:not([data-theme="light"]) #main .vi-smash-slot.is-champ,
+:root:not([data-theme="light"]) #main .vi-smash-slot.vi-smash-slot-mini.is-champ {
+  border-color: rgba(228, 177, 90, 0.75) !important;
+  background: rgba(43, 35, 25, 0.82) !important;
+}
+:root:not([data-theme="light"]) #main .vi-warrior-card::after {
+  content: none !important;
+  display: none !important;
+  border-image: none !important;
+}
+:root:not([data-theme="light"]) #main .vi-arena-viewport {
+  border-color: rgba(203, 184, 146, 0.16) !important;
+}
+
+/* Small metadata badges: coloured text, not little boxes. */
+:root:not([data-theme="light"]) #main button.v3-ib,
+:root:not([data-theme="light"]) #main .v3-ib {
+  border: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  padding: 0 2px !important;
+  border-radius: 0 !important;
+}
+
+/* Share: quiet text action instead of a framed button inside a framed card. */
+:root:not([data-theme="light"]) #main .msh-share-btn {
+  border: 0 !important;
+  border-image: none !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  padding: 2px 4px !important;
+  color: #e4c98a !important;
+}
+
+/* Command palette: no box around the search field or the ESC hint. */
+:root:not([data-theme="light"]) .v2-cmdk-input,
+:root:not([data-theme="light"]) .v2-cmdk-head input {
+  border: 0 !important;
+  outline: none !important;
+  box-shadow: none !important;
+  background: transparent !important;
+}
+:root:not([data-theme="light"]) .v2-cmdk-esc,
+:root:not([data-theme="light"]) .v2-cmdk-head kbd {
+  border: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+/* Mobile search: keep the placeholder clear of the ⌘K shortcut. */
+@media (max-width: 720px) {
+  :root:not([data-theme="light"]) #search-form #search {
+    padding-right: 46px !important;
+  }
+  #search-form #search {
+    padding-right: 46px !important;
+  }
+}
+
+/* Inspector drawer: facts sit in one vine frame, not a box per fact. */
+:root:not([data-theme="light"]) .v2-drawer .v2-drawer-fact {
+  background: transparent !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  padding: 4px 6px !important;
+}
+:root:not([data-theme="light"]) .v2-drawer .v3-ib-chip-row .v3-ib,
+:root:not([data-theme="light"]) .v2-drawer .v3-ib {
+  border: 0 !important;
+  border-image: none !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  min-height: 0 !important;
+  padding: 1px 4px !important;
+}
+
+/* Light mode search shortcut: no second box inside the field. */
+:root[data-theme="light"] #search-form #cmdk-trigger {
+  border: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+/* Observatory Arena: hide redundant VS clash banner & extra buttons on every viewport */
+.vi-smash-arena .vi-smash-vs-bar,
+.vi-smash-arena .vi-arena-controls .vi-arena-btn {
+  display: none !important;
+}
+
+/* Mobile Observatory Arena: keep filter pills on one inline row */
+@media (max-width: 760px) {
+  .vi-smash-arena .vi-arena-head.vi-arena-toolbar {
+    gap: 8px !important;
+    margin-bottom: 8px !important;
+    padding-top: 8px !important;
+  }
+  .vi-smash-arena .vi-arena-toolbar .vi-arena-filters {
+    display: flex !important;
+    flex-wrap: nowrap !important;
+    overflow-x: auto !important;
+    scrollbar-width: none !important;
+    -webkit-overflow-scrolling: touch;
+    gap: 5px !important;
+    width: 100% !important;
+    align-items: center !important;
+  }
+  .vi-smash-arena .vi-arena-toolbar .vi-arena-filters::-webkit-scrollbar {
+    display: none;
+  }
+  .vi-smash-arena .vi-arena-toolbar .vi-arena-filters .vi-arena-chip {
+    flex: 0 0 auto !important;
+    white-space: nowrap !important;
+    padding: 5px 9px !important;
+    font-size: 11px !important;
+  }
+  .vi-smash-arena .vi-arena-controls {
+    align-items: flex-start !important;
+    gap: 0 !important;
+  }
+}
+
+/* Consistent single-row mobile tabs and filter strips across all seven views */
+@media (max-width: 760px) {
+  #main :is(.v3-desk-nav, .vi-arena-filters, .cards-group-tabs, .map-filters, .v2-map-side-tabs, .v3-mb-pills, .v3-hazard-filters, .wb-ctrl-group, .v3-explore-desks, .mode-toggle, .v3-rank-tiers, .v3-sector-pills, .cmc-views, .cmc-sorts, .feed-chips, .bulk-pill-bar, .ah-seg-group, .ah-format-tabs, .ah-sample-chips, .agent-json-tabs, .ah-telemetry-strip, .rm-region-pills, .rm-genre-strip):not([hidden]):not([style*="display: none"]):not([style*="display:none"]) {
+    display: flex !important;
+    flex-direction: row !important;
+    flex-wrap: nowrap !important;
+    align-items: center !important;
+    justify-content: flex-start !important;
+    overflow-x: auto !important;
+    overflow-y: hidden !important;
+    scrollbar-width: none !important;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-x: contain;
+    gap: 6px !important;
+    box-sizing: border-box !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    padding: 3px 2px 4px !important;
+    height: auto !important;
+  }
+  #main :is(.v3-desk-nav, .vi-arena-filters, .cards-group-tabs, .map-filters, .v2-map-side-tabs, .v3-mb-pills, .v3-hazard-filters, .wb-ctrl-group, .v3-explore-desks, .mode-toggle, .v3-rank-tiers, .v3-sector-pills, .cmc-views, .cmc-sorts, .feed-chips, .bulk-pill-bar, .ah-seg-group, .ah-format-tabs, .ah-sample-chips, .agent-json-tabs, .ah-telemetry-strip, .rm-region-pills, .rm-genre-strip)::-webkit-scrollbar,
+  #main .vi-ability-btns::-webkit-scrollbar,
+  #main .v3-rank-right::-webkit-scrollbar {
+    display: none;
+  }
+  #main :is(.v3-desk-nav, .vi-arena-filters, .cards-group-tabs, .map-filters, .v2-map-side-tabs, .v3-mb-pills, .v3-hazard-filters, .wb-ctrl-group, .v3-explore-desks, .mode-toggle, .v3-rank-tiers, .v3-sector-pills, .cmc-views, .cmc-sorts, .feed-chips, .bulk-pill-bar, .ah-seg-group, .ah-format-tabs, .ah-sample-chips, .agent-json-tabs, .ah-telemetry-strip, .rm-region-pills, .rm-genre-strip) > *:not([hidden]):not([style*="display: none"]):not([style*="display:none"]) {
+    flex: 0 0 auto !important;
+    width: auto !important;
+    min-width: max-content !important;
+    max-width: none !important;
+    white-space: nowrap !important;
+    margin-top: 0 !important;
+    margin-bottom: 0 !important;
+  }
+  #main :is(.v3-desk-nav, .v3-explore-desks, .v3-rank-tiers, .mode-toggle, .cards-group-tabs, .map-filters, .v2-map-side-tabs, .v3-mb-pills, .v3-hazard-filters, .wb-ctrl-group, .v3-sector-pills, .feed-chips) > button:not([hidden]):not([style*="display: none"]):not([style*="display:none"]) {
+    padding: 5px 10px !important;
+    font-size: 12px !important;
+    min-height: 32px !important;
+    height: auto !important;
+    line-height: 1.3 !important;
+  }
+  #main .v3-desk-nav {
+    padding-bottom: 10px !important;
+  }
+  #main .vi-ability-btns:not([hidden]):not([style*="display: none"]):not([style*="display:none"]),
+  #main .v3-rank-right:not([hidden]):not([style*="display: none"]):not([style*="display:none"]) {
+    display: flex !important;
+    flex-direction: row !important;
+    flex-wrap: nowrap !important;
+    align-items: center !important;
+    overflow-x: auto !important;
+    overflow-y: hidden !important;
+    scrollbar-width: none !important;
+    -webkit-overflow-scrolling: touch;
+    gap: 6px !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    box-sizing: border-box !important;
+  }
+  #main .vi-ability-btns > *,
+  #main .v3-rank-right > * {
+    flex: 0 0 auto !important;
+    white-space: nowrap !important;
+    width: auto !important;
+    max-width: 100% !important;
+  }
+  #main .lm-recalc-readout:empty {
+    display: none !important;
+  }
+  #main .v3-rank-bar {
+    gap: 6px !important;
+    padding-block: 4px !important;
+    margin-block: 6px !important;
+  }
+
+  /* Bring primary content closer to the mobile fold without changing desktop */
+  #main .view-head {
+    gap: 4px !important;
+    margin-bottom: 10px !important;
+    padding-bottom: 0 !important;
+  }
+  #main .view-head h1 {
+    margin-bottom: 4px !important;
+  }
+  #main .view-head p {
+    margin-top: 2px !important;
+    margin-bottom: 4px !important;
+    font-size: 12px !important;
+    line-height: 1.35 !important;
+  }
+  #main .view-head::after {
+    height: 18px !important;
+  }
+  :root:not([data-theme="light"]) #main :is(.vi-arena-section, .v3-desk, .bulk-hero, .ah-hero, .rm-deck, .briefing-panel) {
+    padding-top: 18px !important;
+  }
+
+  /* Measured and Feeds: compact summary cards retain every metric and filter action */
+  #main :is(.v2-measured, .feeds-view) .v2-kpi-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 6px !important;
+    margin-bottom: 10px !important;
+  }
+  #main :is(.v2-measured, .feeds-view) .v2-kpi-card {
+    min-height: 0 !important;
+    gap: 2px !important;
+    padding: 5px 6px !important;
+    border-width: 8px !important;
+    border-image-width: 8px !important;
+  }
+  #main :is(.v2-measured, .feeds-view) .v2-kpi-card :is(span, strong, small) {
+    margin-block: 0 !important;
+  }
+  #main :is(.v2-measured, .feeds-view) .v2-kpi-card span {
+    font-size: 10px !important;
+    line-height: 1.25 !important;
+    letter-spacing: 0.02em !important;
+  }
+  #main :is(.v2-measured, .feeds-view) .v2-kpi-card strong {
+    font-size: 19px !important;
+    line-height: 1.15 !important;
+  }
+  #main :is(.v2-measured, .feeds-view) .v2-kpi-card small {
+    font-size: 11px !important;
+    line-height: 1.25 !important;
+  }
+  #main .feeds-view .vi-fleet-health {
+    display: none !important;
+  }
+  #main .feeds-view .feed-chips {
+    margin-block: 6px !important;
+  }
+
+  /* Explore: use the full card width for its badges */
+  #main .v3-exp-card-head {
+    display: flex !important;
+    flex-wrap: wrap !important;
+    align-items: center !important;
+    gap: 4px 8px !important;
+  }
+  #main .v3-exp-card-head .v3-exp-badges {
+    display: flex !important;
+    flex: 1 1 100% !important;
+    width: 100% !important;
+  }
+  #main .v3-exp-card-head .v3-ib-strip {
+    display: inline-flex !important;
+    flex-wrap: wrap !important;
+    max-width: 100% !important;
+  }
+
+  /* Deep now: keep query and topic controls above the archive results */
+  #main .bulk-now-hero > :is(p) {
+    margin-block: 0 8px !important;
+  }
+  #main .bulk-now-hero > .muted {
+    display: none !important;
+  }
+  #main .bulk-now-hero .bulk-toolbar {
+    margin-top: 8px !important;
+    gap: 8px !important;
+  }
+
+  /* Agents: compact introductory banner so the query builder appears sooner */
+  #main .ah-hero {
+    gap: 8px !important;
+  }
+  #main .ah-hero-top {
+    gap: 6px !important;
+  }
+  #main .ah-hero :is(.ah-subtitle, .ah-eyebrow),
+  #main .ah-builder > .ah-section-head .ah-muted {
+    display: none !important;
+  }
+  #main .ah-telemetry-strip > .ah-pill {
+    padding: 3px 7px !important;
+    gap: 5px !important;
+    font-size: 11px !important;
+  }
+  #main .ah-lens-bar {
+    gap: 4px !important;
+  }
+  #main .ah-output-bar {
+    gap: 6px !important;
+  }
+
+  /* Radio: stack the broadcast deck, map, and station queue within the screen */
+  #main .rm-root {
+    gap: 10px !important;
+    min-width: 0 !important;
+  }
+  #main .rm-deck {
+    margin-top: 0 !important;
+  }
+  #main .rm-deck-main {
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: stretch !important;
+    gap: 10px !important;
+    width: 100% !important;
+    min-width: 0 !important;
+  }
+  #main .rm-deck-main > * {
+    min-width: 0 !important;
+    max-width: 100% !important;
+    box-sizing: border-box !important;
+  }
+  #main .rm-deck-meta {
+    order: 0 !important;
+    width: 100% !important;
+  }
+  #main .rm-deck-status-row {
+    display: flex !important;
+    flex-wrap: nowrap !important;
+    justify-content: flex-start !important;
+    gap: 8px !important;
+    white-space: nowrap !important;
+  }
+  #main .rm-deck-status-row > * {
+    white-space: nowrap !important;
+    flex-shrink: 0 !important;
+  }
+  #main .rm-deck-transport {
+    order: 1 !important;
+    display: flex !important;
+    flex-wrap: nowrap !important;
+    justify-content: flex-start !important;
+    gap: 8px !important;
+    width: 100% !important;
+  }
+  #main .rm-deck-transport > * {
+    flex-shrink: 0 !important;
+  }
+  #main .rm-deck-viz-wrap,
+  #main .rm-micro-tag {
+    display: none !important;
+  }
+  #main .rm-deck-actions {
+    order: 2 !important;
+    display: flex !important;
+    flex-wrap: nowrap !important;
+    width: 100% !important;
+  }
+  #main .rm-vol-wrap {
+    display: flex !important;
+    width: 100% !important;
+    align-items: center !important;
+  }
+  #main .rm-vol-slider {
+    flex: 1 1 auto !important;
+    width: auto !important;
+    min-width: 0 !important;
+  }
+  #main .rm-search-row {
+    gap: 6px !important;
+  }
+  #main .rm-search-form > input {
+    flex: 1 1 0 !important;
+    min-width: 0 !important;
+    width: auto !important;
+  }
+  #main .rm-search-form > button {
+    flex: 0 0 auto !important;
+  }
+  #main .rm-genre-bar {
+    gap: 6px !important;
+  }
+  #main .rm-genre-bar > .rm-genre-strip {
+    flex: 1 1 0 !important;
+    width: auto !important;
+  }
+  #main .rm-workspace {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr) !important;
+    gap: 10px !important;
+    width: 100% !important;
+  }
+  #main .rm-workspace > * {
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+    box-sizing: border-box !important;
+  }
+  #main .rm-map-stage {
+    width: 100% !important;
+    min-height: 280px !important;
+    aspect-ratio: 4 / 3 !important;
+  }
+  #main .rm-mode-toggle:not([hidden]):not([style*="display: none"]):not([style*="display:none"]) {
+    display: inline-flex !important;
+    flex-wrap: nowrap !important;
+    width: max-content !important;
+    max-width: calc(100% - 20px) !important;
+    overflow-x: auto !important;
+    scrollbar-width: none !important;
+    -webkit-overflow-scrolling: touch;
+  }
+  #main .rm-mode-toggle > * {
+    flex: 0 0 auto !important;
+    white-space: nowrap !important;
+  }
+  #main .rm-mode-toggle::-webkit-scrollbar {
+    display: none;
+  }
+  #main .rm-map-ctrls {
+    top: auto !important;
+    bottom: 10px !important;
+    right: 10px !important;
+    max-width: calc(100% - 20px) !important;
+  }
+
+  #main .vi-arena-deck {
+    grid-template-columns: minmax(0, 1fr) !important;
+    min-height: 0 !important;
+  }
+  #main .vi-arena-deck > *,
+  #main .vi-arena-ability-bar {
+    min-width: 0 !important;
+    max-width: 100% !important;
+    box-sizing: border-box !important;
+  }
+  #main .bulk-now-hero .bulk-toolbar {
+    display: flex !important;
+    flex-wrap: nowrap !important;
+    align-items: center !important;
+    gap: 8px !important;
+  }
+  #main .bulk-now-hero .bulk-toolbar > button {
+    flex: 0 0 auto !important;
+    white-space: nowrap !important;
+  }
+  #main .bulk-now-hero .bulk-toolbar > .muted {
+    min-width: 0 !important;
+    font-size: 10px !important;
+    line-height: 1.3 !important;
+    overflow-wrap: anywhere !important;
+  }
+  #main .feeds-view .filters {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+  #main .feeds-view .filters > :only-child,
+  #main .feeds-view #source-search {
+    width: 100% !important;
+    box-sizing: border-box !important;
+  }
+  #main .rm-deck-actions {
+    gap: 6px !important;
+  }
+  #main .v2-measured .v2-kpi-card strong {
+    overflow-wrap: normal !important;
+    word-break: keep-all !important;
+    hyphens: none !important;
+  }
+}
+
+@media (max-width: 760px) {
+  #main .bulk-now-grid {
+    grid-template-columns: minmax(0, 1fr) !important;
+    min-width: 0 !important;
+  }
+  #main :is(.bulk-now-grid, .bulk-now, .bulk-now > header, .bulk-hits, .bulk-now-foot) {
+    max-width: 100% !important;
+    min-width: 0 !important;
+    box-sizing: border-box !important;
+    overflow-wrap: anywhere;
+  }
+  #main .rm-deck-viz-wrap,
+  #main .rm-deck-actions > .rm-btn,
+  #main .rm-micro-tag {
+    display: none !important;
+  }
+}
+
+@media (max-width: 360px) {
+  #main .rm-deck-status-row {
+    gap: 5px !important;
+    flex-wrap: wrap !important;
+  }
+  #main .rm-coord-readout {
+    display: none !important;
+  }
+}
+
+/* Desktop and tablet: preserve side-by-side layouts while keeping each filter strip on one row */
+@media (min-width: 761px) {
+  #main :is(.v3-desk-nav, .vi-arena-filters, .cards-group-tabs, .map-filters, .v2-map-side-tabs, .v3-mb-pills, .v3-hazard-filters, .wb-ctrl-group, .v3-explore-desks, .mode-toggle, .v3-rank-tiers, .v3-sector-pills, .cmc-views, .cmc-sorts, .feed-chips, .bulk-pill-bar, .ah-seg-group, .ah-format-tabs, .ah-sample-chips, .agent-json-tabs, .ah-telemetry-strip, .rm-region-pills, .rm-genre-strip, .rm-mode-toggle, .vi-ability-btns, .v3-rank-right):not([hidden]):not([style*="display: none"]):not([style*="display:none"]) {
+    display: flex !important;
+    flex-direction: row !important;
+    flex-wrap: nowrap !important;
+    overflow-x: auto !important;
+    overflow-y: hidden !important;
+    scrollbar-width: none !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+  }
+  #main :is(.v3-desk-nav, .vi-arena-filters, .cards-group-tabs, .map-filters, .v2-map-side-tabs, .v3-mb-pills, .v3-hazard-filters, .wb-ctrl-group, .v3-explore-desks, .mode-toggle, .v3-rank-tiers, .v3-sector-pills, .cmc-views, .cmc-sorts, .feed-chips, .bulk-pill-bar, .ah-seg-group, .ah-format-tabs, .ah-sample-chips, .agent-json-tabs, .ah-telemetry-strip, .rm-region-pills, .rm-genre-strip, .rm-mode-toggle, .vi-ability-btns, .v3-rank-right)::-webkit-scrollbar {
+    display: none;
+  }
+  #main :is(.v3-desk-nav, .vi-arena-filters, .cards-group-tabs, .map-filters, .v2-map-side-tabs, .v3-mb-pills, .v3-hazard-filters, .wb-ctrl-group, .v3-explore-desks, .mode-toggle, .v3-rank-tiers, .v3-sector-pills, .cmc-views, .cmc-sorts, .feed-chips, .bulk-pill-bar, .ah-seg-group, .ah-format-tabs, .ah-sample-chips, .agent-json-tabs, .ah-telemetry-strip, .rm-region-pills, .rm-genre-strip, .rm-mode-toggle, .vi-ability-btns, .v3-rank-right) > *:not([hidden]):not([style*="display: none"]):not([style*="display:none"]) {
+    flex-shrink: 0 !important;
+    white-space: nowrap !important;
+  }
+  #main .rm-mode-toggle:not([hidden]):not([style*="display: none"]):not([style*="display:none"]) {
+    display: inline-flex !important;
+  }
+  #main .vi-smash-arena .vi-arena-head.vi-arena-toolbar {
+    flex-wrap: nowrap !important;
+    align-items: center !important;
+    padding-top: 6px !important;
+    gap: 8px 16px !important;
+  }
+  #main .vi-arena-deck > *,
+  #main .vi-arena-ability-bar {
+    min-width: 0 !important;
+  }
+}
+
+@media (min-width: 761px) and (max-width: 980px) {
+  #main .vi-arena-deck {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+}
+
+/* Full-bleed app layout for Observatory Arena: remove outer box frame, crest, and dead-space padding */
+:root:not([data-theme="light"]) #main .vi-arena-section,
+#main .vi-arena-section {
+  border: 0 !important;
+  border-width: 0 !important;
+  border-image: none !important;
+  border-bottom: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  padding: 0 !important;
+  margin-top: 0 !important;
+  margin-bottom: 12px !important;
+}
+:root:not([data-theme="light"]) #main .vi-arena-section::before,
+:root:not([data-theme="light"]) #main .vi-arena-section::after {
+  content: none !important;
+  display: none !important;
+}
+#main .v3-desk-nav {
+  margin-bottom: 6px !important;
+  padding-bottom: 2px !important;
+}
+#main .vi-smash-arena .vi-arena-head.vi-arena-toolbar {
+  padding: 0 !important;
+  margin-top: 0 !important;
+  margin-bottom: 6px !important;
+}
+#main .vi-smash-arena .vi-arena-viewport.vi-smash-viewport {
+  padding: 0 !important;
+  margin: 0 !important;
+  border-radius: 6px;
+}
+
+/* ---- UI QA declutter: quiet header, no filigree dividers, dense Explore cards, KPI strips removed ---- */
+
+/* 1. Header: hide pulse/window status, Refresh all, and Light on mobile and PC. */
+header.top .top-meta,
+header.top #live-stats,
+header.top #countdown,
+header.top #refresh,
+header.top #theme {
+  display: none !important;
+}
+/* PC: crest left, search balanced in the middle of the bar. */
+html header.top {
+  grid-template-columns: minmax(0, 1fr) minmax(280px, 560px) minmax(0, 1fr) !important;
+  grid-template-rows: auto !important;
+  align-items: center !important;
+}
+html header.top .brand {
+  justify-self: start !important;
+}
+html header.top #search-form {
+  grid-column: 2 !important;
+  grid-row: 1 !important;
+  width: 100% !important;
+  max-width: 560px !important;
+  justify-self: center !important;
+}
+@media (max-width: 768px) {
+  /* Mobile: one clean row, crest + search, no empty second row. */
+  html header.top {
+    grid-template-columns: auto minmax(0, 1fr) !important;
+    grid-template-rows: auto !important;
+    align-items: center !important;
+  }
+  html header.top #search-form {
+    grid-column: 2 !important;
+    grid-row: 1 !important;
+    max-width: none !important;
+    justify-self: stretch !important;
+  }
+}
+
+/* 2, 4, 5. Remove decorative filigree divider strips on every view header and Explore desk heading. */
+:root #main .view-head::after,
+:root #main .v3-desk-head::after,
+:root #main .v3-exp-band h2::after,
+:root #main .v3-explore-head::after,
+:root:not([data-theme="light"]) #main .view-head::after,
+:root:not([data-theme="light"]) #main .v3-desk-head::after,
+:root:not([data-theme="light"]) #main .v3-exp-band h2::after {
+  content: none !important;
+  display: none !important;
+  background: none !important;
+}
+
+/* 3. Explore signal cards: thinner frame, tighter rhythm, compact single-line meta row. */
+:root:not([data-theme="light"]) #main article.card.v3-exp-card {
+  border-width: 9px !important;
+  border-image-width: 9px !important;
+  padding: 5px 6px !important;
+}
+:root:not([data-theme="light"]) #main article.card.v3-exp-card.is-tier-s {
+  border-width: 9px !important;
+  border-image-width: 9px !important;
+  padding: 5px 6px !important;
+}
+#main article.card.v3-exp-card {
+  gap: 4px !important;
+}
+#main .v3-exp-grid {
+  gap: 10px !important;
+}
+#main .v3-exp-card > h3 {
+  margin: 1px 0 0 !important;
+  line-height: 1.25 !important;
+}
+#main .v3-exp-card > .metric-line {
+  margin: 0 !important;
+  line-height: 1.3 !important;
+}
+#main .v3-exp-card > .v3-exp-copy {
+  margin: 0 !important;
+  font-size: 12.5px !important;
+  line-height: 1.4 !important;
+  display: -webkit-box !important;
+  -webkit-line-clamp: 3 !important;
+  -webkit-box-orient: vertical !important;
+  overflow: hidden !important;
+}
+#main .v3-exp-card > footer {
+  margin-top: 3px !important;
+  padding-top: 0 !important;
+}
+#main .v3-exp-card .v3-exp-card-head {
+  display: flex !important;
+  /* Source + age stay on the meta row when they fit; otherwise they wrap to a
+     second compact line instead of colliding with the delta/outlier badges. */
+  flex-wrap: wrap !important;
+  row-gap: 2px !important;
+  align-items: center !important;
+  gap: 2px 5px !important;
+  min-height: 0 !important;
+}
+#main .v3-exp-card .v3-exp-card-head .v3-exp-badges {
+  display: flex !important;
+  flex: 0 0 auto !important;
+  flex-wrap: nowrap !important;
+  align-items: center !important;
+  width: auto !important;
+  min-width: 0 !important;
+  max-width: 100% !important;
+  gap: 4px !important;
+  overflow: visible !important;
+}
+#main .v3-exp-card .v3-exp-card-head .v3-ib-strip {
+  display: inline-flex !important;
+  flex: 0 0 auto !important;
+  flex-wrap: nowrap !important;
+  min-width: 0 !important;
+  overflow: visible !important;
+}
+#main .v3-exp-card .v3-exp-card-head .v3-ib {
+  flex: 0 0 auto !important;
+  white-space: nowrap !important;
+}
+#main .v3-exp-card .v3-exp-card-head > .meta {
+  flex: 0 1 auto !important;
+  min-width: 0 !important;
+  margin-left: auto !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  font-size: 11px !important;
+}
+#main .v3-exp-card .vi-rank-meter {
+  flex: 0 0 auto !important;
+}
+/* The micro rank bar is redundant next to the numeric rank badge; dropping it keeps
+   rank + delta/outlier badges + source + age together on one compact meta row. */
+#main .v3-exp-card .vi-rank-track {
+  display: none !important;
+}
+@media (max-width: 768px) {
+  #main .v3-exp-card .v3-exp-card-head > .meta {
+    max-width: 100% !important;
+  }
+}
+
+/* 7, 8. Remove the 4-card KPI strips on Measured (overview) and Feeds. */
+#main .v2-measured .v2-kpi-strip:not(.v3-top100-kpis),
+#main .feeds-view .v2-kpi-strip {
+  display: none !important;
+}
+
+/* 6. Agents builder: lens + format are selects in the form grid; only the two actions remain below. */
+#main .ah-output-bar.ah-output-bar-actions {
+  justify-content: flex-end !important;
 }
