@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Subscription confirmed — Mushroom Global Intelligence</title>
+  <meta name="description" content="Your subscription to the Mushroom Global Intelligence newsletter is confirmed. Head back to the Mushroom observatory.">
+  <meta name="robots" content="noindex">
+  <meta name="theme-color" content="#141e25">
+  <link rel="canonical" href="https://newsmash.github.io/mushroom/subscribed/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Mushroom Global Intelligence">
+  <meta property="og:title" content="Subscription confirmed — Mushroom Global Intelligence">
+  <meta property="og:description" content="Your subscription to the Mushroom Global Intelligence newsletter is confirmed.">
+  <meta property="og:url" content="https://newsmash.github.io/mushroom/subscribed/">
+  <meta property="og:image" content="https://newsmash.github.io/mushroom/assets/img/og-mushroom.png">
+  <link rel="icon" href="../favicon.ico" sizes="48x48">
+  <link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,650&family=IBM+Plex+Mono:wght@400;500&family=Outfit:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="preload" href="../assets/img/ui/modal-frame.webp" as="image" type="image/webp">
+  <link rel="stylesheet" href="../assets/css/subscribed.css">
+  <script>
+    /* Same theme mechanism as the main site: saved "mushroom.theme" preference, dark by default. */
+    try {
+      var theme = localStorage.getItem("mushroom.theme");
+      if (theme === "light" || theme === "dark") {
+        document.documentElement.dataset.theme = theme;
+        var meta = document.querySelector('meta[name="theme-color"]');
+        if (meta) meta.setAttribute("content", theme === "light" ? "#f3eee3" : "#141e25");
+      }
+    } catch (error) {}
+  </script>
+</head>
+<body class="sub-page">
+  <a class="sub-skip" href="#sub-main">Skip to content</a>
+  <header class="sub-top">
+    <a class="sub-brand" href="https://newsmash.github.io/mushroom/">
+      <img class="sub-brand-crest" src="../assets/img/ui/brand-crest.webp" width="34" height="55" alt="" aria-hidden="true" decoding="async">
+      <span>
+        <strong>Mushroom</strong>
+        <em>Global intelligence</em>
+      </span>
+    </a>
+    <button class="sub-theme" id="sub-theme" type="button" aria-pressed="false">Light</button>
+  </header>
+
+  <main class="sub-main" id="sub-main">
+    <section class="sub-card" aria-labelledby="sub-title">
+      <img class="sub-seal" src="../assets/img/outpost/wax-seal.webp" width="96" height="96" alt="" aria-hidden="true" decoding="async">
+      <p class="sub-kicker"><span aria-hidden="true">&#10003;</span> Subscription confirmed</p>
+      <h1 class="sub-title" id="sub-title">You&rsquo;re on the list</h1>
+      <img class="sub-divider" src="../assets/img/envelope/divider-crystal.webp" width="454" height="72" alt="" aria-hidden="true" decoding="async">
+      <p class="sub-lead">Thanks for confirming. Mushroom Global Intelligence dispatches will arrive in your inbox, with the stories behind the signals.</p>
+      <a class="sub-cta" href="https://newsmash.github.io/mushroom/">Back to the Observatory <span aria-hidden="true">&rarr;</span></a>
+      <p class="sub-url"><a href="https://newsmash.github.io/mushroom/">https://newsmash.github.io/mushroom/</a></p>
+    </section>
+  </main>
+
+  <footer class="sub-foot">
+    <img class="sub-foot-vine" src="../assets/img/envelope/footer-vine.webp" width="700" height="52" alt="" aria-hidden="true" decoding="async">
+    <p>Mushroom Global Intelligence &middot; <a href="https://newsmash.github.io/mushroom/">newsmash.github.io/mushroom</a></p>
+    <p class="sub-foot-note">Published by Newsmash. You can unsubscribe from any dispatch email.</p>
+  </footer>
+
+  <script>
+    (function () {
+      var button = document.getElementById("sub-theme");
+      if (!button) return;
+      var root = document.documentElement;
+      var meta = document.querySelector('meta[name="theme-color"]');
+      function sync() {
+        var light = root.dataset.theme === "light";
+        button.textContent = light ? "Dark" : "Light";
+        button.setAttribute("aria-pressed", light ? "true" : "false");
+        if (meta) meta.setAttribute("content", light ? "#f3eee3" : "#141e25");
+      }
+      button.addEventListener("click", function () {
+        var next = root.dataset.theme === "light" ? "dark" : "light";
+        root.dataset.theme = next;
+        try { localStorage.setItem("mushroom.theme", next); } catch (error) {}
+        sync();
+      });
+      sync();
+    })();
+  </script>
+</body>
+</html>
