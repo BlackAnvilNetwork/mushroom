@@ -417,6 +417,7 @@ function agentRuntimeState() {
 async function boot() {
   bindShell();
   initKitNewsletter();
+  import("./newsletter-outpost.js").catch(() => {});
   setShareRuntimeContext(() => inspectorCtx());
   loadShareIndex();
   // Support ?q=<term> SearchAction deep link

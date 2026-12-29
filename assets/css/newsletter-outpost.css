@@ -1,0 +1,460 @@
+/* Mushroom Post Outpost v2 — sunlit forest noticeboard post station that pops out from the left edge. */
+
+.msh-outpost-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* ---- Left-edge envelope tab: only the hand-drawn envelope + Pip, floating ---- */
+html button.msh-outpost-tab,
+html button.msh-outpost-tab:hover,
+html button.msh-outpost-tab:active {
+  background: transparent !important;
+  background-image: none !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  padding: 0 !important;
+}
+.msh-outpost-tab {
+  position: fixed;
+  left: 0;
+  top: 58%;
+  z-index: 2147482000;
+  width: 84px;
+  height: 112px;
+  margin: 0;
+  cursor: pointer;
+  transform: translateY(-50%);
+  transition: transform 320ms cubic-bezier(.2,.9,.25,1.2), opacity 240ms ease;
+  -webkit-tap-highlight-color: transparent;
+  overflow: visible;
+}
+.msh-outpost-tab .msh-outpost-envelope {
+  position: absolute;
+  z-index: 1;
+  left: 12px;
+  top: 20px;
+  width: 78px;
+  height: auto;
+  transform: rotate(-8deg);
+  filter: drop-shadow(0 6px 10px rgba(0,0,0,.55)) drop-shadow(0 0 10px rgba(217,164,65,.25));
+  animation: msh-outpost-bob 4.2s ease-in-out infinite;
+  transition: left 300ms ease, filter 300ms ease;
+}
+.msh-outpost-tab .msh-outpost-envelope::after { content: none; }
+.msh-outpost-tab-label { display: none; }
+.msh-outpost-peek {
+  position: absolute;
+  z-index: 2;
+  left: -44px;
+  top: -36px;
+  width: 46px;
+  height: 60px;
+  overflow: hidden;
+  transition: left 420ms cubic-bezier(.2,.9,.3,1.25), transform 420ms ease;
+  pointer-events: none;
+}
+.msh-outpost-peek img {
+  width: 46px;
+  height: auto;
+  display: block;
+  transform-origin: 50% 100%;
+}
+.msh-outpost-tab:hover .msh-outpost-peek,
+.msh-outpost-tab:focus-visible .msh-outpost-peek,
+.msh-outpost-tab.is-peeking .msh-outpost-peek {
+  left: 26px;
+}
+.msh-outpost-tab.is-peeking .msh-outpost-peek img {
+  animation: msh-outpost-wave 900ms ease-in-out infinite;
+}
+.msh-outpost-tab:hover .msh-outpost-envelope,
+.msh-outpost-tab.is-peeking .msh-outpost-envelope {
+  left: 10px;
+  filter: drop-shadow(0 8px 14px rgba(0,0,0,.6)) drop-shadow(0 0 18px rgba(240,196,96,.6));
+}
+html button.msh-outpost-tab:focus-visible {
+  outline: none !important;
+}
+.msh-outpost-tab:focus-visible .msh-outpost-envelope {
+  filter: drop-shadow(0 0 2px #f0d79a) drop-shadow(0 0 12px rgba(240,196,96,.8));
+}
+.msh-outpost-tab.is-open {
+  opacity: 0;
+  pointer-events: none;
+  transform: translate(-30px, -50%);
+}
+
+@keyframes msh-outpost-bob {
+  0%, 100% { transform: rotate(-8deg) translateY(0); }
+  50% { transform: rotate(-6deg) translateY(-4px); }
+}
+@keyframes msh-outpost-wave {
+  0%, 100% { transform: rotate(-4deg); }
+  50% { transform: rotate(7deg); }
+}
+
+/* ---- Scrim ---- */
+.msh-outpost-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 2147482001;
+  background: radial-gradient(ellipse at 20% 50%, rgba(8, 14, 10, .22), rgba(8, 14, 10, .48));
+  opacity: 0;
+  transition: opacity 420ms ease;
+}
+.msh-outpost-scrim[hidden] { display: none; }
+.msh-outpost-scrim.is-visible { opacity: 1; }
+:root[data-theme="light"] .msh-outpost-scrim {
+  background: radial-gradient(ellipse at 20% 50%, rgba(60, 48, 30, .10), rgba(40, 32, 20, .30));
+}
+
+/* ---- Sunlit forest noticeboard post station ---- */
+.msh-outpost-panel {
+  position: fixed;
+  left: 0;
+  top: 50%;
+  z-index: 2147482002;
+  width: min(1180px, calc(100vw - 8px), calc((100dvh - 24px) * 1.320685));
+  aspect-ratio: 1079 / 817;
+  container-type: inline-size;
+  transform: translate(calc(-100% - 40px), -50%);
+  transition: transform 720ms cubic-bezier(.18,.9,.24,1.05);
+  pointer-events: none;
+  color: #3d2c18;
+  font-family: "Outfit", system-ui, sans-serif;
+}
+.msh-outpost-panel.is-open {
+  transform: translate(0, -50%);
+  pointer-events: none;
+}
+.msh-outpost-slab {
+  filter: drop-shadow(0 18px 30px rgba(10, 16, 8, .40));
+  position: absolute;
+  inset: 0;
+  background: url("../img/outpost/noticeboard-sunlit.webp") left top / 100% 100% no-repeat;
+  pointer-events: none;
+}
+.msh-outpost-inner {
+  position: absolute;
+  inset: 0;
+  display: block;
+}
+
+html button.msh-outpost-close,
+html button.msh-outpost-close:hover {
+  border: 1px solid rgba(105, 78, 40, .45) !important;
+  background: #f8edcf !important;
+  border-radius: 50% !important;
+  padding: 0 !important;
+}
+.msh-outpost-close {
+  position: absolute;
+  top: 8%;
+  right: 7%;
+  z-index: 4;
+  width: 34px;
+  height: 34px;
+  color: #4a3418;
+  font: 400 22px/1 "Outfit", sans-serif;
+  cursor: pointer;
+  pointer-events: auto;
+  box-shadow: 0 2px 8px rgba(40, 26, 8, .28);
+  transition: transform 200ms ease;
+}
+.msh-outpost-close:hover { transform: rotate(90deg); }
+.msh-outpost-close:focus-visible { outline: 2px solid #6b4a1e; outline-offset: 2px; }
+
+/* ---- Animated crew on the sunlit trail ---- */
+.msh-outpost-stage {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  z-index: 2;
+  overflow: visible;
+  pointer-events: none;
+}
+.msh-outpost-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: pointer;
+  background: transparent;
+  pointer-events: auto;
+}
+.msh-outpost-canvas:focus-visible { outline: none; }
+.msh-outpost-caption {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* ---- Form printed on the pinned parchment ---- */
+.msh-outpost-copy {
+  position: absolute;
+  z-index: 3;
+  left: 23.5%;
+  top: 21.2%;
+  width: 52.5%;
+  height: 29.5%;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: stretch;
+  gap: .85cqw;
+  padding: 0;
+  text-align: center;
+  box-sizing: border-box;
+  pointer-events: none;
+}
+.msh-outpost-copy * { pointer-events: auto; }
+.msh-outpost-kicker { display: none; }
+.msh-outpost-title {
+  margin: 0;
+  text-align: center;
+  font-family: "Fraunces", Georgia, serif !important;
+  font-weight: 650;
+  font-size: 3.15cqw;
+  line-height: 1.13;
+  color: #3b2a14 !important;
+  letter-spacing: -.012em;
+  text-wrap: balance;
+  text-shadow: 0 1px 0 rgba(255, 250, 235, .6);
+}
+.msh-outpost-desc {
+  margin: 0 0 .6cqw;
+  text-align: center;
+  font-family: "Fraunces", Georgia, serif;
+  font-style: italic;
+  font-size: max(12px, 1.4cqw);
+  line-height: 1.35;
+  color: #70532e;
+}
+.msh-outpost-returning {
+  margin: 0;
+  font-size: max(10px, 1cqw);
+  line-height: 1.3;
+  color: #5b4224;
+  text-align: center;
+}
+.msh-outpost-returning[hidden] { display: none; }
+
+.msh-outpost-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 31%;
+  align-items: center;
+  gap: .8cqw 1.1cqw;
+  margin: 0;
+  width: 100%;
+}
+.msh-outpost-form[hidden] { display: none; }
+.msh-outpost-field { display: flex; flex-direction: column; gap: 4px; width: 100%; min-width: 0; }
+.msh-outpost-field[hidden] { display: none; }
+html .msh-outpost-field input {
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 0;
+  height: max(34px, 4.2cqw);
+  padding: 6px 18px !important;
+  border-radius: 255px 18px 225px 18px / 18px 225px 18px 255px !important;
+  border: 1.5px solid rgba(122, 91, 48, .58) !important;
+  background: rgba(255, 252, 239, .76) !important;
+  color: #3b2a14 !important;
+  font: 400 max(13px, 1.4cqw)/1.3 "Outfit", sans-serif !important;
+  text-align: left;
+  box-shadow: inset 0 1px 4px rgba(90, 62, 24, .12) !important;
+  transition: border-color 200ms ease, box-shadow 200ms ease;
+}
+.msh-outpost-field input::placeholder { color: rgba(90, 64, 30, .65); }
+html .msh-outpost-field input:focus {
+  outline: none !important;
+  border-color: #718344 !important;
+  box-shadow: 0 0 0 3px rgba(126, 145, 72, .22) !important;
+}
+html .msh-outpost-field input[aria-invalid="true"] { border-color: #b4502f !important; }
+.msh-outpost-honeypot { position: absolute; left: -10000px; width: 1px; height: 1px; overflow: hidden; }
+
+/* Hand-painted moss-green brushstroke CTA */
+html button.msh-outpost-cta,
+html button.msh-outpost-cta:hover {
+  background: transparent !important;
+  border: 0 !important;
+  padding: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+}
+.msh-outpost-cta {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: max(36px, 4.65cqw);
+  margin: 0;
+  cursor: pointer;
+  transition: transform 220ms cubic-bezier(.2,.9,.3,1.2), filter 220ms ease;
+  filter: drop-shadow(0 2px 2px rgba(60, 40, 12, .18));
+}
+.msh-outpost-cta-art {
+  position: absolute;
+  inset: 0;
+  background: url("../img/outpost/cta-brush-sunlit.webp") center / 100% 100% no-repeat;
+  transition: filter 220ms ease;
+  pointer-events: none;
+}
+.msh-outpost-cta-label {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
+  font-family: "Fraunces", Georgia, serif;
+  font-weight: 650;
+  font-size: max(14px, 1.75cqw);
+  letter-spacing: .015em;
+  color: #fff8df;
+  text-shadow: 0 1px 2px rgba(27, 43, 17, .65);
+  pointer-events: none;
+}
+.msh-outpost-cta:hover:not(:disabled),
+.msh-outpost-cta:focus-visible { transform: translateY(-2px) rotate(-1deg) scale(1.025); }
+.msh-outpost-cta:hover:not(:disabled) .msh-outpost-cta-art,
+.msh-outpost-cta:focus-visible .msh-outpost-cta-art { filter: brightness(1.16); }
+.msh-outpost-cta:active:not(:disabled) { transform: translateY(1px) scale(.985); }
+html button.msh-outpost-cta:focus-visible { outline: 2px solid #465e2d !important; outline-offset: 3px; }
+html button.msh-outpost-cta:disabled { cursor: progress; opacity: .8; }
+
+.msh-outpost-feedback {
+  grid-column: 1 / -1;
+  margin: 0;
+  text-align: center;
+  font-size: max(11px, 1.05cqw);
+  line-height: 1.3;
+  color: #9a3f22;
+}
+.msh-outpost-feedback[hidden] { display: none; }
+.msh-outpost-form[data-state="submitting"] .msh-outpost-feedback { color: #6a4e2a; }
+
+/* ---- Success ---- */
+.msh-outpost-success {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: .7cqw;
+  margin: 0;
+  padding: 0;
+  text-align: center;
+  animation: msh-outpost-rise 520ms cubic-bezier(.2,.9,.3,1.1) both;
+}
+.msh-outpost-success[hidden] { display: none; }
+.msh-outpost-seal {
+  width: 5.5cqw;
+  height: 5.5cqw;
+  object-fit: contain;
+  filter: drop-shadow(0 3px 5px rgba(70, 46, 12, .28));
+  animation: msh-outpost-seal 700ms cubic-bezier(.2,.9,.3,1.3) both;
+}
+.msh-outpost-success h3 {
+  margin: 0 0 .5cqw;
+  font-family: "Fraunces", Georgia, serif !important;
+  font-weight: 650;
+  font-size: 3.15cqw;
+  line-height: 1.12;
+  color: #3b2a14 !important;
+}
+.msh-outpost-success p { margin: 0; font-size: max(12px, 1.4cqw); line-height: 1.4; color: #5e4526; }
+html button.msh-outpost-success-close,
+html button.msh-outpost-success-close:hover {
+  background: transparent !important;
+  border: 0 !important;
+  padding: 2px 6px !important;
+  box-shadow: none !important;
+}
+.msh-outpost-success-close {
+  margin-top: 2px;
+  color: #526536;
+  font: 500 max(12px, 1.15cqw)/1.3 "Outfit", sans-serif;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+@keyframes msh-outpost-rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@keyframes msh-outpost-seal { from { opacity: 0; transform: scale(.6) rotate(-18deg); } to { opacity: 1; transform: none; } }
+
+.msh-outpost-fallback {
+  margin: .15cqw 0 0;
+  text-align: center;
+  font-size: max(10px, .98cqw);
+  line-height: 1.35;
+}
+.msh-outpost-fallback a { color: #715632; text-decoration: none; border-bottom: 1px dotted rgba(122, 92, 50, .55); }
+.msh-outpost-fallback a:hover { color: #4a3418; }
+.msh-outpost-fallback.is-emphasis a { color: #8a3e1c; font-weight: 600; }
+.msh-outpost-copy:has(.msh-outpost-success:not([hidden])) .msh-outpost-kicker,
+.msh-outpost-copy:has(.msh-outpost-success:not([hidden])) .msh-outpost-title,
+.msh-outpost-copy:has(.msh-outpost-success:not([hidden])) .msh-outpost-desc { display: none; }
+
+:root[data-theme="light"] .msh-outpost-panel { color: #3d2c18; }
+
+/* ---- Mobile: portrait painting, signup stays on the same noticeboard ---- */
+@media (max-width: 640px) {
+  .msh-outpost-panel {
+    left: 0;
+    width: min(100vw, calc((100dvh - 12px) * .541118));
+    height: auto;
+    aspect-ratio: 658 / 1216;
+  }
+  .msh-outpost-slab {
+    background-image: url("../img/outpost/noticeboard-sunlit-mobile.webp");
+  }
+  .msh-outpost-copy {
+    left: 12%;
+    top: 20.5%;
+    width: 75%;
+    height: 32.5%;
+    gap: 2.5cqw;
+  }
+  .msh-outpost-title { font-size: 6.5cqw; line-height: 1.1; }
+  .msh-outpost-desc { font-size: 3.8cqw; margin: 0; }
+  .msh-outpost-form { grid-template-columns: minmax(0, 1fr); gap: 2.5cqw; }
+  html .msh-outpost-field input {
+    height: 42px;
+    padding: 8px 14px !important;
+    font-size: 16px !important;
+    text-align: center;
+  }
+  .msh-outpost-cta { width: 76%; justify-self: center; height: 44px; }
+  .msh-outpost-cta-label { font-size: 5.2cqw; }
+  .msh-outpost-fallback { font-size: 3cqw; margin-top: .6cqw; }
+  .msh-outpost-feedback { font-size: 3.2cqw; }
+  .msh-outpost-returning { font-size: 3cqw; }
+  .msh-outpost-close { top: 3%; right: 5%; width: 36px; height: 36px; }
+  .msh-outpost-success { gap: 4cqw; }
+  .msh-outpost-seal { width: 16cqw; height: 16cqw; }
+  .msh-outpost-success h3 { font-size: 8cqw; margin-bottom: 2cqw; }
+  .msh-outpost-success p { font-size: 4cqw; }
+  .msh-outpost-success-close { font-size: 3.8cqw; }
+
+  .msh-outpost-tab { width: 62px; height: 92px; top: 62%; }
+  .msh-outpost-tab .msh-outpost-envelope { width: 56px; left: 8px; top: 18px; }
+  .msh-outpost-tab:hover .msh-outpost-envelope,
+  .msh-outpost-tab.is-peeking .msh-outpost-envelope { left: 7px; }
+  .msh-outpost-peek { width: 38px; height: 50px; top: -28px; }
+  .msh-outpost-peek img { width: 38px; }
+  .msh-outpost-tab:hover .msh-outpost-peek,
+  .msh-outpost-tab:focus-visible .msh-outpost-peek,
+  .msh-outpost-tab.is-peeking .msh-outpost-peek { left: 18px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .msh-outpost-panel, .msh-outpost-scrim, .msh-outpost-tab, .msh-outpost-peek, .msh-outpost-cta { transition: none; }
+  .msh-outpost-tab .msh-outpost-envelope, .msh-outpost-tab.is-peeking .msh-outpost-peek img, .msh-outpost-success, .msh-outpost-seal { animation: none; }
+}
