@@ -9,6 +9,7 @@ import { buildRibbonMesh, buildLatheRibbonStrip, sampleSvgPath2D } from "./ribbo
 import { getAnatomicalRibbonDefs } from "./ribbon-engine/ribbon-skeleton.js";
 import { MATERIAL_PRESETS } from "./ribbon-engine/ribbon-materials.js";
 import { createGillsTextures, createGoldTextures, createLeatherTextures } from "./ribbon-engine/archetypes/painterly-textures.js";
+import { readBoardLetters, pinBoardLetter, boardLetterSlot, BOARD_LETTER_CAP } from "./newsletter-outpost-letters.js";
 
 const TAU = Math.PI * 2;
 
@@ -1750,10 +1751,43 @@ export function createPocketAnimator(pk) {
       l.visible = false;
       fx.add(l);
       const control = new THREE.Vector3(sd * (outward + (pk.layoutName === "mobile" ? 0.5 : 1.6)), metrics.faceY - metrics.faceH / 2 - 1.0, Math.max(start.z, target.z) + 0.6);
-      letters.push({ obj: l, start: start.clone(), control, target, life: -i * 0.16, dur: 1.4 });
+      letters.push({ obj: l, start: start.clone(), control, target, life: -i * 0.16, dur: 1.4, gold: kindCount % 2 === 0 });
     }
+    // Only letters still in flight are capped; pinned board letters are never dropped here.
     while (letters.length > 16) fx.remove(letters.shift().obj);
   }
+
+  // ---- letters pinned to the noticeboard (persist across close/reopen/reload) ----
+  const pinnedGroup = new THREE.Group();
+  pinnedGroup.name = "pinned-letters";
+  board.add(pinnedGroup);
+  let pinnedCount = 0;
+  function placePinned(entry, index) {
+    const slot = boardLetterSlot(index, metrics, pk.layoutName);
+    const l = buildLetter(M, 0.42 * (pk.layoutName === "mobile" ? 0.8 : 1), Boolean(entry && entry.g));
+    l.position.set(slot.x, slot.y, slot.z);
+    l.rotation.set(0, 0, slot.rot);
+    l.scale.setScalar(slot.scale);
+    pinnedGroup.add(l);
+    return l;
+  }
+  function restorePinned() {
+    const stored = readBoardLetters().slice(-BOARD_LETTER_CAP);
+    stored.forEach((entry, i) => placePinned(entry, i));
+    pinnedCount = stored.length;
+  }
+  function pinArrived(l) {
+    fx.remove(l.obj);
+    const stored = pinBoardLetter(Boolean(l.gold));
+    // Rebuild from storage so the on-screen board always matches what is persisted (and the cap).
+    while (pinnedGroup.children.length) pinnedGroup.remove(pinnedGroup.children[0]);
+    stored.forEach((entry, i) => placePinned(entry, i));
+    pinnedCount = stored.length;
+    // Land with a tiny settle so the pin reads as placed rather than popped.
+    const last = pinnedGroup.children[pinnedGroup.children.length - 1];
+    if (last) last.userData.settle = 0;
+  }
+  restorePinned();
   function sprite(color, size, pos, vel, ttl, grow = 0, list = sparks, map = M.tex.dot, opacity = 0.95) {
     const s = new THREE.Sprite(new THREE.SpriteMaterial({ map, color, transparent: true, depthWrite: false, opacity }));
     sealTranslucency(s);
@@ -1908,9 +1942,9 @@ export function createPocketAnimator(pk) {
         l.obj.position.set(0, 0, 0).addScaledVector(l.start, w0).addScaledVector(l.control, w1).addScaledVector(l.target, w2);
         l.obj.position.y += Math.sin(k * Math.PI) * 0.5;
         l.obj.rotation.set(Math.sin(l.life * 8) * 0.5 * (1 - k), Math.sin(l.life * 5) * 0.8 * (1 - k), Math.sin(l.life * 7) * 0.4 * (1 - k));
-        const fade = l.life > l.dur + 0.5 ? 1 - (l.life - l.dur - 0.5) / 0.3 : 1;
-        l.obj.scale.setScalar(Math.max(0.001, Math.min(1, l.life * 6) * fade));
-        if (fade <= 0) { fx.remove(l.obj); letters.splice(i, 1); }
+        // Once a letter reaches the board it is pinned there and stays (no fade-out, no timer removal).
+        l.obj.scale.setScalar(Math.max(0.001, Math.min(1, l.life * 6)));
+        if (k >= 1) { pinArrived(l); letters.splice(i, 1); }
       }
       for (const n of board.userData.notices) {
         n.piv.rotation.z = n.base + Math.sin(clock * 2.2 + n.phase) * 0.06;
@@ -1924,7 +1958,7 @@ export function createPocketAnimator(pk) {
       arr.needsUpdate = true;
     },
     get travelled() { return travelled; },
-    counts: () => ({ letters: letters.length, puffs: puffs.length, sparks: sparks.length }),
+    counts: () => ({ letters: letters.length, pinned: pinnedCount, puffs: puffs.length, sparks: sparks.length }),
   };
 }
 
@@ -1993,6 +2027,9 @@ export function mountPocketDimension({ host, panel, copy, layout = "desktop", on
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.shadowMap.autoUpdate = false;
+  // Shader error checks call getProgramInfoLog/getShaderInfoLog, which force a
+  // synchronous driver round-trip per program and stalled the first open for seconds.
+  renderer.debug.checkShaderErrors = false;
   let shadowTick = 0;
 
   let envRT = null;
@@ -2008,7 +2045,7 @@ export function mountPocketDimension({ host, panel, copy, layout = "desktop", on
   const keep = new Set(Object.values(M).filter((v) => v && v.isMaterial));
   let pk = null, anim = null, current = "", width = 1, height = 1, lastNow = 0, dead = false;
   const pointer = { x: 0, y: 0, cx: 0, cy: 0 };
-  let quality = 1.75, avgFrame = 0, frames = 0;
+  let quality = 1.5, avgFrame = 0, frames = 0;
 
   function setup(name) {
     if (name === current) return;
@@ -2061,6 +2098,13 @@ export function mountPocketDimension({ host, panel, copy, layout = "desktop", on
     host.append(canvas);
     resize();
     observer?.observe(panel);
+    // Compile programs in parallel where the driver supports KHR_parallel_shader_compile,
+    // so the first visible frame does not block on shader linking.
+    try {
+      framePocketCamera(pk, width / height, 0, 0);
+      const compiled = renderer.compileAsync ? renderer.compileAsync(pk.scene, pk.camera) : null;
+      if (compiled && compiled.catch) compiled.catch(() => {});
+    } catch { /* first render compiles synchronously */ }
   } catch (err) {
     console.warn("Mushroom Post Outpost 3D unavailable:", err);
     teardown();

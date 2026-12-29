@@ -329,3 +329,65 @@ test("the 3D renderer and camera resize with the outpost scene box", () => {
   assert.equal(pk.camera.aspect, 0.54);
   assert.match(css, /\.msh-outpost-panel\.is-portrait \.msh-outpost-scene \{[^}]*aspect-ratio: 658 \/ 1216;/);
 });
+
+// ---- board letter persistence + fast open (perf/outpost-fast-open) ----
+import * as BoardLetters from "../assets/js/newsletter-outpost-letters.js";
+
+function memoryStorage() {
+  const m = new Map();
+  return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k) };
+}
+
+test("letters pinned to the board persist in storage and are capped at the most recent 50", () => {
+  const s = memoryStorage();
+  assert.deepEqual(BoardLetters.readBoardLetters(s), []);
+  for (let i = 0; i < 3; i++) BoardLetters.pinBoardLetter(i % 2 === 0, s);
+  assert.equal(BoardLetters.readBoardLetters(s).length, 3);
+  // survives a "reload": a fresh read of the same storage
+  assert.equal(JSON.parse(s.getItem(BoardLetters.BOARD_LETTERS_KEY)).length, 3);
+  for (let i = 0; i < 60; i++) BoardLetters.pinBoardLetter(false, s);
+  assert.equal(BoardLetters.BOARD_LETTER_CAP, 50);
+  assert.equal(BoardLetters.readBoardLetters(s).length, 50);
+  s.setItem(BoardLetters.BOARD_LETTERS_KEY, "not json");
+  assert.deepEqual(BoardLetters.readBoardLetters(s), []);
+});
+
+test("pinned letter slots stay on the board frame for every stored letter", () => {
+  for (const name of ["desktop", "mobile"]) {
+    const metrics = Pocket.boardMetrics(name);
+    for (let i = 0; i < BoardLetters.BOARD_LETTER_CAP; i++) {
+      const slot = BoardLetters.boardLetterSlot(i, metrics, name);
+      for (const k of ["x", "y", "z", "rot", "scale"]) assert.ok(Number.isFinite(slot[k]), name + " " + i + " " + k);
+      assert.ok(slot.z > 0, "in front of the board face");
+    }
+  }
+});
+
+test("3D letters that reach the board are pinned and stay instead of fading out", () => {
+  const M = Pocket.createPocketMaterials();
+  const pk = Pocket.buildPocketScene("desktop", M);
+  const anim = Pocket.createPocketAnimator(pk);
+  const st = { t: Math.PI / 2, speed: 0.3, mood: "happy", mode: "cruise", headlight: 0.55, pip: { hop: 0 }, bramble: { hop: 0, holdLetter: 0 }, lookX: 0, bounce: 0 };
+  const before = anim.counts().pinned;
+  anim.toss(3);
+  for (let i = 0; i < 40; i++) anim.step(0.1, st);
+  assert.equal(anim.counts().letters, 0, "flight finished");
+  assert.equal(anim.counts().pinned, before + 3, "all three letters pinned");
+  for (let i = 0; i < 200; i++) anim.step(0.1, st);
+  assert.equal(anim.counts().pinned, before + 3, "pinned letters are not removed on a timer");
+  const group = pk.board.getObjectByName("pinned-letters");
+  assert.ok(group && group.children.length === before + 3);
+  for (const child of group.children) assert.ok(child.scale.x > 0.5, "pinned letter stays full size");
+  // a fresh animator (scene rebuilt / panel reopened) restores the pinned letters
+  const again = Pocket.createPocketAnimator(pk);
+  assert.equal(again.counts().pinned, before + 3);
+});
+
+test("2D fallback keeps arrived letters on the board and the shell is not hidden while 3D loads", () => {
+  assert.doesNotMatch(src, /state\.letters = state\.letters\.filter\(\(l\) => l\.life < l\.ttl \+ 0\.25\)/);
+  assert.match(src, /pinBoardLetter\(/);
+  assert.doesNotMatch(src, /classList\.add\("is-3d-pending"\)/);
+  assert.doesNotMatch(css, /\.is-3d-pending \.msh-outpost-copy \{ opacity: 0/);
+  assert.match(src, /preloadPocketModule/);
+  assert.match(src, /afterNextPaint/);
+});
