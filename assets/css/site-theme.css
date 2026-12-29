@@ -1267,7 +1267,8 @@
   border-image-slice: 92 84 30 84 fill !important;
   border-image-width: 23px 21px 8px 21px !important;
 }
-:root:not([data-theme="light"]) .v2-mobile-dock button {
+:root:not([data-theme="light"]) .v2-mobile-dock button,
+:root:not([data-theme="light"]) .v2-mobile-dock button[aria-current="page"] {
   padding: 14px 1px 2px !important;
   flex-direction: column !important;
   gap: 3px !important;
@@ -1367,4 +1368,42 @@
   border: 0 !important;
   background: transparent !important;
   box-shadow: none !important;
+}
+
+/* Mobile Observatory Arena: hide redundant VS clash banner & extra buttons; keep filter pills on one inline row */
+@media (max-width: 760px) {
+  .vi-smash-arena .vi-smash-vs-bar {
+    display: none !important;
+  }
+  .vi-smash-arena .vi-arena-controls .vi-arena-btn {
+    display: none !important;
+  }
+  .vi-smash-arena .vi-arena-head.vi-arena-toolbar {
+    gap: 8px !important;
+    margin-bottom: 8px !important;
+    padding-top: 8px !important;
+  }
+  .vi-smash-arena .vi-arena-toolbar .vi-arena-filters {
+    display: flex !important;
+    flex-wrap: nowrap !important;
+    overflow-x: auto !important;
+    scrollbar-width: none !important;
+    -webkit-overflow-scrolling: touch;
+    gap: 5px !important;
+    width: 100% !important;
+    align-items: center !important;
+  }
+  .vi-smash-arena .vi-arena-toolbar .vi-arena-filters::-webkit-scrollbar {
+    display: none;
+  }
+  .vi-smash-arena .vi-arena-toolbar .vi-arena-filters .vi-arena-chip {
+    flex: 0 0 auto !important;
+    white-space: nowrap !important;
+    padding: 5px 9px !important;
+    font-size: 11px !important;
+  }
+  .vi-smash-arena .vi-arena-controls {
+    align-items: flex-start !important;
+    gap: 0 !important;
+  }
 }
