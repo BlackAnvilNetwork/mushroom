@@ -10,8 +10,11 @@ import {
   pickClickReaction,
   isValidOutpostEmail,
   initNewsletterOutpost,
+  canUsePocket3D,
 } from "../assets/js/newsletter-outpost.js";
 import { validateEmail } from "../assets/js/kit-newsletter.js";
+import * as THREE from "../assets/vendor/three.module.min.js";
+import * as Pocket from "../assets/js/newsletter-outpost-3d.js";
 
 const read = (path) => readFileSync(new URL("../" + path, import.meta.url), "utf8");
 const src = read("assets/js/newsletter-outpost.js");
@@ -118,4 +121,130 @@ test("bespoke hand-drawn outpost art exists and the slab and CTA use it", () => 
   assert.match(css, /outpost\/cta-brush-sunlit\.webp/);
   assert.match(css, /:root\[data-theme="light"\]/);
   assert.match(css, /@media \(max-width: 640px\)/);
+});
+
+const src3d = read("assets/js/newsletter-outpost-3d.js");
+
+test("3D pocket dimension is lazy-loaded on open and reuses the vendored Three.js", () => {
+  assert.match(src3d, /import \* as THREE from "\.\.\/vendor\/three\.module\.min\.js";/);
+  assert.doesNotMatch(src3d, /https?:\/\//);
+  assert.doesNotMatch(src, /from "\.\/newsletter-outpost-3d\.js"/);
+  assert.match(src, /import\("\.\/newsletter-outpost-3d\.js"\)/);
+  assert.match(src, /export function openOutpost[\s\S]*?ensurePocket\(\);/);
+  assert.match(src, /if \(pocket\) pocket\.pause\(\);/);
+  assert.match(src3d, /ribbon-engine\//);
+});
+
+test("3D pocket dimension has a transparent sky and no opaque backdrop", () => {
+  assert.match(src3d, /alpha: true, antialias: true, premultipliedAlpha: true/);
+  assert.match(src3d, /renderer\.setClearColor\(0x000000, 0\)/);
+  assert.match(src3d, /PCFSoftShadowMap/);
+  assert.match(css, /\.msh-outpost-panel\.is-3d \.msh-outpost-slab[\s\S]*?background-image: none !important/);
+  const pk = Pocket.buildPocketScene("desktop");
+  assert.equal(pk.scene.background, null);
+  assert.equal(pk.scene.fog, null);
+  assert.ok(pk.world.getObjectByName("island-underside"));
+  assert.ok(pk.world.getObjectByName("delivery-track"));
+  assert.ok(pk.world.getObjectByName("noticeboard"));
+});
+
+test("the 2D outpost remains the fallback when WebGL is unavailable", () => {
+  assert.equal(canUsePocket3D(null), false);
+  assert.equal(canUsePocket3D({}), false);
+  assert.equal(canUsePocket3D({ WebGL2RenderingContext: function () {}, location: { search: "?outpost=2d" } }), false);
+  assert.equal(canUsePocket3D({ WebGL2RenderingContext: function () {}, location: { search: "" } }), true);
+  assert.equal(Pocket.supportsWebGL(), false);
+  assert.equal(Pocket.supportsWebGL({ createElement: () => ({ getContext: () => null }) }), false);
+  assert.equal(Pocket.mountPocketDimension({}), null);
+  assert.match(src, /onFallback: fallbackTo2D/);
+  assert.match(src, /\.catch\(\(\) => \{ fallbackTo2D\(\); return null; \}\)/);
+  assert.match(src3d, /webglcontextlost/);
+});
+
+test("delivery track is a closed loop around the mound and noticeboard", () => {
+  for (const name of ["desktop", "mobile"]) {
+    const L = Pocket.POCKET_LAYOUTS[name];
+    const curve = Pocket.createTrackCurve(name);
+    assert.ok(curve instanceof THREE.CatmullRomCurve3 && curve.closed);
+    const front = Pocket.sampleTrack(curve, Math.PI / 2).position;
+    const back = Pocket.sampleTrack(curve, Math.PI * 1.5).position;
+    assert.ok(front.z > L.trackZ + L.mound[1], name + " front");
+    assert.ok(back.z < L.trackZ - L.mound[1], name + " back");
+    assert.ok(back.z < L.boardZ);
+    for (let i = 0; i < 64; i++) {
+      const p = curve.getPointAt(i / 64);
+      const m = Math.hypot(p.x / L.mound[0], (p.z - L.trackZ) / L.mound[1]);
+      assert.ok(m > 1.2, name + " clears mound");
+      assert.ok(Math.hypot(p.x / L.island[0], (p.z - L.trackZ) / L.island[1]) < 0.9, name + " on island");
+    }
+    assert.equal(Pocket.trackParam(0), 0);
+    assert.ok(Math.abs(Pocket.trackParam(-Math.PI / 2) - 0.75) < 1e-9);
+  }
+});
+
+test("Pip and Bramble ride inside the 3D mail car with rolling wheels", () => {
+  const M = Pocket.createPocketMaterials();
+  const car = Pocket.buildMailCar(M);
+  const C = car.userData;
+  assert.equal(C.wheels.length, 4);
+  assert.equal(C.pip.name, "Pip");
+  assert.equal(C.bramble.name, "Bramble");
+  assert.equal(C.pip.parent, C.cabin);
+  assert.equal(C.bramble.parent, C.cabin);
+  assert.equal(C.cabin.parent, C.chassis);
+  car.updateMatrixWorld(true);
+  for (const who of [C.pip, C.bramble]) {
+    const base = who.getWorldPosition(new THREE.Vector3());
+    assert.ok(Math.abs(base.z) < 0.56 && base.x > -0.9 && base.x < 0.8, who.name + " inside cabin");
+    assert.ok(base.y > 0.3);
+    assert.equal(who.userData.eyes.length, 2);
+  }
+  assert.ok(C.pip.getObjectByName("chanterelle-body"));
+  assert.ok(C.bramble.getObjectByName("bramble-cap"));
+  assert.ok(C.cargo.children.some((c) => c.name === "wax-letter"));
+  assert.ok(C.cargo.children.some((c) => c.name === "parcel"));
+  assert.ok(Math.abs(Pocket.wheelSpin(Math.PI * 2 * Pocket.WHEEL_RADIUS) + Math.PI * 2) < 1e-9);
+
+  const pk = Pocket.buildPocketScene("desktop", M);
+  const anim = Pocket.createPocketAnimator(pk);
+  Pocket.framePocketCamera(pk);
+  const st = { t: Math.PI / 2, speed: 0.3, mood: "happy", mode: "cruise", headlight: 0.55, pip: { hop: 0 }, bramble: { hop: 0, holdLetter: 0 }, lookX: 0, bounce: 0 };
+  anim.step(0.1, st);
+  st.t += 0.2;
+  anim.step(0.1, st);
+  assert.ok(anim.travelled > 0);
+  assert.ok(pk.car.userData.wheels[0].rotation.z < 0);
+  anim.toss(3);
+  anim.burst("spore", 5);
+  anim.burst("toot", 2);
+  for (const mood of ["curious", "laugh", "celebrate", "puzzled", "wave"]) { st.mood = mood; anim.step(0.2, st); }
+  assert.equal(anim.counts().letters, 3);
+});
+
+test("the newsletter form stays aligned on the 3D parchment face", () => {
+  const M = Pocket.createPocketMaterials();
+  for (const name of ["desktop", "mobile"]) {
+    const pk = Pocket.buildPocketScene(name, M);
+    const F = Pocket.FORM_RECTS[name];
+    Pocket.framePocketCamera(pk);
+    const r = Pocket.projectFormRect(pk);
+    for (const k of ["x", "y", "w", "h"]) assert.ok(Math.abs(r[k] - F[k]) < 1e-3, name + k);
+    // the floating island stays fully inside the transparent canvas
+    pk.scene.updateMatrixWorld(true);
+    const isle = pk.scene.getObjectByName("floating-island");
+    assert.ok(isle, name + " island");
+    const v = new THREE.Vector3();
+    isle.traverse((o) => {
+      if (!o.isMesh || o.isInstancedMesh) return;
+      const pos = o.geometry.attributes.position;
+      for (let i = 0; i < pos.count; i += 7) {
+        v.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld).project(pk.camera);
+        assert.ok(Math.abs(v.x) < 1 && Math.abs(v.y) < 1, name + " island clipped");
+      }
+    });
+    Pocket.framePocketCamera(pk, F.aspect, Pocket.PARALLAX_MAX_YAW, Pocket.PARALLAX_MAX_PITCH);
+    const s = Pocket.projectFormRect(pk);
+    assert.ok(Math.abs(s.x + s.w / 2 - (F.x + F.w / 2)) < 0.01);
+    assert.ok(Math.abs(s.w - F.w) < 0.02);
+  }
 });

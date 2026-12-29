@@ -273,6 +273,10 @@ function setMood(mood, seconds = 2.4) {
 
 function spawn(kind, x, y, count, opts = {}) {
   if (reducedMotion()) return;
+  if (pocket) {
+    if (kind === "spore" || kind === "note" || kind === "question" || kind === "toot") pocket.burst(kind, kind === "toot" ? 3 : count);
+    return;
+  }
   for (let i = 0; i < count; i++) {
     state.particles.push({
       kind,
@@ -310,6 +314,13 @@ function angleDiff(a, b) {
 
 function tossLetter(count = 1) {
   if (reducedMotion()) return;
+  if (pocket) {
+    pocket.toss(count);
+    state.deliveries++;
+    state.pip.hop = 1;
+    state.bramble.hop = .8;
+    return;
+  }
   const pose = carPose();
   for (let i = 0; i < count; i++) {
     const side = pose.x < STAGE_W * .5 ? -1 : 1;
@@ -367,6 +378,66 @@ function reactToClick() {
   interactionToss(true);
   startLoop();
   draw(performance.now());
+}
+
+// ---------- 3D pocket dimension (lazy; 2D painting is the fallback) ----------
+
+let pocket = null;
+let pocketPromise = null;
+let pocketFailed = false;
+
+/** Cheap capability probe: WebGLRenderingContext exists and the browser can create a context. */
+export function canUsePocket3D(win = typeof window !== "undefined" ? window : null) {
+  if (!win || !win.WebGL2RenderingContext) return false;
+  try {
+    if (new URLSearchParams(win.location?.search || "").get("outpost") === "2d") return false;
+  } catch { /* ignore */ }
+  return true;
+}
+
+function fallbackTo2D() {
+  pocketFailed = true;
+  pocket = null;
+  if (!dom) return;
+  dom.panel.classList.remove("is-3d", "is-3d-pending");
+  delete dom.panel.dataset.renderer;
+  loadAssets().then(() => { resizeCanvas(); draw(performance.now()); });
+}
+
+function ensurePocket() {
+  if (pocket || pocketFailed || !dom) return pocketPromise;
+  if (pocketPromise) return pocketPromise;
+  if (!canUsePocket3D()) { pocketFailed = true; return null; }
+  dom.panel.classList.add("is-3d-pending");
+  pocketPromise = import("./newsletter-outpost-3d.js").then((mod) => {
+    syncScene();
+    const d = dom;
+    const mounted = mod.supportsWebGL() ? mod.mountPocketDimension({
+      host: d.panel.querySelector(".msh-outpost-slab"),
+      panel: d.panel,
+      copy: d.panel.querySelector(".msh-outpost-copy"),
+      layout: activeScene,
+      onFallback: fallbackTo2D,
+    }) : null;
+    if (!mounted) { fallbackTo2D(); return null; }
+    pocket = mounted;
+    d.panel.classList.remove("is-3d-pending");
+    d.panel.classList.add("is-3d");
+    d.panel.dataset.renderer = "3d";
+    if (ctx) ctx.clearRect(0, 0, d.canvas.width, d.canvas.height);
+    if (isOpen) {
+      if (!reducedMotion() && state.mode !== "victory" && state.mode !== "zip") {
+        state.t = FRONT - 1.0;
+        state.mode = "arrive";
+        state.stopAt = FRONT;
+        state.targetSpeed = 0.9;
+      }
+      draw(performance.now());
+      startLoop();
+    }
+    return pocket;
+  }).catch(() => { fallbackTo2D(); return null; });
+  return pocketPromise;
 }
 
 function wireDom() {
@@ -572,10 +643,11 @@ export function openOutpost(options = {}) {
   d.tab.setAttribute("aria-expanded", "true");
   d.tab.classList.add("is-open");
   document.documentElement.classList.add("msh-outpost-active");
+  ensurePocket();
   loadAssets().then(() => {
     resizeCanvas();
     // arrival: start from the back and roll to the front with a bounce
-    if (!reducedMotion()) {
+    if (!reducedMotion() && !(pocket && state.mode === "arrive")) {
       state.t = FRONT - 1.15;
       state.mode = "arrive";
       state.stopAt = FRONT;
@@ -652,6 +724,7 @@ function startLoop() {
 }
 
 function stopLoop() {
+  if (pocket) pocket.pause();
   state.running = false;
   if (state.raf) cancelAnimationFrame(state.raf);
   state.raf = 0;
@@ -705,6 +778,11 @@ function update(dt, now) {
     // keep rolling gently along the trail while the visitor writes
     desired = 0.18;
   }
+  if (pocket && state.mode === "cruise" && state.stopAt === null) {
+    // Slow down across the front curve near the viewer; hurry a little round the back.
+    const front = Math.sin(state.t);
+    desired = state.mood === "curious" ? (front > 0.5 ? 0.16 : 0.42) : (front > 0.3 ? 0.3 : 0.48);
+  }
   if (state.mode === "delivered" || state.mode === "mailboxPause") desired = 0;
   if (state.mode === "mailboxPause" && state.modeUntil && now > state.modeUntil - 10) {
     state.stopAt = null;
@@ -713,10 +791,11 @@ function update(dt, now) {
   state.t = (state.t + state.speed * dt) % (Math.PI * 2);
 
   // periodic mailbox delivery while cruising
-  if (state.mode === "cruise" && state.stopAt === null && state.mood !== "curious") {
-    const ahead = (angleDiff(MAILBOX, state.t) + Math.PI * 2) % (Math.PI * 2);
-    if (ahead < 0.03 && state.speed > 0.1) {
-      state.stopAt = MAILBOX;
+  if (state.mode === "cruise" && state.stopAt === null && (state.mood !== "curious" || pocket)) {
+    const stopPoint = pocket ? FRONT + 0.5 : MAILBOX;
+    const ahead = (angleDiff(stopPoint, state.t) + Math.PI * 2) % (Math.PI * 2);
+    if (ahead < (pocket ? 0.1 : 0.03) && state.speed > 0.1) {
+      state.stopAt = stopPoint;
       state.mode = "mailbox";
     }
   }
@@ -980,6 +1059,7 @@ function drawParticles() {
 function draw(now) {
   if (!dom) return;
   syncScene();
+  if (pocket && pocket.render(now, state, activeScene, reducedMotion())) return;
   if (!ctx) resizeCanvas();
   if (!ctx) return;
   const canvas = dom.canvas;
@@ -1080,7 +1160,7 @@ export function initNewsletterOutpost() {
     close: closeOutpost,
     isOpen: isOutpostOpen,
     react: reactToClick,
-    getState: () => ({ t: state.t, speed: state.speed, mood: state.mood, mode: state.mode, pip: { headgear: state.pip.headgear, gear: state.pip.gear }, bramble: { headgear: state.bramble.headgear, gear: state.bramble.gear } }),
+    getState: () => ({ t: state.t, speed: state.speed, mood: state.mood, mode: state.mode, pip: { headgear: state.pip.headgear, gear: state.pip.gear }, bramble: { headgear: state.bramble.headgear, gear: state.bramble.gear }, renderer: pocket ? "3d" : "2d", pocket: pocket ? pocket.info() : null }),
   });
   return window.MushroomOutpost;
 }

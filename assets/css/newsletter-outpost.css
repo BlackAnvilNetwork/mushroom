@@ -458,3 +458,42 @@ html button.msh-outpost-success-close:hover {
   .msh-outpost-panel, .msh-outpost-scrim, .msh-outpost-tab, .msh-outpost-peek, .msh-outpost-cta { transition: none; }
   .msh-outpost-tab .msh-outpost-envelope, .msh-outpost-tab.is-peeking .msh-outpost-peek img, .msh-outpost-success, .msh-outpost-seal { animation: none; }
 }
+
+/* ---- 3D pocket dimension: a floating forest island over a transparent sky ---- */
+.msh-outpost-panel.is-3d,
+.msh-outpost-panel.is-3d-pending {
+  background: transparent !important;
+  background-image: none !important;
+}
+.msh-outpost-panel.is-3d .msh-outpost-slab,
+.msh-outpost-panel.is-3d-pending .msh-outpost-slab {
+  background: none !important;
+  background-image: none !important;
+}
+.msh-outpost-panel.is-3d .msh-outpost-slab {
+  filter: none;
+}
+.msh-outpost-3d {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: transparent;
+  pointer-events: none;
+  animation: msh-outpost-3d-in 520ms ease both;
+}
+.msh-outpost-panel.is-3d-pending .msh-outpost-copy { opacity: 0; }
+.msh-outpost-panel.is-3d .msh-outpost-copy { animation: msh-outpost-3d-in 520ms ease both; }
+.msh-outpost-panel.is-3d .msh-outpost-canvas,
+.msh-outpost-panel.is-3d-pending .msh-outpost-canvas { opacity: 0; }
+@keyframes msh-outpost-3d-in { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .msh-outpost-3d, .msh-outpost-panel.is-3d .msh-outpost-copy { animation: none; }
+}
+.msh-outpost-panel.is-3d .msh-outpost-title { font-size: 2.98cqw; }
+@media (max-width: 640px) {
+  .msh-outpost-panel.is-3d .msh-outpost-copy { gap: 2cqw; }
+  .msh-outpost-panel.is-3d .msh-outpost-title { font-size: 5.9cqw; }
+  .msh-outpost-panel.is-3d .msh-outpost-desc { font-size: 3.5cqw; }
+}
