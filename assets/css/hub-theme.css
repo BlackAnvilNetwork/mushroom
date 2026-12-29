@@ -365,3 +365,46 @@
   height: 22px;
   background-image: url("../img/ui/tab-crest-active.webp");
 }
+
+/* Static hubs: one horizontal navigation row on mobile, with room for tab crests */
+@media (max-width: 760px) {
+  .site-header .hub-nav {
+    display: flex !important;
+    flex-wrap: nowrap !important;
+    align-items: center !important;
+    overflow-x: auto !important;
+    overflow-y: hidden !important;
+    scrollbar-width: none !important;
+    -webkit-overflow-scrolling: touch;
+    gap: 6px !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    box-sizing: border-box !important;
+    padding: 26px 2px 2px !important;
+  }
+  .site-header .hub-nav::-webkit-scrollbar {
+    display: none;
+  }
+  .site-header .hub-nav a,
+  .site-header .hub-nav a[aria-current="page"] {
+    flex: 0 0 auto !important;
+    white-space: nowrap !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    box-sizing: border-box !important;
+    height: 52px !important;
+    margin-block: 0 !important;
+  }
+}
+
+@media (min-width: 761px) {
+  .site-header .hub-nav {
+    flex-wrap: nowrap !important;
+  }
+  .site-header .hub-nav a {
+    flex: 0 0 auto !important;
+    white-space: nowrap !important;
+  }
+}
