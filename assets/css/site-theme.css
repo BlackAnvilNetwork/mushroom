@@ -1176,3 +1176,195 @@
   height: 22px !important;
   background-image: url("../img/ui/tab-crest-active.webp") !important;
 }
+
+
+/* ---- UI QA polish: fewer borders, centred tab labels, clean search shortcut ---- */
+
+/* Stray progress dash under the brand crest (live sweep fill) reads as an artifact. */
+:root:not([data-theme="light"]) header.top .lm-sweep-track {
+  display: none !important;
+}
+
+/* Search shortcut: plain crisp text, no second framed box inside the search frame. */
+:root:not([data-theme="light"]) #search-form #cmdk-trigger {
+  border: 0 !important;
+  border-image: none !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  width: auto !important;
+  min-width: 0 !important;
+  height: 26px !important;
+  min-height: 0 !important;
+  padding: 0 4px !important;
+  right: 12px !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  white-space: nowrap !important;
+  font-family: "IBM Plex Mono", "Noto Sans Symbols", "Noto Sans Symbols 2", "Segoe UI Symbol", "Apple Symbols", "DejaVu Sans", ui-monospace, monospace !important;
+  font-size: 12px !important;
+  line-height: 1 !important;
+  letter-spacing: 0.04em !important;
+  color: #d9c9a3 !important;
+  opacity: 0.9;
+}
+:root:not([data-theme="light"]) #search-form #cmdk-trigger:hover {
+  filter: none !important;
+  color: #ffe7ad !important;
+  opacity: 1;
+}
+
+/* Nav tabs: paint the plaque on ::after so the label can centre in the full tab,
+   independent of the asymmetric border-image slices. */
+:root:not([data-theme="light"]) nav.tabs button[data-view],
+:root:not([data-theme="light"]) .v2-mobile-dock button {
+  isolation: isolate !important;
+  border-width: 0 !important;
+  border-image: none !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  padding: 0 14px !important;
+  line-height: 1 !important;
+  text-align: center !important;
+}
+:root:not([data-theme="light"]) nav.tabs button[data-view]::after,
+:root:not([data-theme="light"]) .v2-mobile-dock button::after {
+  content: "" !important;
+  display: block !important;
+  position: absolute !important;
+  inset: 0 !important;
+  z-index: -1 !important;
+  box-sizing: border-box !important;
+  border-style: solid !important;
+  border-color: transparent !important;
+  border-width: 18px 22px 6px 22px !important;
+  border-image-source: url("../img/ui/tab-inactive.webp") !important;
+  border-image-slice: 62 74 22 74 fill !important;
+  border-image-width: 18px 22px 6px 22px !important;
+  border-image-repeat: stretch !important;
+  pointer-events: none !important;
+  background: none !important;
+  left: 0 !important;
+  right: 0 !important;
+  top: 0 !important;
+  bottom: 0 !important;
+  width: auto !important;
+  height: auto !important;
+}
+/* Active plaque kept its own asymmetric border, which pushed the label down. */
+:root:not([data-theme="light"]) nav.tabs button[data-view][aria-current="page"],
+:root:not([data-theme="light"]) .v2-mobile-dock button[aria-current="page"] {
+  border-width: 0 !important;
+  border-image: none !important;
+  padding: 0 14px !important;
+}
+
+:root:not([data-theme="light"]) nav.tabs button[data-view][aria-current="page"]::after,
+:root:not([data-theme="light"]) .v2-mobile-dock button[aria-current="page"]::after {
+  border-width: 23px 21px 8px 21px !important;
+  border-image-source: url("../img/ui/tab-active.webp") !important;
+  border-image-slice: 92 84 30 84 fill !important;
+  border-image-width: 23px 21px 8px 21px !important;
+}
+:root:not([data-theme="light"]) .v2-mobile-dock button {
+  padding: 14px 1px 2px !important;
+  flex-direction: column !important;
+  gap: 3px !important;
+}
+
+/* Compact arena roster slots + floating fighter cards: one subtle hairline, no ornate frame. */
+:root:not([data-theme="light"]) #main .vi-smash-slot,
+:root:not([data-theme="light"]) #main .vi-smash-slot.is-champ,
+:root:not([data-theme="light"]) #main .vi-smash-slot.vi-smash-slot-mini,
+:root:not([data-theme="light"]) #main .vi-smash-slot.vi-smash-slot-mini.is-champ {
+  border-image: none !important;
+  border: 1px solid rgba(203, 184, 146, 0.30) !important;
+  border-radius: 3px !important;
+  background: rgba(10, 18, 24, 0.78) !important;
+  box-shadow: none !important;
+  padding: 6px 8px !important;
+}
+:root:not([data-theme="light"]) #main .vi-smash-slot.is-champ,
+:root:not([data-theme="light"]) #main .vi-smash-slot.vi-smash-slot-mini.is-champ {
+  border-color: rgba(228, 177, 90, 0.75) !important;
+  background: rgba(43, 35, 25, 0.82) !important;
+}
+:root:not([data-theme="light"]) #main .vi-warrior-card::after {
+  content: none !important;
+  display: none !important;
+  border-image: none !important;
+}
+:root:not([data-theme="light"]) #main .vi-arena-viewport {
+  border-color: rgba(203, 184, 146, 0.16) !important;
+}
+
+/* Small metadata badges: coloured text, not little boxes. */
+:root:not([data-theme="light"]) #main button.v3-ib,
+:root:not([data-theme="light"]) #main .v3-ib {
+  border: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  padding: 0 2px !important;
+  border-radius: 0 !important;
+}
+
+/* Share: quiet text action instead of a framed button inside a framed card. */
+:root:not([data-theme="light"]) #main .msh-share-btn {
+  border: 0 !important;
+  border-image: none !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  padding: 2px 4px !important;
+  color: #e4c98a !important;
+}
+
+/* Command palette: no box around the search field or the ESC hint. */
+:root:not([data-theme="light"]) .v2-cmdk-input,
+:root:not([data-theme="light"]) .v2-cmdk-head input {
+  border: 0 !important;
+  outline: none !important;
+  box-shadow: none !important;
+  background: transparent !important;
+}
+:root:not([data-theme="light"]) .v2-cmdk-esc,
+:root:not([data-theme="light"]) .v2-cmdk-head kbd {
+  border: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+/* Mobile search: keep the placeholder clear of the ⌘K shortcut. */
+@media (max-width: 720px) {
+  :root:not([data-theme="light"]) #search-form #search {
+    padding-right: 46px !important;
+  }
+  #search-form #search {
+    padding-right: 46px !important;
+  }
+}
+
+/* Inspector drawer: facts sit in one vine frame, not a box per fact. */
+:root:not([data-theme="light"]) .v2-drawer .v2-drawer-fact {
+  background: transparent !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  padding: 4px 6px !important;
+}
+:root:not([data-theme="light"]) .v2-drawer .v3-ib-chip-row .v3-ib,
+:root:not([data-theme="light"]) .v2-drawer .v3-ib {
+  border: 0 !important;
+  border-image: none !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  min-height: 0 !important;
+  padding: 1px 4px !important;
+}
+
+/* Light mode search shortcut: no second box inside the field. */
+:root[data-theme="light"] #search-form #cmdk-trigger {
+  border: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
