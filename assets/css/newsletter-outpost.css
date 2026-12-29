@@ -1,0 +1,455 @@
+/* Mushroom Post Outpost — left-edge live-edge lumber newsletter panel. */
+
+.msh-outpost-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* ---- Left-edge envelope tab ---- */
+.msh-outpost-tab {
+  position: fixed;
+  left: 0;
+  top: 58%;
+  z-index: 2147482000;
+  width: 70px;
+  height: 104px;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  transform: translateY(-50%);
+  transition: transform 320ms cubic-bezier(.2,.9,.25,1.2), opacity 240ms ease;
+  -webkit-tap-highlight-color: transparent;
+}
+.msh-outpost-tab .msh-outpost-envelope {
+  position: absolute;
+  z-index: 1;
+  left: 4px;
+  top: 16px;
+  width: 78px;
+  height: auto;
+  transform: rotate(-8deg);
+  filter: drop-shadow(0 6px 10px rgba(0,0,0,.55)) drop-shadow(0 0 10px rgba(217,164,65,.25));
+  animation: msh-outpost-bob 4.2s ease-in-out infinite;
+  transition: left 300ms ease, filter 300ms ease;
+}
+.msh-outpost-tab .msh-outpost-envelope::after { content: none; }
+.msh-outpost-tab-label {
+  position: absolute;
+  left: 44px;
+  bottom: 22px;
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+  font: 500 9px/1 "IBM Plex Mono", monospace;
+  letter-spacing: .18em;
+  text-transform: uppercase;
+  color: #f0d79a;
+  text-shadow: 0 1px 2px rgba(0,0,0,.8);
+  opacity: 0;
+  transition: opacity 240ms ease;
+  pointer-events: none;
+}
+.msh-outpost-peek {
+  position: absolute;
+  z-index: 2;
+  left: -44px;
+  top: -40px;
+  width: 46px;
+  height: 60px;
+  overflow: hidden;
+  transition: left 420ms cubic-bezier(.2,.9,.3,1.25), transform 420ms ease;
+  pointer-events: none;
+}
+.msh-outpost-peek img {
+  width: 46px;
+  height: auto;
+  display: block;
+  transform-origin: 50% 100%;
+}
+.msh-outpost-tab:hover .msh-outpost-peek,
+.msh-outpost-tab:focus-visible .msh-outpost-peek,
+.msh-outpost-tab.is-peeking .msh-outpost-peek {
+  left: 16px;
+}
+.msh-outpost-tab.is-peeking .msh-outpost-peek img {
+  animation: msh-outpost-wave 900ms ease-in-out infinite;
+}
+.msh-outpost-tab:hover .msh-outpost-envelope,
+.msh-outpost-tab.is-peeking .msh-outpost-envelope {
+  left: -6px;
+  filter: drop-shadow(0 8px 14px rgba(0,0,0,.6)) drop-shadow(0 0 18px rgba(240,196,96,.6));
+}
+.msh-outpost-tab:focus-visible {
+  outline: 2px solid #e8c36a;
+  outline-offset: 3px;
+  border-radius: 8px;
+}
+.msh-outpost-tab.is-open {
+  opacity: 0;
+  pointer-events: none;
+  transform: translate(-30px, -50%);
+}
+
+@keyframes msh-outpost-bob {
+  0%, 100% { transform: rotate(-8deg) translateY(0); }
+  50% { transform: rotate(-6deg) translateY(-4px); }
+}
+@keyframes msh-outpost-wave {
+  0%, 100% { transform: rotate(-4deg); }
+  50% { transform: rotate(7deg); }
+}
+
+/* ---- Scrim ---- */
+.msh-outpost-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 2147482001;
+  background: radial-gradient(ellipse at 20% 50%, rgba(4, 8, 10, .35), rgba(4, 8, 10, .62));
+  opacity: 0;
+  transition: opacity 420ms ease;
+}
+.msh-outpost-scrim[hidden] { display: none; }
+.msh-outpost-scrim.is-visible { opacity: 1; }
+:root[data-theme="light"] .msh-outpost-scrim {
+  background: radial-gradient(ellipse at 20% 50%, rgba(60, 48, 30, .18), rgba(40, 32, 20, .42));
+}
+
+/* ---- Live-edge lumber panel ---- */
+.msh-outpost-panel {
+  position: fixed;
+  left: 6px;
+  top: 8px;
+  bottom: 8px;
+  z-index: 2147482002;
+  width: min(520px, calc(100vw - 14px));
+  transform: translateX(calc(-100% - 30px)) rotate(-0.6deg);
+  transform-origin: 0 50%;
+  transition: transform 620ms cubic-bezier(.18,.9,.24,1.08);
+  filter: drop-shadow(14px 10px 28px rgba(0,0,0,.6));
+  pointer-events: none;
+  color: #efe4cc;
+  font-family: "Outfit", system-ui, sans-serif;
+}
+.msh-outpost-panel.is-open {
+  transform: translateX(0) rotate(0deg);
+  pointer-events: auto;
+}
+.msh-outpost-slab {
+  position: absolute;
+  inset: 0;
+  background: url("../img/outpost/lumber-slab.webp") center / 100% 100% no-repeat;
+  pointer-events: none;
+}
+.msh-outpost-inner {
+  position: absolute;
+  left: 12.5%;
+  right: 12%;
+  top: 6%;
+  bottom: 5.5%;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(217,164,65,.4) transparent;
+}
+
+.msh-outpost-close {
+  position: absolute;
+  top: 4.2%;
+  right: 9%;
+  z-index: 3;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(217,164,65,.75);
+  background: radial-gradient(circle at 35% 30%, #3a2a1a, #1a120b 70%);
+  color: #f0d79a;
+  font: 500 22px/1 "Outfit", sans-serif;
+  cursor: pointer;
+  box-shadow: 0 2px 6px rgba(0,0,0,.6), inset 0 1px 0 rgba(255,220,150,.25);
+  transition: transform 200ms ease, box-shadow 200ms ease;
+}
+.msh-outpost-close:hover { transform: rotate(90deg); box-shadow: 0 2px 8px rgba(0,0,0,.6), 0 0 12px rgba(240,196,96,.45); }
+.msh-outpost-close:focus-visible { outline: 2px solid #f0d79a; outline-offset: 2px; }
+
+/* ---- Diorama stage ---- */
+.msh-outpost-stage {
+  position: relative;
+  margin: 0;
+  flex: 0 0 auto;
+  border-radius: 46% 54% 48% 52% / 12% 14% 10% 12%;
+  overflow: hidden;
+  box-shadow: inset 0 0 0 2px rgba(120, 86, 44, .7), inset 0 0 22px rgba(0,0,0,.7), 0 2px 0 rgba(255, 214, 140, .08);
+}
+.msh-outpost-canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1120 / 630;
+  cursor: pointer;
+  background: #0b1216;
+}
+.msh-outpost-canvas:focus-visible { outline: 2px solid #e8c36a; outline-offset: -3px; }
+.msh-outpost-caption {
+  position: absolute;
+  left: 50%;
+  bottom: 6px;
+  transform: translateX(-50%);
+  max-width: 92%;
+  padding: 3px 12px;
+  border-radius: 999px;
+  background: rgba(10, 14, 16, .68);
+  border: 1px solid rgba(217,164,65,.28);
+  color: #f1dfb6;
+  font: 500 11px/1.35 "IBM Plex Mono", monospace;
+  letter-spacing: .02em;
+  text-align: center;
+  white-space: normal;
+  pointer-events: none;
+}
+
+/* ---- Editorial copy ---- */
+.msh-outpost-kicker {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  margin: 6px 0 0;
+  font: 500 10.5px/1.2 "IBM Plex Mono", monospace;
+  letter-spacing: .14em;
+  text-transform: uppercase;
+  color: #d9a441;
+}
+.msh-outpost-kicker img { width: 16px; height: auto; filter: drop-shadow(0 0 6px rgba(120, 200, 230, .35)); }
+.msh-outpost-title {
+  margin: 0;
+  text-align: center;
+  font-family: "Fraunces", Georgia, serif !important;
+  font-weight: 650;
+  font-size: clamp(22px, 2.4vw, 29px);
+  line-height: 1.12;
+  color: #f6ebd2 !important;
+  text-shadow: 0 2px 0 rgba(0,0,0,.45), 0 0 18px rgba(217,164,65,.18);
+  letter-spacing: -.005em;
+}
+.msh-outpost-rule { display: block; width: 70%; height: 10px; margin: -2px auto 0; color: rgba(217,164,65,.7); }
+.msh-outpost-desc {
+  margin: 0 6px;
+  text-align: center;
+  font-size: 14px;
+  line-height: 1.45;
+  color: #d8ccb2;
+}
+.msh-outpost-returning {
+  margin: 0;
+  padding: 7px 10px;
+  border-radius: 8px;
+  border: 1px dashed rgba(217,164,65,.45);
+  font-size: 12.5px;
+  color: #ead9b4;
+  text-align: center;
+}
+.msh-outpost-returning[hidden] { display: none; }
+
+/* ---- Form ---- */
+.msh-outpost-form { display: flex; flex-direction: column; gap: 8px; margin-top: 2px; }
+.msh-outpost-form[hidden] { display: none; }
+.msh-outpost-field { display: flex; flex-direction: column; gap: 4px; }
+.msh-outpost-field[hidden] { display: none; }
+.msh-outpost-field label {
+  font: 500 11px/1.2 "IBM Plex Mono", monospace;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+  color: #cdb98f;
+}
+.msh-outpost-field label span { text-transform: none; letter-spacing: 0; opacity: .75; }
+.msh-outpost-field input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 11px 14px;
+  border-radius: 14px 10px 16px 11px / 12px 15px 10px 14px;
+  border: 1.5px solid rgba(217,164,65,.42);
+  background: rgba(232, 220, 196, .07);
+  color: #f6ecd6;
+  font: 400 15px/1.3 "Outfit", sans-serif;
+  box-shadow: inset 0 2px 6px rgba(0,0,0,.45);
+  transition: border-color 200ms ease, box-shadow 200ms ease;
+}
+.msh-outpost-field input::placeholder { color: rgba(232, 220, 196, .45); }
+.msh-outpost-field input:focus {
+  outline: none;
+  border-color: rgba(240, 200, 110, .9);
+  box-shadow: inset 0 2px 6px rgba(0,0,0,.45), 0 0 0 3px rgba(217,164,65,.2);
+}
+.msh-outpost-field input[aria-invalid="true"] { border-color: #d9704f; }
+.msh-outpost-name-toggle {
+  align-self: flex-start;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #cdb98f;
+  font: 500 12px/1.3 "Outfit", sans-serif;
+  cursor: pointer;
+  text-decoration: underline dotted rgba(205,185,143,.6);
+  text-underline-offset: 3px;
+}
+.msh-outpost-name-toggle span { opacity: .7; }
+.msh-outpost-honeypot { position: absolute; left: -10000px; width: 1px; height: 1px; overflow: hidden; }
+
+/* Full-art natural-stroke CTA */
+.msh-outpost-cta {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 720 / 227;
+  margin: 2px 0 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  transition: transform 220ms cubic-bezier(.2,.9,.3,1.2), filter 220ms ease;
+  filter: drop-shadow(0 6px 10px rgba(0,0,0,.5));
+}
+.msh-outpost-cta-art {
+  position: absolute;
+  inset: 0;
+  background: url("../img/outpost/cta-button.webp") center / 100% 100% no-repeat;
+  transition: filter 220ms ease;
+}
+.msh-outpost-cta-label {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 16%;
+  font-family: "Fraunces", Georgia, serif;
+  font-weight: 650;
+  font-size: clamp(17px, 1.8vw, 21px);
+  letter-spacing: .02em;
+  color: #f8e7bd;
+  text-shadow: 0 2px 0 rgba(0,0,0,.7), 0 0 14px rgba(240, 196, 96, .35);
+}
+.msh-outpost-cta:hover:not(:disabled),
+.msh-outpost-cta:focus-visible {
+  transform: translateY(-2px) scale(1.015);
+}
+.msh-outpost-cta:hover:not(:disabled) .msh-outpost-cta-art,
+.msh-outpost-cta:focus-visible .msh-outpost-cta-art {
+  filter: brightness(1.18) drop-shadow(0 0 12px rgba(240, 196, 96, .45));
+}
+.msh-outpost-cta:active:not(:disabled) { transform: translateY(1px) scale(.995); }
+.msh-outpost-cta:focus-visible { outline: 2px solid #f0d79a; outline-offset: 2px; border-radius: 18px; }
+.msh-outpost-cta:disabled { cursor: progress; opacity: .8; }
+
+.msh-outpost-feedback {
+  margin: 0;
+  text-align: center;
+  font-size: 13px;
+  line-height: 1.4;
+  color: #f0b39a;
+}
+.msh-outpost-feedback[hidden] { display: none; }
+.msh-outpost-form[data-state="submitting"] .msh-outpost-feedback { color: #e8d6ad; }
+.msh-outpost-consent {
+  margin: 0;
+  text-align: center;
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: #a99a7c;
+}
+.msh-outpost-success {
+  margin-top: 4px;
+  padding: 14px 14px;
+  text-align: center;
+  border-radius: 18px 12px 20px 14px / 14px 18px 12px 16px;
+  border: 1px solid rgba(217,164,65,.4);
+  background: rgba(217,164,65,.08);
+}
+.msh-outpost-success[hidden] { display: none; }
+.msh-outpost-success h3 {
+  margin: 0 0 6px;
+  font-family: "Fraunces", Georgia, serif !important;
+  font-size: 20px;
+  color: #f6e3b4 !important;
+}
+.msh-outpost-success p { margin: 0; font-size: 13.5px; line-height: 1.45; color: #dccfb3; }
+.msh-outpost-fallback {
+  margin: auto 0 0;
+  padding-top: 4px;
+  text-align: center;
+  font-size: 12px;
+  color: #a99a7c;
+}
+.msh-outpost-fallback a { color: #e6c27a; text-underline-offset: 3px; }
+.msh-outpost-fallback.is-emphasis a { color: #f6d58c; font-weight: 600; }
+
+/* ---- Mobile ---- */
+@media (max-width: 520px) {
+  .msh-outpost-kicker { flex-wrap: wrap; letter-spacing: .1em; font-size: 10px; row-gap: 2px; }
+  .msh-outpost-caption { font-size: 10px; padding: 2px 9px; max-width: 94%; }
+  .msh-outpost-panel { left: 2px; top: 4px; bottom: 4px; width: calc(100vw - 6px); }
+  .msh-outpost-inner { left: 12.5%; right: 12%; top: 6%; bottom: 5.5%; gap: 6px; }
+  .msh-outpost-tab { width: 48px; height: 84px; top: 62%; }
+  .msh-outpost-tab .msh-outpost-envelope { width: 54px; }
+  .msh-outpost-desc { font-size: 13px; }
+  .msh-outpost-close { width: 32px; height: 32px; right: 7%; }
+}
+
+@media (max-height: 760px) {
+  .msh-outpost-stage { width: 88%; margin: 0 auto; }
+  .msh-outpost-inner { gap: 5px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .msh-outpost-panel, .msh-outpost-scrim, .msh-outpost-tab, .msh-outpost-peek, .msh-outpost-cta { transition: none; }
+  .msh-outpost-tab .msh-outpost-envelope, .msh-outpost-tab.is-peeking .msh-outpost-peek img { animation: none; }
+}
+
+/* ---- Crew & accessories strip ---- */
+.msh-outpost-crew {
+  margin-top: auto;
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 3px;
+  padding: 8px 12px 9px;
+  border-radius: 18px 12px 20px 14px / 14px 18px 12px 16px;
+  border: 1px solid rgba(217,164,65,.28);
+  background: linear-gradient(180deg, rgba(217,164,65,.07), rgba(0,0,0,.18));
+}
+.msh-outpost-crew-title {
+  grid-column: 1 / -1;
+  text-align: center;
+  font: 500 10px/1.2 "IBM Plex Mono", monospace;
+  letter-spacing: .16em;
+  text-transform: uppercase;
+  color: #d9a441;
+}
+.msh-outpost-crew-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-width: 0;
+  font-size: 11.5px;
+  color: #e6d7b6;
+  white-space: nowrap;
+}
+.msh-outpost-crew-row strong { font-family: "Fraunces", Georgia, serif; font-weight: 650; color: #f6e7c2; margin-right: 2px; }
+.msh-outpost-crew-row img { width: 22px; height: 22px; object-fit: contain; filter: drop-shadow(0 1px 2px rgba(0,0,0,.6)); }
+.msh-outpost-crew-row span { overflow: hidden; text-overflow: ellipsis; }
+.msh-outpost-crew-hint {
+  grid-column: 1 / -1;
+  text-align: center;
+  font-size: 11px;
+  line-height: 1.35;
+  color: #a99a7c;
+}
+.msh-outpost-fallback { margin-top: 2px; }
