@@ -124,7 +124,7 @@ html button.msh-outpost-tab:focus-visible {
   aspect-ratio: 1079 / 817;
   transform: translate(calc(-100% - 40px), -50%);
   visibility: hidden;
-  transition: transform 720ms cubic-bezier(.18,.9,.24,1.05), visibility 0s linear 720ms;
+  transition: transform 200ms cubic-bezier(.2,.9,.25,1), visibility 0s linear 200ms;
   pointer-events: none;
   color: #3d2c18;
   font-family: "Outfit", system-ui, sans-serif;
@@ -132,7 +132,9 @@ html button.msh-outpost-tab:focus-visible {
 .msh-outpost-panel.is-open {
   transform: translate(0, -50%);
   visibility: visible;
-  transition: transform 720ms cubic-bezier(.18,.9,.24,1.05), visibility 0s;
+  /* Open instantly: a transform transition only advances when a frame is produced, so on a
+     busy main thread (arena WebGL) the slide could stall off-screen for seconds. */
+  transition: none;
   pointer-events: none;
 }
 .msh-outpost-scene {
@@ -469,13 +471,12 @@ html .msh-outpost-panel.is-portrait .msh-outpost-field input {
 }
 
 /* ---- 3D pocket dimension: a floating forest island over a transparent sky ---- */
-.msh-outpost-panel.is-3d,
-.msh-outpost-panel.is-3d-pending {
+/* While the 3D pocket is still loading the painted 2D shell (slab + form) stays visible. */
+.msh-outpost-panel.is-3d {
   background: transparent !important;
   background-image: none !important;
 }
-.msh-outpost-panel.is-3d .msh-outpost-slab,
-.msh-outpost-panel.is-3d-pending .msh-outpost-slab {
+.msh-outpost-panel.is-3d .msh-outpost-slab {
   background: none !important;
   background-image: none !important;
 }
@@ -490,10 +491,9 @@ html .msh-outpost-panel.is-portrait .msh-outpost-field input {
   height: 100%;
   background: transparent;
   pointer-events: none;
-  animation: msh-outpost-3d-in 520ms ease both;
+  animation: msh-outpost-3d-in 240ms ease both;
 }
-.msh-outpost-panel.is-3d-pending .msh-outpost-copy { opacity: 0; }
-.msh-outpost-panel.is-3d .msh-outpost-copy { animation: msh-outpost-3d-in 520ms ease both; }
+/* The form is already visible on the 2D shell; do not fade it out when the 3D pocket mounts. */
 .msh-outpost-panel.is-3d .msh-outpost-canvas,
 .msh-outpost-panel.is-3d-pending .msh-outpost-canvas { opacity: 0; }
 @keyframes msh-outpost-3d-in { from { opacity: 0; } to { opacity: 1; } }

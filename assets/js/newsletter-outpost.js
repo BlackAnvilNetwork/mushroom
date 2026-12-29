@@ -9,6 +9,7 @@ import {
   subscribeToKit,
   isNewsletterSubscribed,
 } from "./kit-newsletter.js";
+import { readBoardLetters, pinBoardLetter, BOARD_LETTER_CAP } from "./newsletter-outpost-letters.js";
 
 const ASSET_BASE = new URL("../img/outpost/", import.meta.url);
 
@@ -128,6 +129,7 @@ function syncScene() {
   if (activeScene) {
     state.particles.length = 0;
     state.letters.length = 0;
+    state.pinned = readBoardLetters();
   }
   activeScene = name;
 }
@@ -159,6 +161,7 @@ const state = {
   bramble: { ...CREW.bramble, wave: 0, hop: 0, holdLetter: 0 },
   particles: [],
   letters: [],
+  pinned: null,
   lastTime: 0,
   raf: 0,
   running: false,
@@ -466,12 +469,75 @@ function fallbackTo2D() {
   loadAssets().then(() => { resizeCanvas(); draw(performance.now()); });
 }
 
+let pocketModulePromise = null;
+/** Fetch + parse the 3D module (and its Three.js deps) ahead of the first open. */
+function preloadPocketModule() {
+  if (!pocketModulePromise && canUsePocket3D()) {
+    pocketModulePromise = import("./newsletter-outpost-3d.js").catch((err) => { pocketModulePromise = null; throw err; });
+    pocketModulePromise.catch(() => {});
+  }
+  return pocketModulePromise;
+}
+
+/** Resolve after the browser has painted (two animation frames), with a timeout fallback. */
+function afterNextPaint() {
+  return new Promise((resolve) => {
+    let done = false;
+    const finish = () => { if (!done) { done = true; resolve(); } };
+    if (typeof requestAnimationFrame === "function") requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(finish, 0)));
+    setTimeout(finish, 250);
+  });
+}
+
+let pocketWarmState = "idle";
+let pocketWarmDone = null;
+/** Pre-build the 3D pocket before the first open (idle time). Safe to call repeatedly. */
+function warmPocket() {
+  if (pocket || pocketFailed || pocketPromise || !dom || pocketWarmState !== "idle") return pocketWarmDone;
+  if (!canUsePocket3D()) return null;
+  if (navigator.connection && navigator.connection.saveData) return null;
+  pocketWarmState = "warming";
+  pocketWarmDone = preloadPocketModule().then((mod) => {
+    if (pocket || pocketFailed || !dom) return pocket;
+    syncScene();
+    const d = dom;
+    const mounted = mod.mountPocketDimension({
+      host: d.panel.querySelector(".msh-outpost-slab"),
+      panel: d.scene,
+      copy: d.panel.querySelector(".msh-outpost-copy"),
+      layout: activeScene,
+      onFallback: fallbackTo2D,
+    });
+    if (!mounted) { fallbackTo2D(); return null; }
+    pocket = mounted;
+    d.panel.classList.remove("is-3d-pending");
+    d.panel.classList.add("is-3d");
+    d.panel.dataset.renderer = "3d";
+    if (ctx) ctx.clearRect(0, 0, d.canvas.width, d.canvas.height);
+    // Compile shaders + draw the first frame while closed so opening does not pay for it.
+    try { pocket.render(performance.now(), state, activeScene, true); } catch { /* ignore */ }
+    if (isOpen) { draw(performance.now()); startLoop(); }
+    return pocket;
+  }).catch(() => { fallbackTo2D(); return null; }).finally(() => { pocketWarmState = "done"; });
+  pocketPromise = pocketWarmDone;
+  return pocketWarmDone;
+}
+
 function ensurePocket() {
   if (pocket || pocketFailed || !dom) return pocketPromise;
   if (pocketPromise) return pocketPromise;
   if (!canUsePocket3D()) { pocketFailed = true; return null; }
-  dom.panel.classList.add("is-3d-pending");
-  pocketPromise = import("./newsletter-outpost-3d.js").then((mod) => {
+  // The 2D painted shell stays visible while the 3D pocket streams in; no "pending" state hides it.
+  pocketPromise = preloadPocketModule().then(async (mod) => {
+    if (pocketWarmState === "warming") {
+      // A warm-up build is already running in idle slices; let it finish instead of building twice.
+      await pocketWarmDone;
+      if (pocket || pocketFailed) return pocket;
+    }
+    // Never build/compile the 3D scene before the panel has been painted.
+    await afterNextPaint();
+    // If the open was triggered by a click, give the slide-in transition time to finish first.
+    if (isOpen && !reducedMotion()) await new Promise((r) => setTimeout(r, 260));
     syncScene();
     const d = dom;
     const mounted = mod.supportsWebGL() ? mod.mountPocketDimension({
@@ -506,6 +572,14 @@ function wireDom() {
   const d = dom;
   d.tab.addEventListener("click", () => (isOpen ? closeOutpost() : openOutpost({ trigger: d.tab })));
   d.tab.addEventListener("pointerenter", () => d.tab.classList.add("is-peeking"));
+  const warm = () => { preloadPocketModule(); };
+  for (const ev of ["pointerenter", "focus", "touchstart", "pointerdown"]) d.tab.addEventListener(ev, warm, { passive: true });
+  for (const ev of ["pointerover", "focusin", "touchstart"]) {
+    document.addEventListener(ev, (event) => {
+      const t = event.target;
+      if (t && t.closest && t.closest("[data-newsletter-trigger]")) warm();
+    }, { passive: true, capture: true });
+  }
   d.tab.addEventListener("pointerleave", () => d.tab.classList.remove("is-peeking"));
   d.tab.addEventListener("focus", () => d.tab.classList.add("is-peeking"));
   d.tab.addEventListener("blur", () => d.tab.classList.remove("is-peeking"));
@@ -1003,7 +1077,35 @@ function update(dt, now) {
     l.y = l.sy + (l.ty - l.sy) * k - Math.sin(k * Math.PI) * 70;
     l.rot = Math.sin(l.life * 9) * 0.4;
   }
-  state.letters = state.letters.filter((l) => l.life < l.ttl + 0.25);
+  // Letters that reach the board are pinned there and stay; they are persisted so they
+  // survive closing the outpost and reloading the page.
+  const arrived = state.letters.filter((l) => l.life >= l.ttl);
+  if (arrived.length) {
+    state.letters = state.letters.filter((l) => l.life < l.ttl);
+    for (const l of arrived) pinBoardLetter(Boolean(l.gold));
+    state.pinned = readBoardLetters();
+  }
+}
+
+/** Board-local slot for the i-th pinned letter in the 2D painted scene (stage pixels). */
+function pinned2DSlot(index) {
+  const mobile = activeScene === "mobile";
+  const i = Math.max(0, index);
+  const perSide = mobile ? 7 : 8;
+  const perTop = mobile ? 4 : 6;
+  const perLayer = perSide * 2 + perTop;
+  const layer = Math.floor(i / perLayer);
+  const j = i % perLayer;
+  if (j < perSide * 2) {
+    const sd = j % 2 === 0 ? -1 : 1;
+    const row = Math.floor(j / 2);
+    const x = STAGE_W * (sd < 0 ? (mobile ? .10 : .18) : (mobile ? .90 : .81)) + sd * layer * STAGE_W * .012;
+    const y0 = STAGE_H * (mobile ? .30 : .27);
+    const y1 = STAGE_H * (mobile ? .62 : .60);
+    return { x, y: y0 + ((row + 0.5) / perSide) * (y1 - y0), rot: sd * 0.08 };
+  }
+  const col = j - perSide * 2;
+  return { x: STAGE_W * (.34 + ((col + 0.5) / perTop) * .32), y: STAGE_H * (mobile ? .25 : .21) - layer * 8, rot: 0 };
 }
 
 function deliverLetter(celebrate = true) {
@@ -1221,10 +1323,17 @@ function drawParticles() {
     if (l.life < 0) continue;
     ctx.save();
     const k = Math.min(1, l.life / l.ttl);
-    ctx.globalAlpha = l.life > l.ttl ? Math.max(0, 1 - (l.life - l.ttl) / 0.25) : Math.min(1, .35 + l.life * 8) * (k > .85 ? Math.max(.35, (1-k)/.15) : 1);
+    ctx.globalAlpha = Math.min(1, .35 + Math.max(0, l.life) * 8);
     drawLetter(l.x, l.y, activeScene === "mobile" ? 30 : 29, l.rot);
     ctx.restore();
   }
+  const pinned = state.pinned || (state.pinned = readBoardLetters());
+  pinned.slice(-BOARD_LETTER_CAP).forEach((entry, i) => {
+    const slot = pinned2DSlot(i);
+    ctx.save();
+    drawLetter(slot.x, slot.y, activeScene === "mobile" ? 24 : 23, slot.rot);
+    ctx.restore();
+  });
 }
 
 function draw(now) {
@@ -1328,6 +1437,13 @@ export function initNewsletterOutpost() {
     openOutpost();
   }
   watchNewsEnvelope();
+  // Warm the 3D module on idle, then pre-build the pocket while it is still closed, so the
+  // first click only has to slide in an already-built scene.
+  const idle = (fn) => (typeof window.requestIdleCallback === "function" ? window.requestIdleCallback(fn, { timeout: 4000 }) : setTimeout(fn, 1500));
+  idle(() => {
+    const mod = preloadPocketModule();
+    if (mod) mod.then(() => idle(() => warmPocket())).catch(() => {});
+  });
   window.MushroomOutpost = Object.freeze({
     open: openOutpost,
     close: closeOutpost,
