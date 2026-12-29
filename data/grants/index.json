@@ -1,0 +1,309 @@
+{
+ "generated_at": "2026-12-29T04:19:39.588Z",
+ "total": 2524,
+ "regions": {
+  "United States": 1314,
+  "European Union": 590,
+  "Canada": 197,
+  "United Kingdom": 321,
+  "Singapore": 47,
+  "Spain": 55
+ },
+ "fx": {
+  "base": "USD",
+  "date": "2026-12-29",
+  "rates": {
+   "CAD": 1.4354,
+   "EUR": 0.936,
+   "GBP": 0.78246,
+   "SGD": 1.3003
+  }
+ },
+ "sources": [
+  {
+   "id": "grants_gov",
+   "name": "Grants.gov",
+   "region": "United States",
+   "delivery": "browser_direct",
+   "home": "https://www.grants.gov/",
+   "license": "US public domain",
+   "status": "ok",
+   "fetchedAt": "2026-12-29T04:20:14.333Z",
+   "count": 1171,
+   "error": null
+  },
+  {
+   "id": "eu_sedia",
+   "name": "EU Funding & Tenders",
+   "region": "European Union",
+   "delivery": "browser_direct",
+   "home": "https://ec.europa.eu/info/funding-tenders/opportunities/portal/",
+   "license": "© European Union, reuse per Commission Decision 2011/833/EU",
+   "status": "ok",
+   "fetchedAt": "2026-12-29T04:17:40.111Z",
+   "count": 590,
+   "error": null
+  },
+  {
+   "id": "esdc_canada",
+   "name": "Canada ESDC funding finder",
+   "region": "Canada",
+   "delivery": "browser_direct",
+   "home": "https://www.canada.ca/en/employment-social-development/services/funding/programs.html",
+   "license": "Employment and Social Development Canada · copy of the version at the linked Canada.ca page",
+   "status": "ok",
+   "fetchedAt": "2026-12-29T04:16:16.740Z",
+   "count": 11,
+   "error": null
+  },
+  {
+   "id": "opengrants_canada",
+   "name": "OpenGrants · Canada",
+   "region": "Canada",
+   "delivery": "snapshot_json",
+   "home": "https://opengrants.io/grants-in-canada/",
+   "license": "CC BY 4.0 · © OpenGrants, reformatted by Mushroom",
+   "status": "ok",
+   "fetchedAt": "2026-12-29T04:16:15.886Z",
+   "count": 190,
+   "error": null
+  },
+  {
+   "id": "uk_find_a_grant",
+   "name": "UK Find a grant",
+   "region": "United Kingdom",
+   "delivery": "snapshot_json",
+   "home": "https://www.find-government-grants.service.gov.uk/grants",
+   "license": "Open Government Licence v3.0",
+   "status": "ok",
+   "fetchedAt": "2026-12-29T04:17:47.360Z",
+   "count": 115,
+   "error": null
+  },
+  {
+   "id": "opengrants_uk",
+   "name": "OpenGrants · United Kingdom",
+   "region": "United Kingdom",
+   "delivery": "snapshot_json",
+   "home": "https://opengrants.io/grants-in-the-uk/",
+   "license": "CC BY 4.0 · © OpenGrants, reformatted by Mushroom",
+   "status": "ok",
+   "fetchedAt": "2026-12-29T04:16:15.815Z",
+   "count": 288,
+   "error": null
+  },
+  {
+   "id": "california_portal",
+   "name": "California Grants Portal",
+   "region": "United States",
+   "delivery": "browser_direct",
+   "home": "https://www.grants.ca.gov/",
+   "license": "Public domain (California State Library)",
+   "status": "ok",
+   "fetchedAt": "2026-12-29T04:18:33.318Z",
+   "count": 144,
+   "error": null
+  },
+  {
+   "id": "opengrants_singapore",
+   "name": "OpenGrants · Singapore",
+   "region": "Singapore",
+   "delivery": "snapshot_json",
+   "home": "https://opengrants.io/grants-in-singapore/",
+   "license": "CC BY 4.0 · © OpenGrants, reformatted by Mushroom",
+   "status": "ok",
+   "fetchedAt": "2026-12-29T04:16:15.746Z",
+   "count": 47,
+   "error": null
+  },
+  {
+   "id": "opengrants_spain",
+   "name": "OpenGrants · Spain",
+   "region": "Spain",
+   "delivery": "snapshot_json",
+   "home": "https://opengrants.io/grants-in-spain/",
+   "license": "CC BY 4.0 · © OpenGrants, reformatted by Mushroom",
+   "status": "ok",
+   "fetchedAt": "2026-12-29T04:16:15.838Z",
+   "count": 55,
+   "error": null
+  }
+ ],
+ "featured": [
+  {
+   "id": "grants_gov:364480",
+   "sourceId": "grants_gov",
+   "source": "Grants.gov",
+   "region": "United States",
+   "title": "Philippines English Access Scholarship Program: Academic English for University Readiness, 2027-2028",
+   "funder": "U.S. Mission to the Philippines",
+   "url": "https://www.grants.gov/search-results-detail/364480",
+   "status": "open",
+   "currency": "USD",
+   "parentFunder": "Department of State",
+   "ref": "OFOP0004052",
+   "summary": "The Regional English Language Office (RELO) in the Public Diplomacy Section of the U.S. Embassy in the Philippines announces an open competition for organizations to implement the English Access Scholarship Program (Access), a nine-month academic English program preparing Grade 12 students for university study, in fiv…",
+   "awardMin": 150000,
+   "awardMax": 150000,
+   "totalFunding": 150000,
+   "awards": "1",
+   "openDate": "2026-12-28",
+   "closeDate": "2027-02-01",
+   "eligibility": [
+    "Other nonprofits",
+    "Private universities",
+    "Public universities"
+   ],
+   "applicants": [
+    "nonprofit",
+    "government",
+    "education"
+   ],
+   "categories": [
+    "Education"
+   ],
+   "instrument": "Cooperative Agreement",
+   "costShare": "No cost sharing or matching"
+  },
+  {
+   "id": "eu_sedia:17824COMPETITIVE_CALLen",
+   "region": "European Union",
+   "title": "Advanced Materials 2nd Innovation Open Call",
+   "funder": "MAT4EU project · Single Market Programme",
+   "url": "https://ec.europa.eu/info/funding-tenders/opportunities/portal/screen/opportunities/competitive-calls-cs/47108154",
+   "status": "open",
+   "currency": "EUR",
+   "ref": "SMP-COSME-2024-CLUSTER-01",
+   "summary": "Selected SMEs will have to follow mandatory activities: to attend at least 2 training webinars provided by the consortium to attend a MAT4EU International Matchmaking the participation in project-led virtual networking events and the provision of a \"Global Partnership Brief\" in the final report Selected SMEs will rece…",
+   "totalFunding": 731250,
+   "openDate": "2026-12-15",
+   "closeDate": "2027-02-15",
+   "requirements": "The MAT4EU Programme of MAT4EU Innovation Open Call will offer a range of complementary services to selected SMEs. It aims to generate impact beyond the individual results of funded SME projects by combining financial support with a structured set of complementary services. While SME projects are expected to deliver specific technological and business outcomes, the Programme, as a whole, contributes to a broader impact at European level by: • Strengthening the innovation capacity of SMEs in advanced materials • Accelerating the adoption and industrial deployment of innovative solutions • Enha…",
+   "categories": [
+    "Single Market Programme"
+   ],
+   "instrument": "Cascade funding call",
+   "sourceId": "eu_sedia",
+   "source": "EU Funding & Tenders"
+  },
+  {
+   "id": "uk_find_a_grant:1XsVspEx9Uk3NJK4mairxt",
+   "region": "United Kingdom",
+   "title": "Commercialising Knowledge Assets Fund (CKAF) Spring",
+   "funder": "Department for Business Innovation, Science and Trade",
+   "url": "https://www.find-government-grants.service.gov.uk/grants/commercialising-knowledge-assets-fund-ckaf-spring-1",
+   "status": "open",
+   "currency": "GBP",
+   "location": "National",
+   "summary": "UK registered government research organisations can apply for grants from £50,000 up to £250,000 to move viable public sector knowledge assets towards commercial readiness. This funding is provided by the Government Office for Technology Transfer (GOTT).",
+   "awardMin": 50000,
+   "awardMax": 250000,
+   "totalFunding": 250000,
+   "openDate": "2026-12-18",
+   "closeDate": "2027-04-27",
+   "deadlineText": "18 December 2026 Pre-recorded briefing event: watch the recording Briefing slides are available to download in Supporting Information 14 June 2027 Invite to interview 30 June 2027 Interview panel: Fi…",
+   "eligibility": [
+    "Public Sector"
+   ],
+   "applicants": [
+    "government"
+   ],
+   "requirements": "Who can apply This award has been designed to be provided on a no subsidy basis, as defined in the Subsidy Control Act 2022. This means to be eligible, the award will not give an economic advantage to one or more organisations, and you must not be acting economically as an organisation within the meaning of the act. In limited circumstances, EU State aid rules may apply under the Windsor Framework and a ‘No Aid’ award may be given in accordance with the R&D&I Framework. Your project Your project must: have a total grant funding request between £50,000 and £250,000 last for either 6, 12, or 18…",
+   "instrument": "Grant",
+   "howToApply": "Before you start You can access specific competition guidance in the: Commercialising Knowledge Assets Fund – Applicant Guidance.pdf. Before submitting, it is the lead applicant’s responsibility to make sure: that all the information provided in the application is correct your proposal meets the el…",
+   "applyUrl": "https://apply-for-innovation-funding.service.gov.uk/competition/2637/overview/4d93a43c-dbab-410e-b906-ab74aeacb882",
+   "sourceId": "uk_find_a_grant",
+   "source": "UK Find a grant"
+  },
+  {
+   "id": "opengrants_canada:c6b2c274-ff40-5edd-98d2-9a389343b908",
+   "region": "Canada",
+   "title": "Innovation Fund",
+   "funder": "Canada Foundation for Innovation",
+   "url": "https://www.innovation.ca/apply-manage-awards/funding-opportunities/innovation-fund",
+   "status": "open",
+   "currency": "CAD",
+   "summary": "Research infrastructure for leading research and technology development across all disciplines.",
+   "totalFunding": 325000000,
+   "amountText": "Up to $325 million for the 2027 competition (plus up to $97.5 million for operating costs); no per-project amount stated",
+   "closeDate": "2027-02-02",
+   "eligibility": [
+    "Higher Education",
+    "Nonprofit"
+   ],
+   "applicants": [
+    "nonprofit",
+    "education"
+   ],
+   "requirements": "Canadian universities, colleges, research hospitals and non-profit research institutions recognized as CFI-eligible, with a signed institutional agreement and a CAMS account; only institutions that filed a notice of intent can submit a 2027 proposal. Canadian universities, colleges, research hospitals and non-profit research institutions recognized as CFI-eligible; the CFI funds institutions, not individual researchers. Conditions: The February 2, 2027 deadline is open only to institutions that submitted a notice of intent (273 NOIs from 77 institutions requested about $995 million). At least…",
+   "categories": [
+    "Research and Scholarships"
+   ],
+   "instrument": "Grant",
+   "costShare": "Matching: CFI funds up to 40% of eligible infrastructure costs; the rest comes from the institution and partners",
+   "howToApply": "Submit a notice of intent and then the proposal in the CFI Awards Management System (CAMS), following the 2027 call for proposals.",
+   "viaUrl": "https://opengrants.io/grants-in-canada/#p-cfi-innovation-fund",
+   "sourceId": "opengrants_canada",
+   "source": "OpenGrants · Canada"
+  },
+  {
+   "id": "opengrants_spain:1d35c4f3-4b05-5e4a-8f2c-4226ecef17f2",
+   "region": "Spain",
+   "title": "Aid for completed short films",
+   "funder": "Institute of Cinematography and Audiovisual Arts",
+   "url": "https://www.cultura.gob.es/servicios-a-la-ciudadania/catalogo/becas-ayudas-y-subvenciones/ayudas-y-subvenciones/cine/cortometrajes-realizados.html",
+   "status": "open",
+   "currency": "EUR",
+   "summary": "Helps producers recoup the cost of completed short films.",
+   "awardMax": 130000,
+   "totalFunding": 1000000,
+   "amountText": "2027 call: €1,000,000 in total; up to €70,000 per film (€130,000 for animation).",
+   "closeDate": "2027-04-16",
+   "eligibility": [
+    "Business"
+   ],
+   "applicants": [
+    "business"
+   ],
+   "requirements": "Independent production companies; several producers must form a grouping. Independent production companies. Conditions: Varies — check official page",
+   "categories": [
+    "Culture, Film and the Arts"
+   ],
+   "instrument": "Grant",
+   "costShare": "Matching: Varies — check official page",
+   "howToApply": "Apply online through the Ministry of Culture's electronic office (sede.mcu.gob.es) within the window set in each year's ICAA resolution; the call is announced by an extract in the BOE and its full text is in the BDNS.",
+   "viaUrl": "https://opengrants.io/grants-in-spain/#p-icaa-cortometrajes-realizados",
+   "sourceId": "opengrants_spain",
+   "source": "OpenGrants · Spain"
+  },
+  {
+   "id": "opengrants_singapore:f065107f-5d46-5020-a641-7161d7d90cee",
+   "region": "Singapore",
+   "title": "Biomanufacturing Technology and Partnership (BioTAP) Funding Initiative",
+   "funder": "Agency for Science, Technology and Research",
+   "url": "https://www.a-star.edu.sg/research/funding-opportunities/biotap",
+   "status": "open",
+   "currency": "SGD",
+   "summary": "Fund research, translation and capability building that strengthen Singapore's biopharma manufacturing.",
+   "awardMax": 5000000,
+   "amountText": "Grant Call 1: Core Projects up to S$5M over up to 3 years; Seed Projects up to S$500,000 over 12 to 18 months; both including 30% overheads.",
+   "closeDate": "2027-01-08",
+   "eligibility": [
+    "Higher Education"
+   ],
+   "applicants": [
+    "education"
+   ],
+   "requirements": "Unless the call says otherwise, the Lead PI should hold at least a 0.7 FTE primary appointment in a Singapore publicly funded research organisation, institute of higher learning or public healthcare institution, and conduct or lead research in Singapore. Co-investigators and team leads should hold an appointment in an eligible Singapore public-sector research institution. Postdoctoral researchers and research scientists may lead if their host institution confirms support. Funding generally goes to Singapore public-sector research performers; industry partners, overseas institutions and other…",
+   "categories": [
+    "Research and Innovation"
+   ],
+   "instrument": "Grant",
+   "costShare": "Matching: Not required as a match; projects commit to industry R&D spending (gearing ratio 0.4) and/or industry partnerships as key performance indicators.",
+   "howToApply": "Prepare the proposal with the written, presentation and budget templates on the BioTAP page. The host institution's Office of Research submits the final list of eligible proposals to BioTAP@a-star.edu.sg by 8 January 2027, 5:00pm, within its institutional quota (NUS, NTU and A*STAR: 2 Core and 4 Se…",
+   "viaUrl": "https://opengrants.io/grants-in-singapore/#p-astar-biotap-funding-initiative",
+   "sourceId": "opengrants_singapore",
+   "source": "OpenGrants · Singapore"
+  }
+ ]
+}

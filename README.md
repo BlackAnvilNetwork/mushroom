@@ -74,6 +74,19 @@ That script fetches the wired sources, writes the JSON under `data/`, and prints
 
 Architecture notes live in [docs/blueprint.md](docs/blueprint.md). The verification catalog is [data/sources-catalog.json](data/sources-catalog.json).
 
+## Grants desk
+
+Open **Explore → Grants** (or `#explore&desk=grants`). Grants have their own snapshot under `data/grants/` and stay out of the signal stream.
+
+- Live in the browser, cached for 6 hours: Grants.gov, EU Funding & Tenders, the Canada ESDC funding finder and the California Grants Portal.
+- Snapshot only: UK Find a grant and the OpenGrants Canada, UK, Singapore and Spain datasets (CC BY 4.0).
+
+Refresh the snapshot locally and commit the result:
+
+```bash
+node tools/build-grants.mjs
+```
+
 ## Local preview
 
 ```bash
