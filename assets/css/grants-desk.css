@@ -1,0 +1,88 @@
+/* Grants desk inside Explore. Uses the shared editorial tokens in both themes. */
+#main article.gr-card {
+  cursor: default;
+  align-items: stretch;
+}
+#main .gr-grid { align-items: start; }
+.gr-badges { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.gr-status, .gr-region, .gr-tag {
+  display: inline-block;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font: 500 0.68rem/1.5 "IBM Plex Mono", ui-monospace, monospace;
+  white-space: nowrap;
+}
+.gr-status.is-open { background: var(--v2-good-bg, rgba(125, 206, 160, 0.14)); color: var(--v2-good-fg, var(--good)); }
+.gr-status.is-upcoming { background: var(--v2-info-bg); color: var(--v2-info-fg); }
+.gr-status.is-soon { background: var(--v2-accent-bg); color: var(--v2-accent-fg); }
+.gr-region, .gr-tag { background: var(--ed-tag-bg); color: var(--muted); }
+.gr-card .meta { font-size: 0.7rem; color: var(--muted); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#main .gr-card > h3 a { color: var(--text); text-decoration: none; }
+#main .gr-card > h3 a:hover { color: var(--accent); text-decoration: underline; }
+.gr-funder { margin: 0; font-size: 0.8rem; font-weight: 500; color: var(--text); }
+.gr-funder span { font-weight: 400; color: var(--muted); }
+#main .gr-card > .gr-amount {
+  margin: 2px 0 !important;
+  font-weight: 600;
+  font-size: 0.98rem;
+  color: var(--v2-accent-fg, var(--accent));
+}
+#main .gr-card > .gr-amount.is-empty { font-weight: 500; font-size: 0.84rem; color: var(--muted); }
+.gr-amount-sub { display: block; font: 400 0.74rem/1.4 "IBM Plex Mono", ui-monospace, monospace; color: var(--muted); }
+.gr-amount-text { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+#main .gr-card > .gr-facts {
+  grid-template-columns: minmax(0, 1fr) !important;
+  grid-auto-flow: row !important;
+  width: 100%;
+  margin: 4px 0 2px;
+  padding-top: 6px;
+  border-top: 1px solid var(--ed-rule);
+  display: grid !important;
+  gap: 3px !important;
+}
+#main .gr-card .gr-fact { padding: 0; border: 0; background: none; }
+.gr-fact { display: grid; grid-template-columns: 6.6rem minmax(0, 1fr); gap: 8px; font-size: 0.78rem; line-height: 1.4; }
+.gr-fact dt { color: var(--muted); font: 400 0.68rem/1.6 "IBM Plex Mono", ui-monospace, monospace; text-transform: uppercase; letter-spacing: 0.03em; }
+.gr-fact dd { margin: 0; color: var(--text); overflow-wrap: anywhere; }
+.gr-fact.is-soon dd { color: var(--v2-accent-fg, var(--accent)); font-weight: 600; }
+.gr-elig dd { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.gr-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 2px; }
+.gr-tag { max-width: 100%; overflow: hidden; text-overflow: ellipsis; font-weight: 400; }
+.gr-details { font-size: 0.8rem; margin-top: 2px; }
+.gr-details > summary { cursor: pointer; color: var(--accent); font-size: 0.76rem; }
+.gr-more { display: grid; gap: 6px; padding: 6px 0 2px; line-height: 1.45; overflow-wrap: anywhere; }
+.gr-more p, .gr-more ul { margin: 0; }
+.gr-more ul { padding-left: 1.1rem; margin-top: 2px; max-height: 10rem; overflow: auto; color: var(--muted); }
+.gr-more strong { color: var(--text); font-weight: 600; }
+.gr-more p { color: var(--muted); }
+.gr-ref { font: 0.7rem/1.4 "IBM Plex Mono", ui-monospace, monospace; }
+.gr-more-links { display: flex; gap: 12px; flex-wrap: wrap; }
+.gr-more-links:empty { display: none; }
+.gr-more-links a { color: var(--accent); }
+#main .gr-card > footer { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+#main .gr-card > footer .v3-exp-cat { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#main .gr-card > footer a { flex: none; }
+
+.gr-bar-right { flex: 1 1 100%; display: flex; align-items: center; flex-wrap: wrap; gap: 6px; min-width: 0; }
+#main .gr-select { max-width: 13.5rem; }
+.gr-sources-row { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin: 0 0 14px; }
+.gr-sources { flex: 1; min-width: 0; font-size: 0.82rem; color: var(--muted); }
+.gr-sources > summary { cursor: pointer; padding: 6px 0; }
+.gr-sources ul { list-style: none; margin: 6px 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 8px 18px; }
+.gr-sources li { display: flex; flex-direction: column; padding-top: 6px; border-top: 1px solid var(--ed-rule); }
+.gr-sources li > a { color: var(--text); font-weight: 500; }
+.gr-src-meta { font: 0.72rem/1.5 "IBM Plex Mono", ui-monospace, monospace; }
+.gr-src-lic { font-size: 0.72rem; }
+.gr-src-lic a { color: var(--muted); text-decoration: underline; }
+.gr-warn { color: var(--danger); }
+.gr-note { margin: 4px 0 0; font-size: 0.75rem; }
+.gr-refresh { flex: none; }
+@media (max-width: 760px) {
+  .gr-bar .v3-rank-tiers { flex-wrap: nowrap; overflow-x: auto; max-width: 100%; padding-bottom: 2px; }
+  .gr-bar .v3-rank-tiers > * { flex: none; white-space: nowrap; }
+  .gr-bar-right { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; }
+  .gr-bar-right .v3-rank-count { grid-column: 1 / -1; }
+  #main .gr-select { max-width: none; width: 100%; min-width: 0; }
+}
+
+.gr-more p:empty, #main .gr-more p.gr-more-links:not(:has(a)) { display: none; }

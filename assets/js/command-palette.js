@@ -48,6 +48,7 @@ function buildResults(query) {
     { group: "Navigate", title: "Observatory · World Map Cockpit", hint: "Interactive SVG map + 24h GDELT scrubber", run: () => ctx.goView?.("digest", "map") },
     { group: "Navigate", title: "Observatory · Dense Cards", hint: "Cross-domain bento intelligence cards", run: () => ctx.goView?.("digest", "cards") },
     { group: "Navigate", title: "Explore · Search & Filter Signals", hint: `${(ctx.signals || []).length.toLocaleString()} live signals`, run: () => ctx.goView?.("explore") },
+    { group: "Navigate", title: "Grants · Funding Opportunities Desk", hint: "Grant amounts, funders, deadlines & eligibility", run: () => ctx.openGrants?.() },
     { group: "Navigate", title: "Measured · Live Charts", hint: "Quakes, rates, macro & crypto series", run: () => ctx.goView?.("charts") },
     { group: "Navigate", title: "Feeds · Source Health Telemetry", hint: `${(ctx.adapters || []).length} configured feeds`, run: () => ctx.goView?.("sources") },
     { group: "Navigate", title: "Deep now · Archive Research Desks", hint: "OpenAlex, Crossref, GDELT, SEC, Wiki", run: () => ctx.goView?.("bulk") },

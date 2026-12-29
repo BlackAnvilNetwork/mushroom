@@ -20,7 +20,8 @@ const NODE = typeof window === "undefined";
 const BROWSER_BLOCKED_PREFIXES = [
   "http://api.open-notify.org/",
   "https://www.federalregister.gov/documents/current.rss",
-  "https://api.tech.ec.europa.eu/",
+  // Legacy GET-only EU funding adapter; the Grants desk POSTs elsewhere on this host.
+  "https://api.tech.ec.europa.eu/search-api/prod/rest/search?apiKey=SEDIA&text=***&pageSize=50",
   "https://api.crossref.org/funders",
   "https://api.crossref.org/members",
   "https://api.crossref.org/journals",

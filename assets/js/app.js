@@ -78,6 +78,35 @@ let _chartsMod = null;
 let _top100Mod = null;
 let _bulkLiveMod = null;
 let _agentHubMod = null;
+let _grantsMod = null;
+let grantsStore = null;
+let grantsIndex = null;
+let grantsLoader = null;
+
+const GRANTS_DESK_ID = "grants";
+const isGrantsHash = () => location.hash.replace(/^#/, "").startsWith("explore&desk=grants");
+
+function loadGrantsDesk() {
+  if (!grantsLoader) {
+    const link = document.createElement("link");
+    link.rel = "stylesheet";
+    link.href = "./assets/css/grants-desk.css";
+    document.head.append(link);
+    grantsLoader = import("./grants-desk.js").then((m) => {
+      _grantsMod = m;
+      grantsStore = m.createGrantsStore({
+        onChange: () => { if (state.view === "explore") scheduleRender(); },
+      });
+      return m;
+    }).catch((error) => { grantsLoader = null; throw error; });
+  }
+  return grantsLoader;
+}
+
+function ensureGrantsStore() {
+  if (grantsStore && grantsStore.state !== "idle") return;
+  loadGrantsDesk().then(() => grantsStore.load()).catch(() => {});
+}
 
 const loadCombatLab = () => (_combatLabMod ? Promise.resolve(_combatLabMod) : import("./combat-lab.js").then((m) => (_combatLabMod = m)));
 const loadRadioMap = () => (_radioMapMod ? Promise.resolve(_radioMapMod) : import("./radio-map.js").then((m) => (_radioMapMod = m)));
@@ -420,6 +449,16 @@ async function boot() {
   import("./newsletter-outpost.js").catch(() => {});
   setShareRuntimeContext(() => inspectorCtx());
   loadShareIndex();
+  if (isGrantsHash()) {
+    state.view = "explore";
+    state.exploreDesk = GRANTS_DESK_ID;
+  }
+  loadJson("./data/grants/index.json")
+    .then((index) => {
+      grantsIndex = index;
+      if (state.view === "explore") scheduleRender();
+    })
+    .catch(() => {});
   // Support ?q=<term> SearchAction deep link
   try {
     const qParam = new URLSearchParams(location.search).get("q");
@@ -2697,6 +2736,55 @@ function renderDeskRundown() {
   return section;
 }
 
+function grantsCount() {
+  if (grantsStore?.grants.length) return grantsStore.grants.length;
+  return grantsIndex?.total || 0;
+}
+
+function setExploreDesk(desk) {
+  state.exploreDesk = desk;
+  state.pageSize = 100;
+  const next = desk === GRANTS_DESK_ID ? "#explore&desk=grants" : "#explore";
+  if (location.hash !== next && (desk === GRANTS_DESK_ID || isGrantsHash())) history.replaceState(null, "", next);
+}
+
+function openGrantsDesk() {
+  state.view = "explore";
+  state.exploreDesk = GRANTS_DESK_ID;
+  location.hash = "explore&desk=grants";
+  window.scrollTo({ top: 0, behavior: "instant" });
+  render();
+}
+
+function renderGrantsExplore(deskTabs) {
+  ensureGrantsStore();
+  const wrap = h("div", { class: "view v2-explore v3-explore mode-stream is-grants" });
+  const ready = _grantsMod && grantsStore;
+  const rows = ready ? _grantsMod.filteredGrants(grantsStore, state.query) : [];
+  const regions = new Set((ready ? grantsStore.grants : []).map((g) => g.region)).size || Object.keys(grantsIndex?.regions || {}).length;
+  wrap.append(
+    h("div", { class: "view-head v3-explore-head" }, [
+      h("div", {}, [
+        h("h1", {}, "Grants Desk"),
+        h("p", {}, `${grantsCount().toLocaleString("en-US")} open and upcoming grants from ${regions || "several"} regions, with award amounts, funders, deadlines and eligibility. Use the search bar to find a topic or funder.`),
+      ]),
+    ]),
+  );
+  const sticky = h("div", { class: "v3-explore-sticky" }, [deskTabs]);
+  wrap.append(sticky);
+  if (!ready) {
+    wrap.append(h("p", { class: "empty" }, "Loading grants…"));
+    return wrap;
+  }
+  if (grantsStore.grants.length) sticky.append(_grantsMod.renderGrantsFilterBar(grantsStore, { shown: rows.length, rerender: render }));
+  wrap.append(_grantsMod.renderGrantsBody(grantsStore, { rows, query: state.query.trim(), rerender: render }));
+  requestAnimationFrame(() => {
+    const chip = deskTabs.querySelector('[data-desk="grants"]');
+    if (chip && deskTabs.isConnected && deskTabs.scrollWidth > deskTabs.clientWidth) deskTabs.scrollLeft = chip.offsetLeft - deskTabs.offsetLeft - 40;
+  });
+  return wrap;
+}
+
 function renderExplore() {
   const baseRows = visibleSignals({ pillar: "all" });
   const enriched = baseRows.map((sig) => ({
@@ -2756,7 +2844,7 @@ function renderExplore() {
     h("div", { class: "view-head v3-explore-head" }, [
       h("div", {}, [
         h("h1", {}, "Intelligence Explorer"),
-        h("p", {}, `${filtered.length.toLocaleString("en-US")} ranked signals across 6 content-aware desks · click any item to inspect.`),
+        h("p", {}, `${filtered.length.toLocaleString("en-US")} ranked signals across 6 content-aware desks, plus Grants · click any item to inspect.`),
       ]),
       h("div", { class: "mode-toggle v2-segmented", role: "tablist", "aria-label": "Explore layout" }, [
         h("button", { type: "button", class: state.exploreViewMode === "grouped" ? "chip on" : "chip", onClick: () => { state.exploreViewMode = "grouped"; render(); } }, "Grouped by Desk"),
@@ -2773,7 +2861,7 @@ function renderExplore() {
       {
         type: "button",
         class: state.exploreDesk === "all" ? "chip on" : "chip",
-        onClick: () => { state.exploreDesk = "all"; state.pageSize = 100; render(); },
+        onClick: () => { setExploreDesk("all"); render(); },
       },
       `All Desks (${enriched.length.toLocaleString("en-US")})`,
     ),
@@ -2783,12 +2871,22 @@ function renderExplore() {
         {
           type: "button",
           class: state.exploreDesk === d.id ? "chip on" : "chip",
-          onClick: () => { state.exploreDesk = state.exploreDesk === d.id ? "all" : d.id; state.pageSize = 100; render(); },
+          onClick: () => { setExploreDesk(state.exploreDesk === d.id ? "all" : d.id); render(); },
         },
         `${d.short} (${(deskCounts[d.id] || 0).toLocaleString("en-US")})`,
       ),
     ),
-    state.marketIndex
+    h(
+      "button",
+      {
+        type: "button",
+        "data-desk": GRANTS_DESK_ID,
+        class: state.exploreDesk === GRANTS_DESK_ID ? "chip on" : "chip",
+        onClick: () => { setExploreDesk(state.exploreDesk === GRANTS_DESK_ID ? "all" : GRANTS_DESK_ID); render(); },
+      },
+      grantsCount() ? `Grants (${grantsCount().toLocaleString("en-US")})` : "Grants",
+    ),
+    state.marketIndex && state.exploreDesk !== GRANTS_DESK_ID
       ? h(
           "button",
           {
@@ -2809,6 +2907,8 @@ function renderExplore() {
         )
       : null,
   ]);
+
+  if (state.exploreDesk === GRANTS_DESK_ID) return renderGrantsExplore(deskTabs);
 
   const srcSelect = select(
     "source",
@@ -2995,6 +3095,15 @@ function renderExplore() {
           grid,
         ]),
       );
+    }
+    const plainBrowse = !state.query.trim() && state.exploreRankTier === "all" && !state.exploreMarketsOnly && !state.badgeFilter && state.source === "all" && state.window === "all";
+    if (plainBrowse && grantsIndex?.featured?.length) {
+      if (_grantsMod) {
+        const band = _grantsMod.renderGrantsBand(grantsIndex.featured, grantsCount(), openGrantsDesk);
+        if (band) wrap.append(band);
+      } else {
+        loadGrantsDesk().then(() => { if (state.view === "explore") scheduleRender(); }).catch(() => {});
+      }
     }
   } else {
     const shown = filtered.slice(0, state.pageSize);
@@ -3748,8 +3857,9 @@ function bindShell() {
   form.addEventListener("submit", (event) => {
     event.preventDefault();
     state.query = input.value;
+    const stayOnGrants = state.view === "explore" && state.exploreDesk === GRANTS_DESK_ID;
     state.view = "explore";
-    location.hash = "explore";
+    if (!stayOnGrants) location.hash = "explore";
     state.pageSize = 100;
     render();
   });
@@ -3795,6 +3905,7 @@ function bindShell() {
         render();
       },
       searchExplore: (q) => {
+        if (state.exploreDesk === GRANTS_DESK_ID) state.exploreDesk = "all";
         state.query = q;
         input.value = q;
         state.view = "explore";
@@ -3807,6 +3918,7 @@ function bindShell() {
       inspectCluster: (c) => openInspector({ title: c.label, category: "Narrative Cluster", badge: `${c.count} sources`, kind: c.channel || "Cluster", tone: "info", summary: `Repeated across ${c.count} outlets.`, metrics: { outlets: c.count, channel: c.channel || "—", books: c.books || "—" }, raw: c }, inspectorCtx()),
       toggleTheme: () => document.querySelector("#theme")?.click(),
       refreshAll: () => refreshAll(),
+      openGrants: openGrantsDesk,
     };
   });
   const themeButton = document.querySelector("#theme");
@@ -3841,6 +3953,12 @@ function bindShell() {
   window.addEventListener("hashchange", () => {
     if (/^#signal[\/=\:]/i.test(location.hash)) {
       handleDeepLinkIfPresent(state.signals, inspectorCtx());
+      return;
+    }
+    if (isGrantsHash()) {
+      state.view = "explore";
+      state.exploreDesk = GRANTS_DESK_ID;
+      render();
       return;
     }
     const rawNext = location.hash.replace(/^#/, "").split("&")[0];
