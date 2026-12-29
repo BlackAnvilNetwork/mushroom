@@ -32,7 +32,7 @@ test("outpost DOM exposes the envelope tab, live-edge panel, diorama and newslet
   for (const hook of [
     'id = "msh-outpost-tab"', 'panel.id = "msh-outpost-panel"', "msh-outpost-envelope", "msh-outpost-peek",
     "msh-outpost-slab", "msh-outpost-canvas", "Subscribe to Mushroom Newsletter", 'id="msh-outpost-email"',
-    'name="email_address"', 'name="fields[first_name]"', "msh-outpost-honeypot", "msh-outpost-cta-art", "Subscribe to Dispatches",
+    'name="email_address"', 'name="fields[first_name]"', "msh-outpost-honeypot", "msh-outpost-cta-art", ">Subscribe</span>",
   ]) assert.ok(src.includes(hook), hook);
   assert.match(src, /KIT_NEWSLETTER_CONFIG\.endpoint/);
   assert.match(src, /KIT_NEWSLETTER_CONFIG\.hostedUrl/);
@@ -96,7 +96,9 @@ test("engagement reactions are wired: hover peek, typing, CTA hover, invalid, su
   assert.match(src, /state\.bramble\.holdLetter = on \? 1 : 0/);
   assert.match(src, /setMood\("puzzled", 3\)/);
   assert.match(src, /state\.mode = "zip"/);
-  assert.match(src, /state\.mode = "deliver"/);
+  assert.match(src, /state\.mode = "victory"/);
+  assert.doesNotMatch(src, /drawAccessory\(|swapAccessories\(/);
+  assert.ok(src.includes("tossLetter(5)"));
   assert.match(src, /d\.canvas\.addEventListener\("click", \(\) => reactToClick\(\)\)/);
   for (const mood of ["laugh", "celebrate", "puzzled", "curious", "wave"]) assert.ok(src.includes('"' + mood + '"'), mood);
 });
@@ -109,11 +111,11 @@ test("animation pauses when closed and respects reduced motion", () => {
 });
 
 test("bespoke hand-drawn outpost art exists and the slab and CTA use it", () => {
-  for (const name of ["lumber-slab", "envelope-trigger", "cta-button", "outpost-backdrop", "outpost-foreground", "pip", "bramble", "mailcar"]) {
+  for (const name of ["noticeboard-sunlit", "envelope-trigger", "cta-brush-sunlit", "outpost-backdrop", "outpost-foreground", "pip", "bramble", "mailcar"]) {
     assert.ok(existsSync(new URL("../assets/img/outpost/" + name + ".webp", import.meta.url)), name);
   }
-  assert.match(css, /outpost\/lumber-slab\.webp/);
-  assert.match(css, /outpost\/cta-button\.webp/);
+  assert.match(css, /outpost\/noticeboard-sunlit\.webp/);
+  assert.match(css, /outpost\/cta-brush-sunlit\.webp/);
   assert.match(css, /:root\[data-theme="light"\]/);
-  assert.match(css, /@media \(max-width: 520px\)/);
+  assert.match(css, /@media \(max-width: 640px\)/);
 });

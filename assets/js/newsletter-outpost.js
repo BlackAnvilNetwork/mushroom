@@ -1,4 +1,4 @@
-// Mushroom Post Outpost — left-edge live-edge lumber newsletter panel.
+// Mushroom Post Outpost — sunlit forest noticeboard newsletter panel popping out from the left edge.
 // Wires into the Kit newsletter module (assets/js/kit-newsletter.js) without
 // changing its public API: submissions go through subscribeToKit(), and the
 // module's open/close hooks are routed here by kit-newsletter.js.
@@ -52,9 +52,18 @@ export function isValidOutpostEmail(value) {
   return validateEmail(value);
 }
 
-const STAGE_W = 1120;
-const STAGE_H = 630;
-const LOOP = { cx: 560, cy: 338, rx: 345, ry: 122 };
+const SCENES = {
+  desktop: { w: 1079, h: 817, cx: .495, cy: .842, rx: .30, ry: .052, car: .78 },
+  mobile: { w: 658, h: 1216, cx: .495, cy: .778, rx: .285, ry: .035, car: .72 },
+};
+const mobileQuery = typeof window !== "undefined" && window.matchMedia ? window.matchMedia("(max-width: 640px)") : null;
+let STAGE_W = SCENES.desktop.w;
+let STAGE_H = SCENES.desktop.h;
+// Wide sunlit trail passing in front of the mossy cairn and curving around its sides.
+const LOOP = { cx: 0, cy: 0, rx: 0, ry: 0 };
+let CAR_SCALE = .78;
+let activeScene = "";
+
 const FRONT = Math.PI / 2; // bottom of the loop, nearest the viewer
 const MAILBOX = Math.PI * 0.98; // left-front, beside the mailbox
 
@@ -64,6 +73,21 @@ let isOpen = false;
 let previousFocus = null;
 let assetsPromise = null;
 const images = {};
+
+function syncScene() {
+  const name = mobileQuery && mobileQuery.matches ? "mobile" : "desktop";
+  if (name === activeScene) return;
+  const sc = SCENES[name];
+  STAGE_W = sc.w;
+  STAGE_H = sc.h;
+  Object.assign(LOOP, { cx: sc.cx * sc.w, cy: sc.cy * sc.h, rx: sc.rx * sc.w, ry: sc.ry * sc.h });
+  CAR_SCALE = sc.car;
+  if (activeScene) {
+    state.particles.length = 0;
+    state.letters.length = 0;
+  }
+  activeScene = name;
+}
 
 const motionQuery = typeof window !== "undefined" && window.matchMedia
   ? window.matchMedia("(prefers-reduced-motion: reduce)")
@@ -117,9 +141,7 @@ function loadImage(name) {
 function loadAssets() {
   if (assetsPromise) return assetsPromise;
   const names = [
-    "outpost-backdrop.webp", "outpost-foreground.webp", "pip.webp", "bramble.webp", "mailcar.webp",
-    ...HEADGEAR.map((h) => "acc-" + h.id + ".webp"),
-    ...GEAR.filter((g) => g.id !== "letter").map((g) => "acc-" + g.id + ".webp"),
+    "pip.webp", "bramble.webp", "mailcar.webp",
   ];
   assetsPromise = Promise.all(names.map(async (name) => {
     images[name] = await loadImage(name);
@@ -171,27 +193,25 @@ function buildDom() {
     '<button type="button" class="msh-outpost-close" aria-label="Close the Mushroom Post Outpost"><span aria-hidden="true">×</span></button>',
     '<div class="msh-outpost-inner">',
     '<figure class="msh-outpost-stage">',
-    '<canvas class="msh-outpost-canvas" width="1120" height="630" role="img" aria-label="Pip and Bramble, two mushroom mail carriers, driving their little mail car around the Mushroom Post Outpost. Click them for a reaction." tabindex="0"></canvas>',
-    '<figcaption class="msh-outpost-caption" aria-live="polite">Pip &amp; Bramble are on the evening mail run</figcaption>',
+    '<canvas class="msh-outpost-canvas" width="1120" height="630" role="img" aria-label="Pip and Bramble, two forest mail carriers, driving their little mail car around the Mushroom Post Outpost. Click them for a reaction." tabindex="0"></canvas>',
+    '<figcaption class="msh-outpost-caption" aria-live="polite">Pip &amp; Bramble are on the mail run</figcaption>',
     '</figure>',
-    '<p class="msh-outpost-kicker"><img src="./assets/img/ui/brand-crest.webp" alt="" aria-hidden="true" width="18" height="29" decoding="async">Mushroom Post Outpost · Forest Newsroom</p>',
+    '<div class="msh-outpost-copy">',
+    '<p class="msh-outpost-kicker"><img src="./assets/img/ui/brand-crest.webp" alt="" aria-hidden="true" width="18" height="29" decoding="async"><span>Mushroom Post</span></p>',
     '<h2 id="msh-outpost-title" class="msh-outpost-title">Subscribe to Mushroom Newsletter</h2>',
-    '<svg class="msh-outpost-rule" viewBox="0 0 420 10" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path d="M2 6 C 60 2, 120 9, 190 5 S 320 2, 418 6" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>',
-    '<p id="msh-outpost-desc" class="msh-outpost-desc">Dispatches from the forest desk — the stories behind the signals, hand-delivered to your inbox.</p>',
+    '<p id="msh-outpost-desc" class="msh-outpost-desc">Hand-delivered forest desk dispatches.</p>',
     '<p class="msh-outpost-returning" hidden>A signup was already sent from this browser. If you haven\'t confirmed it, check your inbox.</p>',
     '<form class="msh-outpost-form" method="post" action="' + KIT_NEWSLETTER_CONFIG.endpoint + '" accept-charset="UTF-8" novalidate>',
-    '<div class="msh-outpost-field"><label for="msh-outpost-email">Email address</label>',
-    '<input id="msh-outpost-email" name="email_address" type="email" inputmode="email" autocomplete="email" autocapitalize="none" spellcheck="false" placeholder="you@example.com" maxlength="254" required aria-describedby="msh-outpost-feedback msh-outpost-consent"></div>',
-    '<button type="button" class="msh-outpost-name-toggle" aria-expanded="false" aria-controls="msh-outpost-name-wrap">+ Add your first name <span>(optional)</span></button>',
+    '<div class="msh-outpost-field"><label class="msh-outpost-sr" for="msh-outpost-email">Email address</label>',
+    '<input id="msh-outpost-email" name="email_address" type="email" inputmode="email" autocomplete="email" autocapitalize="none" spellcheck="false" placeholder="you@example.com" maxlength="254" required aria-describedby="msh-outpost-feedback"></div>',
     '<div class="msh-outpost-field msh-outpost-name-wrap" id="msh-outpost-name-wrap" hidden><label for="msh-outpost-name">First name <span>(optional)</span></label><input id="msh-outpost-name" name="fields[first_name]" type="text" autocomplete="given-name" maxlength="100"></div>',
     '<div class="msh-outpost-honeypot" aria-hidden="true"><label for="msh-outpost-website">Leave this field empty</label><input id="msh-outpost-website" name="website" type="text" tabindex="-1" autocomplete="off"></div>',
-    '<button type="submit" class="msh-outpost-cta"><span class="msh-outpost-cta-art" aria-hidden="true"></span><span class="msh-outpost-cta-label">Subscribe to Dispatches</span></button>',
+    '<button type="submit" class="msh-outpost-cta"><span class="msh-outpost-cta-art" aria-hidden="true"></span><span class="msh-outpost-cta-label">Subscribe</span></button>',
     '<p id="msh-outpost-feedback" class="msh-outpost-feedback" role="status" aria-live="polite" aria-atomic="true" hidden></p>',
-    '<p id="msh-outpost-consent" class="msh-outpost-consent">Double opt-in: Kit emails you a link to confirm. Unsubscribe anytime.</p>',
     '</form>',
-    '<div class="msh-outpost-success" hidden><div role="status" aria-live="polite" aria-atomic="true"><h3>Almost there — check your inbox.</h3><p>Follow the confirmation link in your email to complete your subscription. If you don\'t see it, check your spam folder.</p></div></div>',
-    '<div class="msh-outpost-crew" aria-live="polite"><span class="msh-outpost-crew-title">Tonight\'s mail crew</span><span class="msh-outpost-crew-row" data-crew="pip"></span><span class="msh-outpost-crew-row" data-crew="bramble"></span><span class="msh-outpost-crew-hint">Click the diorama to make them laugh, toot the horn, or swap accessories.</span></div>',
-    '<p class="msh-outpost-fallback">Prefer Kit? <a href="' + KIT_NEWSLETTER_CONFIG.hostedUrl + '" target="_blank" rel="noopener noreferrer">Open the hosted signup form<span class="msh-outpost-sr"> (opens in a new tab)</span></a>.</p>',
+    '<div class="msh-outpost-success" hidden><img class="msh-outpost-seal" src="' + asset("wax-seal.webp") + '" alt="" aria-hidden="true" decoding="async"><div role="status" aria-live="polite" aria-atomic="true"><h3>You\'re on the route.</h3><p>Check your inbox to confirm your first dispatch.</p></div><button type="button" class="msh-outpost-success-close">Close</button></div>',
+    '<p class="msh-outpost-fallback"><a href="' + KIT_NEWSLETTER_CONFIG.hostedUrl + '" target="_blank" rel="noopener noreferrer">Unsubscribe anytime · Hosted on Kit<span class="msh-outpost-sr"> (opens the hosted signup form in a new tab)</span></a></p>',
+    '</div>',
     '</div>',
   ].join("");
 
@@ -214,6 +234,7 @@ function buildDom() {
     returning: panel.querySelector(".msh-outpost-returning"),
     fallback: panel.querySelector(".msh-outpost-fallback"),
     crew: panel.querySelector(".msh-outpost-crew"),
+    successClose: panel.querySelector(".msh-outpost-success-close"),
     close: panel.querySelector(".msh-outpost-close"),
   };
   wireDom();
@@ -287,46 +308,63 @@ function angleDiff(a, b) {
   return d;
 }
 
-function swapAccessories(who, announce = true) {
-  const crew = who === "bramble" ? state.bramble : state.pip;
-  const name = who === "bramble" ? "Bramble" : "Pip";
-  const hatTurn = (state.deliveries + state.clicks) % 2 === 0;
-  if (hatTurn || who === "pip") {
-    const next = nextAccessory(HEADGEAR, crew.headgear);
-    crew.headgear = next.id;
-    if (announce) setCaption(name + " swapped to " + (next.id === "goggles" ? "brass aviator goggles" : "the " + next.label));
-  } else {
-    const next = nextAccessory(GEAR, crew.gear);
-    crew.gear = next.id;
-    if (announce) setCaption(name + " picked up the " + next.label);
+function tossLetter(count = 1) {
+  if (reducedMotion()) return;
+  const pose = carPose();
+  for (let i = 0; i < count; i++) {
+    const side = pose.x < STAGE_W * .5 ? -1 : 1;
+    const choose = i % 2 === 0 ? side : -side;
+    const mobile = activeScene === "mobile";
+    const tx = STAGE_W * (choose < 0 ? (mobile ? .10 : .18) : (mobile ? .90 : .81));
+    const ty = STAGE_H * ((mobile ? .43 : .42) - (i % 3) * .06);
+    const sx = pose.x;
+    const sy = pose.y - 115 * pose.scale * CAR_SCALE;
+    state.letters.push({ sx, sy, tx, ty, x: sx, y: sy, life: -i * .16, ttl: 1.05, rot: 0 });
   }
-  crew.hop = 1;
+  if (state.letters.length > 14) state.letters.splice(0, state.letters.length - 14);
+  state.deliveries++;
+  state.pip.hop = 1;
+  state.bramble.hop = .8;
+}
+
+let lastInteractionToss = -Infinity;
+function interactionToss(force = false) {
+  syncScene();
+  const now = performance.now();
+  if (!force && now - lastInteractionToss < 1300) return;
+  lastInteractionToss = now;
+  tossLetter(1);
+  startLoop();
 }
 
 function reactToClick() {
+  syncScene();
   const reaction = pickClickReaction(state.clicks++);
   const pose = carPose();
   if (reaction === "laugh") {
     setMood("laugh", 2.6);
-    spawn("note", pose.x, pose.y - 90 * pose.scale, 5, { vy: 40, spread: 80 });
-    setCaption("Pip and Bramble burst out laughing");
+    state.pip.hop = 1;
+    state.bramble.hop = 1;
+    spawn("note", pose.x, pose.y - 150 * pose.scale * CAR_SCALE, 5, { vy: 40, spread: 100, size: 7 });
+    setCaption("Pip & Bramble burst out laughing");
   } else if (reaction === "horn") {
     setMood("laugh", 2);
-    state.bramble.gear = "horn";
-    spawn("toot", pose.x + pose.facing * 60, pose.y - 40, 4, { dx: pose.facing * 40, vy: 10 });
-    setCaption("Bramble laughs & rings the post horn");
+    state.bounce = 1;
+    spawn("toot", pose.x + pose.facing * 150 * pose.scale * CAR_SCALE, pose.y - 65 * pose.scale * CAR_SCALE, 5, { dx: pose.facing * 40, vy: 16, size: 7 });
+    setCaption("Pip & Bramble toot the mail car horn");
   } else if (reaction === "swap") {
-    const who = state.clicks % 4 === 3 ? "bramble" : "pip";
-    swapAccessories(who);
     setMood("wave", 1.8);
+    setCaption("Pip & Bramble wave hello");
   } else {
     state.mode = "victory";
     state.modeUntil = performance.now() + 3200;
+    state.stopAt = null;
     state.targetSpeed = 1.25;
     setMood("celebrate", 3.2);
     spawn("spore", pose.x, pose.y - 60, 18, { vy: 60, spread: 120, ttl: 2.2 });
     setCaption("Victory lap around the post!");
   }
+  interactionToss(true);
   startLoop();
   draw(performance.now());
 }
@@ -339,9 +377,10 @@ function wireDom() {
   d.tab.addEventListener("focus", () => d.tab.classList.add("is-peeking"));
   d.tab.addEventListener("blur", () => d.tab.classList.remove("is-peeking"));
   d.close.addEventListener("click", () => closeOutpost());
+  d.successClose?.addEventListener("click", () => closeOutpost());
   d.scrim.addEventListener("click", () => closeOutpost());
 
-  d.nameToggle.addEventListener("click", () => {
+  d.nameToggle?.addEventListener("click", () => {
     const show = d.nameWrap.hidden;
     d.nameWrap.hidden = !show;
     d.nameToggle.setAttribute("aria-expanded", String(show));
@@ -350,9 +389,8 @@ function wireDom() {
 
   d.email.addEventListener("focus", () => {
     setMood("curious", 0);
-    state.stopAt = FRONT;
     state.lookTarget = 0.2;
-    setCaption("Pip and Bramble lean in to watch you write");
+    setCaption("Pip & Bramble watch you write");
     startLoop();
   });
   d.email.addEventListener("input", () => {
@@ -361,13 +399,26 @@ function wireDom() {
     const len = d.email.value.length;
     state.lookTarget = Math.max(-1, Math.min(1, (len - 10) / 12));
     setMood("curious", 0);
-    if (len > 0) setCaption("Pip and Bramble lean in to watch you write");
+    if (len > 0) {
+      setCaption("Pip & Bramble watch you write");
+      interactionToss();
+    }
     startLoop();
   });
   d.email.addEventListener("blur", () => {
     if (state.mood === "curious") setMood("happy", 0.1);
-    state.stopAt = null;
     state.lookTarget = 0;
+  });
+  d.panel.addEventListener("pointerenter", () => {
+    if (!isOpen) return;
+    if (state.mood !== "celebrate") setMood("laugh", 1.6);
+    interactionToss();
+  });
+  d.canvas.addEventListener("pointerenter", () => {
+    if (!isOpen) return;
+    setMood("wave", 1.6);
+    state.pip.hop = 1;
+    state.bramble.hop = 1;
   });
   d.name.addEventListener("focus", () => setMood("curious", 0));
 
@@ -376,7 +427,10 @@ function wireDom() {
     state.bramble.holdLetter = on ? 1 : 0;
     if (on && state.mood !== "celebrate") {
       setMood("wave", 1.2);
-      setCaption("Bramble holds up a wax-sealed letter, ready to mail");
+      setCaption("Bramble sends a letter to the noticeboard");
+      state.bramble.hop = 1;
+      state.pip.hop = .7;
+      interactionToss();
     }
     startLoop();
   };
@@ -414,7 +468,7 @@ function setFormState(kind, message = "", fallbackUrl = KIT_NEWSLETTER_CONFIG.ho
   d.email.disabled = busy;
   d.name.disabled = busy;
   d.cta.disabled = busy;
-  d.ctaLabel.textContent = busy ? "Sending by mail car…" : "Subscribe to Dispatches";
+  d.ctaLabel.textContent = busy ? "Sending…" : "Subscribe";
   d.feedback.textContent = busy ? "Sending your signup to Kit…" : kind === "error" ? message : "";
   d.feedback.hidden = !d.feedback.textContent;
   d.fallback.classList.toggle("is-emphasis", kind === "error");
@@ -451,21 +505,28 @@ async function onSubmit(event) {
   }
   const input = { email: d.email.value, firstName: d.nameWrap.hidden ? "" : d.name.value, honeypot: "" };
   setFormState("submitting");
+  interactionToss(true);
   state.mode = "zip";
   state.targetSpeed = 1.6;
   state.stopAt = null;
   setMood("wave", 0);
-  setCaption("The mail car speeds off to deliver your signup");
+  setCaption("Off goes the mail car!");
   startLoop();
   const result = await subscribeToKit(input);
   if (result.ok || result.status === "spam") {
     d.form.reset();
     d.email.removeAttribute("aria-invalid");
     showSuccess();
-    state.mode = "deliver";
-    state.stopAt = MAILBOX;
-    state.targetSpeed = 1.1;
-    setCaption("Delivered! Pip and Bramble celebrate your signup");
+    state.mode = "victory";
+    state.stopAt = null;
+    state.modeUntil = performance.now() + 4000;
+    state.targetSpeed = .95;
+    setMood("celebrate", 4);
+    tossLetter(5);
+    const pose = carPose();
+    spawn("spore", pose.x, pose.y - 90, 22, { vy: 65, spread: 180, ttl: 2.6, size: 7 });
+    spawn("note", pose.x, pose.y - 130, 4, { vy: 40, spread: 100, ttl: 2, size: 7 });
+    setCaption("Delivered! The crew celebrates");
   } else {
     setFormState("error", result.message || "Something went wrong. Please try again.", result.fallbackUrl);
     if (result.field === "email") d.email.setAttribute("aria-invalid", "true");
@@ -474,7 +535,7 @@ async function onSubmit(event) {
     setMood("puzzled", 3.2);
     const pose = carPose();
     spawn("question", pose.x, pose.y - 110 * pose.scale, 1, { vy: 18, ttl: 2.2, size: 22 });
-    setCaption("The mail car hit a bump — please try again");
+    setCaption("A bump in the road — try again");
   }
   startLoop();
 }
@@ -521,11 +582,11 @@ export function openOutpost(options = {}) {
       state.targetSpeed = 0.9;
     }
     setMood("wave", 2.2);
-    if (document.activeElement === d.email && d.email.value) setCaption("Pip and Bramble lean in to watch you write");
+    if (document.activeElement === d.email && d.email.value) setCaption("Pip & Bramble watch you write");
     else if (document.activeElement === d.email) {
       setMood("curious", 0);
-      setCaption("Pip and Bramble lean in to watch you write");
-    } else setCaption("Welcome to the Mushroom Post Outpost!");
+      setCaption("Pip & Bramble watch you write");
+    } else setCaption("Welcome to the Mushroom Post");
     startLoop();
     draw(performance.now());
   });
@@ -606,6 +667,7 @@ function tick(now) {
 }
 
 function update(dt, now) {
+  syncScene();
   if (state.moodUntil && now > state.moodUntil) {
     state.mood = "happy";
     state.moodUntil = 0;
@@ -639,11 +701,9 @@ function update(dt, now) {
         deliverLetter(false);
       }
     }
-  } else if (state.mood === "curious") {
-    // brake near the front while the visitor writes
-    const ahead = (angleDiff(FRONT, state.t) + Math.PI * 2) % (Math.PI * 2);
-    if (ahead < 0.6) desired = 0.22 * (ahead / 0.6);
-    if (ahead < 0.02 || ahead > Math.PI * 1.98) desired = 0;
+  } else if (state.mood === "curious" && state.mode === "cruise") {
+    // keep rolling gently along the trail while the visitor writes
+    desired = 0.18;
   }
   if (state.mode === "delivered" || state.mode === "mailboxPause") desired = 0;
   if (state.mode === "mailboxPause" && state.modeUntil && now > state.modeUntil - 10) {
@@ -676,7 +736,7 @@ function update(dt, now) {
     spawn("puff", pose.x - pose.facing * 95 * pose.scale, pose.y - 8, 1, { vy: 14, dx: -pose.facing * 20, ttl: 1.1, size: 9 });
   }
   if (Math.random() < dt * 2.2) {
-    spawn("firefly", 120 + Math.random() * 880, 120 + Math.random() * 380, 1, { vy: 6, ttl: 3.5, size: 3 });
+    spawn("firefly", STAGE_W * (.08 + Math.random() * .84), STAGE_H * (.08 + Math.random() * .84), 1, { vy: 6, ttl: 3.5, size: 3 });
   }
 
   for (const p of state.particles) {
@@ -688,7 +748,7 @@ function update(dt, now) {
   state.particles = state.particles.filter((p) => p.life < p.ttl);
   for (const l of state.letters) {
     l.life += dt;
-    const k = Math.min(1, l.life / l.ttl);
+    const k = Math.max(0, Math.min(1, l.life / l.ttl));
     l.x = l.sx + (l.tx - l.sx) * k;
     l.y = l.sy + (l.ty - l.sy) * k - Math.sin(k * Math.PI) * 70;
     l.rot = Math.sin(l.life * 9) * 0.4;
@@ -697,22 +757,14 @@ function update(dt, now) {
 }
 
 function deliverLetter(celebrate = true) {
+  tossLetter(celebrate ? 3 : 1);
   const pose = carPose();
-  state.letters.push({ sx: pose.x, sy: pose.y - 50 * pose.scale, tx: 548, ty: 318, x: pose.x, y: pose.y, life: 0, ttl: 0.9, rot: 0 });
-  state.flagTarget = 1;
-  state.deliveries++;
-  state.bramble.wave = 1;
   if (celebrate) {
     setMood("celebrate", 3);
-    setTimeout(() => {
-      spawn("spore", 560, 300, 26, { vy: 70, spread: 220, ttl: 2.6, size: 7 });
-      spawn("envelope", 560, 320, 8, { vy: 80, spread: 200, ttl: 2.8, size: 16 });
-    }, 700);
   } else {
     setMood("laugh", 1.8);
-    spawn("note", pose.x, pose.y - 80, 3, { vy: 36, spread: 60 });
+    spawn("note", pose.x, pose.y - 110, 3, { vy: 36, spread: 60 });
   }
-  if (state.deliveries % 2 === 0) swapAccessories(state.deliveries % 4 === 0 ? "bramble" : "pip", false);
   setTimeout(() => {
     if (state.mode === "delivered") {
       state.mode = "cruise";
@@ -733,56 +785,6 @@ function drawSprite(img, x, y, w, h, opts = {}) {
   if (opts.alpha != null) ctx.globalAlpha = opts.alpha;
   ctx.drawImage(img, -w / 2, -h, w, h);
   ctx.restore();
-}
-
-function drawAccessory(crew, who, x, y, h, flip, t) {
-  // x,y = feet center; h = mushroom height
-  const dir = flip ? -1 : 1;
-  const hat = images["acc-" + crew.headgear + ".webp"];
-  const anchors = who === "pip"
-    ? { hatY: 0.80, hatX: -0.02, hatW: 0.62, eyeY: 0.62, neckY: 0.47, handX: 0.30, handY: 0.36 }
-    : { hatY: 0.93, hatX: 0.0, hatW: 0.5, eyeY: 0.56, neckY: 0.44, handX: 0.32, handY: 0.34 };
-  if (crew.headgear === "goggles") {
-    const gw = h * 0.42;
-    drawSprite(hat, x + dir * h * 0.06, y - h * anchors.eyeY + gw * 0.2, gw, gw * (hat ? hat.height / hat.width : 0.45), { flip });
-  } else if (!(who === "pip" && crew.headgear === "postalcap")) {
-    const hw = h * anchors.hatW;
-    const hh = hw * (hat ? hat.height / hat.width : 0.6);
-    drawSprite(hat, x + dir * h * anchors.hatX, y - h * anchors.hatY + hh * (crew.headgear === "leafhood" ? 0.55 : 0.35), hw, hh, { flip, rot: dir * -0.08 });
-  }
-  const gearImg = crew.gear === "letter" ? null : images["acc-" + crew.gear + ".webp"];
-  const bob = Math.sin(t * 3) * h * 0.01;
-  if (crew.gear === "scarf") {
-    const w = h * 0.34;
-    drawSprite(gearImg, x, y - h * anchors.neckY + w * 0.55 + bob, w, w * (gearImg ? gearImg.height / gearImg.width : 0.9), { flip });
-  } else if (crew.gear === "satchel") {
-    if (who === "pip") {
-      const w = h * 0.3;
-      drawSprite(gearImg, x - dir * h * 0.2, y - h * 0.12 + w * 0.9, w, w * (gearImg ? gearImg.height / gearImg.width : 0.8), { flip });
-    }
-  } else if (crew.gear === "letter" || crew.holdLetter > 0.5) {
-    drawLetter(x + dir * h * anchors.handX, y - h * (anchors.handY + 0.12) + bob, h * 0.26, -0.15 * dir);
-  } else if (gearImg) {
-    const w = h * (crew.gear === "lantern" ? 0.22 : 0.28);
-    const gx = x + dir * h * (anchors.handX + 0.04);
-    const gy = y - h * (crew.gear === "lantern" ? 0.2 : 0.16);
-    if (crew.gear === "lantern") {
-      ctx.save();
-      ctx.globalCompositeOperation = "lighter";
-      const g = ctx.createRadialGradient(gx, gy - w, 0, gx, gy - w, w * 2.2);
-      g.addColorStop(0, "rgba(255, 206, 110, 0.45)");
-      g.addColorStop(1, "rgba(255, 206, 110, 0)");
-      ctx.fillStyle = g;
-      ctx.beginPath();
-      ctx.arc(gx, gy - w, w * 2.2, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
-    }
-    drawSprite(gearImg, gx, gy + w * 0.9, w, w * (gearImg.height / gearImg.width), { flip, rot: crew.gear === "horn" ? -0.2 * dir : 0 });
-  }
-  if (crew.holdLetter > 0.5 && crew.gear !== "letter") {
-    drawLetter(x + dir * h * anchors.handX, y - h * (anchors.handY + 0.1), h * 0.26, -0.15 * dir);
-  }
 }
 
 function drawLetter(x, y, w, rot = 0) {
@@ -826,6 +828,7 @@ function drawMushroom(who, x, y, h, flip, t, now) {
     hop = Math.abs(k) * h * 0.06;
   }
   hop += crew.hop * Math.abs(Math.sin(now / 120)) * h * 0.12;
+  if (state.mood === "wave") rot = Math.sin(now / 160 + (who === "pip" ? 0 : 1.5)) * .09;
   if (state.mood === "puzzled") rot = (who === "bramble" ? 0.16 : -0.1) + Math.sin(now / 400) * 0.03;
   if (state.mood === "curious") rot = (who === "pip" ? 0.07 : 0.05) * (flip ? -1 : 1);
   const lean = state.mood === "curious" ? h * 0.02 : 0;
@@ -841,10 +844,6 @@ function drawMushroom(who, x, y, h, flip, t, now) {
   if (rot) {
     // accessories follow tilt approximately
   }
-  ctx.translate(x + lean, y - hop);
-  ctx.rotate(rot);
-  ctx.translate(-(x + lean), -(y - hop));
-  drawAccessory(crew, who, x + lean, y - hop, h, flip, t);
   ctx.restore();
   if (laugh) {
     // rosy laugh cheeks boost
@@ -861,7 +860,7 @@ function drawMushroom(who, x, y, h, flip, t, now) {
 function drawCar(pose, t, now) {
   const img = images["mailcar.webp"];
   if (!img) return;
-  const w = 392 * pose.scale;
+  const w = 392 * pose.scale * CAR_SCALE;
   const h = w * (img.height / img.width);
   const flip = pose.facing < 0;
   const bounceY = Math.sin(now / 140) * 1.6 * Math.min(1, state.speed * 2);
@@ -869,7 +868,7 @@ function drawCar(pose, t, now) {
   const y = pose.y + bounceY;
   // shadow
   ctx.save();
-  ctx.fillStyle = "rgba(0,0,0,0.32)";
+  ctx.fillStyle = "rgba(74, 48, 18, 0.30)";
   ctx.beginPath();
   ctx.ellipse(x, y + 2, w * 0.46, h * 0.08, 0, 0, Math.PI * 2);
   ctx.fill();
@@ -883,7 +882,7 @@ function drawCar(pose, t, now) {
   ctx.globalCompositeOperation = "lighter";
   const reach = w * (0.3 + state.headlight * 0.28);
   const grad = ctx.createRadialGradient(hx, hy, 2, hx + dir * reach * 0.5, hy, reach);
-  grad.addColorStop(0, "rgba(255, 214, 130," + (0.16 + state.headlight * 0.34).toFixed(3) + ")");
+  grad.addColorStop(0, "rgba(255, 214, 130," + (0.04 + state.headlight * 0.08).toFixed(3) + ")");
   grad.addColorStop(1, "rgba(255, 200, 110, 0)");
   ctx.fillStyle = grad;
   ctx.beginPath();
@@ -897,10 +896,10 @@ function drawCar(pose, t, now) {
   drawSprite(img, x, y, w, h, { flip });
 
   // riders sit in the open cabin, drawn over the body so caps, faces and accessories read clearly
-  const mh = 176 * pose.scale;
+  const mh = 176 * pose.scale * CAR_SCALE;
   const seatY = y - h * 0.24;
-  const pipX = x + dir * w * 0.075;
-  const brambleX = x - dir * w * 0.105;
+  const pipX = x + dir * w * 0.09;
+  const brambleX = x - dir * w * 0.125;
   drawMushroom("bramble", brambleX, seatY + mh * 0.03, mh * 0.94, flip, t, now);
   drawMushroom("pip", pipX, seatY, mh, flip, t, now);
 
@@ -969,68 +968,35 @@ function drawParticles() {
     ctx.restore();
   }
   for (const l of state.letters) {
+    if (l.life < 0) continue;
     ctx.save();
-    ctx.globalAlpha = l.life > l.ttl ? Math.max(0, 1 - (l.life - l.ttl) / 0.25) : 1;
-    drawLetter(l.x, l.y, 22, l.rot);
+    const k = Math.min(1, l.life / l.ttl);
+    ctx.globalAlpha = l.life > l.ttl ? Math.max(0, 1 - (l.life - l.ttl) / 0.25) : Math.min(1, .35 + l.life * 8) * (k > .85 ? Math.max(.35, (1-k)/.15) : 1);
+    drawLetter(l.x, l.y, activeScene === "mobile" ? 30 : 29, l.rot);
     ctx.restore();
   }
 }
 
-function drawFlag() {
-  if (state.flag < 0.02) return;
-  // mailbox flag near (612, 290) in 1280-space -> 535, 254 in 1120-space; draw a small raised flag accent
-  const x = 535, y = 262;
-  ctx.save();
-  ctx.globalAlpha = Math.min(1, state.flag);
-  ctx.translate(x, y + (1 - state.flag) * 14);
-  ctx.strokeStyle = "#3b2a1a";
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(0, 0);
-  ctx.lineTo(0, -22);
-  ctx.stroke();
-  ctx.fillStyle = "#c8452f";
-  ctx.beginPath();
-  ctx.moveTo(0, -22);
-  ctx.lineTo(16, -17);
-  ctx.lineTo(0, -12);
-  ctx.closePath();
-  ctx.fill();
-  ctx.restore();
-}
-
 function draw(now) {
   if (!dom) return;
+  syncScene();
   if (!ctx) resizeCanvas();
   if (!ctx) return;
   const canvas = dom.canvas;
-  ctx.setTransform(canvas.width / STAGE_W, 0, 0, canvas.height / STAGE_H, 0, 0);
-  ctx.clearRect(0, 0, STAGE_W, STAGE_H);
-  const bg = images["outpost-backdrop.webp"];
-  if (bg) ctx.drawImage(bg, 0, 0, STAGE_W, STAGE_H);
-  else {
-    ctx.fillStyle = "#0d1317";
-    ctx.fillRect(0, 0, STAGE_W, STAGE_H);
-  }
+  const cw = canvas.width;
+  const ch = canvas.height;
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.clearRect(0, 0, cw, ch);
+  // The painted sunlit noticeboard scene is the panel background (CSS); the canvas only carries the crew.
+  ctx.save();
+  ctx.setTransform(cw / STAGE_W, 0, 0, ch / STAGE_H, 0, 0);
   const t = now / 1000;
   const pose = carPose();
-  const fg = images["outpost-foreground.webp"];
-  if (pose.behind) {
-    drawCar(pose, t, now);
-    if (fg) ctx.drawImage(fg, 381, 3, 349, 396);
-  } else {
-    if (fg) ctx.drawImage(fg, 381, 3, 349, 396);
-    drawFlag();
-    drawCar(pose, t, now);
-  }
-  if (pose.behind) drawFlag();
+
+  drawCar(pose, t, now);
+
   drawParticles();
-  // vignette to blend into lumber
-  const vg = ctx.createRadialGradient(STAGE_W / 2, STAGE_H / 2, STAGE_H * 0.42, STAGE_W / 2, STAGE_H / 2, STAGE_W * 0.62);
-  vg.addColorStop(0, "rgba(8, 12, 14, 0)");
-  vg.addColorStop(1, "rgba(8, 12, 14, 0.55)");
-  ctx.fillStyle = vg;
-  ctx.fillRect(0, 0, STAGE_W, STAGE_H);
+  ctx.restore();
 }
 
 function routeOpenHooks() {
