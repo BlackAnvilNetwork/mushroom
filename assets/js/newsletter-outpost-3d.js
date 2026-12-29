@@ -2026,7 +2026,14 @@ export function mountPocketDimension({ host, panel, copy, layout = "desktop", on
     height = Math.max(1, panel.clientHeight);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, quality));
     renderer.setSize(width, height, false);
+    if (pk && pk.camera.aspect !== width / height) {
+      pk.camera.aspect = width / height;
+      pk.camera.updateProjectionMatrix();
+    }
   }
+  const observer = typeof ResizeObserver === "function" ? new ResizeObserver(() => {
+    if (!dead && (panel.clientWidth !== width || panel.clientHeight !== height)) resize();
+  }) : null;
   function onMove(e) {
     const r = panel.getBoundingClientRect();
     pointer.x = THREE.MathUtils.clamp(((e.clientX - r.left) / r.width) * 2 - 1, -1, 1);
@@ -2041,6 +2048,7 @@ export function mountPocketDimension({ host, panel, copy, layout = "desktop", on
   function teardown() {
     if (dead) return;
     dead = true;
+    observer?.disconnect();
     panel.removeEventListener("pointermove", onMove);
     panel.removeEventListener("pointerleave", onLeave);
     canvas.removeEventListener("webglcontextlost", onLost);
@@ -2052,6 +2060,7 @@ export function mountPocketDimension({ host, panel, copy, layout = "desktop", on
     setup(layout);
     host.append(canvas);
     resize();
+    observer?.observe(panel);
   } catch (err) {
     console.warn("Mushroom Post Outpost 3D unavailable:", err);
     teardown();
@@ -2103,7 +2112,7 @@ export function mountPocketDimension({ host, panel, copy, layout = "desktop", on
     pause() { lastNow = 0; },
     info() {
       if (dead || !pk) return null;
-      return { layout: current, wheel: pk.car.userData.wheels[0].rotation.z, car: pk.car.position.toArray(), calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, ...anim.counts() };
+      return { layout: current, width, height, aspect: pk.camera.aspect, wheel: pk.car.userData.wheels[0].rotation.z, car: pk.car.position.toArray(), calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, ...anim.counts() };
     },
     dispose: teardown,
   };

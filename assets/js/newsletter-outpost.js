@@ -56,7 +56,49 @@ const SCENES = {
   desktop: { w: 1079, h: 817, cx: .495, cy: .842, rx: .30, ry: .052, car: .78 },
   mobile: { w: 658, h: 1216, cx: .495, cy: .778, rx: .285, ry: .035, car: .72 },
 };
-const mobileQuery = typeof window !== "undefined" && window.matchMedia ? window.matchMedia("(max-width: 640px)") : null;
+/** Split layout shared with the news-event envelope (.v2-drawer). Mirrored in newsletter-outpost.css. */
+export const OUTPOST_LAYOUT = Object.freeze({ breakpoint: 768, splitFraction: 0.4 });
+const SPLIT_MEDIA = "(max-width: " + OUTPOST_LAYOUT.breakpoint + "px)";
+
+/**
+ * Pure layout plan for a viewport: which views are visible and where they sit.
+ * Wider than the breakpoint the outpost takes the left 40% and news takes the rest;
+ * on mobile exactly one of the two is shown.
+ */
+export function computeOutpostLayout({ width, height = 0, newsOpen = false, outpostOpen = false, mobileView = "news" } = {}) {
+  const mobile = width <= OUTPOST_LAYOUT.breakpoint;
+  const splitX = Math.round(width * OUTPOST_LAYOUT.splitFraction * 100) / 100;
+  const rect = (x, w) => ({ x, y: 0, width: w, height });
+  if (mobile) {
+    if (!newsOpen) {
+      return { mode: "mobile", showToggle: false, outpost: outpostOpen ? rect(0, width) : null, news: null };
+    }
+    const showOutpost = mobileView === "outpost";
+    return {
+      mode: "mobile",
+      showToggle: true,
+      active: showOutpost ? "outpost" : "news",
+      outpost: showOutpost ? rect(0, width) : null,
+      news: showOutpost ? null : rect(0, width),
+    };
+  }
+  if (!outpostOpen) return { mode: "split", showToggle: false, outpost: null, news: newsOpen ? rect(0, width) : null };
+  return {
+    mode: "split",
+    showToggle: false,
+    outpost: rect(0, splitX),
+    news: newsOpen ? rect(splitX, width - splitX) : null,
+  };
+}
+
+/** Pick the scene composition that best fills the box the outpost is given. */
+export function pickOutpostScene(width, height) {
+  if (width <= OUTPOST_LAYOUT.breakpoint) return "mobile";
+  const boxW = width * OUTPOST_LAYOUT.splitFraction;
+  return boxW / Math.max(1, height) < SPLIT_PORTRAIT_MAX ? "mobile" : "desktop";
+}
+export const SPLIT_PORTRAIT_MAX = 0.95;
+
 let STAGE_W = SCENES.desktop.w;
 let STAGE_H = SCENES.desktop.h;
 // Wide sunlit trail passing in front of the mossy cairn and curving around its sides.
@@ -75,7 +117,8 @@ let assetsPromise = null;
 const images = {};
 
 function syncScene() {
-  const name = mobileQuery && mobileQuery.matches ? "mobile" : "desktop";
+  const name = pickOutpostScene(window.innerWidth, window.innerHeight);
+  if (dom) dom.panel.classList.toggle("is-portrait", name === "mobile");
   if (name === activeScene) return;
   const sc = SCENES[name];
   STAGE_W = sc.w;
@@ -189,6 +232,7 @@ function buildDom() {
   panel.setAttribute("aria-hidden", "true");
   panel.inert = true;
   panel.innerHTML = [
+    '<div class="msh-outpost-scene">',
     '<div class="msh-outpost-slab" aria-hidden="true"></div>',
     '<button type="button" class="msh-outpost-close" aria-label="Close the Mushroom Post Outpost"><span aria-hidden="true">×</span></button>',
     '<div class="msh-outpost-inner">',
@@ -213,12 +257,29 @@ function buildDom() {
     '<p class="msh-outpost-fallback"><a href="' + KIT_NEWSLETTER_CONFIG.hostedUrl + '" target="_blank" rel="noopener noreferrer">Unsubscribe anytime · Hosted on Kit<span class="msh-outpost-sr"> (opens the hosted signup form in a new tab)</span></a></p>',
     '</div>',
     '</div>',
+    '</div>',
   ].join("");
 
-  document.body.append(tab, scrim, panel);
+  const toggle = document.createElement("div");
+  toggle.className = "msh-outpost-switch";
+  toggle.id = "msh-outpost-switch";
+  toggle.setAttribute("role", "group");
+  toggle.setAttribute("aria-label", "Switch between News and Mushroom Post");
+  toggle.hidden = true;
+  toggle.innerHTML = [
+    '<button type="button" class="msh-outpost-switch-btn" data-view="news" aria-pressed="true">News</button>',
+    '<button type="button" class="msh-outpost-switch-btn" data-view="outpost" aria-pressed="false" aria-controls="msh-outpost-panel">',
+    '<span class="msh-outpost-switch-art" aria-hidden="true"><img class="msh-outpost-switch-pip" src="' + asset("pip.webp") + '" alt="" decoding="async" loading="lazy"><img class="msh-outpost-switch-env" src="' + asset("envelope-trigger.webp") + '" alt="" decoding="async" loading="lazy"></span>',
+    '<span>Mushroom Post</span></button>',
+  ].join("");
+
+  document.body.append(tab, scrim, panel, toggle);
 
   dom = {
-    tab, scrim, panel,
+    tab, scrim, panel, toggle,
+    scene: panel.querySelector(".msh-outpost-scene"),
+    switchNews: toggle.querySelector('[data-view="news"]'),
+    switchOutpost: toggle.querySelector('[data-view="outpost"]'),
     canvas: panel.querySelector(".msh-outpost-canvas"),
     caption: panel.querySelector(".msh-outpost-caption"),
     form: panel.querySelector(".msh-outpost-form"),
@@ -238,6 +299,7 @@ function buildDom() {
     close: panel.querySelector(".msh-outpost-close"),
   };
   wireDom();
+  syncScene();
   renderCrew();
   return dom;
 }
@@ -414,7 +476,7 @@ function ensurePocket() {
     const d = dom;
     const mounted = mod.supportsWebGL() ? mod.mountPocketDimension({
       host: d.panel.querySelector(".msh-outpost-slab"),
-      panel: d.panel,
+      panel: d.scene,
       copy: d.panel.querySelector(".msh-outpost-copy"),
       layout: activeScene,
       onFallback: fallbackTo2D,
@@ -449,7 +511,9 @@ function wireDom() {
   d.tab.addEventListener("blur", () => d.tab.classList.remove("is-peeking"));
   d.close.addEventListener("click", () => closeOutpost());
   d.successClose?.addEventListener("click", () => closeOutpost());
-  d.scrim.addEventListener("click", () => closeOutpost());
+  d.scrim.addEventListener("click", () => { if (!newsOpen) closeOutpost(); });
+  d.switchNews.addEventListener("click", () => showMobileView("news"));
+  d.switchOutpost.addEventListener("click", () => showMobileView("outpost"));
 
   d.nameToggle?.addEventListener("click", () => {
     const show = d.nameWrap.hidden;
@@ -628,11 +692,14 @@ export function openOutpost(options = {}) {
   buildDom();
   if (isOpen) return true;
   isOpen = true;
+  openedByNews = Boolean(options?.fromNews);
+  syncScene();
   previousFocus = options?.trigger instanceof Element ? options.trigger : document.activeElement;
   const d = dom;
   d.returning.hidden = d.form.dataset.state === "success" || !isNewsletterSubscribed();
   d.scrim.hidden = false;
   requestAnimationFrame(() => {
+    if (!isOpen) return;
     d.scrim.classList.add("is-visible");
     d.panel.classList.add("is-open");
     d.tab.classList.add("is-open");
@@ -663,14 +730,21 @@ export function openOutpost(options = {}) {
     draw(performance.now());
   });
   resizeCanvas();
+  if (pocket) pocket.resize();
   const focusTarget = d.form.hidden ? d.close : d.email;
-  setTimeout(() => focusTarget.focus({ preventScroll: true }), reducedMotion() ? 0 : 380);
+  if (!openedByNews && !(newsOpen && isMobileLayout())) {
+    setTimeout(() => { if (isOpen) focusTarget.focus({ preventScroll: true }); }, reducedMotion() ? 0 : 380);
+  }
+  syncLayoutClasses();
   return true;
 }
 
 export function closeOutpost() {
   if (!dom || !isOpen) return false;
   isOpen = false;
+  const hadFocus = dom.panel.contains(document.activeElement);
+  const keepNews = newsOpen || closingWithNews || openedByNews;
+  openedByNews = false;
   const d = dom;
   d.panel.classList.remove("is-open");
   d.scrim.classList.remove("is-visible");
@@ -683,8 +757,15 @@ export function closeOutpost() {
   clearDeepLink();
   const back = previousFocus && previousFocus.isConnected ? previousFocus : d.tab;
   previousFocus = null;
+  syncLayoutClasses();
   setTimeout(() => {
     if (!isOpen) d.scrim.hidden = true;
+    if (keepNews) {
+      if (!hadFocus || !newsOpen || isOpen) return;
+      const target = isMobileLayout() ? d.switchNews : document.querySelector(".v2-drawer");
+      target?.focus?.({ preventScroll: true });
+      return;
+    }
     if (back && typeof back.focus === "function") back.focus({ preventScroll: true });
   }, reducedMotion() ? 0 : 420);
   return true;
@@ -694,11 +775,101 @@ export function isOutpostOpen() {
   return isOpen;
 }
 
+/* ---- Pairing with the news-event envelope (assets/js/inspector-drawer.js) ---- */
+let newsOpen = false;
+let openedByNews = false;
+let closingWithNews = false;
+let lastMobile = false;
+const mobileLayoutQuery = typeof window !== "undefined" && window.matchMedia ? window.matchMedia(SPLIT_MEDIA) : null;
+function isMobileLayout() {
+  return mobileLayoutQuery ? mobileLayoutQuery.matches : window.innerWidth <= OUTPOST_LAYOUT.breakpoint;
+}
+function isNewsOpen() {
+  return document.documentElement.classList.contains("v2-drawer-open");
+}
+
+function syncLayoutClasses() {
+  if (!dom) return;
+  const html = document.documentElement;
+  const mobile = isMobileLayout();
+  const split = !mobile && newsOpen && isOpen;
+  const paired = newsOpen;
+  const toggleShown = mobile && newsOpen;
+  html.classList.toggle("msh-outpost-split", split);
+  html.classList.toggle("msh-outpost-paired", paired && (isOpen || mobile));
+  html.classList.toggle("msh-outpost-news-mobile", toggleShown);
+  html.classList.toggle("msh-outpost-mobile-post", toggleShown && isOpen);
+  if (!toggleShown && dom.toggle.contains(document.activeElement)) document.activeElement.blur();
+  dom.toggle.hidden = !toggleShown;
+  for (const [btn, on] of [[dom.switchNews, !isOpen], [dom.switchOutpost, isOpen]]) {
+    btn.setAttribute("aria-pressed", on ? "true" : "false");
+    btn.classList.toggle("is-active", on);
+  }
+  const drawer = document.querySelector(".v2-drawer");
+  if (drawer) {
+    if (split || toggleShown) drawer.setAttribute("aria-modal", "false");
+    else drawer.setAttribute("aria-modal", "true");
+    drawer.inert = Boolean(toggleShown && isOpen);
+  }
+  dom.tab.inert = toggleShown;
+}
+
+function showMobileView(view) {
+  if (!newsOpen) return;
+  if (view === "outpost") openOutpost({ fromNews: true, trigger: document.activeElement });
+  else closeOutpost();
+  syncLayoutClasses();
+}
+
+function onNewsChanged() {
+  const now = isNewsOpen();
+  if (now === newsOpen) return;
+  newsOpen = now;
+  const mobile = isMobileLayout();
+  lastMobile = mobile;
+  if (now) {
+    if (mobile) {
+      // Mobile shows one view at a time, and an opened news event wins.
+      if (isOpen) closeOutpost();
+    } else if (!isOpen) {
+      openOutpost({ fromNews: true });
+    }
+  } else if (isOpen && (openedByNews || mobile)) {
+    closingWithNews = true;
+    closeOutpost();
+    closingWithNews = false;
+  }
+  syncLayoutClasses();
+}
+
+function onLayoutResize() {
+  syncScene();
+  const mobile = isMobileLayout();
+  if (mobile === lastMobile) return;
+  lastMobile = mobile;
+  if (newsOpen) {
+    if (mobile) { if (isOpen) closeOutpost(); }
+    else if (!isOpen) openOutpost({ fromNews: true });
+  }
+  syncLayoutClasses();
+}
+
+function watchNewsEnvelope() {
+  lastMobile = isMobileLayout();
+  if (typeof MutationObserver === "function") {
+    new MutationObserver(onNewsChanged).observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
+  }
+  onNewsChanged();
+  syncLayoutClasses();
+}
+
 let ctx = null;
 let dpr = 1;
 
 function resizeCanvas() {
   if (!dom) return;
+  syncScene();
+  if (pocket) pocket.resize();
   const canvas = dom.canvas;
   const rect = canvas.getBoundingClientRect();
   dpr = Math.min(window.devicePixelRatio || 1, 2.5);
@@ -1137,6 +1308,7 @@ export function initNewsletterOutpost() {
   installInterceptors();
   routeOpenHooks();
   window.addEventListener("resize", () => {
+    onLayoutResize();
     if (isOpen) {
       resizeCanvas();
       draw(performance.now());
@@ -1155,12 +1327,13 @@ export function initNewsletterOutpost() {
   } else if (wantsDeepLink()) {
     openOutpost();
   }
+  watchNewsEnvelope();
   window.MushroomOutpost = Object.freeze({
     open: openOutpost,
     close: closeOutpost,
     isOpen: isOutpostOpen,
     react: reactToClick,
-    getState: () => ({ t: state.t, speed: state.speed, mood: state.mood, mode: state.mode, pip: { headgear: state.pip.headgear, gear: state.pip.gear }, bramble: { headgear: state.bramble.headgear, gear: state.bramble.gear }, renderer: pocket ? "3d" : "2d", pocket: pocket ? pocket.info() : null }),
+    getState: () => ({ t: state.t, speed: state.speed, mood: state.mood, mode: state.mode, running: state.running, scene: activeScene, newsOpen, split: document.documentElement.classList.contains("msh-outpost-split"), pip: { headgear: state.pip.headgear, gear: state.pip.gear }, bramble: { headgear: state.bramble.headgear, gear: state.bramble.gear }, renderer: pocket ? "3d" : "2d", pocket: pocket ? pocket.info() : null }),
   });
   return window.MushroomOutpost;
 }

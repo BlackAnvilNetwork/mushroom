@@ -11,6 +11,9 @@ import {
   isValidOutpostEmail,
   initNewsletterOutpost,
   canUsePocket3D,
+  OUTPOST_LAYOUT,
+  computeOutpostLayout,
+  pickOutpostScene,
 } from "../assets/js/newsletter-outpost.js";
 import { validateEmail } from "../assets/js/kit-newsletter.js";
 import * as THREE from "../assets/vendor/three.module.min.js";
@@ -120,7 +123,7 @@ test("bespoke hand-drawn outpost art exists and the slab and CTA use it", () => 
   assert.match(css, /outpost\/noticeboard-sunlit\.webp/);
   assert.match(css, /outpost\/cta-brush-sunlit\.webp/);
   assert.match(css, /:root\[data-theme="light"\]/);
-  assert.match(css, /@media \(max-width: 640px\)/);
+  assert.match(css, /@media \(max-width: 768px\)/);
 });
 
 const src3d = read("assets/js/newsletter-outpost-3d.js");
@@ -247,4 +250,82 @@ test("the newsletter form stays aligned on the 3D parchment face", () => {
     assert.ok(Math.abs(s.x + s.w / 2 - (F.x + F.w / 2)) < 0.01);
     assert.ok(Math.abs(s.w - F.w) < 0.02);
   }
+});
+
+const overlaps = (a, b) => Boolean(a && b && a.x < b.x + b.width - 1e-6 && b.x < a.x + a.width - 1e-6 && a.y < b.y + b.height && b.y < a.y + a.height);
+
+test("desktop and tablet split: outpost takes exactly 40% and never overlaps the news envelope", () => {
+  assert.equal(OUTPOST_LAYOUT.splitFraction, 0.4);
+  assert.equal(OUTPOST_LAYOUT.breakpoint, 768);
+  for (const [width, height] of [[769, 1024], [820, 1180], [1024, 768], [1280, 800], [1440, 900], [1920, 1080], [2560, 1440]]) {
+    const L = computeOutpostLayout({ width, height, newsOpen: true, outpostOpen: true });
+    assert.equal(L.mode, "split");
+    assert.equal(L.showToggle, false);
+    assert.equal(L.outpost.x, 0);
+    assert.ok(Math.abs(L.outpost.width - width * 0.4) < 0.01, width + " 40%");
+    assert.ok(Math.abs(L.news.width - width * 0.6) < 0.01, width + " 60%");
+    assert.equal(L.news.x, L.outpost.width);
+    assert.equal(overlaps(L.outpost, L.news), false);
+    const alone = computeOutpostLayout({ width, height, outpostOpen: true });
+    assert.ok(Math.abs(alone.outpost.width - width * 0.4) < 0.01);
+    assert.equal(alone.news, null);
+  }
+  const split = css.slice(css.indexOf("@media not all and (max-width: 768px)"));
+  assert.match(split, /\.msh-outpost-panel \{[^}]*left: 0;[^}]*width: 40%;/);
+  assert.match(split, /html\.msh-outpost-split \.msh-outpost-scrim \{[^}]*width: 40%;/);
+  assert.match(split, /html\.msh-outpost-split \.v2-drawer-backdrop \{[^}]*left: 40%;[^}]*overflow: hidden;/);
+  assert.match(split, /html\.msh-outpost-split \.v2-drawer \{[^}]*max-width: 100%;/);
+});
+
+test("opening the news envelope pops the outpost beside it and closing it retracts both", () => {
+  const drawer = read("assets/js/inspector-drawer.js");
+  assert.match(drawer, /documentElement\.classList\.add\("v2-drawer-open"\)/);
+  assert.match(drawer, /documentElement\.classList\.remove\("v2-drawer-open"\)/);
+  assert.match(src, /classList\.contains\("v2-drawer-open"\)/);
+  assert.match(src, /observe\(document\.documentElement, \{ attributes: true, attributeFilter: \["class"\] \}\)/);
+  assert.match(src, /\} else if \(!isOpen\) \{\s*openOutpost\(\{ fromNews: true \}\);/);
+  assert.match(src, /\} else if \(isOpen && \(openedByNews \|\| mobile\)\)/);
+  assert.match(src, /if \(!openedByNews[^\n]*\n\s*setTimeout\(\(\) => \{ if \(isOpen\) focusTarget\.focus/);
+  assert.match(src, /d\.tab\.addEventListener\("click", \(\) => \(isOpen \? closeOutpost\(\) : openOutpost\(\{ trigger: d\.tab \}\)\)\)/);
+  assert.match(src, /if \(!newsOpen\) closeOutpost\(\)/);
+});
+
+test("mobile shows only one view at a time with a News / Mushroom Post switch", () => {
+  for (const width of [320, 375, 390, 430, 640, 768]) {
+    const news = computeOutpostLayout({ width, height: 844, newsOpen: true, outpostOpen: true });
+    assert.equal(news.mode, "mobile");
+    assert.equal(news.showToggle, true);
+    assert.equal(news.active, "news");
+    assert.ok(news.news && news.outpost === null);
+    const post = computeOutpostLayout({ width, height: 844, newsOpen: true, mobileView: "outpost" });
+    assert.equal(post.active, "outpost");
+    assert.ok(post.outpost && post.news === null);
+    assert.equal(post.outpost.width, width);
+  }
+  assert.match(src, /if \(mobile\) \{[\s\S]{0,120}?if \(isOpen\) closeOutpost\(\);/);
+  assert.ok(src.includes('data-view="news"'));
+  assert.ok(src.includes('data-view="outpost"'));
+  assert.match(css, /html\.msh-outpost-mobile-post \.v2-drawer-backdrop \{ visibility: hidden;/);
+  assert.match(css, /html\.msh-outpost-news-mobile \.msh-outpost-tab \{ display: none; \}/);
+  assert.match(css, /\.msh-outpost-switch \{[^}]*max-width: calc\(100% - 20px\);/);
+  // hiding the outpost on mobile goes through closeOutpost, which stops rendering
+  assert.match(src, /else closeOutpost\(\);\s*syncLayoutClasses\(\);/);
+  assert.match(src, /export function closeOutpost[\s\S]*?stopLoop\(\);/);
+});
+
+test("the 3D renderer and camera resize with the outpost scene box", () => {
+  assert.equal(pickOutpostScene(390, 844), "mobile");
+  assert.equal(pickOutpostScene(1440, 900), "mobile");
+  assert.equal(pickOutpostScene(3440, 1200), "desktop");
+  assert.match(src, /panel: d\.scene,/);
+  assert.match(src, /function resizeCanvas\(\) \{[\s\S]*?if \(pocket\) pocket\.resize\(\);/);
+  assert.match(src3d, /width = Math\.max\(1, panel\.clientWidth\);/);
+  assert.match(src3d, /renderer\.setSize\(width, height, false\);/);
+  assert.match(src3d, /pk\.camera\.aspect = width \/ height;/);
+  assert.match(src3d, /new ResizeObserver/);
+  assert.match(src3d, /framePocketCamera\(pk, width \/ height,/);
+  const pk = Pocket.buildPocketScene("mobile");
+  Pocket.framePocketCamera(pk, 0.54);
+  assert.equal(pk.camera.aspect, 0.54);
+  assert.match(css, /\.msh-outpost-panel\.is-portrait \.msh-outpost-scene \{[^}]*aspect-ratio: 658 \/ 1216;/);
 });
