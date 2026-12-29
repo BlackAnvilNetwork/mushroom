@@ -2023,3 +2023,78 @@ html header.top #search-form {
 #main .ah-output-bar.ah-output-bar-actions {
   justify-content: flex-end !important;
 }
+
+/* ---- Mobile polish: swipeable horizontal menus, flush dock caps, compact Winners/Losers ---- */
+@media (max-width: 768px) {
+  /* Every chip/tab/filter strip stays on one row and swipes sideways. */
+  :is(#main, body) :is(.v3-desk-nav, .vi-arena-filters, .cards-group-tabs, .map-filters, .v2-map-side-tabs, .v3-mb-pills, .v3-hazard-filters, .wb-ctrl-group, .v3-explore-desks, .mode-toggle, .v3-rank-tiers, .v3-sector-pills, .cmc-views, .cmc-sorts, .feed-chips, .bulk-pill-bar, .ah-seg-group, .ah-format-tabs, .ah-sample-chips, .agent-json-tabs, .ah-telemetry-strip, .rm-region-pills, .rm-genre-strip, .rm-mode-toggle, .vi-ability-btns, .v3-rank-right, nav.hub-nav):not([hidden]) {
+    flex-wrap: nowrap !important;
+    overflow-x: auto !important;
+    overflow-y: hidden !important;
+    overscroll-behavior-x: contain;
+    touch-action: pan-x pan-y;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none !important;
+    scroll-padding-inline: 12px;
+    max-width: 100% !important;
+    min-width: 0 !important;
+  }
+  :is(#main, body) :is(.v3-desk-nav, .vi-arena-filters, .cards-group-tabs, .map-filters, .v2-map-side-tabs, .v3-mb-pills, .v3-hazard-filters, .wb-ctrl-group, .v3-explore-desks, .mode-toggle, .v3-rank-tiers, .v3-sector-pills, .cmc-views, .cmc-sorts, .feed-chips, .bulk-pill-bar, .ah-seg-group, .ah-format-tabs, .ah-sample-chips, .agent-json-tabs, .ah-telemetry-strip, .rm-region-pills, .rm-genre-strip, .rm-mode-toggle, .vi-ability-btns, .v3-rank-right, nav.hub-nav):not([hidden])::-webkit-scrollbar {
+    display: none !important;
+    width: 0 !important;
+    height: 0 !important;
+  }
+  :is(#main, body) :is(.v3-desk-nav, .vi-arena-filters, .cards-group-tabs, .map-filters, .v2-map-side-tabs, .v3-mb-pills, .v3-hazard-filters, .wb-ctrl-group, .v3-explore-desks, .mode-toggle, .v3-rank-tiers, .v3-sector-pills, .cmc-views, .cmc-sorts, .feed-chips, .bulk-pill-bar, .ah-seg-group, .ah-format-tabs, .ah-sample-chips, .agent-json-tabs, .ah-telemetry-strip, .rm-region-pills, .rm-genre-strip, .rm-mode-toggle, .vi-ability-btns, .v3-rank-right, nav.hub-nav):not([hidden]) > * {
+    flex: 0 0 auto !important;
+    white-space: nowrap !important;
+  }
+  /* Subtle right-edge fade hints that more chips sit off-screen (set by mobile-strip-scroll.js). */
+  :is(#main, body) .msh-hscroll-more {
+    -webkit-mask-image: linear-gradient(to right, #000 0, #000 calc(100% - 26px), rgba(0, 0, 0, 0) 100%);
+    mask-image: linear-gradient(to right, #000 0, #000 calc(100% - 26px), rgba(0, 0, 0, 0) 100%);
+  }
+
+  /* Dock caps: the crest art carries transparent padding at its bottom and the
+     plaque art carries transparent padding at its top, which left a visible gap.
+     Drop each cap so its stone edge meets the plaque's stone edge. */
+  :root:not([data-theme="light"]) .v2-mobile-dock button::before {
+    top: -5px !important;
+  }
+  :root:not([data-theme="light"]) .v2-mobile-dock button[aria-current="page"]::before {
+    top: -9px !important;
+  }
+
+  /* Measured Winners / Losers: two side-by-side columns, one tight line per row. */
+  #main .vi-winners-ribbon {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) !important;
+    gap: 10px !important;
+    padding: 4px 6px !important;
+    margin: 6px 0 8px !important;
+  }
+  #main .vi-winners-ribbon .vi-ribbon-head {
+    margin-bottom: 3px !important;
+    gap: 4px;
+    font-size: 0.6rem !important;
+    letter-spacing: 0.02em !important;
+    white-space: nowrap;
+  }
+  #main .vi-winners-ribbon .vi-ribbon-row {
+    grid-template-columns: minmax(30px, auto) minmax(0, 1fr) auto !important;
+    gap: 5px !important;
+    padding: 2px 0 !important;
+    font-size: 0.68rem !important;
+    line-height: 1.25 !important;
+  }
+  #main .vi-winners-ribbon .vi-ribbon-sym {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  #main .vi-winners-ribbon .vi-ribbon-val {
+    white-space: nowrap;
+    text-align: right;
+  }
+  #main .vi-winners-ribbon .vi-ribbon-track {
+    height: 3px !important;
+  }
+}
