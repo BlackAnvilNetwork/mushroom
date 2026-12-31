@@ -27,7 +27,7 @@ function expiry(row) {
 function matches(row, terms) {
   if (!terms.length) return true;
   const text = [row.name, row.title, row.source, row.summary, row.provider, row.vendor, row.slug,
-    row.section, row.sourceId, row.url, row.feed, ...(row.tags || []), ...Object.values(row.metrics || {})].join(" ").toLowerCase();
+    row.section, row.sourceId, row.url, row.feed, ...(Array.isArray(row.tags) ? row.tags : []), ...Object.values(row.metrics || {})].join(" ").toLowerCase();
   return terms.every(term => text.includes(term));
 }
 
@@ -191,6 +191,51 @@ function showRecords(panel, datasets, ctx) {
   })));
   ctx.more(rows.length);
 }
+function showTrends(panel, datasets, ctx) {
+  const { h, page, terms, choose, select } = ctx;
+  const signals = datasets.flatMap(data => data.signals);
+  const source = selected.get("trends");
+  const tag = selected.get("trends:tag") || "";
+  const tags = [...new Set(signals.flatMap(row => Array.isArray(row.tags) ? row.tags : []).filter(Boolean).map(String))].sort((a, b) => a.localeCompare(b));
+  const tagSelect = select("Reported tag", [["", "All reported tags"], ...tags.map(value => [value, value])], tag, value => selected.set("trends:tag", value));
+  tagSelect.className = "v3-rank-select";
+  tagSelect.setAttribute("aria-label", "Reported tag");
+  panel.append(h("div", { class: "feed-chips" }, [choose("Source", [...new Set(signals.map(row => row.source).filter(Boolean))].sort()), tagSelect]));
+  const seen = new Set();
+  const rows = signals.filter(row => {
+    const key = (row.sourceId || row.source || "") + "\n" + row.url;
+    if ((source && row.source !== source) || (tag && !(Array.isArray(row.tags) ? row.tags : []).some(value => String(value) === tag)) || !matches(row, terms) || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+  const rank = row => {
+    const n = Number(row.metrics?.rank);
+    return row.metrics?.rank != null && Number.isFinite(n) && n > 0 ? n : Infinity;
+  };
+  rows.sort((a, b) => String(a.source || "").localeCompare(String(b.source || "")) || rank(a) - rank(b) || (Date.parse(b.timestamp) || 0) - (Date.parse(a.timestamp) || 0));
+  panel.append(h("p", { class: "meta", role: "status" }, rows.length.toLocaleString() + " matching records · snapshots"));
+  panel.append(h("p", { class: "meta" }, "Grouped by source. Ranks are reported within each source and are not comparable across charts. Fetched times are snapshot times, not live updates."));
+  const groups = new Map();
+  for (const row of rows.slice(0, page)) {
+    const name = row.source || "Unknown source";
+    if (!groups.has(name)) groups.set(name, []);
+    groups.get(name).push(row);
+  }
+  for (const [name, list] of groups) {
+    panel.append(h("section", { class: "card", style: "margin:12px 0;padding:16px;overflow-wrap:anywhere" }, [
+      h("h3", {}, name),
+      ...list.map(row => h("article", { style: "display:grid;grid-template-columns:70px minmax(0,1fr);gap:12px;padding:12px 0;border-top:1px solid currentColor" }, [
+        h("strong", { style: "font-size:1.1em" }, rank(row) === Infinity ? "Unranked" : "#" + rank(row)),
+        h("div", {}, [
+          link(h, row.url, row.title),
+          h("p", { class: "v3-exp-copy" }, row.summary || ""),
+          h("p", { class: "meta" }, "Snapshot fetched: " + (row.fetchedAt ? row.fetchedAt.slice(0, 16).replace("T", " ") + " UTC" : "unknown"))
+          ])
+        ]))
+      ]));
+  }
+  ctx.more(rows.length);
+}
 
 export async function mountDiscovery(panel, ctx) {
   const { h, section, select, update, page } = ctx;
@@ -212,6 +257,7 @@ export async function mountDiscovery(panel, ctx) {
     panel.replaceChildren();
     if (section === "employers") return showBoards(panel, datasets[0], ctx);
     if (section === "forex") return showForex(panel, datasets[0], ctx);
+    if (section === "trends") return showTrends(panel, datasets, ctx);
     if (section === "feeds") {
       const filter = selected.get(section);
       const rows = index.feeds.filter(r => (!filter || r.section === filter) && (!selected.get("feeds:provider") || (r.provider || "Unknown") === selected.get("feeds:provider")) && (!selected.get("feeds:status") || (r.status || "Unknown") === selected.get("feeds:status")) && matches(r, ctx.terms));
