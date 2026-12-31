@@ -1,3 +1,5 @@
+import { encodePointer } from "./pointer-codec.js";
+
 /**
  * Mushroom Viral Article Sharing — Pure Utilities
  * Deterministic, zero-dependency ES module (browser + Node compatible).
@@ -327,27 +329,28 @@ export function extractLeadMetric(signal) {
 }
 
 /**
- * Resolve canonical share URL for a signal:
- * - Static s/<short-id>.html when present in shareIndex (gives exact per-article X/OG card!)
- * - Dynamic ?signal=<id> with compact fallback metadata otherwise (never dead-ends!)
+ * Friendly root-level pointers for hexadecimal signal IDs.
+ * Preserve legacy URLs for non-hex IDs. Static card availability is only
+ * advertised when the index actually points to the returned friendly path.
  */
 export function resolveShareUrl(signal, { shareIndex = null, baseOrigin = SITE_ORIGIN } = {}) {
   const origin = String(baseOrigin || SITE_ORIGIN).replace(/\/+$/, "");
   const id = String(signal?.id || "").trim();
-
-  if (id && shareIndex && typeof shareIndex === "object" && shareIndex[id]) {
-    const rel = String(shareIndex[id]).replace(/^\/+/, "");
+  const sid = shortSignalId(id || signal);
+  const indexed = id && shareIndex && typeof shareIndex === "object" && shareIndex[id]
+    ? String(shareIndex[id]).replace(/^\/+/, "")
+    : "";
+  if (/^[0-9a-f]{12}$/i.test(sid)) {
+    const slug = encodePointer(sid);
     return {
-      url: `${origin}/${rel}`,
-      isStaticCard: true,
-      shortId: shortSignalId(id),
+      url: `${origin}/${slug}`,
+      isStaticCard: indexed === slug || indexed === slug + "/" || indexed === slug + "/index.html",
+      shortId: sid,
     };
   }
-
-  const sid = shortSignalId(id || signal);
   return {
-    url: `${origin}/?s=${encodeURIComponent(sid)}`,
-    isStaticCard: false,
+    url: indexed ? `${origin}/${indexed}` : `${origin}/?s=${encodeURIComponent(sid)}`,
+    isStaticCard: Boolean(indexed),
     shortId: sid,
   };
 }
