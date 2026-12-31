@@ -7,6 +7,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { collectSource, DEFAULT_GRANT_FILTERS, filterGrants, GRANT_SOURCES, mergeGrantSources } from "../assets/js/grants-data.js";
+import { mapPool } from "../assets/js/util.js";
 import { FRANKFURTER_V2_RATES, parseFrankfurterLatest } from "../assets/js/frankfurter.js";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -27,7 +28,7 @@ export async function buildGrants({ only = null } = {}) {
   const nowMs = Date.now();
   const bySource = new Map();
   const health = [];
-  await Promise.all(GRANT_SOURCES.map(async (source, i) => {
+  await mapPool(GRANT_SOURCES, async (source, i) => {
     const file = join(dir, source.id + ".json");
     const prev = await readJson(file);
     if (only && !only.includes(source.id) && prev) {
@@ -51,7 +52,7 @@ export async function buildGrants({ only = null } = {}) {
       health[i] = { ...base, status: prev ? "stale" : "error", fetchedAt: prev?.generated_at || null, count: grants.length, error: error.message };
       console.log(`fail ${source.id.padEnd(24)} ${error.message}`);
     }
-  }));
+  }, { concurrency: 3 });
 
   const all = mergeGrantSources(bySource, nowMs);
   const currencies = [...new Set(all.map((g) => g.currency).filter((c) => c && c !== "USD"))];

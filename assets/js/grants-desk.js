@@ -1,5 +1,5 @@
 /** Grants desk UI and browser loader. Loaded lazily from Explore. */
-import { fmtAge } from "./util.js";
+import { fmtAge, mapPool } from "./util.js";
 import {
   AMOUNT_BANDS, APPLICANT_GROUPS, DEADLINE_BANDS, DEFAULT_GRANT_FILTERS, GRANT_SORTS, GRANT_SOURCE_BY_ID,
   GRANT_SOURCES, GRANTS_INDEX_URL, collectSource, daysUntil, deadlineLabel, fetchGrantsGovDetail, filterGrants,
@@ -86,7 +86,7 @@ export function createGrantsStore({ onChange = () => {} } = {}) {
       store.index = index;
       store.rates = index?.fx?.rates || {};
       const cached = new Map((await cacheGetAll()).map((e) => [e.sourceId, e]));
-      await Promise.all(GRANT_SOURCES.map(async (source) => {
+      await mapPool(GRANT_SOURCES, async (source) => {
         const meta = index?.sources?.find((s) => s.id === source.id);
         let grants = [];
         let fetchedAt = meta?.fetchedAt || null;
@@ -109,7 +109,7 @@ export function createGrantsStore({ onChange = () => {} } = {}) {
         }
         store.bySource.set(source.id, grants);
         store.health.set(source.id, { fetchedAt, mode, error });
-      }));
+      }, { concurrency: 3 });
       rebuild();
       store.state = "ready";
       onChange("loaded");

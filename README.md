@@ -59,6 +59,7 @@ Publisher feeds keep the headline, a short summary, and the link. Full article t
 | `data/windows/current.json` | Current 15-minute world slice |
 | `data/windows/index.json` | Index of archived GDELT 15-min windows |
 | `data/digest.json` | Giga-digest from the last local snapshot |
+| `data/discovery/index.json` | [Sources and refresh instructions](docs/discovery-sources.md) for jobs, grants, hackathons, bounties, airdrops, trends and forex |
 | `data/manifest.json` | Per-source status, latency, and counts |
 | `data/seed-snapshot.json` | Normalized signals used for first paint |
 | `data/search-index.json` | Compact title / score index |
@@ -85,12 +86,13 @@ Architecture notes live in [docs/blueprint.md](docs/blueprint.md). The verificat
 Open **Explore → Grants** (or `#explore&desk=grants`). Grants have their own snapshot under `data/grants/` and stay out of the signal stream.
 
 - Live in the browser, cached for 6 hours: Grants.gov, EU Funding & Tenders, the Canada ESDC funding finder and the California Grants Portal.
-- Snapshot only: UK Find a grant and the OpenGrants Canada, UK, Singapore and Spain datasets (CC BY 4.0).
+- Snapshots cover UK Find a grant, UKRI, NSW, FNRS, Research Ireland, FCT and OpenGrants (49 US states, Canada, UK, Singapore and Spain).
 
 Refresh the snapshot locally and commit the result:
 
 ```bash
 node tools/build-grants.mjs
+node tools/build-discovery.mjs --index-only
 ```
 
 ## Local preview

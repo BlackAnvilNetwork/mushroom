@@ -87,6 +87,49 @@ let grantsIndex = null;
 let grantsLoader = null;
 
 const GRANTS_DESK_ID = "grants";
+const discoverySections = new Map([
+  ["jobs", "Jobs"], ["employers", "Employer boards"], ["hackathons", "Hackathons"],
+  ["bounties", "Bounties & contests"], ["airdrops", "Airdrops"], ["trends", "Platform trends"],
+  ["forex", "Forex"], ["feeds", "Source directory"],
+]);
+
+function discoveryDesk() {
+  if (!location.hash.startsWith("#explore&")) return null;
+  const key = new URLSearchParams(location.hash.slice("#explore&".length)).get("desk");
+  return discoverySections.has(key) ? key : null;
+}
+
+function discoveryLinks() {
+  const current = discoveryDesk();
+  const links = [["", "All desks"], ...discoverySections, [GRANTS_DESK_ID, "Grants"]];
+  return h("nav", { class: "v3-explore-desks", "aria-label": "Explore datasets" },
+    links.filter(([id]) => current || (id && id !== GRANTS_DESK_ID)).map(([id, label]) =>
+      h("button", { type: "button", class: id === current ? "chip on" : "chip",
+        onClick: () => {
+          state.pageSize = 100;
+          if (!id) state.exploreDesk = "all";
+          location.hash = id ? "explore&desk=" + id : "explore";
+        },
+      }, label)));
+}
+
+function renderDiscovery(section) {
+  const panel = h("section", { "aria-label": discoverySections.get(section) }, [
+    h("p", { class: "empty" }, "Loading " + discoverySections.get(section) + "…"),
+  ]);
+  const wrapper = h("div", { class: "view v3-explore mode-stream" }, [
+    h("div", { class: "view-head" }, h("h1", {}, discoverySections.get(section))),
+    h("div", { class: "v3-explore-sticky" }, discoveryLinks()), panel,
+  ]);
+  import("./discovery.js").then(module => module.mountDiscovery(panel, {
+    h, select, section, terms: exploreTerms(), page: state.pageSize, update: render,
+    showMore: () => { state.pageSize += 100; render(); },
+  })).catch(() => {
+    panel.replaceChildren(h("button", { type: "button", class: "chip", onClick: render }, "Retry loading the directory"));
+  });
+  return wrapper;
+}
+
 const isGrantsHash = () => location.hash.replace(/^#/, "").startsWith("explore&desk=grants");
 
 function loadGrantsDesk() {
@@ -2799,7 +2842,7 @@ function renderGrantsExplore(deskTabs) {
       ]),
     ]),
   );
-  const sticky = h("div", { class: "v3-explore-sticky" }, [deskTabs]);
+  const sticky = h("div", { class: "v3-explore-sticky" }, [deskTabs, discoveryLinks()]);
   wrap.append(sticky);
   if (!ready) {
     wrap.append(h("p", { class: "empty" }, "Loading grants…"));
@@ -2815,6 +2858,8 @@ function renderGrantsExplore(deskTabs) {
 }
 
 function renderExplore() {
+  const section = discoveryDesk();
+  if (section) return renderDiscovery(section);
   const baseRows = visibleSignals({ pillar: "all" });
   const enriched = baseRows.map((sig) => ({
     ...sig,
@@ -2981,6 +3026,7 @@ function renderExplore() {
   wrap.append(
     h("div", { class: "v3-explore-sticky" }, [
       deskTabs,
+      discoveryLinks(),
       renderRankingBar({
         count: filtered.length,
         total: enriched.length,
@@ -3245,6 +3291,9 @@ function renderChartView() {
           },
           `Top 100 Cryptos (${top100Count})`,
         ),
+        h("button", { type: "button", class: "chip",
+          onClick: () => { location.hash = "explore&desk=forex"; },
+        }, "Forex"),
       ]),
     ]),
   );
@@ -3450,7 +3499,8 @@ function renderSources() {
   wrap.append(
     h("div", { class: "view-head" }, [
       h("h1", {}, "Feeds & Telemetry"),
-      h("p", {}, "Live health across all configured adapters, delivery modes, and snapshot fallbacks."),
+      h("p", {}, "Ranked feeds, delivery modes and snapshot fallbacks."),
+      h("a", { class: "chip", href: "#explore&desk=feeds" }, "Opportunity, trend and forex sources ↗"),
     ]),
   );
   wrap.append(
@@ -3888,7 +3938,7 @@ function bindShell() {
     state.query = input.value;
     const stayOnGrants = state.view === "explore" && state.exploreDesk === GRANTS_DESK_ID;
     state.view = "explore";
-    if (!stayOnGrants) location.hash = "explore";
+    if (!stayOnGrants && !discoveryDesk()) location.hash = "explore";
     state.pageSize = 100;
     render();
   });
@@ -3987,6 +4037,13 @@ function bindShell() {
     if (isGrantsHash()) {
       state.view = "explore";
       state.exploreDesk = GRANTS_DESK_ID;
+      render();
+      return;
+    }
+    if (discoveryDesk() || location.hash === "#explore") {
+      state.view = "explore";
+      if (state.exploreDesk === GRANTS_DESK_ID) state.exploreDesk = "all";
+      state.pageSize = 100;
       render();
       return;
     }
