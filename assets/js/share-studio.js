@@ -1,3 +1,4 @@
+import { decodePointer } from "./pointer-codec.js";
 /**
  * Mushroom Share Studio & Deep-Link Article Spotlight
  * Authoritative, viral sharing UX for every Mushroom article & signal.
@@ -603,7 +604,7 @@ export async function openShareStudio(rawSignal, overrideCtx = {}) {
           el("div", { class: "msh-url-box" }, [
             el("label", { class: "msh-url-label" }, [
               el("span", {}, "CANONICAL SHARE LINK"),
-              el("small", {}, urlInfo.isStaticCard ? "Static per-article OG/X preview page" : "Live deep-link with fallback brief"),
+              el("small", {}, urlInfo.isStaticCard ? "Static per-article OG/X preview page" : "Live signal link · static social preview unavailable"),
             ]),
             el("div", { class: "msh-url-row" }, [urlInput, copyLinkBtn]),
           ]),
@@ -677,6 +678,13 @@ export function isArticleSpotlightOpen() {
   return Boolean(activeSpotlight && activeSpotlight.isConnected);
 }
 
+// Only recognize a single dictionary-encoded segment beneath the app base.
+function friendlyPathPointer(url = new URL(location.href)) {
+  const base = new URL(document.baseURI);
+  if (base.origin !== url.origin || !url.pathname.startsWith(base.pathname)) return null;
+  return decodePointer(url.pathname.slice(base.pathname.length).replace(/\/$/, ""));
+}
+
 export function closeArticleSpotlight({ clearUrl = true, immediate = false } = {}) {
   if (clearUrl) {
     clearDeepLinkTimeout();
@@ -697,7 +705,9 @@ export function closeArticleSpotlight({ clearUrl = true, immediate = false } = {
   if (clearUrl && typeof history !== "undefined" && typeof location !== "undefined") {
     try {
       const url = new URL(location.href);
-      if (url.searchParams.has("s") || url.searchParams.has("signal")) {
+      const friendly = friendlyPathPointer(url);
+      if (friendly || url.searchParams.has("s") || url.searchParams.has("signal")) {
+        if (friendly) url.pathname = new URL(document.baseURI).pathname;
         ["s", "signal", "t", "d", "src", "u"].forEach((p) => url.searchParams.delete(p));
         history.replaceState(null, "", url.pathname + (url.search ? url.search : "") + (url.hash.startsWith("#signal") ? "#digest" : url.hash));
       } else if (location.hash.startsWith("#signal")) {
@@ -912,7 +922,27 @@ export function settlePendingDeepLink(signals = null, overrideCtx = {}) {
  * without flashing a false "Archived link snapshot" while feeds are still loading.
  */
 export function handleDeepLinkIfPresent(signals = [], overrideCtx = {}, options = {}) {
-  const searchStr = options.search ?? (typeof location !== "undefined" ? location.search : "");
+  let searchStr = options.search ?? (typeof location !== "undefined" ? location.search : "");
+  if (options.search === undefined && typeof location !== "undefined") {
+    try {
+      const url = new URL(location.href);
+      const sid = friendlyPathPointer(url);
+      if (sid) {
+        const params = new URLSearchParams(searchStr);
+        params.delete("signal");
+        params.set("s", sid);
+        searchStr = params.toString();
+        // The path is now authoritative; remove redundant routing parameters.
+        if (url.searchParams.has("s") || url.searchParams.has("signal")) {
+          url.searchParams.delete("s");
+          url.searchParams.delete("signal");
+          history.replaceState(history.state, "", url.pathname + url.search + url.hash);
+        }
+      }
+    } catch {
+      // Existing query/hash resolution remains available.
+    }
+  }
   const hashStr = options.hash ?? (typeof location !== "undefined" ? location.hash : "");
   const parsed = parseDeepLinkParams(searchStr, hashStr);
   if (!parsed) return false;
