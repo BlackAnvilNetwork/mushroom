@@ -25,6 +25,8 @@ const EXTRA_STATIC_LINKS = [
 let _liveDigestRef = null;
 const _payloadCache = new Map();
 let _toastTimer = 0;
+let _previewOpen = false;
+let _previewTab = "digest";
 
 /** Idempotently inject Track 4 stylesheet without touching index.html. */
 export function ensureUpgradeStylesheet() {
@@ -73,6 +75,8 @@ export function splitHeadlineSegments(rawHeadline) {
 
   // Insert missing space when a period is immediately followed by an uppercase letter (e.g. "risk-off.BTC" -> "risk-off. BTC")
   text = text.replace(/([a-z0-9)%])\.([A-Z])/g, "$1. $2");
+  text = text.replace(/\s*σ\s*/g, " stdev ").replace(/\s*Σ\s*/g, " stdev ");
+  text = text.replace(/[−–—]/g, "-");
   text = text.replace(/\s*[·|•]\s*/g, " | ");
 
   const protectedText = text
@@ -293,6 +297,7 @@ function buildCollapsibleJsonPreview(initialHeadline) {
 
   async function loadTab(id, path) {
     activeTab = id;
+    _previewTab = id;
     for (const [k, btn] of tabButtons.entries()) {
       btn.classList.toggle("is-active", k === id);
       btn.setAttribute("aria-pressed", k === id ? "true" : "false");
@@ -343,14 +348,17 @@ function buildCollapsibleJsonPreview(initialHeadline) {
 
   let loadedOnce = false;
   details.addEventListener("toggle", () => {
+    _previewOpen = details.open;
     modeBadge.textContent = details.open ? "Expanded" : "Collapsed";
     if (details.open && !loadedOnce) {
       loadedOnce = true;
-      loadTab("digest", "./data/digest.json");
+      const tab = tabs.find((row) => row[0] === _previewTab) || tabs[0];
+      loadTab(tab[0], tab[2]);
     }
   });
 
   details.append(summary, body);
+  if (_previewOpen) details.open = true;
   return details;
 }
 
