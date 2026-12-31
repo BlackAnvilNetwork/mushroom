@@ -2,6 +2,16 @@
 <html lang="en" data-theme="dark">
 <head>
   <meta charset="utf-8">
+  <!-- Pin relative asset/data URLs before friendly-path history restoration. -->
+  <script>
+    (function () {
+      var base = document.createElement("base");
+      var projectPages = location.hostname === "newsmash.github.io" &&
+        (location.pathname === "/mushroom" || location.pathname.indexOf("/mushroom/") === 0);
+      base.href = new URL(projectPages ? "/mushroom/" : "/", location.origin).href;
+      document.head.appendChild(base);
+    })();
+  </script>
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Mushroom — Global OSINT &amp; Prediction Market Intelligence (Polymarket + Kalshi)</title>
   <meta name="description" content="Global OSINT and prediction market intelligence observatory tracking Markets, Geopolitics, Earth Hazards, Cyber/Tech, Dark Movers, and Polymarket vs. Kalshi spreads.">
