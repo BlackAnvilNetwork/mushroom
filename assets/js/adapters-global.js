@@ -1,4 +1,5 @@
 import { fetchJson, fetchText, parseFeed } from "./util.js";
+import { PUBLIC_AFFAIRS_ADAPTERS } from "./adapters-public-affairs.js";
 
 const usdCad = "https://www.bankofcanada.ca/valet/observations/FXUSDCAD/json";
 const selic = "https://api.bcb.gov.br/dados/serie/bcdata.sgs.432/dados";
@@ -56,4 +57,5 @@ export const GLOBAL_ADAPTERS = [
   },
   headlines("agencia_brasil_pt", "Agência Brasil", "pt", "https://agenciabrasil.ebc.com.br/rss/ultimasnoticias/feed.xml"),
   headlines("antara_id", "ANTARA", "id", "https://www.antaranews.com/rss/terkini.xml"),
+  ...PUBLIC_AFFAIRS_ADAPTERS,
 ];

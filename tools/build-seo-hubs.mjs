@@ -838,7 +838,7 @@ function buildDatasetsPage({ generatedAt, config }) {
     {
       name: "Regional News and Observations",
       path: "data/global-sources-snapshot.json",
-      desc: "Regional headlines, economic indicators, vessel transits, historical prices and weather bulletins with per-source fetch status.",
+      desc: "Public affairs, regional headlines, economic indicators, vessel transits, historical prices and weather bulletins with per-source fetch status.",
     },
     {
       name: "Polymarket + Kalshi Prediction Markets",
