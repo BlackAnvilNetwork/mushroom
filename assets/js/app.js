@@ -102,14 +102,12 @@ function discoveryDesk() {
 
 function discoveryLinks() {
   const current = discoveryDesk();
-  const links = [["", "All desks"], ...discoverySections, [GRANTS_DESK_ID, "Grants"]];
   return h("nav", { class: "v3-explore-desks", "aria-label": "Explore datasets" },
-    links.filter(([id]) => current || (id && id !== GRANTS_DESK_ID)).map(([id, label]) =>
+    [...discoverySections].map(([id, label]) =>
       h("button", { type: "button", class: id === current ? "chip on" : "chip",
         onClick: () => {
           state.pageSize = 100;
-          if (!id) state.exploreDesk = "all";
-          location.hash = id ? "explore&desk=" + id : "explore";
+          location.hash = "explore&desk=" + id;
         },
       }, label)));
 }
@@ -118,16 +116,28 @@ function renderDiscovery(section) {
   const panel = h("section", { "aria-label": discoverySections.get(section) }, [
     h("p", { class: "empty" }, "Loading " + discoverySections.get(section) + "…"),
   ]);
+  const openDesk = (desk) => {
+    history.replaceState(null, "", "#explore");
+    setExploreDesk(desk);
+    render();
+  };
+  const primaryLinks = h("nav", { class: "v3-explore-desks", "aria-label": "Explore content desks" }, [
+    h("button", { type: "button", class: "chip", onClick: () => openDesk("all") }, "All Desks"),
+    ...CONTENT_DESKS.map((d) => h("button", { type: "button", class: "chip", onClick: () => openDesk(d.id) }, d.short)),
+    h("button", { type: "button", class: "chip", onClick: () => openDesk(GRANTS_DESK_ID) }, "Grants"),
+    ]);
   const wrapper = h("div", { class: "view v3-explore mode-stream" }, [
     h("div", { class: "view-head" }, h("h1", {}, discoverySections.get(section))),
-    h("div", { class: "v3-explore-sticky" }, discoveryLinks()), panel,
+    h("div", { class: "v3-explore-sticky" }, [primaryLinks, discoveryLinks()]), panel,
   ]);
-  import("./discovery.js").then(module => module.mountDiscovery(panel, {
-    h, select, section, terms: exploreTerms(), page: state.pageSize, update: render,
-    showMore: () => { state.pageSize += 100; render(); },
-  })).catch(() => {
-    panel.replaceChildren(h("button", { type: "button", class: "chip", onClick: render }, "Retry loading the directory"));
-  });
+  const refresh = () => {
+    wrapper.setAttribute("data-discovery-key", JSON.stringify([section, exploreTerms(), state.pageSize]));
+    import("./discovery.js").then(module => module.mountDiscovery(panel, {
+      h, select: (...args) => select(...args, refresh), section, terms: exploreTerms(), page: state.pageSize, update: refresh,
+      showMore: () => { state.pageSize += 100; refresh(); },
+    })).catch(() => panel.replaceChildren(h("button", { type: "button", class: "chip", onClick: refresh }, "Retry loading the directory")));
+  };
+  refresh();
   return wrapper;
 }
 
@@ -282,6 +292,7 @@ function scheduleRender() {
     // The header search lives outside #main. Skipping every search input
     // froze Explore results until blur or Enter.
     if (active && main().contains(active) && active.matches("input, textarea, select")) return;
+    if (state.view === "explore" && discoveryDesk() && main().querySelector("[data-discovery-key]")?.getAttribute("data-discovery-key") === JSON.stringify([discoveryDesk(), exploreTerms(), state.pageSize])) { paintChrome(); return; }
     if (isBattleArenaVisibleOnScreen()) {
       paintChrome();
       return;
@@ -3244,14 +3255,14 @@ function signalCard(signal) {
   );
 }
 
-function select(name, options, current, onChange) {
+function select(name, options, current, onChange, refresh = render) {
   const node = h(
     "select",
     {
       name,
       onChange: (event) => {
         onChange(event.target.value);
-        render();
+        refresh();
       },
     },
     options.map(([value, label]) => h("option", { value, selected: value === current ? "selected" : null }, label)),
