@@ -101,11 +101,13 @@ function showBoards(panel, data, ctx) {
 
 function showForex(panel, data, ctx) {
   const { h, terms, section, select } = ctx;
+  const container = panel; panel = h("section", { class: "fx-terminal" }, []); container.append(panel);
   const providers = data.providers.filter(p => p.dates.length);
   const p = providers.find(p => p.id === selected.get(section)) || providers.find(p => p.id === "frankfurter") || providers[0];
   if (!p) throw new Error("No exchange rates");
   const all = [...new Set(Object.values(p.days).flatMap(Object.keys))].sort();
   const base = all.includes(selected.get("currency")) ? selected.get("currency") : p.base;
+  panel.append(h("div", { class: "fx-terminal-head" }, [h("strong", {}, "FX / REFERENCE RATES"), h("span", {}, "SNAPSHOT · NOT LIVE"), h("span", {}, p.name + " · BASE " + base)]));
   const currencyNames = typeof Intl.DisplayNames === "function" ? new Intl.DisplayNames(["en"], { type: "currency", fallback: "code" }) : null;
   const currencyName = code => { try { return currencyNames?.of(code) || code; } catch { return code; } };
   const rows = [];
