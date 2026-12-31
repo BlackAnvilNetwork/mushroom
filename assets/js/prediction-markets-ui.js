@@ -77,7 +77,7 @@ export function renderSignalMarketStrip(matchResult, opts = {}) {
     return (
       '<a class="pm-row" style="--pm-prob:' + Math.max(0, Math.min(100, Math.round((Number(m.yesProb) || 0) * 100))) + '%" href="' + escHtml(safeHref(m.url)) + '" target="_blank" rel="noopener noreferrer" title="' + escHtml(m.question) + '">' +
         venueTag +
-        '<span class="pm-q">' + escHtml(m.question) + "</span>" +
+        '<span class="pm-q">' + escHtml(m.question) + " · Event link</span>" +
         '<span class="pm-odds"><span class="pm-yes"><span class="pm-yes-lbl">YES</span>' + escHtml(fmtPct(m.yesProb)) + '</span><span class="pm-delta ' + d.cls + '">' + escHtml(d.text) + "</span></span>" +
         '<span class="pm-corr-pill ' + alignClass(item.alignment) + '">' + escHtml(corrText) + "</span>" +
       "</a>"
@@ -131,12 +131,13 @@ export function renderMarketCorrelationPanel(signal, matchResult) {
         "</div>" +
         '<div class="pm-bar-track" role="img" aria-label="YES probability ' + escHtml(fmtPct(m.yesProb)) + '"><div class="pm-bar-yes ' + barCls + '" style="width:' + yesWidth + '%"></div></div>' +
         '<div class="pm-stats-row"><span>' + escHtml(volStr) + "</span><span>Closes " + escHtml(fmtCloseDate(m.closeTime)) + "</span></div>" +
+        '<div class="pm-stats-row">' + escHtml([m.id, m.quoteSource, m.quoteType, m.quoteAsOf].filter(Boolean).join(" · ")) + "</div>" +
         '<div class="pm-rationale-box">' +
           '<div class="pm-rationale-head"><span class="pm-score-num">Article ↔ Market Correlation: ' + escHtml(item.correlationScore) + "/100</span></div>" +
           '<p class="pm-rationale-text">' + escHtml(item.rationale) + "</p>" +
           (chipsHtml ? '<div class="pm-chips">' + chipsHtml + "</div>" : "") +
         "</div>" +
-        '<a class="pm-cta" href="' + escHtml(safeHref(m.url)) + '" target="_blank" rel="noopener noreferrer">Open on ' + escHtml(venueName) + " ↗</a>" +
+        '<a class="pm-cta" href="' + escHtml(safeHref(m.url)) + '" target="_blank" rel="noopener noreferrer">Open event on ' + escHtml(venueName) + " ↗</a>" +
       "</article>"
     );
   }).join("");

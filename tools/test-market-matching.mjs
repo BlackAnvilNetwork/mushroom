@@ -1,3 +1,4 @@
+import { openMarkets } from "./fixtures/open-markets.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -24,8 +25,8 @@ const SYNTHETIC = [
   mk("polymarket", "syn-ukraine", "Russia x Ukraine ceasefire by March 31, 2027?", 0.4, 900000),
 ];
 
-const idx = buildMarketIndex(snapshot.markets.concat(SYNTHETIC));
-const realIdx = buildMarketIndex(snapshot.markets);
+const idx = buildMarketIndex(openMarkets(snapshot.markets.concat(SYNTHETIC)));
+const realIdx = buildMarketIndex(openMarkets(snapshot.markets));
 
 function questions(res) {
   return res && Array.isArray(res.matches) ? res.matches.map((m) => m.market.question) : [];
@@ -199,7 +200,7 @@ test("ranking: the most relevant market is matches[0], volume/liquidity only bre
     // Another loose, high-volume market on Kalshi.
     mk("kalshi", "loose-high-vol-k", "Will Ukraine join NATO before 2030?", 0.2, 40000000),
   ];
-  const rIdx = buildMarketIndex(markets);
+  const rIdx = buildMarketIndex(openMarkets(markets));
   const sig = { id: "ua", title: "Ukraine and Russia negotiators resume ceasefire talks in Geneva", summary: "", category: "World" };
   const res = matchMarketsForSignal(sig, rIdx, { maxPerVenue: 3, maxTotal: 6 });
   assert.ok(res && res.matches.length >= 2, "expected 2+ matches, got " + JSON.stringify(questions(res)));

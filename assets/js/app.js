@@ -1,4 +1,7 @@
 import { ADAPTERS } from "./adapters.js";
+import { GLOBAL_ADAPTERS } from "./adapters-global.js";
+import { OBSERVATION_ADAPTERS } from "./adapters-observations.js";
+import { hydrateGlobalSnapshot } from "./global-snapshot.js";
 import { isFresh, SignalCache } from "./cache.js";
 import { buildDigest, digestMarkdown, digestPrompt } from "./digest.js";
 import { loadGdeltMentions, loadGdeltWindow, normalizeArchiveEvent } from "./gdelt-live.js";
@@ -33,7 +36,7 @@ import { getWasmStatus, initMushroomWasm } from "./mushroom-wasm.js";
 import { classifyContentDesk, CONTENT_DESKS, matchesTierFilter, primeSignalRanks, rankFeed, rankSignal, renderRankBadge, renderRankingBar } from "./ranking.js";
 import { buildCohortContext, buildIntelligenceProfile, renderBadgeStrip } from "./intelligence-badges.js";
 import { sanitizeSignal, sanitizeSignalUrl } from "./signal-hygiene.js";
-import { buildMarketIndex, matchMarketsForSignal, refreshPolymarketLive } from "./prediction-markets.js";
+import { buildMarketIndex, isLiveOutcome, MARKET_MAX_AGE_MS, matchMarketsForSignal, refreshPolymarketLive } from "./prediction-markets.js";
 import { enrichSignalsWithTension, fetchClobSparkline } from "./market-tension.js";
 import { closeMarketCorrelationModal, isMarketCorrelationModalOpen, mountSignalMarketStrip } from "./prediction-markets-ui.js";
 import { announceViewSwitch, beginSweep, emitEvent, endSweep, initLiveMotion, reconcileLiveNumbers, triggerRecalc, updateSweepProgress } from "./live-motion.js";
@@ -333,15 +336,24 @@ function getSignalMarketMatch(signal) {
   if (!signal || !state.marketIndex) return null;
   const key = signal.id || signal.url || signal.title;
   if (!key) return null;
-  if (state.marketMatches.has(key)) return state.marketMatches.get(key);
+  if (state.marketMatches.has(key)) {
+    const cached = state.marketMatches.get(key);
+    if (!cached || cached.matches.every(({ market }) => isLiveOutcome(market))) return cached;
+  }
   const match = matchMarketsForSignal(signal, state.marketIndex);
   state.marketMatches.set(key, match);
   return match;
 }
 
+let nextMarketExpiry = Infinity;
 function refreshMarketTension() {
   if (!state.marketIndex || !Array.isArray(state.marketIndex.markets) || !state.signals.length) return null;
   const nowMs = Date.now();
+  nextMarketExpiry = Infinity;
+  for (const {market} of state.marketIndex.markets) {
+    if (isLiveOutcome(market, nowMs)) nextMarketExpiry = Math.min(nextMarketExpiry,
+      Date.parse(market.closeTime), Date.parse(market.quoteAsOf) + MARKET_MAX_AGE_MS);
+  }
   const res = enrichSignalsWithTension(state.signals, state.marketIndex.markets, {
     nowMs,
     getMarketMatch: (sig) => getSignalMarketMatch(sig),
@@ -499,6 +511,7 @@ async function boot() {
     .then((snap) => {
       if (!snap || !Array.isArray(snap.markets) || !snap.markets.length) return;
       state.marketIndex = buildMarketIndex(snap.markets);
+      state.marketIndex.snapshotAt = snap.generated_at || null;
       state.marketMeta = snap.venues || null;
       state.marketMatches.clear();
       state.marketTelemetryCache = null;
@@ -541,6 +554,7 @@ async function boot() {
 
   // Stage 2: Hydrate full 4 MB seed-snapshot.json after first paint + yield between chunks for INP < 200ms
   await yieldToMain();
+  const supplemental = loadJson("./data/global-sources-snapshot.json").catch(() => null);
   const [seed] = await Promise.all([
     loadJson("./data/seed-snapshot.json").catch((error) => ({ signals: [], health: [], error: error.message })),
     wasmPromise,
@@ -568,6 +582,8 @@ async function boot() {
     rebuild();
     handleDeepLinkIfPresent(state.signals, inspectorCtx(), { isLoading: true });
   }
+  const globalIds = new Set([...GLOBAL_ADAPTERS, ...OBSERVATION_ADAPTERS].map(a => a.id));
+  if (hydrateGlobalSnapshot(await supplemental, state.bySource, state.health, globalIds)) rebuild();
   ensureBoardSeries();
   state.cacheMode = await cache.open();
   let cacheHits = 0;
@@ -694,6 +710,12 @@ function rerankLiveSignals() {
 }
 
 function tick() {
+  if (Date.now() >= nextMarketExpiry) {
+    state.marketMatches.clear();
+    state.marketTelemetryCache = null;
+    refreshMarketTension();
+    scheduleRender();
+  }
   const node = document.querySelector("#countdown");
   if (!node) return;
   const nowMs = Date.now();
@@ -717,6 +739,7 @@ function tick() {
 
 function serveSnapshot(adapter) {
   const existing = state.health.get(adapter.id);
+  if (existing?.attemptedAt && existing.status !== "snapshot") return;
   setHealth({
     sourceId: adapter.id,
     name: adapter.name,
@@ -754,6 +777,12 @@ async function refreshPolymarketIfDue({ force = false } = {}) {
     return { updated: false, skipped: true };
   }
   const res = await refreshPolymarketLive(state.marketIndex);
+  if (!res?.updatedCount) {
+    state.marketMatches.clear();
+    state.marketTelemetryCache = null;
+    refreshMarketTension();
+    scheduleRender();
+  }
   if (res && isRateLimitStatus(res.status, res.retryAfter)) {
     state.polymarketBackoff = computeBackoffState(state.polymarketBackoff, {
       status: res.status,

@@ -3,7 +3,7 @@
  * Resolves base URL in order:
  *   1. process.env.MUSHROOM_SITE_URL
  *   2. Root CNAME file (https://<domain>/)
- *   3. Default: https://newsmash.github.io/mushroom/
+ *   3. Default: https://newsmash.org/
  */
 
 import { existsSync, readFileSync } from "node:fs";
@@ -12,7 +12,7 @@ import { fileURLToPath } from "node:url";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 export const DEFAULT_ROOT_DIR = resolve(__dirname, "..");
-export const DEFAULT_SITE_URL = "https://newsmash.github.io/mushroom/";
+export const DEFAULT_SITE_URL = "https://newsmash.org/";
 
 export const SAME_AS_LINKS = [
   "https://github.com/newsmash/mushroom",

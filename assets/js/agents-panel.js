@@ -432,7 +432,7 @@ function buildSchemaReferencePanel() {
 
 
 function buildDeveloperWorkbench() {
-  const base = typeof location !== "undefined" ? new URL("./", location.href).href : "https://newsmash.github.io/mushroom/";
+  const base = typeof location !== "undefined" ? new URL("./", location.href).href : "https://newsmash.org/";
   const endpoints = [
     { path: "data/windows/current.json", label: "Current 15-min Slice", cadence: "15m", note: "Headline, briefing, alerts, movers, opportunities" },
     { path: "data/digest.json", label: "Full Digest & Analysis", cadence: "15m", note: "Regime gauge, yield curve, venues, clusters, 24 alerts" },

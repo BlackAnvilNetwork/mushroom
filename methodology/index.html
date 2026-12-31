@@ -7,19 +7,19 @@
   <meta name="description" content="Transparent documentation of Mushroom&#39;s Two Forces (Press vs. Money) scoring formulas, Dark Movers detection, Polymarket/Kalshi attribution, and Rust/WASM ranking.">
   <meta name="theme-color" content="#090c0a">
   <meta name="robots" content="index, follow, max-image-preview:large">
-  <link rel="canonical" href="https://newsmash.github.io/mushroom/methodology/">
+  <link rel="canonical" href="https://newsmash.org/methodology/">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Mushroom Global Intelligence">
   <meta property="og:title" content="Methodology — Two Forces Press-vs-Money Scoring &amp; OSINT Provenance | Mushroom">
   <meta property="og:description" content="Transparent documentation of Mushroom&#39;s Two Forces (Press vs. Money) scoring formulas, Dark Movers detection, Polymarket/Kalshi attribution, and Rust/WASM ranking.">
-  <meta property="og:url" content="https://newsmash.github.io/mushroom/methodology/">
-  <meta property="og:image" content="https://newsmash.github.io/mushroom/assets/img/og-mushroom.png">
+  <meta property="og:url" content="https://newsmash.org/methodology/">
+  <meta property="og:image" content="https://newsmash.org/assets/img/og-mushroom.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="Methodology — Two Forces Press-vs-Money Scoring &amp; OSINT Provenance | Mushroom">
   <meta name="twitter:description" content="Transparent documentation of Mushroom&#39;s Two Forces (Press vs. Money) scoring formulas, Dark Movers detection, Polymarket/Kalshi attribution, and Rust/WASM ranking.">
-  <meta name="twitter:image" content="https://newsmash.github.io/mushroom/assets/img/og-mushroom.png">
+  <meta name="twitter:image" content="https://newsmash.org/assets/img/og-mushroom.png">
   <link rel="icon" href="../favicon.ico" sizes="48x48">
   <link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -128,7 +128,7 @@ pre{overflow-x:auto;padding:14px 16px;border-radius:10px;background:#0c110d;bord
       "name": "How often is Mushroom's data updated and how can AI agents cite it?",
       "acceptedAnswer": {
         "@type": "Answer",
-        "text": "Static seed snapshots and pre-rendered hubs refresh on a 15-minute cadence, while the live browser observatory pulses fast-tier CORS-open sources on a 1-minute tiered schedule with automatic 429 backoff. AI engines and researchers can cite any canonical /signal/ URL or fetch zero-auth JSON files listed in /datasets/ and /llms.txt."
+        "text": "Static seed snapshots and pre-rendered hubs update when a new build is published, while the browser checks eligible sources every five minutes, respecting individual cache lifetimes and automatic 429 backoff. AI engines and researchers can cite any canonical /signal/ URL or fetch zero-auth JSON files listed in /datasets/ and /llms.txt."
       }
     },
     {
@@ -151,13 +151,13 @@ pre{overflow-x:auto;padding:14px 16px;border-radius:10px;background:#0c110d;bord
       "@type": "ListItem",
       "position": 1,
       "name": "Observatory",
-      "item": "https://newsmash.github.io/mushroom/"
+      "item": "https://newsmash.org/"
     },
     {
       "@type": "ListItem",
       "position": 2,
       "name": "Methodology",
-      "item": "https://newsmash.github.io/mushroom/methodology/"
+      "item": "https://newsmash.org/methodology/"
     }
   ]
 }
@@ -190,7 +190,7 @@ pre{overflow-x:auto;padding:14px 16px;border-radius:10px;background:#0c110d;bord
     <div class="kpi-grid">
       <div class="kpi"><div class="label">Tracked Signals</div><div class="val">3,937</div><div class="sub">Current snapshot</div></div>
       <div class="kpi"><div class="label">Public Sources</div><div class="val">404</div><div class="sub">Primary OSINT &amp; market feeds</div></div>
-      <div class="kpi"><div class="label">Prediction Contracts</div><div class="val">1,000</div><div class="sub">Polymarket + Kalshi normalized</div></div>
+      <div class="kpi"><div class="label">Prediction Contracts</div><div class="val">0</div><div class="sub">Polymarket + Kalshi normalized</div></div>
       <div class="kpi"><div class="label">Ranking Core</div><div class="val">Rust WASM</div><div class="sub">Deterministic 0–100 S/A/B/C</div></div>
     </div>
 
@@ -217,7 +217,7 @@ pre{overflow-x:auto;padding:14px 16px;border-radius:10px;background:#0c110d;bord
     <section>
       <h2>Frequently Asked Questions</h2>
       <div class="faq-list">
-        <article class="faq-item"><h3>What is Mushroom&#39;s Two Forces (Press vs. Money) model?</h3><p>Mushroom scores every market-linked event on two independent 0–100 axes: Signal Pressure (derived from headline relevancy, freshness, cross-source corroboration, and primary-source authority) and Capital Conviction (derived from 1h/24h probability velocity, volume ratio, liquidity depth, and cross-venue spread). Comparing the two axes classifies events into four regimes: Dark Mover, Venue Fracture, Unpriced Shock, or Consensus.</p></article><article class="faq-item"><h3>How are Dark Movers detected on Polymarket and Kalshi?</h3><p>A Dark Mover is an active, non-noisy prediction market contract exhibiting significant intraday or 24-hour probability movement backed by real trading volume while matching press coverage across Mushroom&#39;s 100+ public feeds is absent or lagging.</p></article><article class="faq-item"><h3>How does Mushroom prevent false-positive Polymarket vs. Kalshi spreads?</h3><p>Mushroom enforces a strict cross-venue spread guard requiring high-confidence entity and event-predicate alignment before computing a spread. Contracts about different targets or resolution scopes are rejected so Venue Fracture alerts reflect genuine cross-venue pricing disagreements.</p></article><article class="faq-item"><h3>How often is Mushroom&#39;s data updated and how can AI agents cite it?</h3><p>Static seed snapshots and pre-rendered hubs refresh on a 15-minute cadence, while the live browser observatory pulses fast-tier CORS-open sources on a 1-minute tiered schedule with automatic 429 backoff. AI engines and researchers can cite any canonical /signal/ URL or fetch zero-auth JSON files listed in /datasets/ and /llms.txt.</p></article><article class="faq-item"><h3>Who publishes Mushroom Global Intelligence?</h3><p>Mushroom Global Intelligence is engineered and published by Newsmash as an open-source, zero-auth static intelligence observatory hosted on GitHub Pages.</p></article>
+        <article class="faq-item"><h3>What is Mushroom&#39;s Two Forces (Press vs. Money) model?</h3><p>Mushroom scores every market-linked event on two independent 0–100 axes: Signal Pressure (derived from headline relevancy, freshness, cross-source corroboration, and primary-source authority) and Capital Conviction (derived from 1h/24h probability velocity, volume ratio, liquidity depth, and cross-venue spread). Comparing the two axes classifies events into four regimes: Dark Mover, Venue Fracture, Unpriced Shock, or Consensus.</p></article><article class="faq-item"><h3>How are Dark Movers detected on Polymarket and Kalshi?</h3><p>A Dark Mover is an active, non-noisy prediction market contract exhibiting significant intraday or 24-hour probability movement backed by real trading volume while matching press coverage across Mushroom&#39;s 100+ public feeds is absent or lagging.</p></article><article class="faq-item"><h3>How does Mushroom prevent false-positive Polymarket vs. Kalshi spreads?</h3><p>Mushroom enforces a strict cross-venue spread guard requiring high-confidence entity and event-predicate alignment before computing a spread. Contracts about different targets or resolution scopes are rejected so Venue Fracture alerts reflect genuine cross-venue pricing disagreements.</p></article><article class="faq-item"><h3>How often is Mushroom&#39;s data updated and how can AI agents cite it?</h3><p>Static seed snapshots and pre-rendered hubs update when a new build is published, while the browser checks eligible sources every five minutes, respecting individual cache lifetimes and automatic 429 backoff. AI engines and researchers can cite any canonical /signal/ URL or fetch zero-auth JSON files listed in /datasets/ and /llms.txt.</p></article><article class="faq-item"><h3>Who publishes Mushroom Global Intelligence?</h3><p>Mushroom Global Intelligence is engineered and published by Newsmash as an open-source, zero-auth static intelligence observatory hosted on GitHub Pages.</p></article>
       </div>
     </section>
     </main>

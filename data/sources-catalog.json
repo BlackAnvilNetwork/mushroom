@@ -19749,5 +19749,379 @@
       "name": "WhatsApp",
       "reason": "No open data."
     }
+  ],
+  "acquisition_sources": [
+    {
+      "provider": "HDX HAPI",
+      "coverage": "Humanitarian indicators",
+      "discovery_url": "https://hapi.humdata.org/docs",
+      "integration_notes": "App identifier required",
+      "status": "candidate"
+    },
+    {
+      "provider": "IOM DTM",
+      "coverage": "Displacement",
+      "discovery_url": "https://dtm.iom.int/data-and-analysis/dtm-api",
+      "integration_notes": "Register API access",
+      "status": "candidate"
+    },
+    {
+      "provider": "ACLED",
+      "coverage": "Conflict",
+      "discovery_url": "https://acleddata.com/api-documentation/getting-started",
+      "integration_notes": "Confirm account access and permitted publication",
+      "status": "candidate"
+    },
+    {
+      "provider": "UCDP",
+      "coverage": "Conflict",
+      "discovery_url": "https://ucdp.uu.se/apidocs/",
+      "integration_notes": "Choose versioned GED release and access method",
+      "status": "candidate"
+    },
+    {
+      "provider": "FEWS NET",
+      "coverage": "Local food prices",
+      "discovery_url": "https://fdw.fews.net/api/",
+      "integration_notes": "Public REST data",
+      "status": "integrated_sample",
+      "adapters": [
+        {
+          "id": "fews_market_prices",
+          "url": "https://fdw.fews.net/api/marketpricefacts/?format=json&page_size=3",
+          "delivery": "snapshot_json",
+          "ttl_minutes": 1440
+        }
+      ]
+    },
+    {
+      "provider": "FAOSTAT",
+      "coverage": "Agriculture",
+      "discovery_url": "https://www.fao.org/faostat/",
+      "integration_notes": "Select domain and published bulk files",
+      "status": "candidate"
+    },
+    {
+      "provider": "IPC",
+      "coverage": "Food insecurity",
+      "discovery_url": "https://www.ipcinfo.org/ipc-country-analysis/api",
+      "integration_notes": "Partner API access",
+      "status": "candidate"
+    },
+    {
+      "provider": "IATI Datastore",
+      "coverage": "Development spending",
+      "discovery_url": "https://docs.datastore.iatistandard.org/",
+      "integration_notes": "Select activity records",
+      "status": "candidate"
+    },
+    {
+      "provider": "USDA FAS",
+      "coverage": "Commodity supply",
+      "discovery_url": "https://apps.fas.usda.gov/opendatawebv2/",
+      "integration_notes": "Register API access",
+      "status": "candidate"
+    },
+    {
+      "provider": "IMF PortWatch",
+      "coverage": "Maritime trade",
+      "discovery_url": "https://portwatch.imf.org/",
+      "integration_notes": "Public ArcGIS feature service",
+      "status": "integrated_sample",
+      "adapters": [
+        {
+          "id": "portwatch_chokepoints",
+          "url": "https://services9.arcgis.com/weJ1QsnbMYJlCHdG/arcgis/rest/services/Daily_Chokepoints_Data/FeatureServer/0/query?where=1%3D1&outFields=*&orderByFields=date%20DESC&resultRecordCount=15&f=json",
+          "delivery": "browser_direct",
+          "ttl_minutes": 720
+        }
+      ]
+    },
+    {
+      "provider": "World Bank Global Economic Monitor",
+      "coverage": "Industrial production",
+      "discovery_url": "https://datacatalog.worldbank.org/search/dataset/0037798/global-economic-monitor",
+      "integration_notes": "Select country-series observations from source 15",
+      "status": "integrated_sample",
+      "adapters": [
+        {
+          "id": "worldbank_gem_industry",
+          "url": "https://api.worldbank.org/v2/country/BR;ID;IN;MX;ZA/indicator/IPTOTSAKD?source=15&format=json&mrnev=1&frequency=M&per_page=100",
+          "delivery": "snapshot_json",
+          "ttl_minutes": 1440
+        }
+      ]
+    },
+    {
+      "provider": "Global Trade Alert",
+      "coverage": "Trade policy",
+      "discovery_url": "https://api.globaltradealert.org/api/doc/",
+      "integration_notes": "API key required",
+      "status": "candidate"
+    },
+    {
+      "provider": "Ember",
+      "coverage": "Electricity",
+      "discovery_url": "https://ember-energy.org/data/api/",
+      "integration_notes": "API key required",
+      "status": "candidate"
+    },
+    {
+      "provider": "Global Energy Monitor",
+      "coverage": "Energy infrastructure",
+      "discovery_url": "https://globalenergymonitor.org/download-data",
+      "integration_notes": "Choose bulk release",
+      "status": "candidate"
+    },
+    {
+      "provider": "ILOSTAT",
+      "coverage": "Employment and wages",
+      "discovery_url": "https://ilostat.ilo.org/data/bulk/",
+      "integration_notes": "Validate series, country and non-empty observations",
+      "status": "candidate"
+    },
+    {
+      "provider": "Open Contracting Partnership",
+      "coverage": "Procurement",
+      "discovery_url": "https://data.open-contracting.org/en/",
+      "integration_notes": "Select a publisher and preserve OCDS identifiers",
+      "status": "candidate"
+    },
+    {
+      "provider": "EU TED",
+      "coverage": "Procurement",
+      "discovery_url": "https://docs.ted.europa.eu/api/latest/search.html",
+      "integration_notes": "Use public notices search POST",
+      "status": "candidate"
+    },
+    {
+      "provider": "OECD Affordable Housing",
+      "coverage": "Housing",
+      "discovery_url": "https://www.oecd.org/en/data/datasets/oecd-affordable-housing-database.html",
+      "integration_notes": "Select indicator and edition",
+      "status": "candidate"
+    },
+    {
+      "provider": "WMO Alert Hub",
+      "coverage": "Official warnings",
+      "discovery_url": "https://www.alert-hub.org/alert-hubs",
+      "integration_notes": "Resolve authoritative issuing feeds",
+      "status": "candidate"
+    },
+    {
+      "provider": "MeteoAlarm",
+      "coverage": "Weather warnings",
+      "discovery_url": "https://api.meteoalarm.org/",
+      "integration_notes": "Validate public consumer endpoint",
+      "status": "candidate"
+    },
+    {
+      "provider": "Environment and Climate Change Canada",
+      "coverage": "Weather bulletins",
+      "discovery_url": "https://api.weather.gc.ca/collections/weather-alerts",
+      "integration_notes": "Public GeoJSON",
+      "status": "integrated_sample",
+      "adapters": [
+        {
+          "id": "eccc_weather_bulletins",
+          "url": "https://api.weather.gc.ca/collections/weather-alerts/items?limit=5&f=json",
+          "delivery": "browser_direct",
+          "ttl_minutes": 15
+        }
+      ]
+    },
+    {
+      "provider": "Copernicus GloFAS and GFM",
+      "coverage": "Flood forecasts and observations",
+      "discovery_url": "https://global-flood.emergency.copernicus.eu/general-information/data-and-services/",
+      "integration_notes": "Distinguish forecast from observed flood extent",
+      "status": "candidate"
+    },
+    {
+      "provider": "Africa CDC",
+      "coverage": "Regional surveillance",
+      "discovery_url": "https://africacdc.org/",
+      "integration_notes": "Select dated weekly reports",
+      "status": "candidate"
+    },
+    {
+      "provider": "PAHO",
+      "coverage": "Regional surveillance",
+      "discovery_url": "https://www.paho.org/en/epidemiological-alerts-and-updates",
+      "integration_notes": "Select dated bulletin metadata",
+      "status": "candidate"
+    },
+    {
+      "provider": "ECDC",
+      "coverage": "Regional surveillance",
+      "discovery_url": "https://www.ecdc.europa.eu/en/rss-feeds",
+      "integration_notes": "Identify topic-specific RSS",
+      "status": "candidate"
+    },
+    {
+      "provider": "OONI",
+      "coverage": "Internet access measurements",
+      "discovery_url": "https://measurements.ooni.io/",
+      "integration_notes": "Aggregate tests by region and network",
+      "status": "candidate"
+    },
+    {
+      "provider": "M-Lab",
+      "coverage": "Internet performance",
+      "discovery_url": "https://www.measurementlab.net/",
+      "integration_notes": "Aggregate measurements by release period",
+      "status": "candidate"
+    },
+    {
+      "provider": "Statistics Canada",
+      "coverage": "National indicators",
+      "discovery_url": "https://www.statcan.gc.ca/en/developers/wds",
+      "integration_notes": "Select published cubes",
+      "status": "candidate"
+    },
+    {
+      "provider": "Bank of Canada",
+      "coverage": "Exchange rates",
+      "discovery_url": "https://www.bankofcanada.ca/valet/docs",
+      "integration_notes": "Valet observations",
+      "status": "integrated_sample",
+      "adapters": [
+        {
+          "id": "boc_usd_cad",
+          "url": "https://www.bankofcanada.ca/valet/observations/FXUSDCAD/json?recent=1",
+          "delivery": "snapshot_json",
+          "ttl_minutes": 1440
+        }
+      ]
+    },
+    {
+      "provider": "Banco Central do Brasil",
+      "coverage": "Policy rate",
+      "discovery_url": "https://dadosabertos.bcb.gov.br/",
+      "integration_notes": "SGS time series",
+      "status": "integrated_sample",
+      "adapters": [
+        {
+          "id": "bcb_selic_target",
+          "url": "https://api.bcb.gov.br/dados/serie/bcdata.sgs.432/dados",
+          "delivery": "snapshot_json",
+          "ttl_minutes": 1440
+        }
+      ]
+    },
+    {
+      "provider": "INEGI",
+      "coverage": "Mexican indicators",
+      "discovery_url": "https://www.inegi.org.mx/servicios/api-indicadores/",
+      "integration_notes": "Token required",
+      "status": "candidate"
+    },
+    {
+      "provider": "BPS",
+      "coverage": "Indonesian indicators",
+      "discovery_url": "https://webapi.bps.go.id/documentation/",
+      "integration_notes": "API key required",
+      "status": "candidate"
+    },
+    {
+      "provider": "Open Government Data India",
+      "coverage": "Indian public data",
+      "discovery_url": "https://data.gov.in/",
+      "integration_notes": "Choose resource and verify key requirements",
+      "status": "candidate"
+    },
+    {
+      "provider": "e-Stat",
+      "coverage": "Japanese indicators",
+      "discovery_url": "https://www.e-stat.go.jp/api/",
+      "integration_notes": "Application ID required",
+      "status": "candidate"
+    },
+    {
+      "provider": "Bank of Japan",
+      "coverage": "Japanese economic series",
+      "discovery_url": "https://www.stat-search.boj.or.jp/",
+      "integration_notes": "Select series and frequency",
+      "status": "candidate"
+    },
+    {
+      "provider": "Australian Bureau of Statistics",
+      "coverage": "Australian indicators",
+      "discovery_url": "https://www.abs.gov.au/statistics/application-programming-interfaces-apis",
+      "integration_notes": "Select SDMX dataflow",
+      "status": "candidate"
+    },
+    {
+      "provider": "African Development Bank",
+      "coverage": "African economic indicators",
+      "discovery_url": "https://lr.sdmx.afdb.org/ns-ws/swagger/index.html",
+      "integration_notes": "Check geography of each SDMX installation",
+      "status": "candidate"
+    },
+    {
+      "provider": "AllAfrica",
+      "coverage": "Regional headlines",
+      "discovery_url": "https://allafrica.com/misc/tools/rss.html",
+      "integration_notes": "Attribute headlines and retain source links",
+      "status": "integrated_sample",
+      "adapters": [
+        {
+          "id": "allafrica_en",
+          "url": "https://allafrica.com/tools/headlines/rdf/latest/headlines.rdf",
+          "delivery": "snapshot_json",
+          "ttl_minutes": 60
+        },
+        {
+          "id": "allafrica_fr",
+          "url": "https://fr.allafrica.com/tools/headlines/rdf/latest/headlines.rdf",
+          "delivery": "snapshot_json",
+          "ttl_minutes": 60
+        }
+      ]
+    },
+    {
+      "provider": "Agência Brasil",
+      "coverage": "Portuguese headlines",
+      "discovery_url": "https://agenciabrasil.ebc.com.br/feed/",
+      "integration_notes": "Portuguese edition",
+      "status": "integrated_sample",
+      "adapters": [
+        {
+          "id": "agencia_brasil_pt",
+          "url": "https://agenciabrasil.ebc.com.br/rss/ultimasnoticias/feed.xml",
+          "delivery": "snapshot_json",
+          "ttl_minutes": 60
+        }
+      ]
+    },
+    {
+      "provider": "ANTARA",
+      "coverage": "Indonesian headlines",
+      "discovery_url": "https://www.antaranews.com/rss",
+      "integration_notes": "Indonesian edition",
+      "status": "integrated_sample",
+      "adapters": [
+        {
+          "id": "antara_id",
+          "url": "https://www.antaranews.com/rss/terkini.xml",
+          "delivery": "snapshot_json",
+          "ttl_minutes": 60
+        }
+      ]
+    },
+    {
+      "provider": "El País",
+      "coverage": "Spanish headlines",
+      "discovery_url": "https://elpais.com/info/rss/",
+      "integration_notes": "Confirm public display terms",
+      "status": "candidate"
+    },
+    {
+      "provider": "South African Government",
+      "coverage": "Government announcements",
+      "discovery_url": "https://www.gov.za/st/rss-feeds",
+      "integration_notes": "Identify issuing department",
+      "status": "candidate"
+    }
   ]
 }

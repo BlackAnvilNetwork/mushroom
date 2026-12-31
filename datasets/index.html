@@ -7,19 +7,19 @@
   <meta name="description" content="Download free, zero-auth JSON datasets for global OSINT signals, Polymarket and Kalshi prediction markets, crypto top 100, and 15-minute world intelligence windows.">
   <meta name="theme-color" content="#090c0a">
   <meta name="robots" content="index, follow, max-image-preview:large">
-  <link rel="canonical" href="https://newsmash.github.io/mushroom/datasets/">
+  <link rel="canonical" href="https://newsmash.org/datasets/">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Mushroom Global Intelligence">
   <meta property="og:title" content="Open OSINT &amp; Prediction Market JSON Datasets (Zero-Auth) | Mushroom">
   <meta property="og:description" content="Download free, zero-auth JSON datasets for global OSINT signals, Polymarket and Kalshi prediction markets, crypto top 100, and 15-minute world intelligence windows.">
-  <meta property="og:url" content="https://newsmash.github.io/mushroom/datasets/">
-  <meta property="og:image" content="https://newsmash.github.io/mushroom/assets/img/og-mushroom.png">
+  <meta property="og:url" content="https://newsmash.org/datasets/">
+  <meta property="og:image" content="https://newsmash.org/assets/img/og-mushroom.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="Open OSINT &amp; Prediction Market JSON Datasets (Zero-Auth) | Mushroom">
   <meta name="twitter:description" content="Download free, zero-auth JSON datasets for global OSINT signals, Polymarket and Kalshi prediction markets, crypto top 100, and 15-minute world intelligence windows.">
-  <meta name="twitter:image" content="https://newsmash.github.io/mushroom/assets/img/og-mushroom.png">
+  <meta name="twitter:image" content="https://newsmash.org/assets/img/og-mushroom.png">
   <link rel="icon" href="../favicon.ico" sizes="48x48">
   <link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -100,57 +100,63 @@ pre{overflow-x:auto;padding:14px 16px;border-radius:10px;background:#0c110d;bord
   "@type": "Dataset",
   "name": "Mushroom Global Intelligence Open OSINT & Prediction Market Datasets",
   "description": "Zero-auth, CORS-open static JSON datasets covering 100+ public OSINT feeds, GDELT 15-minute events, and normalized Polymarket + Kalshi prediction market odds.",
-  "url": "https://newsmash.github.io/mushroom/datasets/",
+  "url": "https://newsmash.org/datasets/",
   "isAccessibleForFree": true,
   "license": "https://creativecommons.org/licenses/by/4.0/",
   "dateModified": "2026-12-28T20:32:50.123Z",
   "creator": {
     "@type": "Organization",
     "name": "Newsmash",
-    "url": "https://newsmash.github.io/mushroom/"
+    "url": "https://newsmash.org/"
   },
   "distribution": [
     {
       "@type": "DataDownload",
       "name": "Hero Seed Snapshot (Fast Boot)",
       "encodingFormat": "application/json",
-      "contentUrl": "https://newsmash.github.io/mushroom/data/hero-seed.json"
+      "contentUrl": "https://newsmash.org/data/hero-seed.json"
     },
     {
       "@type": "DataDownload",
       "name": "Full Seed Snapshot",
       "encodingFormat": "application/json",
-      "contentUrl": "https://newsmash.github.io/mushroom/data/seed-snapshot.json"
+      "contentUrl": "https://newsmash.org/data/seed-snapshot.json"
+    },
+    {
+      "@type": "DataDownload",
+      "name": "Regional News and Observations",
+      "encodingFormat": "application/json",
+      "contentUrl": "https://newsmash.org/data/global-sources-snapshot.json"
     },
     {
       "@type": "DataDownload",
       "name": "Polymarket + Kalshi Prediction Markets",
       "encodingFormat": "application/json",
-      "contentUrl": "https://newsmash.github.io/mushroom/data/prediction-markets.json"
+      "contentUrl": "https://newsmash.org/data/prediction-markets.json"
     },
     {
       "@type": "DataDownload",
       "name": "Current 15-Minute World Window",
       "encodingFormat": "application/json",
-      "contentUrl": "https://newsmash.github.io/mushroom/data/windows/current.json"
+      "contentUrl": "https://newsmash.org/data/windows/current.json"
     },
     {
       "@type": "DataDownload",
       "name": "Agent Manifest",
       "encodingFormat": "application/json",
-      "contentUrl": "https://newsmash.github.io/mushroom/data/agent-manifest.json"
+      "contentUrl": "https://newsmash.org/data/agent-manifest.json"
     },
     {
       "@type": "DataDownload",
       "name": "Measured Top 100 Crypto",
       "encodingFormat": "application/json",
-      "contentUrl": "https://newsmash.github.io/mushroom/data/crypto-top100.json"
+      "contentUrl": "https://newsmash.org/data/crypto-top100.json"
     },
     {
       "@type": "DataDownload",
       "name": "Search Index",
       "encodingFormat": "application/json",
-      "contentUrl": "https://newsmash.github.io/mushroom/data/search-index.json"
+      "contentUrl": "https://newsmash.org/data/search-index.json"
     }
   ]
 }
@@ -164,13 +170,13 @@ pre{overflow-x:auto;padding:14px 16px;border-radius:10px;background:#0c110d;bord
       "@type": "ListItem",
       "position": 1,
       "name": "Observatory",
-      "item": "https://newsmash.github.io/mushroom/"
+      "item": "https://newsmash.org/"
     },
     {
       "@type": "ListItem",
       "position": 2,
       "name": "Datasets",
-      "item": "https://newsmash.github.io/mushroom/datasets/"
+      "item": "https://newsmash.org/datasets/"
     }
   ]
 }
@@ -213,6 +219,10 @@ pre{overflow-x:auto;padding:14px 16px;border-radius:10px;background:#0c110d;bord
         <td class="mono"><a href="../data/seed-snapshot.json">data/seed-snapshot.json</a></td>
         <td>Complete multi-source signal snapshot (~5,000 signals) plus per-source health metadata.</td>
       </tr><tr>
+        <td><strong>Regional News and Observations</strong></td>
+        <td class="mono"><a href="../data/global-sources-snapshot.json">data/global-sources-snapshot.json</a></td>
+        <td>Regional headlines, economic indicators, vessel transits, historical prices and weather bulletins with per-source fetch status.</td>
+      </tr><tr>
         <td><strong>Polymarket + Kalshi Prediction Markets</strong></td>
         <td class="mono"><a href="../data/prediction-markets.json">data/prediction-markets.json</a></td>
         <td>Normalized high-signal prediction contracts from Polymarket and Kalshi with YES/NO probabilities, 1h/24h deltas, volume, and liquidity.</td>
@@ -242,8 +252,8 @@ pre{overflow-x:auto;padding:14px 16px;border-radius:10px;background:#0c110d;bord
 
     <section>
       <h2>Quick Start (curl / JavaScript)</h2>
-      <pre><code>curl -s https://newsmash.github.io/mushroom/data/prediction-markets.json | jq '.markets[:5]'</code></pre>
-      <p><strong>Citation guidance:</strong> Cite <em>Mushroom Global Intelligence (Newsmash)</em> with the canonical URL of the dataset or signal brief (e.g. <code>https://newsmash.github.io/mushroom/dark-movers/</code>). See <a href="../methodology/">Methodology</a> for scoring formulas and source provenance.</p>
+      <pre><code>curl -s https://newsmash.org/data/prediction-markets.json | jq '.markets[:5]'</code></pre>
+      <p><strong>Citation guidance:</strong> Cite <em>Mushroom Global Intelligence (Newsmash)</em> with the canonical URL of the dataset or signal brief (e.g. <code>https://newsmash.org/dark-movers/</code>). See <a href="../methodology/">Methodology</a> for scoring formulas and source provenance.</p>
     </section>
     </main>
     <footer class="site-footer">

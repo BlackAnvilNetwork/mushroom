@@ -1,3 +1,4 @@
+import { openMarkets } from "./fixtures/open-markets.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -97,6 +98,7 @@ test("prediction-markets.js: refreshPolymarketLive updates buildMarketIndex entr
       {
         id: "3215011",
         slug: "fed-jan-cut",
+        outcomes: ["Yes", "No"],
         outcomePrices: '["0.545","0.455"]',
         oneDayPriceChange: 0.145,
         oneHourPriceChange: 0.062,
@@ -495,7 +497,7 @@ test("findDarkMovers discovers silent repricings, deduplicates events, and attac
     },
   ];
 
-  const dms = findDarkMovers(markets, signals, { nowMs: NOW });
+  const dms = findDarkMovers(openMarkets(markets, NOW), signals, { nowMs: NOW });
   assert.equal(dms.length, 2, "Should return 1 deduplicated BTC strike + 1 Serbia Dark Mover, excluding NBA");
   assert.ok(dms.every((d) => d.isDarkMover === true));
   assert.ok(dms.every((d) => d.id.startsWith("dark-mover:")));
@@ -508,15 +510,16 @@ test("findDarkMovers discovers silent repricings, deduplicates events, and attac
   assert.ok(Array.isArray(serbia.adjacentSignals));
 });
 
-test("Real-data smoke test on data/prediction-markets.json + data/seed-snapshot.json", () => {
+test("Historical questions with synthetic open status smoke test on data/prediction-markets.json + data/seed-snapshot.json", () => {
   const pm = JSON.parse(fs.readFileSync(new URL("../data/prediction-markets.json", import.meta.url), "utf8"));
   const seed = JSON.parse(fs.readFileSync(new URL("../data/seed-snapshot.json", import.meta.url), "utf8"));
   const nowMs = Date.parse(seed.generated_at) || NOW;
-  const idx = buildMarketIndex(pm.markets);
+  const fixtures = openMarkets(pm.markets, nowMs);
+  const idx = buildMarketIndex(fixtures);
 
-  const res = enrichSignalsWithTension(seed.signals, pm.markets, {
+  const res = enrichSignalsWithTension(seed.signals, fixtures, {
     nowMs,
-    getMarketMatch: (sig) => matchMarketsForSignal(sig, idx),
+    getMarketMatch: (sig) => matchMarketsForSignal(sig, idx, { nowMs }),
   });
 
   assert.ok(res.darkMovers.length >= 3 && res.darkMovers.length <= 8, "Expected 3..8 real Dark Movers, got " + res.darkMovers.length);

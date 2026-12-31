@@ -1,5 +1,5 @@
 # Mushroom Global Intelligence — Open Search & AI Crawler Policy
-# Canonical Site: https://newsmash.github.io/mushroom/
+# Canonical Site: https://newsmash.org/
 # Note: s/*.html share redirect pages carry <meta name="robots" content="noindex, follow">
 # and <link rel="canonical"> pointing to /signal/<slug>/. Keeping /s/ crawlable allows
 # search engines to observe noindex and consolidate link equity into canonical URLs.
@@ -42,4 +42,4 @@ Allow: /
 User-agent: xAI-Grok
 Allow: /
 
-Sitemap: https://newsmash.github.io/mushroom/sitemap.xml
+Sitemap: https://newsmash.org/sitemap.xml

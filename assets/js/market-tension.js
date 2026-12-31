@@ -7,7 +7,7 @@
  *  - Stage 3 (Observatory Press-vs-Money surface & Tension Dossier drawer)
  */
 
-import { normalizeMarket, extractConcepts, extractKeyPhrases } from "./prediction-markets.js";
+import { isLiveOutcome, normalizeMarket, extractConcepts, extractKeyPhrases } from "./prediction-markets.js";
 
 function clamp(n, lo, hi) {
   return Math.max(lo, Math.min(hi, n));
@@ -567,7 +567,7 @@ export function findDarkMovers(markets, signals, options = {}) {
   for (const rawEntry of markets || []) {
     const raw = rawEntry && rawEntry.market ? rawEntry.market : rawEntry;
     const m = raw && raw.yesProb !== undefined ? normalizeMarket(raw) : null;
-    if (!m || !m.question) continue;
+    if (!m || !m.question || !isLiveOutcome(m, nowMs)) continue;
     if (isNoisyMarket(m, options.marketOptions)) continue;
 
     // Require an actual directional repricing move (not just high static volume)
@@ -710,9 +710,7 @@ export function enrichSignalsWithTension(signals, markets, options = {}) {
   for (const sig of list) {
     if (!sig || typeof sig !== "object") continue;
     const match = getMarketMatch ? getMarketMatch(sig) : sig.predictionMarkets || null;
-    if (match && !sig.predictionMarkets) {
-      sig.predictionMarkets = match;
-    }
+    if (getMarketMatch) sig.predictionMarkets = match;
     const tension = computeTensionProfile(sig, match, { nowMs });
     sig.tension = tension;
     if (tension.isFaultLine) {
