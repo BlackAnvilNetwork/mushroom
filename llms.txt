@@ -1,47 +1,48 @@
 # Mushroom Global Intelligence
 
 > Zero-auth static global OSINT & prediction market intelligence observatory by Newsmash.
-> Canonical URL: https://newsmash.github.io/mushroom/
-> Full Live Snapshot for AI Retrieval: https://newsmash.github.io/mushroom/llms-full.txt
+> Canonical URL: https://newsmash.org/
+> Dated Snapshot for AI Retrieval: https://newsmash.org/llms-full.txt
 > Snapshot Updated: 2026-12-28T20:32:50.123Z
 
 Mushroom aggregates 3,937+ live public signals across 6 intelligence desks (Markets & Crypto, Geopolitics & News, Earth & Hazards, Cyber & Tech, Culture & Attention, and Jobs & Opportunities), ranks them deterministically via Rust/WebAssembly (`mushroom_core.wasm`), and cross-references headlines against normalized Polymarket and Kalshi prediction market contracts using the Two Forces (Press vs. Money) tension model.
 
 ## Primary Intelligence Hubs (Crawler-Readable HTML)
 
-- [Live Observatory](https://newsmash.github.io/mushroom/): Pre-rendered global intelligence dashboard with live headlines, Dark Movers, and Press-vs-Money odds.
-- [Dark Movers Tracker](https://newsmash.github.io/mushroom/dark-movers/): Polymarket and Kalshi contracts repricing rapidly ahead of mainstream press coverage.
-- [Polymarket vs. Kalshi Spreads](https://newsmash.github.io/mushroom/spreads/): Verified cross-venue fractures and Press-vs-Money Tension Index.
-- [Intelligence Desks Directory](https://newsmash.github.io/mushroom/desks/): Topic-cluster hubs for Markets, Geopolitics, Earth Hazards, Cyber/Tech, Culture, Opportunities, and Grants.
-- [Daily Intelligence Digest Archive](https://newsmash.github.io/mushroom/digest/): Permanent daily briefings with top cross-desk signals and Dark Movers.
-- [Methodology & E-E-A-T](https://newsmash.github.io/mushroom/methodology/): Two Forces scoring formulas, source provenance, and FAQ.
-- [Open JSON Datasets](https://newsmash.github.io/mushroom/datasets/): Zero-auth CORS-open JSON endpoints and citation guidelines.
+- [Live Observatory](https://newsmash.org/): Pre-rendered global intelligence dashboard with live headlines, Dark Movers, and Press-vs-Money odds.
+- [Dark Movers Tracker](https://newsmash.org/dark-movers/): Polymarket and Kalshi contracts repricing rapidly ahead of mainstream press coverage.
+- [Polymarket vs. Kalshi Spreads](https://newsmash.org/spreads/): Verified cross-venue fractures and Press-vs-Money Tension Index.
+- [Intelligence Desks Directory](https://newsmash.org/desks/): Topic-cluster hubs for Markets, Geopolitics, Earth Hazards, Cyber/Tech, Culture, Opportunities, and Grants.
+- [Daily Intelligence Digest Archive](https://newsmash.org/digest/): Permanent daily briefings with top cross-desk signals and Dark Movers.
+- [Methodology & E-E-A-T](https://newsmash.org/methodology/): Two Forces scoring formulas, source provenance, and FAQ.
+- [Open JSON Datasets](https://newsmash.org/datasets/): Zero-auth CORS-open JSON endpoints and citation guidelines.
 
 ## Intelligence Desks
 
-- [Markets & Crypto](https://newsmash.github.io/mushroom/desks/markets/): Real-time financial markets, crypto, treasury yields, and DeFi signals paired with live Polymarket and Kalshi Press-vs-Money prediction market odds.
-- [Geopolitics & News](https://newsmash.github.io/mushroom/desks/geopolitics/): Global geopolitical OSINT, GDELT 15-minute conflict events, diplomatic wires, and breaking international news cross-referenced with Polymarket and Kalshi odds.
-- [Earth & Hazards](https://newsmash.github.io/mushroom/desks/earth/): Live global seismic activity (USGS/EMSC), severe weather alerts (NWS/NOAA), NASA EONET natural events, GDACS disaster alerts, and SWPC space weather.
-- [Cyber & Tech](https://newsmash.github.io/mushroom/desks/cyber/): Live cybersecurity advisories (CISA KEV, NVD, OSV, EPSS), AI research preprints (arXiv), and developer ecosystem signals scored by Mushroom's deterministic WASM ranker.
-- [Culture & Attention](https://newsmash.github.io/mushroom/desks/culture/): Track breaking cultural attention spikes across Wikipedia pageviews, open social networks, and global trending discourse ranked in real time.
-- [Jobs & Opportunities](https://newsmash.github.io/mushroom/desks/opportunities/): Live hiring velocity and open technical roles aggregated from public ATS boards (Ashby, Greenhouse, Lever, Remotive, Himalayas) with zero-auth JSON access.
-- [Grants](https://newsmash.github.io/mushroom/desks/grants/): Open and upcoming grants from Grants.gov, EU Funding & Tenders, UK Find a grant, Canada, California, Spain and Singapore, with award amounts, funders, deadlines, eligibility and official links.
+- [Markets & Crypto](https://newsmash.org/desks/markets/): Real-time financial markets, crypto, treasury yields, and DeFi signals paired with live Polymarket and Kalshi Press-vs-Money prediction market odds.
+- [Geopolitics & News](https://newsmash.org/desks/geopolitics/): Global geopolitical OSINT, GDELT 15-minute conflict events, diplomatic wires, and breaking international news cross-referenced with Polymarket and Kalshi odds.
+- [Earth & Hazards](https://newsmash.org/desks/earth/): Live global seismic activity (USGS/EMSC), severe weather alerts (NWS/NOAA), NASA EONET natural events, GDACS disaster alerts, and SWPC space weather.
+- [Cyber & Tech](https://newsmash.org/desks/cyber/): Live cybersecurity advisories (CISA KEV, NVD, OSV, EPSS), AI research preprints (arXiv), and developer ecosystem signals scored by Mushroom's deterministic WASM ranker.
+- [Culture & Attention](https://newsmash.org/desks/culture/): Track breaking cultural attention spikes across Wikipedia pageviews, open social networks, and global trending discourse ranked in real time.
+- [Jobs & Opportunities](https://newsmash.org/desks/opportunities/): Live hiring velocity and open technical roles aggregated from public ATS boards (Ashby, Greenhouse, Lever, Remotive, Himalayas) with zero-auth JSON access.
+- [Grants](https://newsmash.org/desks/grants/): Open and upcoming grants from Grants.gov, EU Funding & Tenders, UK Find a grant, Canada, California, Spain and Singapore, with award amounts, funders, deadlines, eligibility and official links.
 
 ## Zero-Auth Static JSON Endpoints
 
-- [Hero Seed Snapshot (<120 KB)](https://newsmash.github.io/mushroom/data/hero-seed.json): Fast above-the-fold top-ranked signals + health summary.
-- [Full Seed Snapshot](https://newsmash.github.io/mushroom/data/seed-snapshot.json): Complete multi-source signals + per-source health metadata.
-- [Polymarket + Kalshi Prediction Markets](https://newsmash.github.io/mushroom/data/prediction-markets.json): Normalized prediction contracts with YES/NO odds, 1h/24h deltas, volume, and liquidity.
-- [Current 15-Minute World Window](https://newsmash.github.io/mushroom/data/windows/current.json): Current 15-minute briefing, alerts, movers, and GDELT events.
-- [Measured Top 100 Crypto](https://newsmash.github.io/mushroom/data/crypto-top100.json): Top 100 crypto assets with market cap, 24h/7d changes, and sectors.
-- [Publisher Families](https://newsmash.github.io/mushroom/data/publisher-families.json): Canonical source authority and publisher family ownership graph.
-- [Global Radio Stations](https://newsmash.github.io/mushroom/data/radio-stations.json): Curated live international news & OSINT broadcast streams.
-- [Grants Snapshot](https://newsmash.github.io/mushroom/data/grants/index.json): Grants desk index with totals by region, source health, and featured grants; per-source grant files live alongside it under data/grants/.
-- [Agent Manifest](https://newsmash.github.io/mushroom/data/agent-manifest.json): Machine-readable index of endpoints, WASM ABI exports, and capabilities.
-- [XML Sitemap](https://newsmash.github.io/mushroom/sitemap.xml): Complete index of canonical hub and signal URLs.
+- [Hero Seed Snapshot (<120 KB)](https://newsmash.org/data/hero-seed.json): Fast above-the-fold top-ranked signals + health summary.
+- [Regional News and Observations](https://newsmash.org/data/global-sources-snapshot.json): Dated samples and per-source health.
+- [Full Seed Snapshot](https://newsmash.org/data/seed-snapshot.json): Complete multi-source signals + per-source health metadata.
+- [Polymarket + Kalshi Prediction Markets](https://newsmash.org/data/prediction-markets.json): Normalized prediction contracts with YES/NO odds, 1h/24h deltas, volume, and liquidity.
+- [Current 15-Minute World Window](https://newsmash.org/data/windows/current.json): Current 15-minute briefing, alerts, movers, and GDELT events.
+- [Measured Top 100 Crypto](https://newsmash.org/data/crypto-top100.json): Top 100 crypto assets with market cap, 24h/7d changes, and sectors.
+- [Publisher Families](https://newsmash.org/data/publisher-families.json): Canonical source authority and publisher family ownership graph.
+- [Global Radio Stations](https://newsmash.org/data/radio-stations.json): Curated live international news & OSINT broadcast streams.
+- [Grants Snapshot](https://newsmash.org/data/grants/index.json): Grants desk index with totals by region, source health, and featured grants; per-source grant files live alongside it under data/grants/.
+- [Agent Manifest](https://newsmash.org/data/agent-manifest.json): Machine-readable index of endpoints, WASM ABI exports, and capabilities.
+- [XML Sitemap](https://newsmash.org/sitemap.xml): Complete index of canonical hub and signal URLs.
 
 ## Deterministic Rust/WASM Engine & Browser Agent API
 
-- [WASM Binary](https://newsmash.github.io/mushroom/assets/wasm/mushroom_core.wasm): Deterministic Rust/WebAssembly signal ranking and telemetry kernel.
-- [WASM Loader](https://newsmash.github.io/mushroom/assets/js/mushroom-wasm.js): Zero-dependency ES module loader for `mushroom_core.wasm`.
+- [WASM Binary](https://newsmash.org/assets/wasm/mushroom_core.wasm): Deterministic Rust/WebAssembly signal ranking and telemetry kernel.
+- [WASM Loader](https://newsmash.org/assets/js/mushroom-wasm.js): Zero-dependency ES module loader for `mushroom_core.wasm`.
 - Browser Agent Runtime: `window.MushroomAgent` exposes `querySignals()`, `buildContextPack()`, `matchMarkets()`, `getMarkets()`, `getCrypto()`, and `getRadio()` for programmatic inspection.

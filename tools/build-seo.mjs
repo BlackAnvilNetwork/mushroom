@@ -19,7 +19,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { classifyContentDesk, primeSignalRanks } from "../assets/js/ranking.js";
-import { buildMarketIndex, matchMarketsForSignal } from "../assets/js/prediction-markets.js";
+import { isLiveOutcome, buildMarketIndex, matchMarketsForSignal } from "../assets/js/prediction-markets.js";
 import { computeTensionProfile, findDarkMovers } from "../assets/js/market-tension.js";
 import { cleanText, computeRelevancy } from "../assets/js/share-utils.js";
 import { getSiteConfig } from "./site-config.mjs";
@@ -150,6 +150,7 @@ export async function buildAllSeo({
 
   // Load prediction markets & compute live Two Forces tension + Dark Movers
   let markets = [];
+  let marketSnapshotAt = null;
   let marketMatches = new Map();
   let tensionBySignalId = new Map();
   let darkMovers = [];
@@ -157,7 +158,8 @@ export async function buildAllSeo({
 
   try {
     const pmSnap = JSON.parse(await readFile(join(rootDir, "data", "prediction-markets.json"), "utf8"));
-    markets = Array.isArray(pmSnap.markets) ? pmSnap.markets : [];
+    marketSnapshotAt = pmSnap.generated_at || null;
+    markets = Array.isArray(pmSnap.markets) ? pmSnap.markets.filter(m => isLiveOutcome(m)) : [];
     if (markets.length) {
       const mIndex = buildMarketIndex(markets);
       const rankedForMatch = [...sigs]
@@ -219,6 +221,7 @@ export async function buildAllSeo({
     signals: sigs,
     health: hlth || [],
     markets,
+    marketSnapshotAt,
     darkMovers,
     tensionRows,
     canonicalSignals: shareRes.canonicalSignals,

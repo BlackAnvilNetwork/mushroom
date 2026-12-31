@@ -122,7 +122,7 @@ Sitemap: ${siteUrl("sitemap.xml", config)}
 /**
  * 2. dark-movers/index.html
  */
-function buildDarkMoversPage({ darkMovers, generatedAt, config, canonicalById }) {
+function buildDarkMoversPage({ darkMovers, marketSnapshotAt, generatedAt, config, canonicalById }) {
   const rows = (darkMovers || []).slice(0, 30);
   const topVol = rows.reduce((acc, d) => acc + (Number(d.market?.volume24h) || 0), 0);
   const maxMove = rows.reduce((acc, d) => {
@@ -157,14 +157,14 @@ function buildDarkMoversPage({ darkMovers, generatedAt, config, canonicalById })
           </tr>`;
         })
         .join("")
-    : `<tr><td colspan="7">No silent Dark Mover repricings detected in the current 15-minute window.</td></tr>`;
+    : `<tr><td colspan="7">No eligible outcomes in the available market snapshot.</td></tr>`;
 
   const datasetLd = {
     "@context": "https://schema.org",
     "@type": "Dataset",
     name: "Mushroom Dark Movers — Silent Prediction Market Repricings",
     description:
-      "Live dataset of Polymarket and Kalshi prediction market contracts repricing rapidly ahead of mainstream press coverage, computed by Mushroom's Two Forces engine.",
+      "Snapshot of Polymarket and Kalshi prediction market contracts repricing rapidly ahead of mainstream press coverage, computed by Mushroom's Two Forces engine.",
     url: siteUrl("dark-movers/", config),
     isAccessibleForFree: true,
     license: "https://creativecommons.org/licenses/by/4.0/",
@@ -191,7 +191,7 @@ function buildDarkMoversPage({ darkMovers, generatedAt, config, canonicalById })
     </section>
 
     <div class="kpi-grid">
-      <div class="kpi"><div class="label">Active Dark Movers</div><div class="val">${rows.length}</div><div class="sub">Current 15-min snapshot</div></div>
+      <div class="kpi"><div class="label">Snapshot Dark Movers</div><div class="val">${rows.length}</div><div class="sub">Market snapshot: ${escapeHtml(marketSnapshotAt || "unknown")}</div></div>
       <div class="kpi"><div class="label">Largest Repricing</div><div class="val">${maxMove > 0 ? `${maxMove.toFixed(1)}¢` : "—"}</div><div class="sub">Peak probability shift</div></div>
       <div class="kpi"><div class="label">Combined 24h Volume</div><div class="val">${escapeHtml(fmtUsd(topVol))}</div><div class="sub">Across listed Dark Movers</div></div>
       <div class="kpi"><div class="label">Raw JSON Feed</div><div class="val"><a href="../data/prediction-markets.json">JSON ↗</a></div><div class="sub">Zero-auth CORS open</div></div>
@@ -201,7 +201,7 @@ function buildDarkMoversPage({ darkMovers, generatedAt, config, canonicalById })
       <strong>What is a Dark Mover?</strong> In Mushroom's Two Forces model, a <strong>Dark Mover</strong> occurs when Capital Conviction spikes (large intraday or 24h probability move backed by real liquidity) while Signal Pressure across 100+ global OSINT and news feeds remains low. Traders often reprice outcomes hours before wire services publish.
     </div>
 
-    <h2>Live Dark Movers Leaderboard</h2>
+    <h2>Dark Movers snapshot</h2>
     <div class="table-wrap">
       <table>
         <thead>
@@ -216,7 +216,7 @@ function buildDarkMoversPage({ darkMovers, generatedAt, config, canonicalById })
     rootPrefix: "../",
     title: "Dark Movers — Polymarket & Kalshi Prediction Markets Moving Ahead of News | Mushroom",
     description:
-      "Track live Dark Movers where Polymarket and Kalshi prediction market odds surge ahead of mainstream headlines. Updated every 15 minutes with zero-auth JSON.",
+      "Track Dark Movers where Polymarket and Kalshi prediction market odds surge ahead of mainstream headlines. See the dated market snapshot.",
     activeNav: "dark-movers",
     breadcrumbs: [
       { name: "Observatory", href: "../" },
@@ -328,7 +328,7 @@ function buildSpreadsPage({ tensionRows, generatedAt, config, canonicalById }) {
     rootPrefix: "../",
     title: "Polymarket vs. Kalshi Spreads & Press-vs-Money Tension Index | Mushroom",
     description:
-      "Compare live Polymarket vs. Kalshi venue fractures, unpriced news shocks, and Press-vs-Money tension scores across global intelligence signals.",
+      "Compare dated Polymarket vs. Kalshi venue fractures, unpriced news shocks, and Press-vs-Money tension scores across global intelligence signals.",
     activeNav: "spreads",
     breadcrumbs: [
       { name: "Observatory", href: "../" },
@@ -359,7 +359,7 @@ function buildDesksIndexPage({ deskCounts, generatedAt, config }) {
     const countLabel =
       id === "grants"
         ? `${(deskCounts.get(id) || 0).toLocaleString("en-US")} open &amp; upcoming grants`
-        : `${deskCounts.get(id) || 0} live signals`;
+        : `${deskCounts.get(id) || 0} snapshot signals`;
     return `<article class="card">
       <p class="kicker">${escapeHtml(m.short)} Desk</p>
       <h3><a href="./${escapeHtml(m.slug)}/">${escapeHtml(m.label)}</a></h3>
@@ -488,9 +488,9 @@ function buildSingleDeskPage({ deskId, signals, canonicalById, generatedAt, conf
     </section>
 
     <div class="kpi-grid">
-      <div class="kpi"><div class="label">Live Signals</div><div class="val">${signals.length}</div><div class="sub">Active in current snapshot</div></div>
+      <div class="kpi"><div class="label">Snapshot Signals</div><div class="val">${signals.length}</div><div class="sub">Active in current snapshot</div></div>
       <div class="kpi"><div class="label">Distinct Sources</div><div class="val">${uniqueSources}</div><div class="sub">Public OSINT &amp; market feeds</div></div>
-      <div class="kpi"><div class="label">Update Cadence</div><div class="val">15 min</div><div class="sub">Plus 1-min browser pulses</div></div>
+      <div class="kpi"><div class="label">Publication</div><div class="val">On build</div><div class="sub">Browser feeds refresh separately</div></div>
     </div>
 
     <div class="answer-box">
@@ -596,13 +596,13 @@ function buildDailyDigestPage({ dateStamp, signals, darkMovers, generatedAt, con
       <header class="hero">
         <p class="kicker">Permanent Daily Archive · ${escapeHtml(dateStamp)}</p>
         <h1>Global Intelligence Digest — ${escapeHtml(dateStamp)}</h1>
-        <p class="lead">Permanent daily briefing synthesizing top-ranked signals across all six Mushroom desks alongside live Polymarket and Kalshi Dark Movers.</p>
+        <p class="lead">Top-ranked signals across Mushroom desks, with Polymarket and Kalshi movements when eligible outcomes are available.</p>
         <div class="cta-row">
           <a class="btn btn-primary" href="../../">Open Live Observatory →</a>
           <a class="btn" href="../">All Daily Digests</a>
         </div>
       </header>
-      ${dmHtml}
+${dmHtml}
       ${sectionsHtml}
     </article>`;
 
@@ -723,7 +723,7 @@ function buildMethodologyPage({ signalCount, sourceCount, marketCount, generated
     },
     {
       q: "How often is Mushroom's data updated and how can AI agents cite it?",
-      a: "Static seed snapshots and pre-rendered hubs refresh on a 15-minute cadence, while the live browser observatory pulses fast-tier CORS-open sources on a 1-minute tiered schedule with automatic 429 backoff. AI engines and researchers can cite any canonical /signal/ URL or fetch zero-auth JSON files listed in /datasets/ and /llms.txt.",
+      a: "Static seed snapshots and pre-rendered hubs update when a new build is published, while the browser checks eligible sources every five minutes, respecting individual cache lifetimes and automatic 429 backoff. AI engines and researchers can cite any canonical /signal/ URL or fetch zero-auth JSON files listed in /datasets/ and /llms.txt.",
     },
     {
       q: "Who publishes Mushroom Global Intelligence?",
@@ -834,6 +834,11 @@ function buildDatasetsPage({ generatedAt, config }) {
       name: "Full Seed Snapshot",
       path: "data/seed-snapshot.json",
       desc: "Complete multi-source signal snapshot (~5,000 signals) plus per-source health metadata.",
+    },
+    {
+      name: "Regional News and Observations",
+      path: "data/global-sources-snapshot.json",
+      desc: "Regional headlines, economic indicators, vessel transits, historical prices and weather bulletins with per-source fetch status.",
     },
     {
       name: "Polymarket + Kalshi Prediction Markets",
@@ -966,7 +971,7 @@ async function buildLlmsFiles({
 
 > Zero-auth static global OSINT & prediction market intelligence observatory by ${config.publisherName}.
 > Canonical URL: ${config.baseUrl}
-> Full Live Snapshot for AI Retrieval: ${siteUrl("llms-full.txt", config)}
+> Dated Snapshot for AI Retrieval: ${siteUrl("llms-full.txt", config)}
 > Snapshot Updated: ${generatedAt}
 
 Mushroom aggregates ${signals.length.toLocaleString("en-US")}+ live public signals across 6 intelligence desks (Markets & Crypto, Geopolitics & News, Earth & Hazards, Cyber & Tech, Culture & Attention, and Jobs & Opportunities), ranks them deterministically via Rust/WebAssembly (\`mushroom_core.wasm\`), and cross-references headlines against normalized Polymarket and Kalshi prediction market contracts using the Two Forces (Press vs. Money) tension model.
@@ -988,6 +993,7 @@ ${HUB_DESK_ORDER.map((id) => `- [${DESK_META[id].label}](${siteUrl(`desks/${DESK
 ## Zero-Auth Static JSON Endpoints
 
 - [Hero Seed Snapshot (<120 KB)](${siteUrl("data/hero-seed.json", config)}): Fast above-the-fold top-ranked signals + health summary.
+- [Regional News and Observations](${siteUrl("data/global-sources-snapshot.json", config)}): Dated samples and per-source health.
 - [Full Seed Snapshot](${siteUrl("data/seed-snapshot.json", config)}): Complete multi-source signals + per-source health metadata.
 - [Polymarket + Kalshi Prediction Markets](${siteUrl("data/prediction-markets.json", config)}): Normalized prediction contracts with YES/NO odds, 1h/24h deltas, volume, and liquidity.
 - [Current 15-Minute World Window](${siteUrl("data/windows/current.json", config)}): Current 15-minute briefing, alerts, movers, and GDELT events.
@@ -1038,7 +1044,7 @@ Regimes:
 - \`unpriced_shock\`: High-pressure breaking news ahead of flat prediction market odds.
 - \`consensus\`: Press and capital conviction aligned.
 
-## Live Dark Movers Snapshot (${generatedAt})
+## Dark Movers snapshot (${generatedAt})
 
 | # | Contract | Venue | YES Odds | Move | 24h Vol |
 |---|----------|-------|----------|------|---------|
@@ -1068,6 +1074,7 @@ export async function buildSeoHubs({
   signals = [],
   health = [],
   markets = [],
+  marketSnapshotAt = null,
   darkMovers = [],
   tensionRows = [],
   canonicalSignals = [],
@@ -1120,7 +1127,7 @@ export async function buildSeoHubs({
   const writes = [
     writeFile(
       join(rootDir, "dark-movers", "index.html"),
-      buildDarkMoversPage({ darkMovers, generatedAt, config, canonicalById }),
+      buildDarkMoversPage({ darkMovers, marketSnapshotAt, generatedAt, config, canonicalById }),
       "utf8"
     ),
     writeFile(

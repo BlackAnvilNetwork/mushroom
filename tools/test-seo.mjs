@@ -77,7 +77,7 @@ test("site-config resolves default and respects MUSHROOM_SITE_URL override", () 
   try {
     delete process.env.MUSHROOM_SITE_URL;
     const def = getSiteConfig(ROOT);
-    assert.equal(def.baseUrl, "https://newsmash.github.io/mushroom/");
+    assert.equal(def.baseUrl, "https://newsmash.org/");
 
     process.env.MUSHROOM_SITE_URL = "https://mushroom.example.com";
     const custom = getSiteConfig(ROOT);

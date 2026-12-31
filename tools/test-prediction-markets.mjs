@@ -1,3 +1,4 @@
+import { openMarkets } from "./fixtures/open-markets.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -47,7 +48,7 @@ const FIXTURE_MARKETS = [
   },
 ];
 
-const idx = buildMarketIndex(FIXTURE_MARKETS);
+const idx = buildMarketIndex(openMarkets(FIXTURE_MARKETS));
 
 test("Zero false positives on unrelated signals & substring traps", () => {
   const unrelated = [
@@ -169,7 +170,7 @@ test("Strict Cross-Venue Spread Guard: blocks different pardon targets (50+ peop
       category: "Politics", tags: ["Politics", "Trump"], entities: ["Trump", "Jensen Huang"]
     },
   ];
-  const pIdx = buildMarketIndex(pardonMarkets);
+  const pIdx = buildMarketIndex(openMarkets(pardonMarkets));
   const direct = computeCrossVenueSpread(
     { market: normalizeMarket(pardonMarkets[0]) },
     { market: normalizeMarket(pardonMarkets[1]) }

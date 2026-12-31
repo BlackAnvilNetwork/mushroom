@@ -1,3 +1,5 @@
+import { OBSERVATION_ADAPTERS } from "./adapters-observations.js";
+import { GLOBAL_ADAPTERS } from "./adapters-global.js";
 /** Browser-direct adapters for verified CORS-open sources, plus Lobsters as a snapshot source. */
 
 import {
@@ -2192,6 +2194,8 @@ function uniqueAdapters(list) {
 
 export const ADAPTERS = uniqueAdapters([
   ...CORE_ADAPTERS,
+  ...OBSERVATION_ADAPTERS,
+  ...GLOBAL_ADAPTERS,
   ...WAVE2_ADAPTERS,
   ...WAVE3_ADAPTERS,
   ...SCIENCE_ADAPTERS,

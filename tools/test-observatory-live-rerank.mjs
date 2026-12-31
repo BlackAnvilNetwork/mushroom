@@ -1,3 +1,4 @@
+import { openMarkets } from "./fixtures/open-markets.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -126,7 +127,7 @@ test("selectLiveGeopoliticsItems deduplicates cluster against its lead signal an
 test("selectMarketBackedArticles returns only matched readable articles sorted by live decayed rank", () => {
   const seed = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, "data/seed-snapshot.json"), "utf8"));
   const pm = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, "data/prediction-markets.json"), "utf8"));
-  const idx = buildMarketIndex(pm.markets);
+  const idx = buildMarketIndex(openMarkets(pm.markets));
   const nowMs = Date.now();
 
   const surfaced = selectMarketBackedArticles({

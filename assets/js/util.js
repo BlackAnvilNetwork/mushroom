@@ -407,6 +407,8 @@ export async function materialize(adapter, rawItems, fetchedAt = new Date().toIS
       categoryId: adapter.categoryId,
       source: adapter.name,
       sourceId: adapter.id,
+      ...(adapter.language ? { language: adapter.language } : {}),
+      ...(adapter.providerFamily ? { providerFamily: adapter.providerFamily } : {}),
       url,
       timestamp: sanitizeSignalTimestamp(toIso(raw.timestamp), now, {
         sourceId: adapter.id,

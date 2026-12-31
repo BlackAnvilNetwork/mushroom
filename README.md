@@ -2,7 +2,13 @@
 
 Mushroom is a pure static explorer for live public data. It opens on GitHub Pages with no build step and no GitHub Actions. The browser fetches CORS-open sources, normalizes them into one signal shape, and caches each source in IndexedDB for 15 minutes (longer when a source asks for it). A committed seed snapshot paints the first view immediately.
 
-Live site, once Pages is enabled: [https://newsmash.github.io/mushroom/](https://newsmash.github.io/mushroom/)
+[Open Mushroom](https://newsmash.org/) · [Data integrity and coverage plan](docs/data-integrity-plan.md)
+
+## Regional news and observations
+
+Run `node tools/build-global-sources.mjs` to refresh [the supplemental snapshot](data/global-sources-snapshot.json) independently of the main seed. Inspect each source’s status before publication. A partial failure returns a nonzero exit code and preserves available records with their original fetch times. If all sources fail, the previous file stays in place.
+
+The [catalog](data/sources-catalog.json) lists 42 providers under `acquisition_sources`. Nine providers have ten sample adapters. The other entries are candidates with access or validation work recorded. The browser can refresh PortWatch and Environment Canada directly when permitted. Remaining samples refresh on publication. The FEWS NET sample is historical. World Bank dates represent the start of the observation month.
 
 ## Turn on GitHub Pages
 

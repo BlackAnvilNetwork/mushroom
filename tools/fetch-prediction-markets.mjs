@@ -5,6 +5,7 @@
  * and writes data/prediction-markets.json.
  * Zero external dependencies — Node 20+ native fetch.
  */
+import { polymarketStatus, polymarketYes } from "../assets/js/prediction-markets.js";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -23,11 +24,6 @@ function num(v, fallback = 0) {
 function clampProb(p) {
   if (!Number.isFinite(p)) return null;
   return Math.round(Math.max(0, Math.min(1, p)) * 10000) / 10000;
-}
-function parseJsonArray(v) {
-  if (Array.isArray(v)) return v;
-  if (typeof v === "string") { try { const p = JSON.parse(v); return Array.isArray(p) ? p : []; } catch { return []; } }
-  return [];
 }
 function isSportsOrEsports(text) {
   return /\b(vs\.?|o\/u\s+\d|spread:|counter-strike|dota 2|league of legends|valorant|esl |nfl|nba|mlb|nhl|cfb|ufc|epl|ucl|soccer|tennis|super bowl|world series|bundesliga|serie a|la liga|premier league|fc |cf |bo3|bo5|map \d winner|game \d winner|champions league)\b/i.test(text);
@@ -81,7 +77,7 @@ async function fetchPolymarket() {
     const eventTitle = String(ev.title || "").trim();
     const eventSlug = String(ev.slug || "").trim();
     const activeSub = (Array.isArray(ev.markets) ? ev.markets : [])
-      .filter((m) => m && m.active !== false && m.closed !== true && !m.archived)
+      .filter((m) => m && polymarketStatus(m) === "open")
       .sort((a, b) => num(b.volume24hr, 0) - num(a.volume24hr, 0) || num(b.volumeNum, 0) - num(a.volumeNum, 0))
       .slice(0, 4);
     for (const m of activeSub) {
@@ -90,28 +86,23 @@ async function fetchPolymarket() {
       const question = String(m.question || eventTitle).trim();
       const cat = normalizeCategory(ev.category || tags[0] || "", [...tags, question, eventTitle]);
       if (cat === "Sports" || isSportsOrEsports(question + " " + eventTitle)) continue;
-      const outcomes = parseJsonArray(m.outcomes);
-      const prices = parseJsonArray(m.outcomePrices).map((x) => num(x, NaN));
-      let yesProb = null;
-      if (outcomes.length >= 2 && prices.length >= 2 && Number.isFinite(prices[0])) {
-        const yesIdx = outcomes.findIndex((o) => String(o).toLowerCase() === "yes");
-        yesProb = clampProb(yesIdx >= 0 ? prices[yesIdx] : prices[0]);
-      } else if (Number.isFinite(num(m.lastTradePrice, NaN))) {
-        yesProb = clampProb(num(m.lastTradePrice));
-      }
-      if (yesProb === null) continue;
+      const quote = polymarketYes(m);
+      if (!quote) continue;
+      const yesProb = clampProb(quote.price);
       const vol24 = num(m.volume24hr, 0);
       const totalVol = num(m.volumeNum !== undefined ? m.volumeNum : m.volume, 0);
       const liq = num(m.liquidityNum !== undefined ? m.liquidityNum : m.liquidity, 0);
       if (liq < 100 && vol24 < 100 && totalVol < 1000) continue;
-      const rawChg = m.oneDayPriceChange !== undefined && m.oneDayPriceChange !== null ? num(m.oneDayPriceChange, null) : null;
+      const rawChg = quote.yesFirst && m.oneDayPriceChange !== undefined && m.oneDayPriceChange !== null ? num(m.oneDayPriceChange, null) : null;
       seen.add(id);
       markets.push({
         venue: "polymarket", id, ticker: String(m.slug || eventSlug || id), question, eventTitle,
         yesProb, noProb: clampProb(1 - yesProb),
         change24h: rawChg !== null && Number.isFinite(rawChg) ? Math.round(rawChg * 1000) / 10 : null,
         volume24h: Math.round(vol24), totalVolume: Math.round(totalVol), liquidity: Math.round(liq),
-        closeTime: m.endDate || ev.endDate || null,
+        status: polymarketStatus(m), closeTime: m.endDate || null, settlementTime: m.closedTime || null,
+        quoteAsOf: m.updatedAt || null, quoteType: "outcome price", quoteSource: "snapshot", linkScope: "event",
+        clobTokenId: quote.token,
         url: eventSlug ? "https://polymarket.com/event/" + eventSlug : "https://polymarket.com/",
         category: cat, tags: tags.slice(0, 6), entities: extractEntities(question + " " + eventTitle),
       });
@@ -176,10 +167,8 @@ async function fetchKalshi() {
       const ask = num(m.yes_ask_dollars, NaN);
       const last = num(m.last_price_dollars, NaN);
       const prev = num(m.previous_price_dollars, NaN);
-      let yesProb = null;
-      if (Number.isFinite(bid) && Number.isFinite(ask) && bid > 0 && ask > 0 && ask - bid <= 0.25) yesProb = clampProb((bid + ask) / 2);
-      else if (Number.isFinite(last) && last > 0 && last < 1) yesProb = clampProb(last);
-      else if (Number.isFinite(bid) && Number.isFinite(ask) && (bid > 0 || ask < 1)) yesProb = clampProb((bid + ask) / 2);
+      const midpoint = bid >= 0 && bid <= ask && ask <= 1 && ask - bid <= 0.25 && ask > 0 && bid < 1;
+      const yesProb = midpoint ? clampProb((bid + ask) / 2) : last > 0 && last < 1 ? clampProb(last) : null;
       if (yesProb === null) continue;
       const vol24 = num(m.volume_24h_fp, 0);
       const totalVol = num(m.volume_fp, 0);
@@ -192,7 +181,9 @@ async function fetchKalshi() {
         yesProb, noProb: clampProb(1 - yesProb),
         change24h: Number.isFinite(last) && Number.isFinite(prev) && prev > 0 ? Math.round((last - prev) * 1000) / 10 : null,
         volume24h: Math.round(vol24), totalVolume: Math.round(totalVol), liquidity: liq,
-        closeTime: m.close_time || m.expected_expiration_time || null,
+        status: m.result ? "determined" : m.status, closeTime: m.close_time || null, settlementTime: m.settlement_ts || null,
+        quoteAsOf: m.updated_time || null, quoteType: midpoint ? "midpoint" : "last trade",
+        quoteSource: "snapshot", linkScope: "event",
         url: seriesSlug ? "https://kalshi.com/markets/" + encodeURIComponent(seriesSlug) + "/" + encodeURIComponent(evTicker.toLowerCase()) : "https://kalshi.com/markets",
         category: cat, tags: [rawCat, ev.series_ticker].filter(Boolean), entities: extractEntities(question + " " + eventTitle),
       });
@@ -208,6 +199,7 @@ async function main() {
   const kalshiSorted = kalshi.markets.sort(scoreOrder);
   const polyKept = polySorted.slice(0, 500);
   const kalshiKept = kalshiSorted.filter((m) => m.volume24h > 0 || m.totalVolume >= 500 || m.liquidity >= 200).slice(0, 500);
+  if (!polyKept.length || !kalshiKept.length) throw new Error("Missing venue data, retaining previous dated snapshot");
   const allMarkets = [...polyKept, ...kalshiKept];
   const payload = {
     generated_at: new Date().toISOString(),

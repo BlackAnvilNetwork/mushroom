@@ -327,9 +327,46 @@ function parseClobTokenId(raw) {
   return null;
 }
 
+// The stream refreshes every five minutes. Quotes expire independently of page reloads.
+export const MARKET_MAX_AGE_MS = 15 * 60_000;
+
+export function isLiveOutcome(m, nowMs = Date.now()) {
+  if (!m || !["polymarket", "kalshi"].includes(m.venue) || !String(m.id || "").trim()) return false;
+  if (!["open", "active"].includes(m.status) || m.closed || m.resolved || m.archived ||
+      m.settled || m.settlementTime || m.result || m.acceptingOrders === false || m.active === false) return false;
+  const age = nowMs - Date.parse(m.quoteAsOf);
+  return Number.isFinite(nowMs) && Date.parse(m.closeTime) > nowMs &&
+    age >= 0 && age < MARKET_MAX_AGE_MS && Number.isFinite(m.yesProb) && m.yesProb >= 0 && m.yesProb <= 1;
+}
+
+export function polymarketStatus(row) {
+  if (row.closed || row.archived || row.resolved || row.umaResolutionStatus === "resolved") return "closed";
+  return row.active === true && row.closed === false && row.acceptingOrders === true ? "open" : "unknown";
+}
+
+function arrayField(value) {
+  if (typeof value === "string") {
+    try { value = JSON.parse(value); } catch { return []; }
+  }
+  return Array.isArray(value) ? value : [];
+}
+
+export function polymarketYes(row) {
+  const names = arrayField(row.outcomes).map(x => String(x).trim().toLowerCase());
+  const prices = arrayField(row.outcomePrices);
+  if (names.length !== 2 || !names.includes("yes") || !names.includes("no") || prices.length !== 2) return null;
+  const idx = names.indexOf("yes");
+  const raw = prices[idx];
+  if ((typeof raw !== "string" && typeof raw !== "number") || !String(raw).trim()) return null;
+  const price = Number(raw);
+  if (!Number.isFinite(price) || price < 0 || price > 1) return null;
+  return { price, token: arrayField(row.clobTokenIds)[idx] || null, yesFirst: idx === 0 };
+}
+
 export function normalizeMarket(raw) {
   if (!raw || (raw.venue !== "polymarket" && raw.venue !== "kalshi")) return null;
-  const yesProb = Number.isFinite(Number(raw.yesProb)) ? clamp(Number(raw.yesProb), 0, 1) : null;
+  const price = Number(raw.yesProb);
+  const yesProb = ["string", "number"].includes(typeof raw.yesProb) && String(raw.yesProb).trim() && price >= 0 && price <= 1 ? price : null;
   if (yesProb === null) return null;
   const noProb = Number.isFinite(Number(raw.noProb)) ? clamp(Number(raw.noProb), 0, 1) : Math.round((1 - yesProb) * 10000) / 10000;
   const change24h = raw.change24h === null || raw.change24h === undefined || raw.change24h === "" || !Number.isFinite(Number(raw.change24h))
@@ -366,6 +403,13 @@ export function normalizeMarket(raw) {
     totalVolume: Math.max(0, Number(raw.totalVolume) || 0),
     liquidity: Math.max(0, Number(raw.liquidity) || 0),
     closeTime: raw.closeTime || null,
+    status: raw.closed || raw.resolved || raw.archived || raw.settled || raw.result ||
+      raw.acceptingOrders === false || raw.active === false ? "closed" : raw.status || "unknown",
+    settlementTime: raw.settlementTime || null,
+    quoteAsOf: raw.quoteAsOf || null,
+    quoteType: raw.quoteType || "unknown",
+    quoteSource: raw.quoteSource || "snapshot",
+    linkScope: raw.linkScope || "event",
     url: String(raw.url || ""),
     category: String(raw.category || "General"),
     tags: Array.isArray(raw.tags) ? raw.tags.map(String) : [],
@@ -677,10 +721,12 @@ export function matchMarketsForSignal(signal, marketIndex, opts = {}) {
   }
   if (candidateIdx.size === 0) return null;
 
+  const nowMs = opts.nowMs ?? Date.now();
   const scored = [];
   for (const idx of candidateIdx) {
     const entry = marketIndex.markets[idx];
     const m = entry.market;
+    if (!isLiveOutcome(m, nowMs)) continue;
     const mp = entry.marketProfile || topicProfile(entry.concepts || []);
     if (entry.isSports) {
       let hasTitlePhrase = false;
@@ -912,6 +958,10 @@ export async function refreshPolymarketLive(marketIndex, opts = {}) {
   const fetchImpl = opts.fetch || (typeof fetch === "function" ? fetch : null);
   if (!fetchImpl) return { updatedCount: 0, skipped: true };
 
+  // The response only covers a subset. An omitted contract cannot inherit a live status.
+  for (const { market } of marketIndex.markets) {
+    if (market?.venue === "polymarket") market.status = "unknown";
+  }
   const limit = opts.limit || 100;
   const timeoutMs = opts.timeoutMs || 6000;
   const url =
@@ -941,31 +991,34 @@ export async function refreshPolymarketLive(marketIndex, opts = {}) {
       const m = entry && entry.market ? entry.market : entry;
       if (!m || m.venue !== "polymarket") continue;
       if (m.id) byKey.set(String(m.id), m);
-      if (m.ticker) byKey.set(String(m.ticker), m);
+
     }
 
     let updatedCount = 0;
     for (const r of rows) {
       if (!r || typeof r !== "object") continue;
-      const target = byKey.get(String(r.id || "")) || byKey.get(String(r.slug || ""));
+      const target = byKey.get(String(r.id || ""));
       if (!target) continue;
-      let prices = r.outcomePrices;
-      if (typeof prices === "string") {
-        try { prices = JSON.parse(prices); } catch { prices = null; }
-      }
-      if (!Array.isArray(prices) || prices.length < 1) continue;
-      const yp = Number(prices[0]);
-      if (!Number.isFinite(yp) || yp < 0 || yp > 1) continue;
+      const quote = polymarketYes(r);
+      if (!quote) continue;
+      const yp = quote.price;
+      Object.assign(target, {
+        status: polymarketStatus(r), closeTime: r.endDate || null, settlementTime: r.closedTime || null,
+        quoteAsOf: r.updatedAt || null, quoteSource: "Gamma", quoteType: "outcome price",
+        change24h: null, change1h: null, bestBid: null, bestAsk: null, spread: null,
+        volume24h: 0, liquidity: 0, totalVolume: Math.max(0, Number(r.volumeNum) || 0),
+        clobTokenId: quote.token,
+      });
       target.yesProb = Math.round(clamp(yp, 0, 1) * 10000) / 10000;
       target.noProb = Math.round(clamp(1 - target.yesProb, 0, 1) * 10000) / 10000;
-      if (r.oneDayPriceChange !== undefined && r.oneDayPriceChange !== null && r.oneDayPriceChange !== "" && Number.isFinite(Number(r.oneDayPriceChange))) {
+      if (quote.yesFirst && r.oneDayPriceChange !== undefined && r.oneDayPriceChange !== null && r.oneDayPriceChange !== "" && Number.isFinite(Number(r.oneDayPriceChange))) {
         target.change24h = Math.round(Number(r.oneDayPriceChange) * 1000) / 10;
       }
-      if (r.oneHourPriceChange !== undefined && r.oneHourPriceChange !== null && r.oneHourPriceChange !== "" && Number.isFinite(Number(r.oneHourPriceChange))) {
+      if (quote.yesFirst && r.oneHourPriceChange !== undefined && r.oneHourPriceChange !== null && r.oneHourPriceChange !== "" && Number.isFinite(Number(r.oneHourPriceChange))) {
         target.change1h = Math.round(Number(r.oneHourPriceChange) * 1000) / 10;
       }
-      const bid = parseOptionalProb(r.bestBid);
-      const ask = parseOptionalProb(r.bestAsk);
+      const bid = quote.yesFirst ? parseOptionalProb(r.bestBid) : null;
+      const ask = quote.yesFirst ? parseOptionalProb(r.bestAsk) : null;
       if (bid !== null) target.bestBid = bid;
       if (ask !== null) target.bestAsk = ask;
       if (r.spread !== undefined && r.spread !== null && r.spread !== "" && Number.isFinite(Number(r.spread)) && Number(r.spread) >= 0) {
@@ -973,8 +1026,7 @@ export async function refreshPolymarketLive(marketIndex, opts = {}) {
       } else if (target.bestBid !== null && target.bestAsk !== null && target.bestAsk >= target.bestBid) {
         target.spread = Math.round((target.bestAsk - target.bestBid) * 10000) / 10000;
       }
-      const tok = parseClobTokenId(r);
-      if (tok) target.clobTokenId = tok;
+
       if (Number.isFinite(Number(r.volume24hr))) target.volume24h = Math.round(Number(r.volume24hr));
       if (Number.isFinite(Number(r.liquidityNum))) target.liquidity = Math.round(Number(r.liquidityNum));
       updatedCount++;

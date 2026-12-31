@@ -3,7 +3,7 @@
  * Deterministic, zero-dependency ES module (browser + Node compatible).
  */
 
-export const SITE_ORIGIN = "https://newsmash.github.io/mushroom";
+export const SITE_ORIGIN = "https://newsmash.org";
 export const OG_IMAGE_URL = `${SITE_ORIGIN}/assets/img/og-mushroom.png`;
 export const X_MAX_CHARS = 280;
 export const X_TCO_URL_LEN = 23;

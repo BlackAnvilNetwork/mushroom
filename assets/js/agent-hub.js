@@ -5,9 +5,9 @@ import { getWasmStatus } from "./mushroom-wasm.js";
 import { classifyContentDesk, CONTENT_DESKS, rankCrypto, rankSignal } from "./ranking.js";
 import { buildIntelligenceProfile } from "./intelligence-badges.js";
 import { sanitizeSignalUrl } from "./signal-hygiene.js";
-import { matchMarketsForSignal } from "./prediction-markets.js";
+import { isLiveOutcome, matchMarketsForSignal } from "./prediction-markets.js";
 
-export const BASE_URL = "https://newsmash.github.io/mushroom/";
+export const BASE_URL = "https://newsmash.org/";
 
 export const AGENT_ENDPOINTS = Object.freeze([
   {
@@ -41,6 +41,16 @@ export const AGENT_ENDPOINTS = Object.freeze([
     description: "~5,000 multi-source signals across 6 domain desks plus per-source feed health.",
   },
   {
+    id: "global_sources",
+    label: "Regional News and Observations",
+    path: "data/global-sources-snapshot.json",
+    href: "./data/global-sources-snapshot.json",
+    url: BASE_URL + "data/global-sources-snapshot.json",
+    format: "application/json",
+    sizeLabel: "~10 KB gz",
+    description: "Regional headlines, economic indicators, trade, historical prices and weather. Check each source’s observation date and last successful fetch.",
+  },
+  {
     id: "prediction_markets",
     label: "Prediction Markets (Poly + Kalshi)",
     path: "data/prediction-markets.json",
@@ -48,7 +58,7 @@ export const AGENT_ENDPOINTS = Object.freeze([
     url: BASE_URL + "data/prediction-markets.json",
     format: "application/json",
     sizeLabel: "~94 KB gz",
-    description: "1,000 normalized contracts (top 500 Polymarket + top 500 Kalshi) with live YES/NO odds.",
+    description: "Dated Polymarket and Kalshi snapshot. Check generated_at and individual quote timestamps before use.",
   },
   {
     id: "crypto_top100",
@@ -146,6 +156,8 @@ function summarizeVenueMatch(entry) {
     volume24h: m.volume24h ?? null,
     liquidity: m.liquidity ?? null,
     closeTime: m.closeTime || null,
+    status: m.status, quoteType: m.quoteType, quoteAsOf: m.quoteAsOf,
+    quoteSource: m.quoteSource, linkScope: m.linkScope,
     category: m.category || null,
     url: m.url || null,
     correlationScore: entry.correlationScore,
@@ -200,7 +212,10 @@ function resolveSignalMarketMatch(signal, runtimeState) {
   }
   const cache = runtimeState.marketMatches;
   const key = signal.id || signal.url || signal.title;
-  if (cache && key && cache.has(key)) return cache.get(key);
+  if (cache && key && cache.has(key)) {
+    const cached = cache.get(key);
+    if (!cached || cached.matches.every(({ market }) => isLiveOutcome(market))) return cached;
+  }
   const m = matchMarketsForSignal(signal, runtimeState.marketIndex);
   if (cache && key) cache.set(key, m);
   return m;
@@ -318,7 +333,7 @@ export function getMarketsFromIndex(marketIndex, opts = {}) {
   const out = [];
   for (const entry of marketIndex.markets) {
     const m = entry?.market || entry;
-    if (!m) continue;
+    if (!isLiveOutcome(m)) continue;
     if (venueFilter !== "all" && String(m.venue || "").toLowerCase() !== venueFilter) continue;
     if (categoryFilter !== "all" && String(m.category || "").toLowerCase() !== categoryFilter) continue;
     if (queryStr) {
@@ -343,6 +358,8 @@ export function getMarketsFromIndex(marketIndex, opts = {}) {
       volume24h: m.volume24h ?? null,
       liquidity: m.liquidity ?? null,
       closeTime: m.closeTime || null,
+      status: m.status, quoteType: m.quoteType, quoteAsOf: m.quoteAsOf,
+      quoteSource: m.quoteSource, linkScope: m.linkScope,
       category: m.category || null,
       url: m.url || null,
     });
@@ -572,6 +589,7 @@ function computeMarketTelemetry(runtimeState) {
   let kalshiCount = 0;
   if (idx && Array.isArray(idx.markets)) {
     for (const entry of idx.markets) {
+      if (!isLiveOutcome(entry?.market || entry)) continue;
       const v = (entry?.market || entry)?.venue;
       if (v === "polymarket") polyCount++;
       else if (v === "kalshi") kalshiCount++;
@@ -600,7 +618,8 @@ function computeMarketTelemetry(runtimeState) {
     kalshi: kalshiCount,
     matchedSignals,
     dualVenueSignals,
-    livePolymarketCors: true,
+    snapshotAt: idx?.snapshotAt || null,
+    livePolymarketCors: Boolean(idx?.markets?.some(({market}) => market?.quoteSource === "Gamma" && isLiveOutcome(market))),
   };
 }
 
@@ -705,13 +724,13 @@ const SAMPLE_HEADLINES = [
 const SNIPPETS = {
   curl: [
     "# 1. Read the machine-readable Agent Manifest",
-    "curl -s https://newsmash.github.io/mushroom/data/agent-manifest.json | jq .",
+    "curl -s https://newsmash.org/data/agent-manifest.json | jq .",
     "",
-    "# 2. Fetch live Polymarket + Kalshi prediction markets",
-    "curl -s https://newsmash.github.io/mushroom/data/prediction-markets.json | jq '.markets[:5]'",
+    "# 2. Fetch historical Polymarket + Kalshi snapshot",
+    "curl -s https://newsmash.org/data/prediction-markets.json | jq '.markets[:5]'",
     "",
     "# 3. Fetch full seed signals",
-    "curl -s https://newsmash.github.io/mushroom/data/seed-snapshot.json | jq '.signals[:5]'",
+    "curl -s https://newsmash.org/data/seed-snapshot.json | jq '.signals[:5]'",
   ].join("\n"),
 
   js: [
@@ -719,7 +738,7 @@ const SNIPPETS = {
     'import { initMushroomWasm, processSignalsWasm } from "./assets/js/mushroom-wasm.js";',
     'import { buildMarketIndex, matchMarketsForSignal } from "./assets/js/prediction-markets.js";',
     "",
-    'const BASE = "https://newsmash.github.io/mushroom/";',
+    'const BASE = "https://newsmash.org/";',
     "const [seed, pm] = await Promise.all([",
     '  fetch(BASE + "data/seed-snapshot.json").then((r) => r.json()),',
     '  fetch(BASE + "data/prediction-markets.json").then((r) => r.json()),',
@@ -739,7 +758,7 @@ const SNIPPETS = {
   python: [
     "import requests",
     "",
-    'BASE = "https://newsmash.github.io/mushroom/"',
+    'BASE = "https://newsmash.org/"',
     'manifest = requests.get(BASE + "data/agent-manifest.json", timeout=15).json()',
     'signals = requests.get(BASE + "data/seed-snapshot.json", timeout=20).json()["signals"]',
     'markets = requests.get(BASE + "data/prediction-markets.json", timeout=15).json()["markets"]',
@@ -753,7 +772,7 @@ const SNIPPETS = {
 
   browser: [
     "// Playwright / Puppeteer / Browser Agent (works on ANY Mushroom tab)",
-    'await page.goto("https://newsmash.github.io/mushroom/#agent", { waitUntil: "networkidle" });',
+    'await page.goto("https://newsmash.org/#agent", { waitUntil: "networkidle" });',
     "",
     "const status = await page.evaluate(() => window.MushroomAgent.status());",
     "const signals = await page.evaluate(() =>",
@@ -767,7 +786,7 @@ const SNIPPETS = {
 
   wasm: [
     "// Load mushroom_core.wasm directly in any WebAssembly runtime",
-    'const resp = await fetch("https://newsmash.github.io/mushroom/assets/wasm/mushroom_core.wasm");',
+    'const resp = await fetch("https://newsmash.org/assets/wasm/mushroom_core.wasm");',
     "const { instance } = await WebAssembly.instantiateStreaming(resp, {});",
     "const { memory, alloc, dealloc, last_result_len, process_signals_json } = instance.exports;",
     "",
@@ -861,7 +880,7 @@ export function renderAgentHub(getRuntimeState) {
 
   const marketPillText = st.markets.total > 0
     ? st.markets.polymarket + " Poly + " + st.markets.kalshi + " Kalshi" + (st.markets.matchedSignals ? " · " + st.markets.matchedSignals + " matched" : "")
-    : "Loading…";
+    : "Unavailable" + (st.markets.snapshotAt ? " · Snapshot " + st.markets.snapshotAt : "");
 
   wrap.append(
     el("header", { class: "ah-hero" }, [
@@ -1046,7 +1065,7 @@ export function renderAgentHub(getRuntimeState) {
   const headlineInput = el("input", {
     type: "text",
     class: "ah-input ah-tester-input",
-    placeholder: "Paste any headline to test live Polymarket + Kalshi correlation…",
+    placeholder: "Paste a headline to find verified open contracts…",
     value: uiState.headlineInput,
     "aria-label": "Headline correlation test input",
   });
@@ -1076,7 +1095,7 @@ export function renderAgentHub(getRuntimeState) {
             el("span", { class: "ah-align-pill " + alignmentToneClass(m.alignment) }, m.alignment || "Matched"),
             el("span", { class: "ah-corr-score" }, "Corr " + m.correlationScore + "/100"),
           ]),
-          el("a", { class: "ah-venue-q", href: m.url || "#", target: "_blank", rel: "noreferrer" }, m.question),
+          el("a", { class: "ah-venue-q", href: m.url || "#", target: "_blank", rel: "noreferrer" }, m.question + " · Event link · " + m.id + " · " + m.quoteType + " as of " + m.quoteAsOf),
           el("div", { class: "ah-venue-metrics" }, [
             el("span", { class: "ah-prob" }, fmtPctProb(m.yesProb) + " YES"),
             m.change24h != null ? el("span", { class: "ah-delta " + (m.change24h >= 0 ? "is-up" : "is-down") }, fmtDeltaPp(m.change24h).trim()) : null,
@@ -1124,8 +1143,8 @@ export function renderAgentHub(getRuntimeState) {
   testerSection.append(
     el("div", { class: "ah-section-head" }, [
       el("div", {}, [
-        el("h2", {}, "Live Headline → Polymarket / Kalshi Correlation Tester"),
-        el("p", { class: "ah-muted" }, "Run Mushroom's contextual entity & concept matcher against 1,000 live prediction contracts."),
+        el("h2", {}, "Headline → Polymarket / Kalshi Correlation Tester"),
+        el("p", { class: "ah-muted" }, "Only open contracts with recent quotes are eligible. Links may open an event with several outcomes."),
       ]),
     ]),
     el("div", { class: "ah-tester-row" }, [headlineInput, runTestBtn]),
@@ -1149,7 +1168,7 @@ export function renderAgentHub(getRuntimeState) {
   for (const ep of AGENT_ENDPOINTS) {
     let liveMeta = ep.sizeLabel;
     if (ep.id === "seed_snapshot" && st.signals.total) liveMeta = st.signals.total.toLocaleString("en-US") + " signals · " + ep.sizeLabel;
-    else if (ep.id === "prediction_markets" && st.markets.total) liveMeta = st.markets.total.toLocaleString("en-US") + " markets · " + ep.sizeLabel;
+    else if (ep.id === "prediction_markets") liveMeta = "Snapshot " + (st.markets.snapshotAt || "date unavailable") + " · " + ep.sizeLabel;
     else if (ep.id === "crypto_top100" && st.crypto.count) liveMeta = st.crypto.count + " coins · " + ep.sizeLabel;
     else if (ep.id === "radio_stations" && st.radio.count) liveMeta = st.radio.count + " stations · " + ep.sizeLabel;
 

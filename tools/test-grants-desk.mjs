@@ -194,7 +194,7 @@ test("Grants desk is wired into Explore without disturbing the six signal desks"
 test("Grants hub page is wired in everywhere the Opportunities desk hub is linked", async () => {
   const { readdirSync } = await import("node:fs");
   const hub = read("desks/grants/index.html");
-  assert.match(hub, /<link rel="canonical" href="https:\/\/newsmash\.github\.io\/mushroom\/desks\/grants\/">/);
+  assert.match(hub, /<link rel="canonical" href="https:\/\/newsmash\.org\/desks\/grants\/">/);
   assert.match(hub, /href="\.\.\/\.\.\/#explore&amp;desk=grants"/);
   for (const label of ["Funder", "Award", "Deadline", "Region"]) assert.ok(hub.includes("<dt>" + label + "</dt>"), label);
   assert.ok((hub.match(/<article class="card grant-card">/g) || []).length >= 12, "hub lists a sample of grants");
@@ -211,12 +211,12 @@ test("Grants hub page is wired in everywhere the Opportunities desk hub is linke
   // Desks directory card + JSON-LD
   const desks = read("desks/index.html");
   assert.match(desks, /<a href="\.\/grants\/">Grants<\/a>/);
-  assert.match(desks, /"url": "https:\/\/newsmash\.github\.io\/mushroom\/desks\/grants\/"/);
+  assert.match(desks, /"url": "https:\/\/newsmash\.org\/desks\/grants\/"/);
 
   // Sitemap + AI indexes
-  assert.match(read("sitemap.xml"), /<loc>https:\/\/newsmash\.github\.io\/mushroom\/desks\/grants\/<\/loc>/);
+  assert.match(read("sitemap.xml"), /<loc>https:\/\/newsmash\.org\/desks\/grants\/<\/loc>/);
   for (const f of ["llms.txt", "llms-full.txt"]) {
-    assert.match(read(f), /\[Grants\]\(https:\/\/newsmash\.github\.io\/mushroom\/desks\/grants\/\)/, f);
+    assert.match(read(f), /\[Grants\]\(https:\/\/newsmash\.org\/desks\/grants\/\)/, f);
   }
 
   // Footer desk list on every page that lists Opportunities there
