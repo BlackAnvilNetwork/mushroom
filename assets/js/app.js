@@ -101,14 +101,12 @@ function discoveryDesk() {
 
 function discoveryLinks() {
   const current = discoveryDesk();
-  const links = [["", "All desks"], ...discoverySections, [GRANTS_DESK_ID, "Grants"]];
   return h("nav", { class: "v3-explore-desks", "aria-label": "Explore datasets" },
-    links.filter(([id]) => id && id !== GRANTS_DESK_ID).map(([id, label]) =>
+    [...discoverySections].map(([id, label]) =>
       h("button", { type: "button", class: id === current ? "chip on" : "chip",
         onClick: () => {
           state.pageSize = 100;
-          if (!id) state.exploreDesk = "all";
-          location.hash = id ? "explore&desk=" + id : "explore";
+          location.hash = "explore&desk=" + id;
         },
       }, label)));
 }
@@ -134,7 +132,7 @@ function renderDiscovery(section) {
   const refresh = () => {
     wrapper.setAttribute("data-discovery-key", JSON.stringify([section, exploreTerms(), state.pageSize]));
     import("./discovery.js").then(module => module.mountDiscovery(panel, {
-      h, select, section, terms: exploreTerms(), page: state.pageSize, update: refresh,
+      h, select: (...args) => select(...args, refresh), section, terms: exploreTerms(), page: state.pageSize, update: refresh,
       showMore: () => { state.pageSize += 100; refresh(); },
     })).catch(() => panel.replaceChildren(h("button", { type: "button", class: "chip", onClick: refresh }, "Retry loading the directory")));
   };
@@ -3256,14 +3254,14 @@ function signalCard(signal) {
   );
 }
 
-function select(name, options, current, onChange) {
+function select(name, options, current, onChange, refresh = render) {
   const node = h(
     "select",
     {
       name,
       onChange: (event) => {
         onChange(event.target.value);
-        render();
+        refresh();
       },
     },
     options.map(([value, label]) => h("option", { value, selected: value === current ? "selected" : null }, label)),

@@ -46,7 +46,7 @@ function table(h, columns, rows) {
 }
 
 async function readBoard(board, update) {
-  const request = { board, status: "Loading current postings…" };
+  const request = { board, update, status: "Loading current postings…" };
   lookup = request;
   update();
   try {
@@ -63,7 +63,7 @@ async function readBoard(board, update) {
   } catch {
     request.status = "Browser access unavailable. Use the employer’s board link.";
   }
-  if (lookup === request) update();
+  if (lookup === request) request.update();
 }
 
 function showBoards(panel, data, ctx) {
@@ -78,6 +78,8 @@ function showBoards(panel, data, ctx) {
     link(h, data.license, "CC BY 4.0"), " · Combined by platform and board.",
   ]));
   if (lookup) {
+    // Search or navigation can remount this desk while a board is loading.
+    lookup.update = update;
     const { board, status, rows: jobs } = lookup;
     const query = (lookup.query || "").trim().toLowerCase();
     const filtered = (jobs || []).filter(job => query.split(/\s+/).filter(Boolean).every(term => `${job.title} ${job.location || ""}`.toLowerCase().includes(term)));
