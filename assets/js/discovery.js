@@ -79,12 +79,18 @@ function showBoards(panel, data, ctx) {
   ]));
   if (lookup) {
     const { board, status, rows: jobs } = lookup;
+    const query = (lookup.query || "").trim().toLowerCase();
+    const filtered = (jobs || []).filter(job => query.split(/\s+/).filter(Boolean).every(term => `${job.title} ${job.location || ""}`.toLowerCase().includes(term)));
+    const limit = lookup.limit || 50;
+    const input = h("input", { type: "search", value: lookup.query || "", placeholder: "Title or location", "aria-label": "Search current postings" });
     panel.append(h("div", { class: "panel" }, [
       h("button", { class: "chip", onClick: () => { lookup = null; update(); } }, "Close"),
       h("h2", {}, link(h, board.url, board.name + " ↗")), h("p", { role: "status" }, status),
-      jobs?.length ? table(h, ["Current postings · first 50", "Location"],
-        jobs.slice(0, 50).map(j => [link(h, j.url, j.title), j.location || "—"])) : null,
-    ]));
+      jobs ? h("form", { onSubmit: event => { event.preventDefault(); lookup.query = input.value; lookup.limit = 50; update(); } }, [input, h("button", { class: "chip", type: "submit" }, "Search postings")]) : null,
+      jobs ? h("p", { role: "status" }, `${filtered.length.toLocaleString()} matching current postings · showing ${Math.min(limit, filtered.length).toLocaleString()}`) : null,
+      filtered.length ? table(h, ["Current posting", "Location"], filtered.slice(0, limit).map(j => [link(h, j.url, j.title), j.location || "—"])) : jobs ? h("p", {}, "No current postings match.") : null,
+      filtered.length > limit ? h("button", { class: "chip", onClick: () => { lookup.limit = limit + 50; update(); } }, "Show 50 more") : null,
+      ]));
   }
   panel.append(table(h, ["Employer board", "Platform", "Listed", "Remote", "With pay", "Directory date", "Upstream"], rows.slice(0, page).map(b => [
     link(h, b.url, b.name), b.vendor, b.listed ?? "—", b.remote ?? "—", b.withPay ?? "—", b.asOf,
