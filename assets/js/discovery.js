@@ -106,30 +106,37 @@ function showForex(panel, data, ctx) {
   if (!p) throw new Error("No exchange rates");
   const all = [...new Set(Object.values(p.days).flatMap(Object.keys))].sort();
   const base = all.includes(selected.get("currency")) ? selected.get("currency") : p.base;
+  const currencyNames = typeof Intl.DisplayNames === "function" ? new Intl.DisplayNames(["en"], { type: "currency", fallback: "code" }) : null;
+  const currencyName = code => { try { return currencyNames?.of(code) || code; } catch { return code; } };
   const rows = [];
   for (const code of all) {
-    if (code === base || !terms.every(t => (base + "/" + code).toLowerCase().includes(t))) continue;
+    if (code === base || !terms.every(t => (base + "/" + code + " " + currencyName(base) + " " + currencyName(code)).toLowerCase().includes(t))) continue;
     // Each leg must be reported by the same provider on the same date.
     const [date, previous] = p.dates.filter(day => p.days[day][base] && p.days[day][code]);
     if (!date) continue;
     const rate = p.days[date][code] / p.days[date][base];
     const change = previous ? 100 * (rate / (p.days[previous][code] / p.days[previous][base]) - 1) : null;
-    rows.push([base + "/" + code, rate.toLocaleString("en-US", { maximumSignificantDigits: 8 }),
-      change == null ? "—" : change.toFixed(3) + "%", date, previous || "—"]);
+    rows.push([base + "/" + code + " — " + currencyName(code), rate.toLocaleString("en-US", { maximumSignificantDigits: 8 }),
+      change === null ? "—" : (change > 0 ? "+" : "") + change.toFixed(3) + "%", date, previous || "—"]);
   }
+  const forexSort = selected.get("forexSort") || "pair";
+  const compareNumber = (a, b, index, direction) => { const x = Number.parseFloat(a[index].replace(/,/g, "")); const y = Number.parseFloat(b[index].replace(/,/g, "")); return Number.isNaN(x) ? (Number.isNaN(y) ? 0 : 1) : Number.isNaN(y) ? -1 : direction * (x - y); };
+  rows.sort((a, b) => (forexSort === "rateAsc" ? compareNumber(a, b, 1, 1) : forexSort === "rateDesc" ? compareNumber(a, b, 1, -1) : forexSort === "changeAsc" ? compareNumber(a, b, 2, 1) : forexSort === "changeDesc" ? compareNumber(a, b, 2, -1) : forexSort === "date" ? b[3].localeCompare(a[3]) : a[0].localeCompare(b[0])) || a[0].localeCompare(b[0]));
   const choose = (key, options, current) => {
     const input = select(key, options, current, value => selected.set(key, value));
     input.className = "v3-rank-select";
-    input.setAttribute("aria-label", key);
+    input.setAttribute("aria-label", key === "forexSort" ? "Sort reference pairs" : key === "currency" ? "Base currency" : "Rate provider");
     return input;
   };
   panel.append(h("div", { class: "feed-chips" }, [
     choose(section, providers.map(p => [p.id, p.name]), p.id),
-    choose("currency", all.map(code => [code, "Base · " + code]), base),
+    choose("currency", all.map(code => [code, "Base: " + code + " — " + currencyName(code)]), base),
+    choose("forexSort", [["pair", "Pair A–Z"], ["rateAsc", "Rate: low to high"], ["rateDesc", "Rate: high to low"], ["changeAsc", "Change: low to high"], ["changeDesc", "Change: high to low"], ["date", "Newest rate date"]], forexSort),
     link(h, p.url, "Source ↗"),
   ]));
-  panel.append(h("p", { class: "meta", role: "status" }, rows.length + " reference pairs · " + p.status + " · fetched " + p.fetchedAt));
-  panel.append(table(h, ["Pair", "Units per " + base, "Change", "Rate date", "Prior date"], rows));
+  panel.append(h("p", { class: "meta" }, "Reference rates, not live quotes. Search above by currency code or name. Change compares the rate date with the prior available date from the same provider."));
+panel.append(h("p", { class: "meta", role: "status" }, rows.length + " reference pairs · " + p.status + " · fetched " + p.fetchedAt));
+  panel.append(table(h, ["Pair and currency", "Units per " + base, "Change vs prior", "Rate date", "Prior date"], rows));
 }
 
 function showRecords(panel, datasets, ctx) {
