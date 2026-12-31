@@ -690,16 +690,17 @@ export function closeArticleSpotlight({ clearUrl = true, immediate = false } = {
     clearDeepLinkTimeout();
     activeDeepLinkState = null;
   }
-  if (!activeSpotlight) return;
-  activeSpotlight.classList.remove("is-open");
-  const ref = activeSpotlight;
-  activeSpotlight = null;
-  document.documentElement.classList.remove("msh-spotlight-open");
-  if (immediate) ref.remove();
-  else setTimeout(() => ref.remove(), 180);
+  if (activeSpotlight) {
+    activeSpotlight.classList.remove("is-open");
+    const ref = activeSpotlight;
+    activeSpotlight = null;
+    document.documentElement.classList.remove("msh-spotlight-open");
+    if (immediate) ref.remove();
+    else setTimeout(() => ref.remove(), 180);
 
-  if (originalDocTitle) {
-    document.title = originalDocTitle;
+    if (originalDocTitle) {
+      document.title = originalDocTitle;
+    }
   }
 
   if (clearUrl && typeof history !== "undefined" && typeof location !== "undefined") {
@@ -709,9 +710,9 @@ export function closeArticleSpotlight({ clearUrl = true, immediate = false } = {
       if (friendly || url.searchParams.has("s") || url.searchParams.has("signal")) {
         if (friendly) url.pathname = new URL(document.baseURI).pathname;
         ["s", "signal", "t", "d", "src", "u"].forEach((p) => url.searchParams.delete(p));
-        history.replaceState(null, "", url.pathname + (url.search ? url.search : "") + (url.hash.startsWith("#signal") ? "#digest" : url.hash));
+        history.replaceState(history.state, "", url.pathname + (url.search ? url.search : "") + (url.hash.startsWith("#signal") ? "#digest" : url.hash));
       } else if (location.hash.startsWith("#signal")) {
-        history.replaceState(null, "", url.pathname + url.search + "#digest");
+        history.replaceState(history.state, "", url.pathname + url.search + "#digest");
       }
     } catch {
       /* ignore */
@@ -958,6 +959,9 @@ export function handleDeepLinkIfPresent(signals = [], overrideCtx = {}, options 
 
   const resolved = resolveDeepLinkState(signals, parsed, { isLoading, storage: options.storage });
   if (!resolved) return false;
+  if (resolved.status === "fallback" && !fallback.summary) {
+    resolved.signal.summary = "This intelligence brief is no longer available in the current snapshot. It may have expired or rotated out of the active dataset. Explore the Observatory for current signals.";
+  }
 
   // If already resolved to this exact real signal and spotlight is open, avoid redundant re-render
   if (
