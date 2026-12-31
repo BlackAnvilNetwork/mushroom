@@ -21,6 +21,7 @@ import {
   resolveDeskInfo,
   shortSignalId,
 } from "../assets/js/share-utils.js";
+import { encodePointer, decodePointer } from "../assets/js/pointer-codec.js";
 import { classifyContentDesk } from "../assets/js/ranking.js";
 import {
   buildBreadcrumbJsonLd,
@@ -82,11 +83,11 @@ function regimeLabel(regime) {
  */
 export function renderStaticShareHtml(
   signal,
-  { shortId, baseOrigin, ogImage, config = getSiteConfig() } = {}
+  { shortId, baseOrigin, ogImage, friendlySlug = null, config = getSiteConfig() } = {}
 ) {
   const sid = shortId || shortSignalId(signal);
   const origin = String(baseOrigin || config.originNoSlash).replace(/\/+$/, "");
-  const shareUrl = `${origin}/s/${sid}.html`;
+  const shareUrl = friendlySlug ? `${origin}/${friendlySlug}` : `${origin}/s/${sid}.html`;
   const canonicalUrl = `${origin}/${canonicalSignalPath(signal, sid)}`;
   const effectiveOgImage = ogImage || `${origin}/assets/img/og-mushroom.png`;
   const desk = resolveDeskInfo(signal);
@@ -148,8 +149,15 @@ export function renderStaticShareHtml(
   <meta name="twitter:title" content="${escOgTitle}">
   <meta name="twitter:description" content="${escDesc}">
   <meta name="twitter:image" content="${escOgImg}">
-  <meta http-equiv="refresh" content="0;url=${escRedirect}">
-  <script>location.replace(${jsRedirect});</script>
+  <noscript><meta http-equiv="refresh" content="0;url=${escRedirect}"></noscript>
+  <script>
+    const target = new URL(${jsRedirect}, location.href);
+    for (const [key, value] of new URLSearchParams(location.search)) {
+      if (key !== "s" && key !== "signal") target.searchParams.append(key, value);
+    }
+    target.hash = location.hash;
+    location.replace(target.href);
+  </script>
   <style>
     :root{color-scheme:dark}
     body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px;background:#090c0a;color:#e7f0e4;font:15px/1.55 system-ui,-apple-system,sans-serif}
@@ -455,6 +463,22 @@ export async function buildSharePages({
     byDesk.get(d).push(sig);
   }
 
+  // Remove only previously generated friendly pages, never arbitrary root directories.
+  const marker = "<!-- mushroom-friendly-share-v1 -->";
+  for (const entry of await readdir(rootDir, { withFileTypes: true })) {
+    if (!entry.isDirectory() || !decodePointer(entry.name)) continue;
+    const file = join(rootDir, entry.name, "index.html");
+    const html = await readFile(file, "utf8").catch(() => "");
+    if (html.startsWith(marker)) await rm(file);
+    // Leave the directory and any unrelated files intact.
+  }
+  const pointerCounts = new Map();
+  for (const sig of list) {
+    if (!sig?.id) continue;
+    const key = shortSignalId(sig);
+    if (!pointerCounts.has(key)) pointerCounts.set(key, new Set());
+    pointerCounts.get(key).add(sig.id);
+  }
   const shareIndex = {};
   const canonicalSignals = [];
   const usedShortIds = new Set();
@@ -490,13 +514,27 @@ export async function buildSharePages({
     });
     await writeFile(join(sigOutDir, "index.html"), canonicalHtml, "utf8");
 
-    shareIndex[sig.id] = `s/${sid}.html`;
+    let sharePath = `s/${sid}.html`;
+    if (/^[0-9a-f]{12}$/.test(sid) && sid === shortSignalId(sig) && pointerCounts.get(sid)?.size === 1) {
+      const friendlySlug = encodePointer(sid);
+      const outDir = join(rootDir, friendlySlug);
+      await mkdir(outDir, { recursive: true });
+      // Exclusive creation prevents overwriting any unrelated root page.
+      try {
+        await writeFile(join(outDir, "index.html"), marker + "\n" +
+          renderStaticShareHtml(sig, { shortId: sid, friendlySlug, config }), { encoding: "utf8", flag: "wx" });
+        sharePath = friendlySlug + "/index.html";
+      } catch (error) {
+        if (error.code !== "EEXIST") throw error;
+      }
+    }
+    shareIndex[sig.id] = sharePath;
     canonicalSignals.push({
       id: sig.id,
       shortId: sid,
       slug,
       relPath,
-      sharePath: `s/${sid}.html`,
+      sharePath,
       desk: deskKey,
       title: cleanText(sig.title, 140),
       source: cleanText(sig.source || "", 64),

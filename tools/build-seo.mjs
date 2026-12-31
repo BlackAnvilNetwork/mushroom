@@ -9,7 +9,7 @@
  *   2. assets/css/bundle.min.css (consolidated minified stylesheet)
  *   3. s/<short-id>.html (noindex, follow + canonical -> /signal/<slug>/)
  *   4. signal/<slug>-<short-id>/index.html (200 canonical crawler-readable pages)
- *   5. data/share-index.json
+ *   5. Friendly root-level preview pages and data/share-index.json
  *   6. Static hubs: dark-movers/, spreads/, desks/, desks/<desk>/, digest/, digest/YYYY-MM-DD/, methodology/, datasets/
  *   7. robots.txt, llms.txt, llms-full.txt, sitemap.xml
  *   8. index.html pre-rendered SSR shell + root JSON-LD @graph + CWV head fixes
@@ -204,7 +204,9 @@ export async function buildAllSeo({
   // 2. CSS bundle
   const cssRes = await buildCssBundle({ rootDir });
 
-  // 3. Share pages (s/*.html) + Canonical signal pages (signal/<slug>-<shortId>/index.html)
+  // 3. Regenerate legacy, friendly, and canonical share pages from the current
+  // snapshot. buildSharePages owns cleanup of previously generated friendly pages.
+  // Do not maintain a separate archive or extend upstream signal retention.
   const shareRes = await buildSharePages({
     rootDir,
     signals: sigs,
@@ -214,6 +216,10 @@ export async function buildAllSeo({
     generatedAt: genAt,
     config,
   });
+
+  const friendlyShareCount = shareRes.canonicalSignals.filter(
+    (signal) => /^(?:[A-Z][a-z]+){4}\/index\.html$/.test(signal.sharePath || "")
+  ).length;
 
   // 4. Static SEO/GEO hubs + robots.txt + llms.txt + llms-full.txt
   const hubsRes = await buildSeoHubs({
@@ -254,6 +260,7 @@ export async function buildAllSeo({
     heroRes,
     cssRes,
     shareRes,
+    friendlyShareCount,
     hubsRes,
     sitemapRes,
     ssrRes,
@@ -267,7 +274,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   console.log(`[SEO/GEO/SSR/CWV] Base URL: ${res.config.baseUrl} (source: ${res.config.source})`);
   console.log(`[SEO/GEO/SSR/CWV] data/hero-seed.json: ${(res.heroRes.bytes / 1024).toFixed(1)} KB (${res.heroRes.signalCount} signals)`);
   console.log(`[SEO/GEO/SSR/CWV] assets/css/bundle.min.css: ${(res.cssRes.rawBytes / 1024).toFixed(1)} KB -> ${(res.cssRes.minBytes / 1024).toFixed(1)} KB (-${res.cssRes.savedPct}%)`);
-  console.log(`[SEO/GEO/SSR/CWV] Share pages: ${res.shareRes.count} s/*.html + ${res.shareRes.canonicalSignals.length} canonical signal/*/index.html`);
+  console.log(`[SEO/GEO/SSR/CWV] Share pages: ${res.shareRes.count} s/*.html + ${res.friendlyShareCount} friendly root previews + ${res.shareRes.canonicalSignals.length} canonical signal/*/index.html`);
   console.log(`[SEO/GEO/SSR/CWV] Hubs: ${res.hubsRes.hubCount} pages · Dark Movers: ${res.darkMoversCount} · Tension Pairs: ${res.tensionRowsCount}`);
   console.log(`[SEO/GEO/SSR/CWV] sitemap.xml: ${res.sitemapRes.count} URLs · index.html SSR: ${(res.ssrRes.bytes / 1024).toFixed(1)} KB`);
 }

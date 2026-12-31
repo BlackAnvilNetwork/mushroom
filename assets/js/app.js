@@ -1,3 +1,4 @@
+import { encodePointer } from "./pointer-codec.js";
 import { ADAPTERS } from "./adapters.js";
 import { GLOBAL_ADAPTERS } from "./adapters-global.js";
 import { OBSERVATION_ADAPTERS } from "./adapters-observations.js";
@@ -4115,6 +4116,26 @@ function bindShell() {
 if (location.hash.replace(/^#/, "").split("&")[0] === "combat-lab") {
   setTimeout(() => openCombatLabLazy(), 150);
 }
+
+// Canonicalize short signal query links only after the document has a stable
+// base URL. Keep the query route if history or base setup is unavailable.
+function restoreFriendlySignalPath() {
+  try {
+    const url = new URL(location.href);
+    const base = new URL(document.baseURI);
+    const sid = url.searchParams.get("s");
+    if (!sid || !/^[0-9a-f]{12}$/i.test(sid)) return;
+    if (base.origin !== url.origin || !base.pathname.endsWith("/")) return;
+    if (url.pathname !== base.pathname && url.pathname !== base.pathname + "index.html") return;
+    // Keep the short query until share-studio supports path-based resolution.
+    url.pathname = base.pathname + encodePointer(sid);
+    history.replaceState(history.state, "", url.pathname + url.search + url.hash);
+  } catch {
+    // The existing query route remains usable.
+  }
+}
+
+restoreFriendlySignalPath();
 
 boot().catch((error) => {
   main().replaceChildren(h("p", { class: "empty" }, `Mushroom failed to start: ${error.message}`));

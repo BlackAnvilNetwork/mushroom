@@ -11,6 +11,8 @@
     "gdelt": "python3 tools/gdelt-window.py",
     "gdelt-archive": "python3 tools/gdelt-archive.py",
     "build:seo": "node tools/build-seo.mjs",
-    "test:seo": "node tools/test-seo.mjs"
+    "test:seo": "node tools/test-seo.mjs",
+    "test:pointer": "node --test tests/pointer-codec.test.js",
+    "test": "node --test tests/*.test.js tests/*.test.mjs tools/test-seo.mjs"
   }
 }

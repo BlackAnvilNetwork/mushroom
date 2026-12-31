@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <meta name="theme-color" content="#090c0a">
+  <title>Signal lookup | Mushroom</title>
+  <style>
+    body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #090c0a; color: #eef4ec; font: 16px system-ui, sans-serif; }
+    main { max-width: 32rem; padding: 2rem; }
+    a { color: #e4b15a; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1 id="heading">Finding signal…</h1>
+    <p id="message" role="status">Checking the Mushroom signal pointer.</p>
+    <a id="home" href="https://newsmash.org/">Return to Mushroom</a>
+    <noscript><p>JavaScript is required to resolve live signal pointers.</p></noscript>
+  </main>
+  <script type="module">
+    const base = location.hostname === "newsmash.github.io" &&
+      (location.pathname === "/mushroom" || location.pathname.startsWith("/mushroom/"))
+      ? "/mushroom/" : "/";
+    document.getElementById("home").href = base;
+
+    function notFound() {
+      document.title = "Page not found | Mushroom";
+      document.getElementById("heading").textContent = "Page not found";
+      document.getElementById("message").textContent =
+        "This address is not a recognized Mushroom signal pointer.";
+    }
+
+    try {
+      const path = location.pathname.slice(base.length);
+      const match = /^(?:[A-Z][a-z]+){4}\/?$/.exec(path);
+      if (!match) {
+        notFound();
+      } else {
+        const slug = path.replace(/\/$/, "");
+        const { decodePointer } = await import(base + "assets/js/pointer-codec.js");
+        const sid = decodePointer(slug);
+        if (!sid) {
+          notFound();
+        } else {
+          const target = new URL(base, location.origin);
+          target.search = location.search;
+          target.searchParams.delete("signal");
+          target.searchParams.set("s", sid);
+          target.hash = location.hash;
+          location.replace(target.href);
+        }
+      }
+    } catch {
+      document.getElementById("heading").textContent = "Unable to resolve signal";
+      document.getElementById("message").textContent =
+        "The signal lookup could not load. Please try again or return to Mushroom.";
+    }
+  </script>
+</body>
+</html>
