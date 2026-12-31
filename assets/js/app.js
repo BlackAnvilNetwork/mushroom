@@ -103,7 +103,7 @@ function discoveryLinks() {
   const current = discoveryDesk();
   const links = [["", "All desks"], ...discoverySections, [GRANTS_DESK_ID, "Grants"]];
   return h("nav", { class: "v3-explore-desks", "aria-label": "Explore datasets" },
-    links.filter(([id]) => current || (id && id !== GRANTS_DESK_ID)).map(([id, label]) =>
+    links.filter(([id]) => id && id !== GRANTS_DESK_ID).map(([id, label]) =>
       h("button", { type: "button", class: id === current ? "chip on" : "chip",
         onClick: () => {
           state.pageSize = 100;
@@ -117,9 +117,19 @@ function renderDiscovery(section) {
   const panel = h("section", { "aria-label": discoverySections.get(section) }, [
     h("p", { class: "empty" }, "Loading " + discoverySections.get(section) + "…"),
   ]);
+  const openDesk = (desk) => {
+    history.replaceState(null, "", "#explore");
+    setExploreDesk(desk);
+    render();
+  };
+  const primaryLinks = h("nav", { class: "v3-explore-desks", "aria-label": "Explore content desks" }, [
+    h("button", { type: "button", class: "chip", onClick: () => openDesk("all") }, "All Desks"),
+    ...CONTENT_DESKS.map((d) => h("button", { type: "button", class: "chip", onClick: () => openDesk(d.id) }, d.short)),
+    h("button", { type: "button", class: "chip", onClick: () => openDesk(GRANTS_DESK_ID) }, "Grants"),
+    ]);
   const wrapper = h("div", { class: "view v3-explore mode-stream" }, [
     h("div", { class: "view-head" }, h("h1", {}, discoverySections.get(section))),
-    h("div", { class: "v3-explore-sticky" }, discoveryLinks()), panel,
+    h("div", { class: "v3-explore-sticky" }, [primaryLinks, discoveryLinks()]), panel,
   ]);
   import("./discovery.js").then(module => module.mountDiscovery(panel, {
     h, select, section, terms: exploreTerms(), page: state.pageSize, update: render,
