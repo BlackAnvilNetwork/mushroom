@@ -329,28 +329,30 @@ export function extractLeadMetric(signal) {
 }
 
 /**
- * Friendly root-level pointers for hexadecimal signal IDs.
- * Preserve legacy URLs for non-hex IDs. Static card availability is only
- * advertised when the index actually points to the returned friendly path.
+ * Prefer an indexed static preview during migration. Friendly paths are used
+ * for new static previews and unindexed hexadecimal pointers.
  */
 export function resolveShareUrl(signal, { shareIndex = null, baseOrigin = SITE_ORIGIN } = {}) {
   const origin = String(baseOrigin || SITE_ORIGIN).replace(/\/+$/, "");
   const id = String(signal?.id || "").trim();
   const sid = shortSignalId(id || signal);
-  const indexed = id && shareIndex && typeof shareIndex === "object" && shareIndex[id]
-    ? String(shareIndex[id]).replace(/^\/+/, "")
+  const indexed = id && shareIndex && typeof shareIndex === "object" &&
+    Object.prototype.hasOwnProperty.call(shareIndex, id)
+    ? String(shareIndex[id] || "").replace(/^\/+/, "")
     : "";
-  if (/^[0-9a-f]{12}$/i.test(sid)) {
-    const slug = encodePointer(sid);
-    return {
-      url: `${origin}/${slug}`,
-      isStaticCard: indexed === slug || indexed === slug + "/" || indexed === slug + "/index.html",
-      shortId: sid,
-    };
+  const slug = /^[0-9a-f]{12}$/i.test(sid) ? encodePointer(sid) : null;
+  if (slug && [slug, slug + "/", slug + "/index.html"].includes(indexed)) {
+    return { url: `${origin}/${slug}`, isStaticCard: true, shortId: sid };
+  }
+  if (/^s\/[a-z0-9]{12}\.html$/.test(indexed)) {
+    return { url: `${origin}/${indexed}`, isStaticCard: true, shortId: sid };
+  }
+  if (slug) {
+    return { url: `${origin}/${slug}`, isStaticCard: false, shortId: sid };
   }
   return {
-    url: indexed ? `${origin}/${indexed}` : `${origin}/?s=${encodeURIComponent(sid)}`,
-    isStaticCard: Boolean(indexed),
+    url: `${origin}/?s=${encodeURIComponent(sid)}`,
+    isStaticCard: false,
     shortId: sid,
   };
 }
