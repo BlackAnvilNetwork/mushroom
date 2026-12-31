@@ -6,13 +6,15 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readdir, readFile, stat } from "node:fs/promises";
+import { readdir, readFile, stat, mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { encodePointer } from "../assets/js/pointer-codec.js";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { getSiteConfig } from "./site-config.mjs";
 import { cleanText, stripHtml } from "../assets/js/share-utils.js";
 import { fmtPct as hubFmtPct, fmtSignedCents as hubFmtSignedCents } from "./build-seo-hubs.mjs";
-import { fmtPct as shareFmtPct, fmtSignedCents as shareFmtSignedCents, renderCanonicalSignalHtml } from "./build-share-pages.mjs";
+import { fmtPct as shareFmtPct, fmtSignedCents as shareFmtSignedCents, renderCanonicalSignalHtml, buildSharePages } from "./build-share-pages.mjs";
 import { fmtPct as ssrFmtPct, fmtSignedCents as ssrFmtSignedCents } from "./build-ssr-shell.mjs";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -276,4 +278,52 @@ test("app.js handles empty hash Back navigation, ?q= SearchAction cleanup, and a
   assert.match(appSrc, /function clearSearchQueryParam\(/, "app.js must strip stale ?q= when clearing search or leaving Explore");
   assert.match(appSrc, /const nextBySource = new Map\(\);[\s\S]*?state\.bySource = nextBySource;/, "Stage-2 hydration must build nextBySource off-state and swap atomically");
   assert.doesNotMatch(appSrc, /state\.bySource\.clear\(\);[\s\S]{0,400}yieldToMain\(\)/, "Stage-2 hydration must not clear state.bySource before awaiting yieldToMain()");
+});
+
+test("friendly preview generation preserves canonical SEO and removes stale generated pages", async () => {
+  const rootDir = await mkdtemp(join(tmpdir(), "mushroom-friendly-seo-"));
+  try {
+    await mkdir(join(rootDir, "data"));
+    const config = getSiteConfig(ROOT);
+    const id = "2e28d0607f1d";
+    const slug = encodePointer(id);
+    const sig = { id, title: "Central bank raises benchmark rate", summary: "Policy update.", source: "Reuters", timestamp: "2026-12-28T00:00:00Z", score: 84 };
+    const generatedAt = sig.timestamp;
+    const result = await buildSharePages({ rootDir, signals: [sig], generatedAt, config });
+    const path = slug + "/index.html";
+    assert.equal(result.shareIndex[id], path);
+    const index = JSON.parse(await readFile(join(rootDir, "data", "share-index.json"), "utf8"));
+    assert.equal(index.byId[id], path);
+    const html = await readFile(join(rootDir, path), "utf8");
+    assert.ok(html.startsWith("<!-- mushroom-friendly-share-v1 -->"));
+    assert.ok(html.includes('property="og:url" content="' + config.originNoSlash + "/" + slug + '"'));
+    assert.ok(html.includes('rel="canonical" href="' + config.originNoSlash + "/" + index.canonicalById[id] + '"'));
+    assert.match(html, /name="robots" content="noindex, follow"/);
+    assert.match(html, /property="og:title" content="Central bank raises benchmark rate"/);
+    assert.match(html, /property="og:description" content="[^"]+"/);
+    assert.match(html, /name="twitter:card" content="summary_large_image"/);
+    assert.match(html, /property="og:image" content="https:\/\//);
+    assert.ok(html.includes("../?s=" + id));
+    const legacy = await readFile(join(rootDir, "s", id + ".html"), "utf8");
+    assert.ok(legacy.includes("/s/" + id + ".html"));
+    const canonical = await readFile(join(rootDir, index.canonicalById[id], "index.html"), "utf8");
+    assert.doesNotMatch(canonical, /http-equiv="refresh"/i);
+    assertValidJsonLdInHtml(canonical, "friendly canonical");
+    await writeFile(join(rootDir, slug, "keep.txt"), "unrelated");
+    const unrelated = encodePointer("000000000001");
+    await mkdir(join(rootDir, unrelated));
+    await writeFile(join(rootDir, unrelated, "index.html"), "unrelated page");
+    await buildSharePages({ rootDir, signals: [], generatedAt, config });
+    await assert.rejects(stat(join(rootDir, path)), { code: "ENOENT" });
+    assert.equal(await readFile(join(rootDir, slug, "keep.txt"), "utf8"), "unrelated");
+    assert.equal(await readFile(join(rootDir, unrelated, "index.html"), "utf8"), "unrelated page");
+    const empty = JSON.parse(await readFile(join(rootDir, "data", "share-index.json"), "utf8"));
+    assert.deepEqual(empty.byId, {});
+    const reserved = { ...sig, id: "000000000001" };
+    const next = await buildSharePages({ rootDir, signals: [reserved], generatedAt, config });
+    assert.equal(next.shareIndex[reserved.id], "s/" + reserved.id + ".html");
+    assert.equal(await readFile(join(rootDir, unrelated, "index.html"), "utf8"), "unrelated page");
+  } finally {
+    await rm(rootDir, { recursive: true, force: true });
+  }
 });
