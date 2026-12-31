@@ -20122,6 +20122,500 @@
       "discovery_url": "https://www.gov.za/st/rss-feeds",
       "integration_notes": "Identify issuing department",
       "status": "candidate"
+    },
+    {
+      "provider": "Washington Examiner",
+      "coverage": "US national",
+      "discovery_url": "https://www.washingtonexaminer.com/news/feed/",
+      "feed_format": "news",
+      "publisher_rating": {
+        "source": "AllSides",
+        "rating": "Lean Right",
+        "url": "https://www.allsides.com/news-source/washington-examiner-media-bias",
+        "checked": "2026-12-31"
+      },
+      "status": "integrated_sample",
+      "adapters": [
+        {
+          "id": "news_examiner",
+          "url": "https://www.washingtonexaminer.com/news/feed/",
+          "delivery": "snapshot_json",
+          "ttl_minutes": 60
+        }
+      ],
+      "integration_notes": "Headline and source link only. Format describes the feed overall."
+    },
+    {
+      "provider": "The Center Square",
+      "coverage": "State policy",
+      "discovery_url": "https://www.thecentersquare.com/search/?f=rss&t=article&c=national&l=20&s=start_time&sd=desc",
+      "feed_format": "news",
+      "publisher_rating": {
+        "source": "AllSides",
+        "rating": "Lean Right",
+        "url": "https://www.allsides.com/news-source/center-square-media-bias",
+        "checked": "2026-12-31"
+      },
+      "status": "integrated_sample",
+      "adapters": [
+        {
+          "id": "news_center_square",
+          "url": "https://www.thecentersquare.com/search/?f=rss&t=article&c=national&l=20&s=start_time&sd=desc",
+          "delivery": "snapshot_json",
+          "ttl_minutes": 60
+        }
+      ],
+      "integration_notes": "Headline and source link only. Format describes the feed overall."
+    },
+    {
+      "provider": "The Dispatch",
+      "coverage": "Politics and analysis",
+      "discovery_url": "https://thedispatch.com/feed/",
+      "feed_format": "mixed",
+      "publisher_rating": {
+        "source": "AllSides",
+        "rating": "Lean Right",
+        "url": "https://www.allsides.com/news-source/dispatch-media-bias",
+        "checked": "2026-12-31"
+      },
+      "status": "integrated_sample",
+      "adapters": [
+        {
+          "id": "news_dispatch",
+          "url": "https://thedispatch.com/feed/",
+          "delivery": "snapshot_json",
+          "ttl_minutes": 60
+        }
+      ],
+      "integration_notes": "Headline and source link only. Format describes the feed overall."
+    },
+    {
+      "provider": "The American Conservative",
+      "coverage": "Foreign policy",
+      "discovery_url": "https://www.theamericanconservative.com/feed/",
+      "feed_format": "commentary",
+      "publisher_rating": {
+        "source": "AllSides",
+        "rating": "Lean Right",
+        "url": "https://www.allsides.com/news-source/american-conservative-media-bias",
+        "checked": "2026-12-31"
+      },
+      "status": "integrated_sample",
+      "adapters": [
+        {
+          "id": "news_american_conservative",
+          "url": "https://www.theamericanconservative.com/feed/",
+          "delivery": "snapshot_json",
+          "ttl_minutes": 60
+        }
+      ],
+      "integration_notes": "Headline and source link only. Format describes the feed overall."
+    },
+    {
+      "provider": "Just the News",
+      "coverage": "Government",
+      "discovery_url": "https://justthenews.com/rss.xml",
+      "feed_format": "mixed",
+      "publisher_rating": {
+        "source": "AllSides",
+        "rating": "Lean Right",
+        "url": "https://www.allsides.com/news-source/just-news-media-bias",
+        "checked": "2026-12-31"
+      },
+      "status": "integrated_sample",
+      "adapters": [
+        {
+          "id": "news_just_the_news",
+          "url": "https://justthenews.com/rss.xml",
+          "delivery": "snapshot_json",
+          "ttl_minutes": 60
+        }
+      ],
+      "integration_notes": "Headline and source link only. Format describes the feed overall."
+    },
+    {
+      "provider": "The Daily Caller",
+      "coverage": "US politics",
+      "discovery_url": "https://dailycaller.com/feed/",
+      "feed_format": "mixed",
+      "publisher_rating": {
+        "source": "AllSides",
+        "rating": "Lean Right",
+        "url": "https://www.allsides.com/news-source/daily-caller-media-bias",
+        "checked": "2026-12-31"
+      },
+      "status": "integrated_sample",
+      "adapters": [
+        {
+          "id": "news_daily_caller",
+          "url": "https://dailycaller.com/feed/",
+          "delivery": "snapshot_json",
+          "ttl_minutes": 60
+        }
+      ],
+      "integration_notes": "Headline and source link only. Format describes the feed overall."
+    },
+    {
+      "provider": "The Texan",
+      "coverage": "Texas",
+      "discovery_url": "https://thetexan.news/search/?f=rss&t=article&l=20&s=start_time&sd=desc",
+      "feed_format": "mixed",
+      "publisher_rating": {
+        "source": "AllSides",
+        "rating": "Lean Right",
+        "url": "https://www.allsides.com/news-source/texan-media-bias",
+        "checked": "2026-12-31"
+      },
+      "status": "candidate",
+      "integration_notes": "Dec 31 collection: HTTP 429"
+    },
+    {
+      "provider": "Carolina Journal",
+      "coverage": "North Carolina",
+      "discovery_url": "https://www.carolinajournal.com/feed/",
+      "feed_format": "mixed",
+      "publisher_rating": {
+        "source": "AllSides",
+        "rating": "Lean Right",
+        "url": "https://www.allsides.com/news-source/carolina-journal-media-bias",
+        "checked": "2026-12-31"
+      },
+      "status": "integrated_sample",
+      "adapters": [
+        {
+          "id": "news_carolina_journal",
+          "url": "https://www.carolinajournal.com/feed/",
+          "delivery": "snapshot_json",
+          "ttl_minutes": 60
+        }
+      ],
+      "integration_notes": "Headline and source link only. Format describes the feed overall."
+    },
+    {
+      "provider": "National Post",
+      "coverage": "Canadian politics",
+      "discovery_url": "https://nationalpost.com/category/news/politics/feed",
+      "feed_format": "news",
+      "publisher_rating": {
+        "source": "AllSides",
+        "rating": "Lean Right",
+        "url": "https://www.allsides.com/news-source/national-post-media-bias",
+        "checked": "2026-12-31"
+      },
+      "status": "candidate",
+      "integration_notes": "Dec 31 collection: HTTP 403"
+    },
+    {
+      "provider": "The Christian Post",
+      "coverage": "Religion and society",
+      "discovery_url": "https://www.christianpost.com/rss",
+      "feed_format": "mixed",
+      "publisher_rating": {
+        "source": "AllSides",
+        "rating": "Lean Right",
+        "url": "https://www.allsides.com/news-source/christian-post-media-bias",
+        "checked": "2026-12-31"
+      },
+      "status": "integrated_sample",
+      "adapters": [
+        {
+          "id": "news_christian_post",
+          "url": "https://www.christianpost.com/rss",
+          "delivery": "snapshot_json",
+          "ttl_minutes": 60
+        }
+      ],
+      "integration_notes": "Headline and source link only. Format describes the feed overall."
+    },
+    {
+      "provider": "Daily Mail",
+      "coverage": "US politics",
+      "discovery_url": "https://www.dailymail.co.uk/news/us-politics/index.rss",
+      "feed_format": "news",
+      "publisher_rating": {
+        "source": "AllSides",
+        "rating": "Lean Right",
+        "url": "https://www.allsides.com/news-source/daily-mail-media-bias",
+        "checked": "2026-12-31"
+      },
+      "status": "candidate",
+      "integration_notes": "Dec 31 collection: No dated observations with valid links"
+    },
+    {
+      "provider": "Fox News Politics",
+      "coverage": "US politics",
+      "discovery_url": "https://moxie.foxnews.com/google-publisher/politics.xml",
+      "feed_format": "news",
+      "publisher_rating": {
+        "source": "AllSides",
+        "rating": "Right",
+        "url": "https://www.allsides.com/news-source/fox-news-media-bias",
+        "checked": "2026-12-31"
+      },
+      "status": "integrated_sample",
+      "adapters": [
+        {
+          "id": "news_fox_politics",
+          "url": "https://moxie.foxnews.com/google-publisher/politics.xml",
+          "delivery": "snapshot_json",
+          "ttl_minutes": 60
+        }
+      ],
+      "integration_notes": "Headline and source link only. Format describes the feed overall."
+    },
+    {
+      "provider": "New York Post",
+      "coverage": "US national",
+      "discovery_url": "https://nypost.com/us-news/feed/",
+      "feed_format": "news",
+      "publisher_rating": {
+        "source": "AllSides",
+        "rating": "Right",
+        "url": "https://www.allsides.com/news-source/new-york-post-news-media-bias",
+        "checked": "2026-12-31"
+      },
+      "status": "integrated_sample",
+      "adapters": [
+        {
+          "id": "news_ny_post",
+          "url": "https://nypost.com/us-news/feed/",
+          "delivery": "snapshot_json",
+          "ttl_minutes": 60
+        }
+      ],
+      "integration_notes": "Headline and source link only. Format describes the feed overall."
+    },
+    {
+      "provider": "The Daily Signal",
+      "coverage": "Public policy",
+      "discovery_url": "https://www.dailysignal.com/feed/",
+      "feed_format": "mixed",
+      "publisher_rating": {
+        "source": "AllSides",
+        "rating": "Right",
+        "url": "https://www.allsides.com/news-source/daily-signal-media-bias",
+        "checked": "2026-12-31"
+      },
+      "status": "integrated_sample",
+      "adapters": [
+        {
+          "id": "news_daily_signal",
+          "url": "https://www.dailysignal.com/feed/",
+          "delivery": "snapshot_json",
+          "ttl_minutes": 60
+        }
+      ],
+      "integration_notes": "Headline and source link only. Format describes the feed overall."
+    },
+    {
+      "provider": "Washington Free Beacon",
+      "coverage": "US politics",
+      "discovery_url": "https://freebeacon.com/feed/",
+      "feed_format": "mixed",
+      "publisher_rating": {
+        "source": "AllSides",
+        "rating": "Right",
+        "url": "https://www.allsides.com/news-source/washington-free-beacon-media-bias",
+        "checked": "2026-12-31"
+      },
+      "status": "candidate",
+      "integration_notes": "Dec 31 collection: newest item dated Dec 23. Check publication lag before enabling."
+    },
+    {
+      "provider": "The Federalist",
+      "coverage": "Politics and culture",
+      "discovery_url": "https://thefederalist.com/feed/",
+      "feed_format": "commentary",
+      "publisher_rating": {
+        "source": "AllSides",
+        "rating": "Right",
+        "url": "https://www.allsides.com/news-source/federalist",
+        "checked": "2026-12-31"
+      },
+      "status": "integrated_sample",
+      "adapters": [
+        {
+          "id": "news_federalist",
+          "url": "https://thefederalist.com/feed/",
+          "delivery": "snapshot_json",
+          "ttl_minutes": 60
+        }
+      ],
+      "integration_notes": "Headline and source link only. Format describes the feed overall."
+    },
+    {
+      "provider": "City Journal",
+      "coverage": "Urban policy",
+      "discovery_url": "https://www.city-journal.org/feed",
+      "feed_format": "commentary",
+      "publisher_rating": {
+        "source": "AllSides",
+        "rating": "Right",
+        "url": "https://www.allsides.com/news-source/city-journal-media-bias",
+        "checked": "2026-12-31"
+      },
+      "status": "candidate",
+      "integration_notes": "Dec 31 collection: HTTP 404"
+    },
+    {
+      "provider": "The American Spectator",
+      "coverage": "Politics and culture",
+      "discovery_url": "https://spectator.org/feed/",
+      "feed_format": "commentary",
+      "publisher_rating": {
+        "source": "AllSides",
+        "rating": "Right",
+        "url": "https://www.allsides.com/news-source/american-spectator",
+        "checked": "2026-12-31"
+      },
+      "status": "candidate",
+      "integration_notes": "Dec 31 collection: HTTP 403"
+    },
+    {
+      "provider": "The College Fix",
+      "coverage": "Higher education",
+      "discovery_url": "https://www.thecollegefix.com/feed/",
+      "feed_format": "mixed",
+      "publisher_rating": {
+        "source": "AllSides",
+        "rating": "Right",
+        "url": "https://www.allsides.com/news-source/college-fix-media-bias",
+        "checked": "2026-12-31"
+      },
+      "status": "integrated_sample",
+      "adapters": [
+        {
+          "id": "news_college_fix",
+          "url": "https://www.thecollegefix.com/feed/",
+          "delivery": "snapshot_json",
+          "ttl_minutes": 60
+        }
+      ],
+      "integration_notes": "Headline and source link only. Format describes the feed overall."
+    },
+    {
+      "provider": "The Daily Wire",
+      "coverage": "US politics",
+      "discovery_url": "https://www.dailywire.com/feeds/rss.xml",
+      "feed_format": "mixed",
+      "publisher_rating": {
+        "source": "AllSides",
+        "rating": "Right",
+        "url": "https://www.allsides.com/news-source/daily-wire-media-bias",
+        "checked": "2026-12-31"
+      },
+      "status": "integrated_sample",
+      "adapters": [
+        {
+          "id": "news_daily_wire",
+          "url": "https://www.dailywire.com/feeds/rss.xml",
+          "delivery": "snapshot_json",
+          "ttl_minutes": 60
+        }
+      ],
+      "integration_notes": "Headline and source link only. Format describes the feed overall."
+    },
+    {
+      "provider": "Blaze Media",
+      "coverage": "US politics",
+      "discovery_url": "https://www.theblaze.com/feeds/feed.rss",
+      "feed_format": "mixed",
+      "publisher_rating": {
+        "source": "AllSides",
+        "rating": "Right",
+        "url": "https://www.allsides.com/news-source/blaze-media-media-bias",
+        "checked": "2026-12-31"
+      },
+      "status": "integrated_sample",
+      "adapters": [
+        {
+          "id": "news_blaze",
+          "url": "https://www.theblaze.com/feeds/feed.rss",
+          "delivery": "snapshot_json",
+          "ttl_minutes": 60
+        }
+      ],
+      "integration_notes": "Headline and source link only. Format describes the feed overall."
+    },
+    {
+      "provider": "Florida's Voice",
+      "coverage": "Florida",
+      "discovery_url": "https://flvoicenews.com/feed/",
+      "feed_format": "mixed",
+      "publisher_rating": {
+        "source": "AllSides",
+        "rating": "Right",
+        "url": "https://www.allsides.com/news-source/floridas-voice-media-bias",
+        "checked": "2026-12-31"
+      },
+      "status": "integrated_sample",
+      "adapters": [
+        {
+          "id": "news_florida_voice",
+          "url": "https://flvoicenews.com/feed/",
+          "delivery": "snapshot_json",
+          "ttl_minutes": 60
+        }
+      ],
+      "integration_notes": "Headline and source link only. Format describes the feed overall."
+    },
+    {
+      "provider": "Tennessee Star",
+      "coverage": "Tennessee",
+      "discovery_url": "https://tennesseestar.com/feed/",
+      "feed_format": "mixed",
+      "publisher_rating": {
+        "source": "AllSides",
+        "rating": "Right",
+        "url": "https://www.allsides.com/news-source/tennessee-star-media-bias",
+        "checked": "2026-12-31"
+      },
+      "status": "integrated_sample",
+      "adapters": [
+        {
+          "id": "news_tennessee_star",
+          "url": "https://tennesseestar.com/feed/",
+          "delivery": "snapshot_json",
+          "ttl_minutes": 60
+        }
+      ],
+      "integration_notes": "Headline and source link only. Format describes the feed overall."
+    },
+    {
+      "provider": "The Maine Wire",
+      "coverage": "Maine",
+      "discovery_url": "https://www.themainewire.com/feed/",
+      "feed_format": "mixed",
+      "publisher_rating": {
+        "source": "AllSides",
+        "rating": "Right",
+        "url": "https://www.allsides.com/news-source/maine-wire-media-bias",
+        "checked": "2026-12-31"
+      },
+      "status": "integrated_sample",
+      "adapters": [
+        {
+          "id": "news_maine_wire",
+          "url": "https://www.themainewire.com/feed/",
+          "delivery": "snapshot_json",
+          "ttl_minutes": 60
+        }
+      ],
+      "integration_notes": "Headline and source link only. Format describes the feed overall."
+    },
+    {
+      "provider": "The New York Sun",
+      "coverage": "New York and national",
+      "discovery_url": "https://www.nysun.com/feed",
+      "feed_format": "mixed",
+      "publisher_rating": {
+        "source": "AllSides",
+        "rating": "Right",
+        "url": "https://www.allsides.com/news-source/new-york-sun-media-bias",
+        "checked": "2026-12-31"
+      },
+      "status": "candidate",
+      "integration_notes": "Dec 31 collection: HTTP 429"
     }
   ]
 }

@@ -73,7 +73,7 @@
       "path": "data/global-sources-snapshot.json",
       "url": "https://newsmash.org/data/global-sources-snapshot.json",
       "format": "application/json",
-      "description": "Regional headlines and economic, trade, price and weather observations. Check per-source health and observation period.",
+      "description": "Public affairs, regional headlines and economic, trade, price and weather observations. Check per-source health and observation period.",
       "schema_fields": [
         "generated_at",
         "health[].sourceId",

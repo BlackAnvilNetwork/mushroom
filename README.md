@@ -8,7 +8,13 @@ Mushroom is a pure static explorer for live public data. It opens on GitHub Page
 
 Run `node tools/build-global-sources.mjs` to refresh [the supplemental snapshot](data/global-sources-snapshot.json) independently of the main seed. Inspect each source’s status before publication. A partial failure returns a nonzero exit code and preserves available records with their original fetch times. If all sources fail, the previous file stays in place.
 
-The [catalog](data/sources-catalog.json) lists 42 providers under `acquisition_sources`. Nine providers have ten sample adapters. The other entries are candidates with access or validation work recorded. The browser can refresh PortWatch and Environment Canada directly when permitted. Remaining samples refresh on publication. The FEWS NET sample is historical. World Bank dates represent the start of the observation month.
+The [catalog](data/sources-catalog.json) lists integrated feeds and pending candidates under `acquisition_sources` with access and collection notes. The browser can refresh PortWatch and Environment Canada directly when permitted. Remaining samples refresh on publication. The FEWS NET sample is historical. World Bank dates represent the start of the observation month.
+
+### Public affairs
+
+The supplemental snapshot includes 18 additional U.S. national, state and specialist feeds. Each publisher contributes up to six dated headlines with links. Source names identify news, mixed or commentary feeds. Mixed feeds can include opinion, analysis and podcasts. Explicit opinion paths also carry a commentary tag. The collector preserves the original publication time.
+
+The catalog records AllSides publisher ratings and reference links for this addition. Ratings describe outlet-level tendencies and have no effect on ranking. Measure exposure across the combined pipeline after deduplication, including syndicated stories and GDELT links.
 
 ## Turn on GitHub Pages
 

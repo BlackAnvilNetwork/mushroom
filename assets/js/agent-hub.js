@@ -57,8 +57,8 @@ export const AGENT_ENDPOINTS = Object.freeze([
     href: "./data/global-sources-snapshot.json",
     url: BASE_URL + "data/global-sources-snapshot.json",
     format: "application/json",
-    sizeLabel: "~10 KB gz",
-    description: "Regional headlines, economic indicators, trade, historical prices and weather. Check each source’s observation date and last successful fetch.",
+    sizeLabel: "~26 KB gz",
+    description: "Public affairs, regional headlines, economic indicators, trade, historical prices and weather. Check each source’s observation date and last successful fetch.",
   },
   {
     id: "prediction_markets",
