@@ -193,7 +193,7 @@ export async function mountDiscovery(panel, ctx) {
     return input;
   };
   ctx.more = count => {
-    if (!count) panel.append(h("p", { class: "empty" }, "No results. Change the search or source filter."));
+    if (!count) panel.append(h("p", { class: "empty" }, "No results. Change the search or filters."));
     if (count > page) panel.append(h("button", { class: "load-more", onClick: ctx.showMore }, "Show more · " + (count - page) + " left"));
   };
   try {
@@ -205,8 +205,22 @@ export async function mountDiscovery(panel, ctx) {
     if (section === "forex") return showForex(panel, datasets[0], ctx);
     if (section === "feeds") {
       const filter = selected.get(section);
-      const rows = index.feeds.filter(r => (!filter || r.section === filter) && matches(r, ctx.terms));
+      const rows = index.feeds.filter(r => (!filter || r.section === filter) && (!selected.get("feeds:provider") || (r.provider || "Unknown") === selected.get("feeds:provider")) && (!selected.get("feeds:status") || (r.status || "Unknown") === selected.get("feeds:status")) && matches(r, ctx.terms));
       panel.append(ctx.choose("Category", [...new Set(index.feeds.map(r => r.section))]));
+      for (const [key, label] of [["provider", "Provider"], ["status", "Status"]]) {
+        const values = [...new Set(index.feeds.map(r => r[key] || "Unknown"))].sort();
+        const input = select(label, [["", "All " + label], ...values.map(v => [v, v])], selected.get("feeds:" + key) || "", v => selected.set("feeds:" + key, v));
+        input.className = "v3-rank-select";
+        input.setAttribute("aria-label", label);
+        panel.append(input);
+      }
+      const order = selected.get("feeds:order") || "default";
+      if (order === "recent") rows.sort((a, b) => (Date.parse(b.fetchedAt) || 0) - (Date.parse(a.fetchedAt) || 0));
+      const orderInput = select("Sort", [["default", "Default order"], ["recent", "Last fetch: newest"]], order, v => selected.set("feeds:order", v));
+      orderInput.className = "v3-rank-select";
+      orderInput.setAttribute("aria-label", "Sort feeds");
+      panel.append(orderInput);
+      panel.append(h("p", { class: "meta" }, "Search above covers feed name, provider and category. Status and last fetch are reported telemetry, not a live guarantee; a dash means no fetch time is reported."));
       const providers = new Set(rows.map(r => r.provider));
       panel.append(h("p", { class: "meta" }, rows.length + " configured feeds · " + providers.size + " providers and platforms"));
       panel.append(table(h, ["Feed", "Category", "Provider", "Status", "Last fetch (UTC)"], rows.slice(0, page).map(r => [
