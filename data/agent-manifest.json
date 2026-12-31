@@ -36,6 +36,16 @@
       "cors": true
     },
     {
+      "id": "discovery_sources",
+      "path": "data/discovery/index.json",
+      "url": "https://newsmash.org/data/discovery/index.json",
+      "format": "application/json",
+      "description": "Opportunity, trend and forex feed registry. Resolve paths relative to the index. Employer directory entries are available on demand.",
+      "schema_fields": ["generated_at", "paths", "feeds[].section", "feeds[].sourceId", "feeds[].provider", "feeds[].url", "feeds[].status", "feeds[].fetchedAt", "feeds[].count"],
+      "refresh": "static-on-commit",
+      "cors": true
+    },
+    {
       "id": "seed_snapshot",
       "path": "data/seed-snapshot.json",
       "url": "https://newsmash.org/data/seed-snapshot.json",

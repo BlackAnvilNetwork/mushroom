@@ -851,6 +851,11 @@ function buildDatasetsPage({ generatedAt, config }) {
       desc: "Compact 15-minute global intelligence slice with briefing, alerts, movers, and GDELT event summary.",
     },
     {
+      name: "Opportunity, trend and forex feeds",
+      path: "data/discovery/index.json",
+      desc: "Upstream URLs, fetch times, status and relative snapshot paths.",
+    },
+    {
       name: "Agent Manifest",
       path: "data/agent-manifest.json",
       desc: "Machine-readable directory of all endpoints, WASM ABI exports, and capabilities.",
@@ -1001,6 +1006,7 @@ ${HUB_DESK_ORDER.map((id) => `- [${DESK_META[id].label}](${siteUrl(`desks/${DESK
 - [Publisher Families](${siteUrl("data/publisher-families.json", config)}): Canonical source authority and publisher family ownership graph.
 - [Global Radio Stations](${siteUrl("data/radio-stations.json", config)}): Curated live international news & OSINT broadcast streams.
 - [Grants Snapshot](${siteUrl("data/grants/index.json", config)}): Grants desk index with totals by region, source health, and featured grants; per-source grant files live alongside it under data/grants/.
+- [Opportunity, trend and forex feeds](${siteUrl("data/discovery/index.json", config)}) — Upstream URLs, fetch times, status and relative snapshot paths.
 - [Agent Manifest](${siteUrl("data/agent-manifest.json", config)}): Machine-readable index of endpoints, WASM ABI exports, and capabilities.
 - [XML Sitemap](${siteUrl("sitemap.xml", config)}): Complete index of canonical hub and signal URLs.
 

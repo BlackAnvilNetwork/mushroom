@@ -675,6 +675,8 @@ export function normalizeCommonGrant(source, o) {
   const cf = (k) => o.customFields?.[k]?.value;
   const instrument = String(cf("fundingInstrument") || "");
   if (/^(loan|in-kind|equity)$/i.test(instrument)) return null;
+  if (source.location && !/^(grant|grant\+loan)$/i.test(instrument)) return null;
+  if (source.location && /\b(tax credit|tax exemption|loan program)\b/i.test(o.title) && !/\b(grant|repayment)\b/i.test(o.title)) return null;
   const availability = cf("availability");
   if (availability === "standing_program" || availability === "closed") return null;
   const f = o.funding || {};
@@ -688,14 +690,18 @@ export function normalizeCommonGrant(source, o) {
   const nextDisplay = cf("nextDeadlineDisplay");
   const cycle = cf("cycle");
   const rolling = availability === "rolling";
+  // Some state records marked open_undated describe awards already made.
+  // Require an actual closing date, rolling intake or an explicitly forecast round.
+  if (source.location && !close && !rolling && status !== "forecasted") return null;
   let deadlineText = null;
   if (!close) deadlineText = [nextDisplay && !/^varies/i.test(nextDisplay) ? nextDisplay : null, cycle].filter(Boolean).join(" · ") || nextDisplay || null;
   const geography = cf("geography");
+  const localArea = geography && !/^(national|statewide)$/i.test(geography) ? geography : null;
   return makeGrant(source, {
     key: o.id,
     title: o.title,
     funder: o.funders?.primary?.name,
-    location: geography && !/^national$/i.test(geography) ? geography : undefined,
+    location: [source.location, localArea].filter(Boolean).join(" · "),
     url: safeHttpUrl(o.source) || cf("programUrl") || cf("opengrantsListingUrl"),
     viaUrl: cf("programUrl"),
     status: status === "forecasted" ? "upcoming" : "open",
@@ -737,6 +743,145 @@ function openGrantsSource(id, slug, region, currency, country) {
   };
 }
 
+// Direct funding calls. Only accept the status and first application deadline
+// shown in the current publisher listing. Never infer a deadline from a title.
+function calendarDay(text) {
+  const match = plain(text).match(/\b(\d{1,2})(?:st|nd|rd|th)?\s+([a-z]+)\.?\s+(20\d{2})\b/i);
+  if (!match) return null;
+  const month = "jan feb mar apr may jun jul aug sep oct nov dec".split(" ").indexOf(match[2].slice(0, 3).toLowerCase());
+  return validDay(Number(match[3]), month + 1, Number(match[1]));
+}
+
+function calls(id, name, region, currency, endpoint, parse) {
+  return {
+    id, name, region, currency, endpoint, home: endpoint, delivery: "snapshot_json",
+    license: name + " · linked opportunity metadata",
+    async collect({ nowMs = Date.now() } = {}) {
+      const html = await request(endpoint, { json: false });
+      const grants = [];
+      for (const row of parse(html)) {
+        const url = safeHttpUrl(row.path, endpoint);
+        if (!row.path || !url || new URL(url).origin !== new URL(endpoint).origin) continue;
+        if (!row.closeDate && !row.rolling) continue;
+        if (row.closeInstant && Date.parse(row.closeInstant) <= nowMs) continue;
+        const grant = makeGrant(this, { ...row, key: new URL(url).pathname, url });
+        if (grant) grants.push(grant);
+      }
+      return grants;
+    },
+  };
+}
+
+function* ukriCalls(html) {
+  for (const block of html.split(/<div id="post-\d+"/).slice(1)) {
+    const link = block.match(/class="ukri-funding-opp__link" href="([^"]+)"[^>]*>(.*?)<\/a>/s);
+    const fields = new Map();
+    for (const [, key, value] of block.matchAll(/<dt[^>]*>(.*?)<\/dt>\s*<dd[^>]*>(.*?)<\/dd>/gs)) {
+      fields.set(plain(key), value);
+    }
+    const status = plain(fields.get("Opportunity status:")).toLowerCase();
+    if (!link || !["open", "upcoming"].includes(status)) continue;
+    const closing = fields.get("Closing date:");
+    const deadlineText = plain(closing);
+    yield {
+      path: link[1], title: link[2], status, funder: fields.get("Funders:"),
+      instrument: fields.get("Funding type:"), summary: block.match(/class="entry-content">(.*?)<!--/s)?.[1],
+      openDate: calendarDay(fields.get("Opening date:")), closeDate: calendarDay(closing),
+      rolling: /no closing date/i.test(deadlineText), deadlineText,
+      amountText: fields.has("Total fund:") ? "Total fund: " + plain(fields.get("Total fund:")) : null,
+    };
+  }
+}
+
+function* nswCalls(html) {
+  for (const block of html.split('<div class="nsw-list-item">').slice(1)) {
+    if (!block.includes("Status: <strong>Open</strong>")) continue;
+    const link = block.match(/<a href="(\/grants-and-funding\/[^"]+)"[^>]*>(.*?)<\/a>/s);
+    if (!link) continue;
+    const deadlineText = block.match(/Closing \d+ [A-Za-z]+ \d{4}/)?.[0];
+    const audience = plain(block.match(/grant-list-detail__audience">(.*?)<\/div>/s)?.[1]).replace(/^For:\s*/, "");
+    yield {
+      path: link[1], title: link[2], location: "New South Wales",
+      eligibility: audience ? audience.split(", ") : [],
+      summary: block.match(/nsw-list-item__copy">(.*?)<\/div>/s)?.[1],
+      amountText: block.match(/grant-list-detail__amount">(.*?)<\/div>/s)?.[1],
+      closeDate: calendarDay(deadlineText), deadlineText,
+    };
+  }
+}
+
+function* fnrsCalls(html) {
+  for (const block of html.split('class="financing-teaser__content"').slice(1)) {
+    const state = block.match(/badge__status-(in_progress|upcoming)"/)?.[1];
+    const opening = block.match(/<dt>Ouverture<\/dt>\s*<dd>[^]*?<time datetime="([^"]+)"/)?.[1];
+    const closing = block.match(/<dt>Clôture<\/dt>\s*<dd>[^]*?<time datetime="([^"]+)"/)?.[1];
+    if (!state || !closing) continue;
+    const profile = plain(block.match(/<dt>Profil<\/dt>\s*<dd>(.*?)<\/dd>/s)?.[1]);
+    yield {
+      path: block.match(/class="node-readmore"><a href="([^"]+)"/)?.[1],
+      title: block.match(/class="financing-teaser__title">(.*?)<\/h2>/s)?.[1],
+      eligibility: profile ? [profile] : [], status: state === "upcoming" ? "upcoming" : "open",
+      openDate: opening, closeDate: closing, closeInstant: closing, deadlineText: closing,
+    };
+  }
+}
+
+function* irelandCalls(html) {
+  for (const block of html.split('<span class="status absolute').slice(1)) {
+    if (!block.includes("</div>Open</span>")) continue;
+    const deadlineText = plain(block.match(/class="normal-case">(.*?)<\/div>/s)?.[1]);
+    const rolling = /\brolling\b/i.test(deadlineText);
+    yield {
+      path: block.match(/href="(\/funding\/[^"]+)"/)?.[1],
+      title: block.match(/<h3[^>]*>(.*?)<\/h3>/s)?.[1],
+      summary: block.match(/class="descriptionBlock[^"]*">(.*?)<\/div>/s)?.[1],
+      closeDate: rolling ? null : calendarDay(deadlineText), rolling, deadlineText,
+    };
+  }
+}
+
+function* portugalCalls(html) {
+  for (const block of html.split('<li class="call__item">').slice(1)) {
+    if (!/class="status">\s*Deadline\s*</.test(block)) continue;
+    // FCT displays day digits as separate numbered SVG glyphs.
+    const digits = [...block.matchAll(/\/numbers\/number-(\d)\.svg/g)].map(m => m[1]).join("");
+    const month = plain(block.match(/class="month">(.*?)<\/div>/s)?.[1]);
+    yield {
+      path: block.match(/href="(\/en\/concursos\/[^"]+)"/)?.[1],
+      title: block.match(/class="calendar__title__link">(.*?)<\/span>/s)?.[1],
+      summary: block.match(/class="call__description">(.*?)<\/div>/s)?.[1],
+      closeDate: calendarDay(digits + " " + month),
+    };
+  }
+}
+
+const DIRECT_CALLS = [
+  calls("ukri_calls", "UK Research and Innovation", "United Kingdom", "GBP", "https://www.ukri.org/opportunity/", ukriCalls),
+  calls("nsw_grants", "NSW Government", "Australia", "AUD", "https://www.nsw.gov.au/grants-and-funding", nswCalls),
+  calls("fnrs_calls", "F.R.S.–FNRS", "Belgium", "EUR", "https://www.frs-fnrs.be/fr/financements", fnrsCalls),
+  calls("research_ireland", "Research Ireland", "Ireland", "EUR", "https://www.researchireland.ie/funding/", irelandCalls),
+  calls("fct_calls", "Fundação para a Ciência e a Tecnologia", "Portugal", "EUR", "https://www.fct.pt/en/concursos/?tab=open", portugalCalls),
+];
+
+// State portals report the same generic titles for different local programs.
+// Keep the state in both the displayed geography and the deduplication key.
+const STATE_GRANT_SOURCES = [
+  "Alabama", "Alaska", "Arizona", "Arkansas", "Colorado",
+  "Connecticut", "Delaware", "Florida", "Georgia", "Hawaii",
+  "Idaho", "Illinois", "Indiana", "Iowa", "Kansas",
+  "Kentucky", "Louisiana", "Maine", "Maryland", "Massachusetts",
+  "Michigan", "Minnesota", "Mississippi", "Missouri", "Montana",
+  "Nebraska", "Nevada", "New Hampshire", "New Jersey", "New Mexico",
+  "New York", "North Carolina", "North Dakota", "Ohio", "Oklahoma",
+  "Oregon", "Pennsylvania", "Rhode Island", "South Carolina", "South Dakota",
+  "Tennessee", "Texas", "Utah", "Vermont", "Virginia",
+  "Washington", "West Virginia", "Wisconsin", "Wyoming",
+].map(state => {
+  const slug = state.toLowerCase().replaceAll(" ", "-");
+  const id = "opengrants_us_" + slug.replaceAll("-", "_");
+  return { ...openGrantsSource(id, slug, "United States", "USD", state), location: state };
+});
+
 /* ------------------------------------------------------------------ sources */
 
 export const GRANT_SOURCES = [
@@ -773,6 +918,8 @@ export const GRANT_SOURCES = [
   },
   openGrantsSource("opengrants_singapore", "singapore", "Singapore", "SGD", "Singapore"),
   openGrantsSource("opengrants_spain", "spain", "Spain", "EUR", "Spain"),
+  ...STATE_GRANT_SOURCES,
+  ...DIRECT_CALLS,
 ];
 
 export const GRANT_SOURCE_BY_ID = Object.fromEntries(GRANT_SOURCES.map((s) => [s.id, s]));
@@ -805,7 +952,7 @@ export function mergeGrantSources(bySource, nowMs = Date.now()) {
     for (const g of bySource.get(source.id) || []) {
       if (isExpired(g, nowMs)) continue;
       const u = g.url === source.home ? null : urlKey(g.url);
-      const t = g.region + "|" + titleKey(g.title);
+      const t = [g.region, source.location || "", titleKey(g.title)].join("|");
       const dupeUrl = u && urls.has(u) && urls.get(u) !== source.id;
       const dupeTitle = titles.has(t) && titles.get(t) !== source.id;
       if (dupeUrl || dupeTitle) continue;

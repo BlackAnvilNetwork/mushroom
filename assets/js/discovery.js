@@ -1,0 +1,203 @@
+// Load only the selected dataset. Keep the large board directory out of the ranked stream.
+const root = "./data/discovery/";
+const cache = new Map();
+const selected = new Map();
+let lookup;
+let sort = "recent";
+
+function load(path) {
+  if (!cache.has(path)) {
+    cache.set(path, fetch(root + path).then(response => {
+      if (!response.ok) throw new Error("HTTP " + response.status);
+      return response.json();
+    }).catch(error => {
+      cache.delete(path);
+      throw error;
+    }));
+  }
+  return cache.get(path);
+}
+
+function expiry(row) {
+  const times = [row.metrics?.deadline, row.metrics?.ends_at].filter(Boolean).map(value =>
+    Date.parse(/^\d{4}-\d{2}-\d{2}$/.test(value) ? value + "T23:59:59Z" : value));
+  return Math.min(Infinity, ...times.filter(Number.isFinite));
+}
+
+function matches(row, terms) {
+  if (!terms.length) return true;
+  const text = [row.name, row.title, row.source, row.summary, row.provider, row.vendor, row.slug,
+    row.section, row.sourceId, row.url, row.feed, ...(row.tags || []), ...Object.values(row.metrics || {})].join(" ").toLowerCase();
+  return terms.every(term => text.includes(term));
+}
+
+function link(h, url, label) {
+  if (!/^https?:\/\//i.test(url)) return label;
+  return h("a", { href: url, target: "_blank", rel: "noreferrer" }, label);
+}
+
+function table(h, columns, rows) {
+  return h("div", { class: "v2-table-scroll v3-exp-table-wrap" }, [
+    h("table", { class: "ledger v3-exp-table" }, [
+      h("thead", {}, h("tr", {}, columns.map(name => h("th", {}, name)))),
+      h("tbody", {}, rows.map(cells => h("tr", {}, cells.map(cell => h("td", {}, cell))))),
+    ]),
+  ]);
+}
+
+async function readBoard(board, update) {
+  const request = { board, status: "Loading current postings…" };
+  lookup = request;
+  update();
+  try {
+    const response = await fetch(board.feed, { signal: AbortSignal.timeout(15000), credentials: "omit" });
+    if (!response.ok) throw new Error();
+    const data = await response.json();
+    const postings = Array.isArray(data) ? data : data.jobs;
+    request.rows = postings.filter(job => job.isListed !== false).map(job => ({
+      title: job.title || job.text,
+      url: job.absolute_url || job.jobUrl || job.hostedUrl,
+      location: job.location?.name || job.location || job.categories?.location,
+    })).filter(row => row.title && /^https:\/\//i.test(row.url));
+    request.status = request.rows.length + " postings returned · " + new Date().toISOString();
+  } catch {
+    request.status = "Browser access unavailable. Use the employer’s board link.";
+  }
+  if (lookup === request) update();
+}
+
+function showBoards(panel, data, ctx) {
+  const { h, terms, section, choose, page, update } = ctx;
+  const vendor = selected.get(section);
+  const rows = data.boards.filter(b => (!vendor || b.vendor === vendor) && matches(b, terms));
+  panel.append(choose("Hiring platform", [...new Set(data.boards.map(b => b.vendor))]));
+  panel.append(h("p", { class: "meta" }, [
+    rows.length.toLocaleString() + " directory entries · Historical board counts from ",
+    link(h, data.credits["Dougal Paw"], "Dougal Paw"), " and ",
+    link(h, data.credits["LastRound AI"], "LastRound AI"), " · ",
+    link(h, data.license, "CC BY 4.0"), " · Combined by platform and board.",
+  ]));
+  if (lookup) {
+    const { board, status, rows: jobs } = lookup;
+    panel.append(h("div", { class: "panel" }, [
+      h("button", { class: "chip", onClick: () => { lookup = null; update(); } }, "Close"),
+      h("h2", {}, link(h, board.url, board.name + " ↗")), h("p", { role: "status" }, status),
+      jobs?.length ? table(h, ["Current postings · first 50", "Location"],
+        jobs.slice(0, 50).map(j => [link(h, j.url, j.title), j.location || "—"])) : null,
+    ]));
+  }
+  panel.append(table(h, ["Employer board", "Platform", "Listed", "Remote", "With pay", "Directory date", "Upstream"], rows.slice(0, page).map(b => [
+    link(h, b.url, b.name), b.vendor, b.listed ?? "—", b.remote ?? "—", b.withPay ?? "—", b.asOf,
+    [h("button", { class: "chip", onClick: () => readBoard(b, update) }, "Fetch jobs"), " ", link(h, b.feed, "API ↗")],
+  ])));
+  ctx.more(rows.length);
+}
+
+function showForex(panel, data, ctx) {
+  const { h, terms, section, select } = ctx;
+  const providers = data.providers.filter(p => p.dates.length);
+  const p = providers.find(p => p.id === selected.get(section)) || providers.find(p => p.id === "frankfurter") || providers[0];
+  if (!p) throw new Error("No exchange rates");
+  const all = [...new Set(Object.values(p.days).flatMap(Object.keys))].sort();
+  const base = all.includes(selected.get("currency")) ? selected.get("currency") : p.base;
+  const rows = [];
+  for (const code of all) {
+    if (code === base || !terms.every(t => (base + "/" + code).toLowerCase().includes(t))) continue;
+    // Each leg must be reported by the same provider on the same date.
+    const [date, previous] = p.dates.filter(day => p.days[day][base] && p.days[day][code]);
+    if (!date) continue;
+    const rate = p.days[date][code] / p.days[date][base];
+    const change = previous ? 100 * (rate / (p.days[previous][code] / p.days[previous][base]) - 1) : null;
+    rows.push([base + "/" + code, rate.toLocaleString("en-US", { maximumSignificantDigits: 8 }),
+      change == null ? "—" : change.toFixed(3) + "%", date, previous || "—"]);
+  }
+  const choose = (key, options, current) => {
+    const input = select(key, options, current, value => selected.set(key, value));
+    input.className = "v3-rank-select";
+    input.setAttribute("aria-label", key);
+    return input;
+  };
+  panel.append(h("div", { class: "feed-chips" }, [
+    choose(section, providers.map(p => [p.id, p.name]), p.id),
+    choose("currency", all.map(code => [code, "Base · " + code]), base),
+    link(h, p.url, "Source ↗"),
+  ]));
+  panel.append(h("p", { class: "meta", role: "status" }, rows.length + " reference pairs · " + p.status + " · fetched " + p.fetchedAt));
+  panel.append(table(h, ["Pair", "Units per " + base, "Change", "Rate date", "Prior date"], rows));
+}
+
+function showRecords(panel, datasets, ctx) {
+  const { h, section, page, terms, choose, select } = ctx;
+  const signals = datasets.flatMap(data => data.signals);
+  const filter = selected.get(section);
+  const rows = [];
+  const seen = new Set();
+  for (const row of signals) {
+    if (filter && row.source !== filter || !matches(row, terms)) continue;
+    if (expiry(row) <= Date.now() || seen.has(row.url)) continue;
+    rows.push(row);
+    seen.add(row.url);
+  }
+  rows.sort((a, b) => (sort === "closing" && expiry(a) - expiry(b)) || Date.parse(b.timestamp) - Date.parse(a.timestamp));
+  const controls = [choose("Source", [...new Set(signals.map(row => row.source))].sort())];
+  if (section !== "trends") {
+    const order = select("Sort", [["recent", "Most recent"], ["closing", "Closing first"]], sort, value => { sort = value; });
+    order.className = "v3-rank-select";
+    controls.push(order);
+  }
+  panel.append(h("div", { class: "feed-chips" }, controls));
+  panel.append(h("p", { role: "status", class: "meta" }, rows.length.toLocaleString() + " matching records · snapshots"));
+  const health = new Map(datasets.flatMap(d => d.health).map(row => [row.sourceId, row]));
+  panel.append(h("div", { class: "grid v3-exp-grid" }, rows.slice(0, page).map(row => {
+    const source = health.get(row.sourceId);
+    const basis = row.metrics?.time_basis || "Dated";
+    return h("article", { class: "card v3-exp-card", style: "cursor:auto;overflow-wrap:anywhere" }, [
+      h("span", { class: "meta" }, row.source + " · " + basis + " " + row.timestamp.slice(0, 10)),
+      h("h3", {}, link(h, row.url, row.title)),
+      h("p", { class: "v3-exp-copy" }, row.summary),
+      h("footer", {}, [h("span", { class: "meta" }, (source?.status || "snapshot") + " · " + row.fetchedAt.slice(0, 16) + "Z"),
+        link(h, row.url, "Source ↗")]),
+    ]);
+  })));
+  ctx.more(rows.length);
+}
+
+export async function mountDiscovery(panel, ctx) {
+  const { h, section, select, update, page } = ctx;
+  ctx.choose = (label, values) => {
+    const options = [["", "All · " + label], ...values.map(v => [v, v])];
+    const input = select(label, options, selected.get(section) || "", value => selected.set(section, value));
+    input.className = "v3-rank-select";
+    input.setAttribute("aria-label", label);
+    return input;
+  };
+  ctx.more = count => {
+    if (!count) panel.append(h("p", { class: "empty" }, "No results. Change the search or source filter."));
+    if (count > page) panel.append(h("button", { class: "load-more", onClick: ctx.showMore }, "Show more · " + (count - page) + " left"));
+  };
+  try {
+    const index = await load("index.json");
+    const datasets = section === "feeds" ? [] : await Promise.all(index.paths[section].map(load));
+    if (!panel.isConnected) return;
+    panel.replaceChildren();
+    if (section === "employers") return showBoards(panel, datasets[0], ctx);
+    if (section === "forex") return showForex(panel, datasets[0], ctx);
+    if (section === "feeds") {
+      const filter = selected.get(section);
+      const rows = index.feeds.filter(r => (!filter || r.section === filter) && matches(r, ctx.terms));
+      panel.append(ctx.choose("Category", [...new Set(index.feeds.map(r => r.section))]));
+      const providers = new Set(rows.map(r => r.provider));
+      panel.append(h("p", { class: "meta" }, rows.length + " configured feeds · " + providers.size + " providers and platforms"));
+      panel.append(table(h, ["Feed", "Category", "Provider", "Status", "Last fetch (UTC)"], rows.slice(0, page).map(r => [
+        link(h, r.url, r.name), r.section, r.provider, r.status, r.fetchedAt?.slice(0, 16) || "—",
+      ])));
+      ctx.more(rows.length);
+      return;
+    }
+    showRecords(panel, datasets, ctx);
+  } catch {
+    if (!panel.isConnected) return;
+    cache.clear();
+    panel.replaceChildren(h("p", { role: "alert" }, "Dataset unavailable."), h("button", { class: "chip", onClick: update }, "Retry"));
+  }
+}

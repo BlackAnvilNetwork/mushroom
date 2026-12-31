@@ -38,6 +38,7 @@ Mushroom aggregates 3,937+ live public signals across 6 intelligence desks (Mark
 - [Publisher Families](https://newsmash.org/data/publisher-families.json): Canonical source authority and publisher family ownership graph.
 - [Global Radio Stations](https://newsmash.org/data/radio-stations.json): Curated live international news & OSINT broadcast streams.
 - [Grants Snapshot](https://newsmash.org/data/grants/index.json): Grants desk index with totals by region, source health, and featured grants; per-source grant files live alongside it under data/grants/.
+- [Opportunity, trend and forex feeds](https://newsmash.org/data/discovery/index.json) — Upstream URLs, fetch times, status and relative snapshot paths.
 - [Agent Manifest](https://newsmash.org/data/agent-manifest.json): Machine-readable index of endpoints, WASM ABI exports, and capabilities.
 - [XML Sitemap](https://newsmash.org/sitemap.xml): Complete index of canonical hub and signal URLs.
 

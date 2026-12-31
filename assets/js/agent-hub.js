@@ -31,6 +31,16 @@ export const AGENT_ENDPOINTS = Object.freeze([
     description: "Versioned machine-readable catalog of endpoints, WASM exports, browser API, and capabilities.",
   },
   {
+    id: "discovery_sources",
+    label: "Opportunity, trend and forex feeds",
+    path: "data/discovery/index.json",
+    href: "./data/discovery/index.json",
+    url: BASE_URL + "data/discovery/index.json",
+    format: "application/json",
+    sizeLabel: "~104 KB",
+    description: "Upstream URLs, providers, collection times and status. Resolve paths relative to this index.",
+  },
+  {
     id: "seed_snapshot",
     label: "Full Seed Signals",
     path: "data/seed-snapshot.json",
