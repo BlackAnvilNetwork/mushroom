@@ -5,6 +5,7 @@
  */
 
 import test from "node:test";
+import { runInNewContext } from "node:vm";
 import assert from "node:assert/strict";
 import { readdir, readFile, stat, mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -306,6 +307,14 @@ test("friendly preview generation preserves canonical SEO and removes stale gene
     assert.ok(html.includes("../?s=" + id));
     const legacy = await readFile(join(rootDir, "s", id + ".html"), "utf8");
     assert.ok(legacy.includes("/s/" + id + ".html"));
+    for (const [page, preview] of [[path, html], ["s/" + id + ".html", legacy]]) {
+      const location = new URL("https://newsmash.github.io/mushroom/" + page +
+        "?s=wrong&signal=wrong&ref=test#explore&desk=feeds");
+      let destination;
+      location.replace = href => { destination = href; };
+      runInNewContext(preview.match(/<script>([\s\S]*?)<\/script>/)[1], { location, URL, URLSearchParams });
+      assert.equal(destination, "https://newsmash.github.io/mushroom/?s=" + id + "&ref=test#explore&desk=feeds");
+    }
     const canonical = await readFile(join(rootDir, index.canonicalById[id], "index.html"), "utf8");
     assert.doesNotMatch(canonical, /http-equiv="refresh"/i);
     assertValidJsonLdInHtml(canonical, "friendly canonical");

@@ -149,8 +149,15 @@ export function renderStaticShareHtml(
   <meta name="twitter:title" content="${escOgTitle}">
   <meta name="twitter:description" content="${escDesc}">
   <meta name="twitter:image" content="${escOgImg}">
-  <meta http-equiv="refresh" content="0;url=${escRedirect}">
-  <script>location.replace(${jsRedirect});</script>
+  <noscript><meta http-equiv="refresh" content="0;url=${escRedirect}"></noscript>
+  <script>
+    const target = new URL(${jsRedirect}, location.href);
+    for (const [key, value] of new URLSearchParams(location.search)) {
+      if (key !== "s" && key !== "signal") target.searchParams.append(key, value);
+    }
+    target.hash = location.hash;
+    location.replace(target.href);
+  </script>
   <style>
     :root{color-scheme:dark}
     body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px;background:#090c0a;color:#e7f0e4;font:15px/1.55 system-ui,-apple-system,sans-serif}
