@@ -131,6 +131,7 @@ function renderDiscovery(section) {
     h("div", { class: "view-head" }, h("h1", {}, discoverySections.get(section))),
     h("div", { class: "v3-explore-sticky" }, [primaryLinks, discoveryLinks()]), panel,
   ]);
+  wrapper.setAttribute("data-discovery-key", JSON.stringify([section, exploreTerms(), state.pageSize]));
   import("./discovery.js").then(module => module.mountDiscovery(panel, {
     h, select, section, terms: exploreTerms(), page: state.pageSize, update: render,
     showMore: () => { state.pageSize += 100; render(); },
@@ -291,6 +292,7 @@ function scheduleRender() {
     // The header search lives outside #main. Skipping every search input
     // froze Explore results until blur or Enter.
     if (active && main().contains(active) && active.matches("input, textarea, select")) return;
+    if (state.view === "explore" && discoveryDesk() && main().querySelector("[data-discovery-key]")?.getAttribute("data-discovery-key") === JSON.stringify([discoveryDesk(), exploreTerms(), state.pageSize])) { paintChrome(); return; }
     if (isBattleArenaVisibleOnScreen()) {
       paintChrome();
       return;
