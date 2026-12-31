@@ -131,13 +131,14 @@ function renderDiscovery(section) {
     h("div", { class: "view-head" }, h("h1", {}, discoverySections.get(section))),
     h("div", { class: "v3-explore-sticky" }, [primaryLinks, discoveryLinks()]), panel,
   ]);
-  wrapper.setAttribute("data-discovery-key", JSON.stringify([section, exploreTerms(), state.pageSize]));
-  import("./discovery.js").then(module => module.mountDiscovery(panel, {
-    h, select, section, terms: exploreTerms(), page: state.pageSize, update: render,
-    showMore: () => { state.pageSize += 100; render(); },
-  })).catch(() => {
-    panel.replaceChildren(h("button", { type: "button", class: "chip", onClick: render }, "Retry loading the directory"));
-  });
+  const refresh = () => {
+    wrapper.setAttribute("data-discovery-key", JSON.stringify([section, exploreTerms(), state.pageSize]));
+    import("./discovery.js").then(module => module.mountDiscovery(panel, {
+      h, select, section, terms: exploreTerms(), page: state.pageSize, update: refresh,
+      showMore: () => { state.pageSize += 100; refresh(); },
+    })).catch(() => panel.replaceChildren(h("button", { type: "button", class: "chip", onClick: refresh }, "Retry loading the directory")));
+  };
+  refresh();
   return wrapper;
 }
 
