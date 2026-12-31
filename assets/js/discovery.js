@@ -136,16 +136,26 @@ function showRecords(panel, datasets, ctx) {
   const { h, section, page, terms, choose, select } = ctx;
   const signals = datasets.flatMap(data => data.signals);
   const filter = selected.get(section);
+  const fields = section === "hackathons" ? [["status", "Status"], ["location", "Location"]] : ["bounties", "airdrops"].includes(section) ? [["status", "Status"]] : [];
+  const facetValue = (row, key) => String(row.metrics?.[key] ?? "").trim() || "(unknown)";
   const rows = [];
   const seen = new Set();
   for (const row of signals) {
     if (filter && row.source !== filter || !matches(row, terms)) continue;
+    if (fields.some(([key]) => selected.get(section + ":" + key) && selected.get(section + ":" + key) !== facetValue(row, key))) continue;
     if (expiry(row) <= Date.now() || seen.has(row.url)) continue;
     rows.push(row);
     seen.add(row.url);
   }
   rows.sort((a, b) => (sort === "closing" && expiry(a) - expiry(b)) || Date.parse(b.timestamp) - Date.parse(a.timestamp));
   const controls = [choose("Source", [...new Set(signals.map(row => row.source))].sort())];
+  for (const [key, label] of fields) {
+    const values = [...new Set(signals.map(row => facetValue(row, key)))].sort((a, b) => a.localeCompare(b));
+    const choice = select(label, [["", "All " + label], ...values.map(value => [value, value])], selected.get(section + ":" + key) || "", value => selected.set(section + ":" + key, value));
+    choice.className = "v3-rank-select";
+    choice.setAttribute("aria-label", label);
+    controls.push(choice);
+  }
   if (section !== "trends") {
     const order = select("Sort", [["recent", "Most recent"], ["closing", "Closing first"]], sort, value => { sort = value; });
     order.className = "v3-rank-select";
@@ -157,9 +167,14 @@ function showRecords(panel, datasets, ctx) {
   panel.append(h("div", { class: "grid v3-exp-grid" }, rows.slice(0, page).map(row => {
     const source = health.get(row.sourceId);
     const basis = row.metrics?.time_basis || "Dated";
+    const m = row.metrics || {};
+    const d = m.deadline || m.ends_at;
+    const deadline = d && /(?:Z|[+-]\d\d:\d\d)$/i.test(d) && Number.isFinite(Date.parse(d)) ? new Date(d).toLocaleString("en", { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" }) + " UTC" : d;
+    const facts = [["Reported status", m.status], ["Location", m.location], ["Sponsor", m.sponsor], ["Deadline", deadline], ["Listed reward (unverified)", m.reward != null ? [m.reward, m.currency].filter(v => v != null && v !== "").join(" ") : null], ["Verification", section === "airdrops" && m.verified !== true ? "Eligibility and payout unverified" : null]].filter(([, value]) => value != null && value !== "");
     return h("article", { class: "card v3-exp-card", style: "cursor:auto;overflow-wrap:anywhere" }, [
       h("span", { class: "meta" }, row.source + " · " + basis + " " + row.timestamp.slice(0, 10)),
       h("h3", {}, link(h, row.url, row.title)),
+      ...facts.map(([label, value]) => h("p", { class: "meta" }, [h("strong", {}, label + ": "), String(value)])),
       h("p", { class: "v3-exp-copy" }, row.summary),
       h("footer", {}, [h("span", { class: "meta" }, (source?.status || "snapshot") + " · " + row.fetchedAt.slice(0, 16) + "Z"),
         link(h, row.url, "Source ↗")]),
