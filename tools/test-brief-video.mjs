@@ -12,6 +12,8 @@ try {
   const page = await browser.newPage();
   page.setDefaultTimeout(25_000);
   const errors = [];
+  const masks = [];
+  page.on("request", req => { if (req.url().endsWith("selfie.tflite")) masks.push(req.url()); });
   page.on("console", m => { if (m.type() === "error") console.error(m.text().slice(0, 160)); });
   page.on("pageerror", e => errors.push(e.message));
   await page.route("**/*", route => {
@@ -27,6 +29,14 @@ try {
   await page.goto("https://mushroom.test/");
   await page.evaluate(async () => {
     window.tracks = [];
+    window.cameraRecorded = false;
+    const Recorder = window.MediaRecorder;
+    window.MediaRecorder = class extends Recorder {
+      constructor(stream, options) {
+        super(stream, options);
+        if (stream.getVideoTracks().some(track => window.tracks.includes(track))) window.cameraRecorded = true;
+      }
+    };
     const capture = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
     navigator.mediaDevices.getUserMedia = async options => {
       if (window.deny || (window.noCamera && options.video) || (window.noMic && options.audio)) throw new Error("Permission denied");
@@ -51,7 +61,7 @@ try {
   const devicesOff = () => page.evaluate(() => window.tracks.every(t => t.readyState === "ended"));
   await click("Make Video");
   await state("ready");
-  assert(await page.getByLabel("Show webcam").isChecked());
+  assert.equal(await page.getByLabel("Show webcam").count(), 0);
   assert.match(await page.locator(".msh-video [role=status]").innerText(), /Face tracking/);
   assert.equal(await page.getByLabel("3D mushroom").inputValue(), "arena");
   assert.equal(await page.evaluate(() => window.tracks.length), 2);
@@ -108,7 +118,7 @@ try {
   await page.evaluate(() => { window.noCamera = true; });
   await click("Retake");
   await state("ready");
-  assert(await page.getByLabel("Show webcam").isHidden());
+  assert.equal(await page.getByLabel("Show webcam").count(), 0);
   assert(await page.getByLabel("Microphone").isChecked());
   for (const name of ["arena", "pip", "bramble"]) {
     await page.getByLabel("3D mushroom").selectOption(name);
@@ -131,10 +141,12 @@ try {
   await click("Make Video");
   await state("ready");
   assert(await page.getByLabel("Microphone").isHidden());
-  await page.getByLabel("Show webcam").uncheck();
+  assert.equal(await page.getByLabel("Show webcam").count(), 0);
   assert(await page.getByLabel("3D mushroom").isVisible());
   await page.evaluate(() => window.studio.closeShareStudio());
   assert(await devicesOff());
+  assert.equal(await page.evaluate(() => window.cameraRecorded), false);
+  assert.deepEqual(masks, []);
   assert.deepEqual(errors, []);
   console.log("Share Brief recording, editing and device fallbacks passed");
 } finally {
