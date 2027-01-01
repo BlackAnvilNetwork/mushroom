@@ -206,6 +206,7 @@ export function isShareStudioOpen() {
 
 export function closeShareStudio() {
   if (!activeModal) return;
+  activeModal.dispatchEvent(new Event("studio-close"));
   activeModal.classList.remove("is-open");
   const ref = activeModal;
   activeModal = null;
@@ -558,6 +559,50 @@ export async function openShareStudio(rawSignal, overrideCtx = {}) {
 
   syncComposerMetrics();
 
+  const frame = el("div", { class: "msh-share-canvas-frame" }, previewCanvas);
+  const imageHeader = el("div", { class: "msh-share-sec-head" }, [
+    el("span", {}, "EDITORIAL SHARE CARD · 1200×630 PNG"),
+    el("span", { class: "msh-share-hint" }, "Paste directly into X, Discord, or Slack"),
+  ]);
+  const videoHeader = el("div", { class: "msh-share-sec-head" }, [
+    el("span", {}, "VIDEO BRIEF · 1200×630"),
+    el("span", { class: "msh-share-hint" }, "Local recording · 60 seconds max"),
+  ]);
+  const videoPanel = el("div", { class: "msh-video", hidden: true });
+  let recorder;
+  const makeVideo = el("button", {
+    type: "button", class: "msh-btn msh-btn-gold",
+    onClick: async () => {
+      makeVideo.disabled = true;
+      try {
+        const { openVideo } = await import("./brief-video.js");
+        if (activeModal !== backdrop) return;
+        imageActions.hidden = true;
+        imageHeader.replaceWith(videoHeader);
+        videoPanel.hidden = false;
+        recorder = openVideo({ el, frame, card: previewCanvas, panel: videoPanel, back: (message) => {
+          recorder?.();
+          recorder = null;
+          frame.replaceChildren(previewCanvas);
+          videoHeader.replaceWith(imageHeader);
+          videoPanel.hidden = true;
+          imageActions.hidden = false;
+          makeVideo.focus();
+          if (message) showToast(message);
+        } });
+      } catch {
+        imageActions.hidden = false;
+        videoHeader.replaceWith(imageHeader);
+        videoPanel.hidden = true;
+        frame.replaceChildren(previewCanvas);
+        showToast("Video tools could not load. Please try again.", "error");
+      } finally {
+        makeVideo.disabled = false;
+      }
+    },
+  }, "Make Video");
+  const imageActions = el("div", { class: "msh-share-card-actions" }, [copyImgBtn, downloadImgBtn, makeVideo]);
+
   const dialog = el(
     "div",
     {
@@ -595,12 +640,8 @@ export async function openShareStudio(rawSignal, overrideCtx = {}) {
       el("div", { class: "msh-share-body" }, [
         // Left column: 1200x630 Editorial Card Preview + Image Copy/Download
         el("section", { class: "msh-share-preview-col" }, [
-          el("div", { class: "msh-share-sec-head" }, [
-            el("span", {}, "EDITORIAL SHARE CARD · 1200×630 PNG"),
-            el("span", { class: "msh-share-hint" }, "Paste directly into X, Discord, or Slack"),
-          ]),
-          el("div", { class: "msh-share-canvas-frame" }, [previewCanvas]),
-          el("div", { class: "msh-share-card-actions" }, [copyImgBtn, downloadImgBtn]),
+          imageHeader,
+          frame, imageActions, videoPanel,
           el("div", { class: "msh-url-box" }, [
             el("label", { class: "msh-url-label" }, [
               el("span", {}, "CANONICAL SHARE LINK"),
@@ -639,6 +680,7 @@ export async function openShareStudio(rawSignal, overrideCtx = {}) {
     [dialog],
   );
 
+  backdrop.addEventListener("studio-close", () => recorder?.(), { once: true });
   document.body.appendChild(backdrop);
   document.documentElement.classList.add("msh-share-open");
   activeModal = backdrop;
