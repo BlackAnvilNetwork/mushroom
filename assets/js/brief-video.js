@@ -1,5 +1,6 @@
+import { studioTools } from "./studio-tools.js";
 import { mixedTrack } from "./brief-mix.js";
-import { produce, selectEncoder } from "./brief-export.js";
+import { produce, selectEncoder, stage } from "./brief-export.js";
 import { decodeVoice } from "./brief-performance.js";
 import { voiceEnhancer } from "./brief-voice.js";
 import { repairVideo } from "./brief-repair.js";
@@ -10,7 +11,7 @@ import { createTracker } from "./brief-tracking.js";
 const LIMIT = 60_000;
 const stopTracks = stream => stream?.getTracks().forEach(track => track.stop());
 
-export function openVideo({ el, panel, frame, card, back }) {
+export function openVideo({ el, panel, frame, card, back, story, go, fromShare }) {
   const canvas = el("canvas", { width: 1200, height: 630, class: "msh-share-canvas", "aria-label": "Video preview" });
   const c = canvas.getContext("2d");
   // Dim the card's metric panel behind the presenter, keeping the editorial bay clear.
@@ -93,13 +94,73 @@ export function openVideo({ el, panel, frame, card, back }) {
   const stop = button("Stop", finish);
   const retry = button("Try again", () => prepare());
   const download = el("a", { class: "msh-btn msh-btn-gold" }, "Download video");
-  const exit = button("Back to card", () => back());
-  const settings = el("div", { class: "msh-video-row" }, [character, micLabel, modeLabel, listen, layout, quality, render, clock]);
-  panel.replaceChildren(settings, editor, el("div", { class: "msh-video-row" }, [record, stop, cancel, download, retry, exit]),
-    status, feedback, el("small", {}, "Your camera animates the mushroom locally. Webcam footage never appears in the video. Download before closing."));
+  const exit = button(fromShare ? "Back to card" : "Close", () => back());
+  const tools = studioTools(el, story, go);
+  const prefsKey = "mushroom:studio-settings:v1";
+  const prefs = {};
+  try { Object.assign(prefs, JSON.parse(localStorage.getItem(prefsKey))); } catch { /* Private browsing */ }
+  const applyChoice = (control, value) => {
+    if ([...control.options].some(o => o.value === value)) control.value = value;
+  };
+  if (matchMedia("(max-width: 600px) and (pointer: coarse)").matches) layout.value = "portrait";
+  for (const [key, control] of Object.entries({ character, layout, mode, quality, mic })) {
+    if (control !== mic) applyChoice(control, prefs[key]);
+    control.addEventListener("change", () => {
+      prefs[key] = control === mic ? mic.checked : control.value;
+      try { localStorage.setItem(prefsKey, JSON.stringify(prefs)); } catch { /* Session only */ }
+    });
+  }
+  let background;
+  function refreshPreview() {
+    if (!encoder || !presenter) return;
+    const portrait = layout.value === "portrait";
+    canvas.width = portrait ? 540 : layout.value === "square" ? 720 : 960;
+    canvas.height = portrait ? 960 : layout.value === "square" ? 720 : 540;
+    background = stage(card, canvas.width, canvas.height, layout.value);
+  }
+  layout.addEventListener("change", refreshPreview);
+  // Touch shortcuts are preview-only. A vertical drag still scrolls Studio.
+  let touch;
+  canvas.style.touchAction = "pan-y pinch-zoom";
+  canvas.onpointerdown = event => {
+    touch = event.isPrimary && event.pointerType === "touch" && panel.dataset.state === "ready" ? event : null;
+  };
+  canvas.onpointercancel = () => { touch = null; };
+  canvas.onpointerup = event => {
+    const origin = touch;
+    touch = null;
+    if (!origin || event.pointerId !== origin.pointerId || panel.dataset.state !== "ready") return;
+    const dx = event.clientX - origin.clientX, dy = event.clientY - origin.clientY;
+    if (Math.abs(dy) > 30) return;
+    const swipe = Math.abs(dx) >= 55;
+    if (!swipe && (!encoder || Math.abs(dx) > 10 || Math.abs(dy) > 10)) return;
+    const control = swipe ? character : layout;
+    const count = control.options.length;
+    control.selectedIndex = (control.selectedIndex + count + (swipe && dx > 0 ? -1 : 1)) % count;
+    control.dispatchEvent(new Event("change"));
+  };
+  const advanced = el("details", { class: "msh-studio-section" }, [
+    el("summary", {}, "Advanced settings"), el("label", {}, ["Export quality ", quality]),
+  ]);
+  const controls = el("div", { class: "msh-video-row msh-transport" },
+    [record, stop, cancel, download, retry, tools.next, clock]);
+  const settings = el("div", { class: "msh-video-row msh-settings" }, [character, modeLabel, layout, listen, render]);
+  record.classList.add("msh-record");
+  stop.classList.add("msh-stop");
+  const devices = el("div", { class: "msh-video-row" }, [micLabel, feedback]);
+  const hint = el("small", { class: "msh-gesture-hint" });
+  panel.replaceChildren(hint, status, devices, controls, editor, tools.prompt, settings, advanced, tools.notes, tools.queuePanel,
+    el("small", {}, "Only the mushroom appears on video. Recordings stay on this device until you share them."),
+    exit);
   function state(name, message) {
     status.textContent = message;
     panel.dataset.state = name;
+    tools.state(name);
+    hint.hidden = name !== "ready" || !matchMedia("(pointer: coarse)").matches;
+    hint.textContent = encoder ? "Tap preview to reframe · Swipe to switch mushrooms" : "Swipe preview to switch mushrooms";
+    advanced.hidden = !encoder || !["ready", "done", "error"].includes(name);
+    devices.hidden = !["ready", "recording"].includes(name);
+    exit.hidden = !fromShare || ["recording", "saving"].includes(name);
     cancel.hidden = name !== "saving" || !cancelRender;
     record.hidden = name !== "ready";
     stop.hidden = name !== "recording";
@@ -107,7 +168,7 @@ export function openVideo({ el, panel, frame, card, back }) {
     retry.hidden = !["done", "error"].includes(name);
     retry.textContent = take || name === "done" ? "Retake" : "Try again";
     const editing = !!take && (name === "done" || name === "error");
-    settings.hidden = name === "done" && !take;
+    settings.hidden = name !== "ready" && !editing;
     render.hidden = !editing;
     listen.hidden = !editing || !take.audio;
     micLabel.hidden = editing || !input?.getAudioTracks().length;
@@ -122,6 +183,7 @@ export function openVideo({ el, panel, frame, card, back }) {
     character.disabled = name !== "ready" && !editing;
   }
   function release() {
+    background = null;
     poses = [];
     clearTimeout(timer);
     cancelAnimationFrame(raf);
@@ -162,9 +224,15 @@ export function openVideo({ el, panel, frame, card, back }) {
     }
     lastFrame = now;
     try {
-      c.drawImage(card, 0, 0);
-      c.fillStyle = backdrop;
-      c.fillRect(725, 95, 475, 535);
+      if (background) {
+        c.resetTransform();
+        c.drawImage(background.canvas, 0, 0);
+        c.setTransform(background.transform);
+      } else {
+        c.drawImage(card, 0, 0);
+        c.fillStyle = backdrop;
+        c.fillRect(725, 95, 475, 535);
+      }
       const face = tracker?.read(camera, now);
       const voice = mic.checked ? readVoice(now) : null;
       if (now - lastFeedback >= 90) {
@@ -193,6 +261,8 @@ export function openVideo({ el, panel, frame, card, back }) {
     reset();
     const id = session;
     mode.onchange = null;
+    canvas.width = 1200;
+    canvas.height = 630;
     frame.replaceChildren(card);
     clock.textContent = "0:00 / 1:00";
     state("loading", "Setting up your preview…");
@@ -322,6 +392,12 @@ export function openVideo({ el, panel, frame, card, back }) {
         try { presenter = createPresenter(character.value, compact ? 320 : 480); }
         catch { fail("Couldn’t load the 3D mushroom. Please check WebGL."); }
       };
+      if (voice && tracker && prefs.mic === false) {
+        mic.checked = false;
+        voice.enabled = false;
+      }
+      if (encoder) applyChoice(quality, prefs.quality);
+      refreshPreview();
       frame.replaceChildren(canvas);
       state("ready", "");
       describe();
@@ -471,11 +547,12 @@ export function openVideo({ el, panel, frame, card, back }) {
     document.removeEventListener("visibilitychange", visibility);
     window.removeEventListener("pagehide", dispose);
     reset();
+    tools.dispose();
     panel.replaceChildren();
   }
   document.addEventListener("visibilitychange", visibility);
   window.addEventListener("pagehide", dispose);
   prepare();
-  exit.focus();
+  panel.closest(".msh-studio")?.focus();
   return dispose;
 }

@@ -1,5 +1,14 @@
 # Share Brief video production
 
+## Mushroom Studio
+
+Use the camera beside a feed story, Make Video in the article inspector, or Share Brief → Make Video. The camera opens a live preview. Recording starts only when you press Record.
+
+- Add a story to the recording queue with +, without requesting devices. Open the queue in Studio to select or remove stories. After downloading, use Next story to advance. Switching stories discards the current performance after confirmation.
+- Open Talking points for the story summary and discussion prompts. The optional teleprompter starts with the headline and available summary. Edit the text, choose a reading speed, and leave it open to scroll during recording. The estimated time is based on word count. Neither script nor prompts appear in the video.
+- On a phone the initial format is vertical when supported. Tap the preview to change framing or swipe horizontally to switch mushrooms before recording. The menus offer the same controls. Export quality is under Advanced settings.
+- Explicit character, format, quality, microphone and voice choices are stored locally. The queue uses tab session storage. If storage is unavailable, the queue still works in memory.
+
 ## Capture and privacy
 
 With a supported encoder, the preview is separate from the recording. The browser keeps a timestamped sequence of face controls and, when enabled, a noise-reduced microphone track. Silent takes use elapsed time. The tracker processes camera frames locally. No camera frames enter the recording, and no audio, pose data or video is uploaded. Closing the studio or starting a retake discards the performance. Download or share first.
@@ -18,7 +27,7 @@ Without suitable encoders, record the live mushroom canvas instead. Motion repai
 Run these from the repository root with Chrome and playwright-core available.
 
 - `node --test tests/*.test.js tests/*.test.mjs tools/test-seo.mjs`
-- `node tools/test-brief-video.mjs --mobile --stall` uses a touch viewport, synthetic devices and a blocked UI thread.
+- `node tools/test-brief-video.mjs --studio --mobile` checks direct entry, touch shortcuts, the queue, prompter, settings, close protection and the inspector.\n- `node tools/test-brief-video.mjs --mobile --stall` uses a touch viewport, synthetic devices and a blocked UI thread.
 - `node tools/test-brief-video.mjs --legacy` removes VideoEncoder to exercise compatibility recording and trimming.
 - `node tools/test-brief-video.mjs --minute` checks the capture limit separately from rendering time.
 

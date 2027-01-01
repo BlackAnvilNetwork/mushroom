@@ -14,7 +14,7 @@ export async function selectEncoder(audio, lines) {
   return null;
 }
 
-function stage(card, width, height, layout) {
+export function stage(card, width, height, layout) {
   const canvas = document.createElement("canvas");
   canvas.width = width;
   canvas.height = height;

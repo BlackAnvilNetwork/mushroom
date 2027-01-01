@@ -5,7 +5,7 @@ import { renderSparklineSvg } from "./sparklines.js";
 import { rankSignal, renderRankBadge } from "./ranking.js";
 import { emitEvent } from "./live-motion.js";
 import { mountSignalMarketStrip } from "./prediction-markets-ui.js";
-import { openShareStudio } from "./share-studio.js";
+import { openShareStudio, studioActions } from "./share-studio.js";
 import { buildIntelligenceProfile, renderInspectorBadgesSection } from "./intelligence-badges.js";
 import { fmtAge, fmtUsd } from "./util.js";
 import {
@@ -499,6 +499,7 @@ export function openInspector(item, ctx = {}) {
           },
           actionLabel("icon-share", "Share Brief"),
         ),
+        studioActions(item.raw || item, false, { ...currentContext, marketMatch, rankObj }),
         item.url
           ? el("a", { class: "v2-btn", href: item.url, target: "_blank", rel: "noreferrer" }, actionLabel("icon-open", "Open source"))
           : null,
