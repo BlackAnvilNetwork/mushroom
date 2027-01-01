@@ -1,10 +1,10 @@
 // Keep the source take immutable. All demuxing, encoding and downloads stay local.
-export function editTake({ el, frame, host, status, download, blob, hasAudio, audio, selection }) {
+export function editTake({ el, frame, host, status, download, blob, hasAudio, audio, selection, poster }) {
   const replay = new AbortController();
   const webm = blob.type.includes("webm");
   const filename = "mushroom-brief-" + Date.now() + (webm ? ".webm" : ".mp4");
   const original = URL.createObjectURL(blob);
-  const player = el("video", { class: "msh-share-canvas", controls: true, playsinline: true, src: original });
+  const player = el("video", { class: "msh-share-canvas", controls: true, playsinline: true, poster, src: original });
   player.style.aspectRatio = "auto";
   player.style.maxHeight = "52vh";
   player.style.objectFit = "contain";

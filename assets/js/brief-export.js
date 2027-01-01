@@ -84,6 +84,9 @@ export async function produce(take, options, cancelled, progress) {
         ctx.drawImage(background.canvas, 0, 0);
         ctx.setTransform(background.transform);
         presenter.draw(ctx, t * 1000, speech?.(t), pose(t));
+        // Some mobile players leave a black surface until the first tap.
+        // Use the actual rendered composition, never a camera frame.
+        if (i === 0) take.poster = canvas.toDataURL("image/jpeg", .9);
         await frames.add(t, Math.min(1 / fps, duration - t));
         if (i % 6 === 0) {
           progress(i / count);

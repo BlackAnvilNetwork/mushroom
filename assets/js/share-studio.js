@@ -250,16 +250,14 @@ export async function openVideoStudio(raw, context = {}, fromShare = false) {
     },
   }, [
     el("header", {}, [
-      el("span", { class: "msh-studio-brand" }, [el("span", { html: videoIcon }), "Mushroom Studio"]),
+      el("span", { class: "msh-studio-brand" }, [
+        el("img", { src: new URL("../img/ui/brand-crest.webp", import.meta.url).href, alt: "" }),
+        "Mushroom Studio",
+      ]),
+      el("span", { class: "msh-private", title: "Video is rendered on this device" }, "On device"),
       el("button", { type: "button", class: "msh-share-close", "aria-label": "Close Mushroom Studio", onClick: close }, "✕"),
     ]),
-    el("div", { class: "msh-studio-main" }, [
-      el("section", { class: "msh-share-preview-col" }, [frame]),
-      el("section", { class: "msh-studio-side" }, [
-        el("small", {}, [story.source, "60s max"].filter(Boolean).join(" · ")),
-        el("h2", {}, story.title), panel,
-      ]),
-    ]),
+    el("div", { class: "msh-studio-main" }, panel),
   ]);
   const backdrop = el("div", { class: "msh-share-backdrop msh-studio-bg" }, dialog);
   // The record button loses focus when Stop replaces it. Catch Escape even

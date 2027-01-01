@@ -14,7 +14,7 @@ const server = createServer((req, res) => {
   const path = new URL(req.url, "http://localhost").pathname;
   if (path === "/") {
     res.setHeader("Content-Type", "text/html");
-    return res.end('<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/assets/css/bundle.min.css"><body>');
+    return res.end('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/assets/css/bundle.min.css"><body>');
   }
   if (!/^\/(assets|data)\/[\w./-]+$/.test(path) || path.includes("..") || !existsSync("." + path) || !statSync("." + path).isFile()) {
     res.writeHead(404);
@@ -27,9 +27,10 @@ const server = createServer((req, res) => {
 await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
 const origin = "http://127.0.0.1:" + server.address().port;
 try {
+  const tablet = process.argv.includes("--tablet");
   const mobile = process.argv.includes("--mobile");
   const legacy = process.argv.includes("--legacy");
-  const page = await browser.newPage(mobile ? { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true } : {});
+  const page = await browser.newPage(tablet ? { viewport: { width: 820, height: 1180 }, hasTouch: true, isMobile: true } : mobile ? { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true } : {});
   if (legacy) await page.addInitScript(() => { window.VideoEncoder = undefined; });
   page.setDefaultTimeout(25_000);
   const errors = [];
@@ -66,6 +67,11 @@ try {
     });
   });
   const click = name => page.getByRole("button", { name, exact: true }).click();
+  const tab = name => page.getByRole("tab", { name, exact: true }).click();
+  const snap = async view => {
+    if (process.env.PREVIEW_DIR) await page.screenshot({ path: process.env.PREVIEW_DIR + "/" +
+      (tablet ? "tablet" : mobile ? "mobile" : "desktop") + "-" + view + ".png" });
+  };
   const state = async expected => {
     await page.waitForFunction(v => [v, "error"].includes(document.querySelector(".msh-video").dataset.state),
       expected, { timeout: expected === "done" ? 300_000 : 25_000 });
@@ -79,7 +85,7 @@ try {
       const main = document.createElement("main");
       main.id = "main";
       document.body.append(main);
-      for (const title of ["First story", "Second story"]) {
+      for (const title of ["First story", "Second story", "Third story"]) {
         const card = document.createElement("article");
         card.className = "card v3-exp-card";
         card.onclick = () => { window.unwantedClick = true; };
@@ -89,6 +95,7 @@ try {
       }
     });
     await click("Add to recording queue · Second story");
+    await click("Add to recording queue · Third story");
     assert.equal(await page.evaluate(() => window.tracks.length), 0);
     await click("Make video · First story");
     await state("ready");
@@ -104,19 +111,37 @@ try {
       await preview.dispatchEvent("pointerup", { ...touch, clientX: 100 });
       assert.equal(await page.getByLabel("3D mushroom").inputValue(), "pip");
     }
-    await page.getByText("Teleprompter", { exact: true }).click();
+    await tab("Queue");
+    await click("Move up · Third story");
+    await snap("queue");
+    await click("Move down · Third story");
+    await page.locator(".msh-queue-view").getByRole("button", { name: "Remove from recording queue · Third story" }).click();
+    await tab("Script");
     const script = page.getByLabel("Teleprompter script");
     assert.match(await script.inputValue(), /New data from orbit/);
-    await script.fill("A short script that must stay private. ".repeat(8));
-    await page.getByLabel("3D mushroom").selectOption("bramble");
+    await script.fill("Imagine watching the changes in a forest from orbit. How do we know what the satellite is seeing? " +
+      "Start with the light bouncing off the trees. Healthy leaves reflect light differently from dry leaves. " +
+      "Now compare images of the same stretch of forest over time. A shift in those patterns could tell us where to look more closely. " +
+      "What would you look for in your own neighborhood? This script must stay private.");
+    await tab("Setup");
+    await click("Bramble");
     await page.getByLabel("Voice mode").selectOption("broadcast");
     await page.getByLabel("Video layout").selectOption("square");
     await page.getByLabel("Microphone").uncheck();
+    await tab("Script");
     await click("Record");
     page.once("dialog", d => d.dismiss());
     await page.keyboard.press("Escape");
     await state("recording");
     await page.waitForTimeout(1300);
+    await click("Pause scrolling");
+    const offset = await script.evaluate(node => node.scrollTop);
+    await page.waitForTimeout(120);
+    assert.equal(await script.evaluate(node => node.scrollTop), offset);
+    await click("Restart script");
+    await snap("script");
+    if (await page.getByText("Resume scrolling").isVisible()) await click("Resume scrolling");
+    await page.waitForTimeout(500);
     assert(await script.evaluate(node => node.scrollTop > 0));
     await click("Stop");
     await state("done");
@@ -163,7 +188,8 @@ try {
     assert(await mode.isDisabled());
     await page.getByLabel("Microphone").check();
     await mode.selectOption("studio");
-    if (process.env.PREVIEW_DIR) await page.screenshot({ path: process.env.PREVIEW_DIR + "/studio.png" });
+    await page.waitForTimeout(300);
+    await snap("studio");
     if (!legacy) {
       if (mobile) assert.equal(await page.getByLabel("Video layout").inputValue(), "portrait");
       await page.getByLabel("Video layout").selectOption("landscape");
@@ -195,6 +221,9 @@ try {
     await state("done");
     assert(await devicesOff());
     await page.getByLabel("Trim start").waitFor();
+    await page.waitForFunction(() => document.querySelector("video").readyState >= 2);
+    await page.waitForTimeout(500);
+    await snap("edit");
     if (stalled) {
       const result = await page.getByText("Download video").evaluate(async link => {
         const lib = await import("/assets/vendor/mediabunny/mediabunny.min.mjs");
@@ -257,8 +286,10 @@ try {
     assert.equal(await page.getByLabel("Trim start").inputValue(), "0");
     if (!legacy) {
       await click("Trim quiet ends");
+      await tab("Setup");
       await page.getByLabel("Video layout").selectOption("portrait");
-      await page.getByLabel("3D mushroom").selectOption("pip");
+      await click("Pip");
+      assert(await page.getByText("Download video").isHidden());
       await mode.selectOption("broadcast");
       await click("Preview voice");
       await page.getByRole("button", { name: "Stop preview" }).waitFor();
@@ -281,12 +312,13 @@ try {
       });
     }
     await page.evaluate(() => { window.noCamera = true; });
+    page.once("dialog", d => d.accept());
     await click("Retake");
     await state("ready");
     assert.equal(await page.getByLabel("Show webcam").count(), 0);
     assert(await page.getByLabel("Microphone").isChecked());
     for (const name of ["arena", "pip", "bramble"]) {
-      await page.getByLabel("3D mushroom").selectOption(name);
+      await click({ arena: "Ranger", pip: "Pip", bramble: "Bramble" }[name]);
       await page.waitForTimeout(500);
       await state("ready");
       if (process.env.PREVIEW_DIR) await page.locator(".msh-share-canvas-frame").screenshot({
@@ -299,6 +331,7 @@ try {
     await state("done");
     await page.getByLabel("Trim start").waitFor();
     await page.evaluate(() => { window.deny = true; });
+    page.once("dialog", d => d.accept());
     await click("Retake");
     await page.getByRole("button", { name: "Make Video", exact: true }).waitFor();
     assert(await devicesOff());
@@ -308,7 +341,7 @@ try {
     assert(await page.getByLabel("Microphone").isHidden());
     assert(await page.getByLabel("Voice mode").isHidden());
     assert.equal(await page.getByLabel("Show webcam").count(), 0);
-    assert(await page.getByLabel("3D mushroom").isVisible());
+    assert(await page.getByRole("group", { name: "Presenter" }).isVisible());
     if (!legacy) {
       await page.getByLabel("Video layout").selectOption("square");
       await page.getByText("Advanced settings").click();

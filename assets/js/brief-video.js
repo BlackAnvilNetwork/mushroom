@@ -1,3 +1,4 @@
+import { workspace } from "./studio-workspace.js";
 import { studioTools } from "./studio-tools.js";
 import { mixedTrack } from "./brief-mix.js";
 import { produce, selectEncoder, stage } from "./brief-export.js";
@@ -25,7 +26,7 @@ export function openVideo({ el, panel, frame, card, back, story, go, fromShare }
   let raf, timer, recorder, tracker, closeEditor, started, lastFrame = -Infinity;
   const button = (label, onClick) => el("button", { type: "button", class: "msh-btn", onClick }, label);
   const mic = el("input", { type: "checkbox", checked: true });
-  const micLabel = el("label", {}, [mic, " Microphone"]);
+  const micLabel = el("label", { class: "msh-mic" }, [mic, " Microphone"]);
   let poses = [], take, encoder, compatibility = false;
   const recording = () => panel.dataset.state === "recording";
   const compact = matchMedia("(pointer: coarse)").matches || navigator.hardwareConcurrency <= 4 || navigator.deviceMemory <= 4;
@@ -35,7 +36,9 @@ export function openVideo({ el, panel, frame, card, back, story, go, fromShare }
   mode.value = "studio";
   const modeLabel = el("label", {}, ["Voice ", mode]);
   const listen = button("Preview voice", audition);
-  let playback, renderedMode, originalHidden;
+  let playback, renderedSettings;
+  const configuration = () => [character.value, layout.value, mode.value, quality.value].join("/");
+  const changed = () => !!closeEditor && configuration() !== renderedSettings;
   function stopPreview() {
     const context = playback;
     playback = null;
@@ -63,38 +66,46 @@ export function openVideo({ el, panel, frame, card, back, story, go, fromShare }
       status.textContent = "Couldn’t preview audio. Render to hear your changes.";
     }
   }
-  function changeMode() {
+  function changeSettings() {
     stopPreview();
     if (!take || !closeEditor) return;
-    const dirty = mode.value !== renderedMode;
-    if (dirty && !editor.hidden) originalHidden = download.hidden;
-    editor.hidden = dirty;
-    download.hidden = dirty || originalHidden;
-    status.textContent = dirty ? "Preview the voice, then render again to update the video." : "Current video selected.";
+    editor.hidden = changed();
+    panel.classList.toggle("msh-outdated", changed());
+    tabs.update("done", changed(), true, true);
+    status.textContent = changed() ? "Settings changed. Render again to update this video." : "Video ready";
   }
-  const layout = select("Video layout", [["landscape", "Landscape 16:9"], ["portrait", "Vertical 9:16"], ["square", "Square 1:1"]]);
+  const layout = select("Video layout", [["landscape", "Landscape"], ["portrait", "Vertical"], ["square", "Square"]]);
   const quality = select("Export quality", [["72030", "720p · 30 fps"], ["108030", "1080p · 30 fps"], ["108060", "1080p · 60 fps"]]);
   const render = button("Render again", renderTake);
   let cancelRender;
   const cancel = button("Cancel render", () => cancelRender?.());
   const editor = el("div", { class: "msh-edit-host" });
   const character = el("select", { "aria-label": "3D mushroom" }, [
-    el("option", { value: "arena" }, "Arena mushroom"),
+    el("option", { value: "arena" }, "Ranger"),
     el("option", { value: "pip" }, "Pip"),
     el("option", { value: "bramble" }, "Bramble"),
   ]);
   const status = el("span", { role: "status" });
   const signal = el("span", { class: "msh-tracking" });
   const meter = el("meter", { min: 0, max: 1, value: 0, "aria-label": "Speech activity" });
-  const feedback = el("div", { class: "msh-video-row" }, [signal, meter]);
+  const feedback = el("div", { class: "msh-signal" }, signal);
   let lastFeedback = -Infinity;
-  const clock = el("strong", {}, "0:00 / 1:00");
+  const clock = el("strong", { class: "msh-clock" }, "0:00 / 1:00");
   const record = button("Record", start);
   record.classList.add("msh-btn-gold");
   const stop = button("Stop", finish);
-  const retry = button("Try again", () => prepare());
+  const retry = button("Try again", () => {
+    if (panel.dataset.state !== "done" || window.confirm("Discard this take and record again?")) prepare();
+  });
   const download = el("a", { class: "msh-btn msh-btn-gold" }, "Download video");
   const exit = button(fromShare ? "Back to card" : "Close", () => back());
+  if (fromShare) {
+    exit.classList.add("msh-studio-back");
+    exit.setAttribute("aria-label", "Back to card");
+    exit.title = "Back to card";
+    exit.textContent = "←";
+    panel.closest(".msh-studio").querySelector("header").prepend(exit);
+  }
   const tools = studioTools(el, story, go);
   const prefsKey = "mushroom:studio-settings:v1";
   const prefs = {};
@@ -106,6 +117,7 @@ export function openVideo({ el, panel, frame, card, back, story, go, fromShare }
   for (const [key, control] of Object.entries({ character, layout, mode, quality, mic })) {
     if (control !== mic) applyChoice(control, prefs[key]);
     control.addEventListener("change", () => {
+      changeSettings();
       prefs[key] = control === mic ? mic.checked : control.value;
       try { localStorage.setItem(prefsKey, JSON.stringify(prefs)); } catch { /* Session only */ }
     });
@@ -142,24 +154,72 @@ export function openVideo({ el, panel, frame, card, back, story, go, fromShare }
   const advanced = el("details", { class: "msh-studio-section" }, [
     el("summary", {}, "Advanced settings"), el("label", {}, ["Export quality ", quality]),
   ]);
-  const controls = el("div", { class: "msh-video-row msh-transport" },
-    [record, stop, cancel, download, retry, tools.next, clock]);
-  const settings = el("div", { class: "msh-video-row msh-settings" }, [character, modeLabel, layout, listen, render]);
+  const portraits = [...character.options].map(option => {
+    const name = option.textContent;
+    return el("button", {
+      type: "button", "aria-label": name, "aria-pressed": String(option.selected),
+      onClick: () => {
+        if (character.disabled || option.selected) return;
+        character.value = option.value;
+        character.dispatchEvent(new Event("change"));
+      },
+    }, [
+      el("img", { src: new URL("../img/ui/studio-" + option.value + ".webp", import.meta.url).href, alt: "" }),
+      el("span", {}, name),
+    ]);
+  });
+  character.hidden = true;
+  character.addEventListener("change", () => {
+    portraits.forEach((portrait, i) => portrait.setAttribute("aria-pressed", String(i === character.selectedIndex)));
+  });
+  const settings = el("div", { class: "msh-settings" }, [
+    character, el("div", { class: "msh-presenters", role: "group", "aria-label": "Presenter" }, portraits), modeLabel,
+    el("label", {}, ["Format", layout]),
+  ]);
+  const actions = el("div", { class: "msh-video-row msh-mix-actions" }, [listen, render]);
   record.classList.add("msh-record");
   stop.classList.add("msh-stop");
-  const devices = el("div", { class: "msh-video-row" }, [micLabel, feedback]);
+  const devices = el("div", { class: "msh-input" }, [micLabel, meter]);
+  const controls = el("div", { class: "msh-transport" },
+    [devices, record, stop, clock, cancel, download, retry, tools.next]);
   const hint = el("small", { class: "msh-gesture-hint" });
-  panel.replaceChildren(hint, status, devices, controls, editor, tools.prompt, settings, advanced, tools.notes, tools.queuePanel,
-    el("small", {}, "Only the mushroom appears on video. Recordings stay on this device until you share them."),
-    exit);
+  const phase = el("span", { class: "msh-phase" });
+  const format = el("span", { class: "msh-format" });
+  function showFormat() {
+    const ratio = { portrait: "9∶16", landscape: "16∶9", square: "1∶1" }[layout.value];
+    format.textContent = encoder ? ratio + "   /   " + quality.selectedOptions[0].textContent : "1200 × 630";
+  }
+  for (const field of [quality, layout]) field.addEventListener("change", () => {
+    if (!closeEditor) showFormat();
+  });
+  const outputProgress = el("progress", { max: 1, "aria-label": "Rendering video" });
+  const tabs = workspace(el, { tools, settings, actions, advanced, editor });
+  panel.replaceChildren(
+    el("section", { class: "msh-share-preview-col" }, [
+      el("div", { class: "msh-monitor-head" }, [phase, format]),
+      frame, controls, outputProgress, el("div", { class: "msh-studio-status" }, [status, feedback]),
+      hint,
+    ]),
+    el("section", { class: "msh-studio-side" }, [
+      el("div", { class: "msh-story-title" }, [el("small", {}, story.source || "Current story"), el("h2", {}, story.title)]),
+      tabs.nav, tabs.body,
+    ]),
+  );
   function state(name, message) {
     status.textContent = message;
     panel.dataset.state = name;
-    tools.state(name);
+    const view = tabs.update(name, changed(), !!take);
+    tools.state(name, view === "Script");
+    phase.textContent = { loading: "Setting up", ready: "Preview", recording: "Recording", saving: "Rendering", done: "Playback", error: "Interrupted" }[name];
+    if (name === "ready" || (name === "done" && !changed())) showFormat();
+    format.hidden = name === "loading" || name === "error";
+    outputProgress.hidden = name !== "saving";
+    outputProgress.removeAttribute("value");
+    panel.classList.toggle("msh-outdated", changed());
     hint.hidden = name !== "ready" || !matchMedia("(pointer: coarse)").matches;
     hint.textContent = encoder ? "Tap preview to reframe · Swipe to switch mushrooms" : "Swipe preview to switch mushrooms";
     advanced.hidden = !encoder || !["ready", "done", "error"].includes(name);
-    devices.hidden = !["ready", "recording"].includes(name);
+    devices.hidden = !["ready", "recording"].includes(name) || !input?.getAudioTracks().length;
     exit.hidden = !fromShare || ["recording", "saving"].includes(name);
     cancel.hidden = name !== "saving" || !cancelRender;
     record.hidden = name !== "ready";
@@ -169,11 +229,13 @@ export function openVideo({ el, panel, frame, card, back, story, go, fromShare }
     retry.textContent = take || name === "done" ? "Retake" : "Try again";
     const editing = !!take && (name === "done" || name === "error");
     settings.hidden = name !== "ready" && !editing;
+    actions.hidden = !editing;
+    layout.parentElement.hidden = !encoder;
     render.hidden = !editing;
     listen.hidden = !editing || !take.audio;
     micLabel.hidden = editing || !input?.getAudioTracks().length;
     modeLabel.hidden = editing ? !take.audio : micLabel.hidden;
-    clock.hidden = editing;
+    clock.hidden = !["ready", "recording"].includes(name);
     layout.hidden = quality.hidden = !encoder;
     layout.disabled = quality.disabled = name !== "ready" && !editing;
     feedback.hidden = name !== "ready" && name !== "recording";
@@ -205,6 +267,7 @@ export function openVideo({ el, panel, frame, card, back, story, go, fromShare }
     session++;
     stopPreview();
     cancelRender = take = encoder = chunks = null;
+    renderedSettings = null;
     if (recorder?.state === "recording") recorder.stop();
     recorder = null;
     release();
@@ -237,9 +300,10 @@ export function openVideo({ el, panel, frame, card, back, story, go, fromShare }
       const voice = mic.checked ? readVoice(now) : null;
       if (now - lastFeedback >= 90) {
         lastFeedback = now;
-        const hint = face ? "Face detected" : tracker ? (voice ? "No face detected · following voice" : "Look toward the camera") : "";
+        const hint = face ? "Face detected" : tracker ? (voice ? "Following voice" : "Look toward the camera") : "";
         if (signal.textContent !== hint) signal.textContent = hint;
         meter.hidden = !voice;
+        feedback.hidden = !hint;
         meter.value = voice?.level || 0;
       }
       presenter.draw(c, now, voice, face);
@@ -366,7 +430,7 @@ export function openVideo({ el, panel, frame, card, back, story, go, fromShare }
       }
       function describe() {
         const motion = tracker ? "Face tracking" : mic.checked ? "Voice animation" : "Idle animation";
-        status.textContent = motion + (mic.checked ? " · microphone on" + (denoiser ? " · noise reduction" : "") : " · silent video") + (encoder ? "" : " · compatibility recording");
+        status.textContent = motion + (mic.checked ? (denoiser ? " · noise reduction" : " · mic on") : " · silent video") + (encoder ? "" : " · compatibility recording");
       }
       mic.onchange = () => {
         mode.disabled = !mic.checked;
@@ -484,14 +548,15 @@ export function openVideo({ el, panel, frame, card, back, story, go, fromShare }
   }
   function show(blob) {
     closeEditor?.();
-    renderedMode = mode.value;
-    mode.onchange = changeMode;
+    renderedSettings = configuration();
+    mode.onchange = null;
     state("done", "Preparing timeline · devices off");
     closeEditor = editTake({
       el, frame, host: editor, status, download, blob, hasAudio: mic.checked, audio: take?.audio, selection: take?.selection,
+      poster: take?.poster,
     });
     frame.querySelector("video")?.addEventListener("play", stopPreview);
-    frame.scrollIntoView({ block: "nearest" });
+    panel.closest(".msh-studio").scrollTop = 0;
     download.focus({ preventScroll: true });
   }
   async function renderTake() {
@@ -504,7 +569,7 @@ export function openVideo({ el, panel, frame, card, back, story, go, fromShare }
       cancelRender = null;
       state(closeEditor ? "done" : "error", message);
       if (closeEditor) download.hidden = wasHidden;
-      editor.hidden = !!closeEditor && mode.value !== renderedMode;
+      editor.hidden = changed();
     };
     cancelRender = () => {
       aborted = true;
@@ -518,7 +583,9 @@ export function openVideo({ el, panel, frame, card, back, story, go, fromShare }
     editor.hidden = true;
     frame.querySelector("video")?.pause();
     const progress = n => {
-      if (!cancelled()) status.textContent = "Rendering " + options().lines + "p · " + Math.round(100 * n) + "% · keep this tab open";
+      if (cancelled()) return;
+      outputProgress.value = n;
+      status.textContent = "Rendering " + options().lines + "p · " + Math.round(100 * n) + "% · keep this tab open";
     };
     try {
       let blob;
@@ -536,7 +603,7 @@ export function openVideo({ el, panel, frame, card, back, story, go, fromShare }
     } finally {
       if (!cancelled()) {
         cancelRender = null;
-        editor.hidden = !!closeEditor && mode.value !== renderedMode;
+        editor.hidden = changed();
       }
     }
   }
