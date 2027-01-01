@@ -1,5 +1,4 @@
 import { speechEnvelope } from "./brief-speech.js";
-import { voiceEnhancer } from "./brief-voice.js";
 
 export function dimensions(lines, layout) {
   const long = lines * 16 / 9;
@@ -59,32 +58,4 @@ export async function decodeVoice(blob) {
   const mono = new AudioBuffer({ length: Math.min(decoded.length, 60 * 48000), sampleRate: 48000 });
   mono.copyToChannel(decoded.getChannelData(0).subarray(0, mono.length), 0);
   return mono;
-}
-
-export async function polishVoice(buffer) {
-  const ctx = new OfflineAudioContext(1, buffer.length + 288, 48000);
-  const source = ctx.createBufferSource();
-  source.buffer = buffer;
-  const effect = voiceEnhancer(ctx);
-  effect.enable(true);
-  source.connect(effect.input);
-  effect.output.connect(ctx.destination);
-  source.start();
-  const processed = (await ctx.startRendering()).getChannelData(0).subarray(288);
-  // Level active 50 ms windows only. Cap makeup at +6 dB and preserve headroom.
-  let sum = 0, count = 0, peak = 0;
-  for (let i = 0; i < processed.length; i += 2400) {
-    const block = processed.subarray(i, i + 2400);
-    let energy = 0;
-    for (const x of block) {
-      energy += x * x;
-      peak = Math.max(peak, Math.abs(x));
-    }
-    if (energy > block.length * .0001) { sum += energy; count += block.length; }
-  }
-  const gain = count ? Math.min(2, .9 / peak, .115 / Math.sqrt(sum / count)) : 1;
-  const result = ctx.createBuffer(1, buffer.length, 48000);
-  const data = result.getChannelData(0);
-  for (let i = 0; i < data.length; i++) data[i] = processed[i] * gain;
-  return result;
 }

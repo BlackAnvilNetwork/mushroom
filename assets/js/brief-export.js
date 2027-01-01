@@ -1,4 +1,5 @@
-import { dimensions, poseReader, voiceReader, polishVoice } from "./brief-performance.js";
+import { mixedTrack } from "./brief-mix.js";
+import { dimensions, poseReader, voiceReader } from "./brief-performance.js";
 
 export async function selectEncoder(audio, lines) {
   if (!window.VideoEncoder || (audio && !window.AudioEncoder)) return null;
@@ -47,10 +48,10 @@ function stage(card, width, height, layout) {
 export async function produce(take, options, cancelled, progress) {
   const { audio, motion, card, duration, encoder } = take;
   const { lib, video, sound, type } = encoder;
-  const { character, lines, layout, fps, enhance } = options;
+  const { character, lines, layout, fps, mode } = options;
   const [width, height] = dimensions(lines, layout);
   const { createPresenter } = await import("./brief-mushroom.js");
-  const track = audio && enhance ? await polishVoice(audio) : audio;
+  const track = mixedTrack(audio, mode);
   if (cancelled()) return;
   const background = stage(card, width, height, layout);
   const canvas = document.createElement("canvas");

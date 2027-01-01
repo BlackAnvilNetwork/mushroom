@@ -17,6 +17,7 @@ class BriefDenoiser extends AudioWorkletProcessor {
     this.current = new Float32Array(FRAME);
     this.index = 0;
     this.gain = .15;
+    this.confidence = 0;
     this.port.onmessage = () => {
       if (!this.state) return;
       wasm._rnnoise_destroy(this.state);
@@ -40,10 +41,13 @@ class BriefDenoiser extends AudioWorkletProcessor {
         let power = 0;
         for (const x of this.pcm) power += x * x;
         const rms = Math.sqrt(power / FRAME) / 32768;
-        const speech = Math.min(1, probability * 2);
+        // Keep a little of the time-aligned original through softer word
+        // endings. Smooth confidence so the timbre doesn't switch every 10 ms.
+        this.confidence = Math.max(Math.min(1, probability * 2), this.confidence * .85);
+        const speech = this.confidence;
         const target = .12 + .88 * Math.max(speech, Math.min(1, rms / .012));
-        const next = target > this.gain ? target : this.gain + .32 * (target - this.gain);
-        const mix = .12 * speech;
+        const next = target > this.gain ? target : this.gain + .22 * (target - this.gain);
+        const mix = .32 * speech;
         for (let j = 0; j < FRAME; j++) {
           const gain = this.gain + (next - this.gain) * (j + 1) / FRAME;
           this.pcm[j] = gain * ((1 - mix) * this.pcm[j] + mix * this.previous[j]);
