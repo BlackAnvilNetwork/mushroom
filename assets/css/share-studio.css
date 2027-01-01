@@ -743,3 +743,15 @@
     grid-template-columns: 1fr;
   }
 }
+
+.msh-share-card-actions[hidden], .msh-video [hidden], .msh-video[hidden] { display:none; }
+.msh-video { display:grid; gap:11px; padding:14px 0; color:#ece9da; font:14px system-ui,sans-serif; }
+.msh-video-row { display:flex; flex-wrap:wrap; align-items:center; gap:9px; }
+.msh-video select { max-width:100%; color:#ffdf9c; background:#171e19; border:1px solid #947645; border-radius:8px; padding:9px; font:inherit; }
+.msh-video input { accent-color:#efbc66; vertical-align:middle; }
+.msh-video strong { margin-left:auto; font:600 13px monospace; }
+.msh-video small { color:#bcc9c0; line-height:1.5; }
+.msh-video [role=status] { color:#95debb; }
+.msh-video[data-state=error] [role=status], .msh-video[data-state=recording] strong { color:#ff9d8b; }
+.msh-video[data-state=recording] .msh-btn:not(:disabled) { background:#a62f27; }
+.msh-video :disabled { opacity:.55; cursor:default; }
