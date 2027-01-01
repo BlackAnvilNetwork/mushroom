@@ -1,7 +1,7 @@
 const unit = x => Math.min(1, Math.max(0, x));
 const clamp = (x, bound) => Math.min(bound, Math.max(-bound, x));
 
-// Image x is mirrored in the preview. Left/right below refer to the viewer's
+// Mirror movement so the mushroom follows the user like a mirror. Left/right below refer to the viewer's
 // mirrored sides, not the rig's anatomical left and right.
 export function facePose(result, previous, aspect = 1, elapsed = 48) {
   const p = result.faceLandmarks[0];

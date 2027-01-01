@@ -51,23 +51,23 @@ export function createPresenter(name) {
   const baseY = pivot.position.y;
   let last = 0;
   return {
-    draw(ctx, time, voice, lean, face, solo) {
+    draw(ctx, time, voice, face) {
       if (renderer.getContext().isContextLost()) throw new Error("3D context lost");
       const wave = Math.sin(time / 460);
       const speech = articulation(face, voice);
       const volume = speech.open;
       const pitch = face?.pitch || 0;
       const roll = face?.roll || 0;
-      const yaw = face?.yaw ?? lean * .72;
-      pivot.rotation.y = yaw + wave * (face ? .01 : .045) + (solo ? 0 : .14);
+      const yaw = face?.yaw ?? 0;
+      pivot.rotation.y = yaw + wave * (face ? .01 : .045);
       pivot.position.y = baseY + wave * .014 + volume * (face ? .006 : .023) + (face?.lift || 0);
       if (arena) {
         arena.animator.update(Math.min(.065, (time - last) / 1000));
         arena.rig.joints.head.rotation.x += pitch * .75 + volume * .035;
-        arena.rig.joints.head.rotation.z += roll - lean * .12;
+        arena.rig.joints.head.rotation.z += roll;
       } else {
         const { body, armL, armR } = model.userData;
-        body.rotation.z = roll * .55 + wave * .035 - lean * .15;
+        body.rotation.z = roll * .55 + wave * .035;
         body.rotation.x = pitch * .65 + volume * .055;
         armL.rotation.z = -.5 - volume * .45;
         armR.rotation.z = .55 + volume * .6 + wave * .12;
@@ -76,8 +76,7 @@ export function createPresenter(name) {
       features.update(face, speech, time);
       last = time;
       renderer.render(scene, camera);
-      const side = solo ? 480 : 300;
-      ctx.drawImage(renderer.domElement, solo ? 720 : 680 + lean * 30, solo ? 110 : 330, side, side);
+      ctx.drawImage(renderer.domElement, 720, 110, size, size);
     },
     dispose() {
       features.dispose();
