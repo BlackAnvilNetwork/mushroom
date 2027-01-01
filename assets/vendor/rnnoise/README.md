@@ -1,0 +1,1 @@
+The unchanged synchronous build from [@jitsi/rnnoise-wasm 0.2.1](https://www.npmjs.com/package/@jitsi/rnnoise-wasm/v/0.2.1) is used by Share Brief for local microphone processing at 48 kHz. See LICENSE and the [RNNoise](https://github.com/xiph/rnnoise) notice in COPYING.

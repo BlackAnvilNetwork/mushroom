@@ -37,7 +37,7 @@ test("tracking smooths sudden motion and yields to idle or audio when the face l
   assert.equal(facePose({ faceLandmarks: [] }, next), null);
 });
 
-test("independent eyelids, gaze, smiles and rounded lips survive landmark mapping", () => {
+test("one-sided eyelid noise is rejected while gaze, smiles and rounded lips survive landmark mapping", () => {
   const sample = landmarks({ x: .5, y: .53 }, [{ x: .4, y: .42 }, { x: .6, y: .42 }]);
   const p = sample.faceLandmarks[0];
   p[13] = { x: .5, y: .58 };
@@ -46,9 +46,27 @@ test("independent eyelids, gaze, smiles and rounded lips survive landmark mappin
     mouthSmileRight: .5, mouthFunnel: .5, eyeLookUpRight: .34 };
   sample.faceBlendshapes[0].categories = Object.entries(values).map(([categoryName, score]) => ({ categoryName, score }));
   const pose = facePose(sample, null, 4 / 3);
-  assert(pose.blinkL > .9 && pose.blinkR === 0);
-  assert(pose.gazeX > .4 && pose.gazeY > .3);
+  assert.equal(pose.blinkL, 0);
+  assert.equal(pose.blinkR, 0);
+  assert(pose.gazeX > .2 && pose.gazeY > .1);
   assert(pose.mouth > .7 && pose.round > .8 && pose.smile > .7);
   p[14] = p[13];
   assert.equal(facePose(sample).closure, 1);
+});
+
+test("both eyes blink together, hold gaze and reopen without flutter", () => {
+  const sample = (blink, gaze) => {
+    const input = landmarks({ x: .5, y: .52 }, [{ x: .4, y: .42 }, { x: .6, y: .42 }], 0, blink);
+    input.faceBlendshapes[0].categories.push({ categoryName: "eyeLookInLeft", score: gaze });
+    return input;
+  };
+  const open = facePose(sample(.2, .08));
+  assert.equal(open.gazeX, 0);
+  const shut = facePose(sample(.8, .95), open);
+  assert(shut.blinkL > .95 && shut.blinkL === shut.blinkR);
+  assert.equal(shut.gazeX, 0);
+  const held = facePose(sample(.4, .85), shut);
+  assert(held.blink);
+  const released = facePose(sample(.1, .05), held);
+  assert(!released.blink && released.blinkL < .25);
 });

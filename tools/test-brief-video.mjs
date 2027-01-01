@@ -1,13 +1,31 @@
 // Run from the repository root with Chrome and playwright-core installed.
 // Pass --minute to exercise the real recording limit. Only fake devices are used.
 import { chromium } from "playwright-core";
-import { existsSync } from "node:fs";
+import { createServer } from "node:http";
+import { existsSync, statSync, createReadStream } from "node:fs";
 import assert from "node:assert/strict";
 
 const browser = await chromium.launch({
   channel: "chrome",
   args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"],
 });
+// AudioWorklet fetches bypass Playwright page routing. Serve only test assets on loopback.
+const server = createServer((req, res) => {
+  const path = new URL(req.url, "http://localhost").pathname;
+  if (path === "/") {
+    res.setHeader("Content-Type", "text/html");
+    return res.end('<!doctype html><link rel="stylesheet" href="/assets/css/share-studio.css"><body>');
+  }
+  if (!/^\/(assets|data)\/[\w./-]+$/.test(path) || path.includes("..") || !existsSync("." + path) || !statSync("." + path).isFile()) {
+    res.writeHead(404);
+    return res.end();
+  }
+  const types = { js: "text/javascript", mjs: "text/javascript", css: "text/css", wasm: "application/wasm", json: "application/json", webp: "image/webp", png: "image/png" };
+  res.setHeader("Content-Type", types[path.split(".").pop()] || "application/octet-stream");
+  createReadStream("." + path).pipe(res);
+});
+await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+const origin = "http://127.0.0.1:" + server.address().port;
 try {
   const page = await browser.newPage();
   page.setDefaultTimeout(25_000);
@@ -16,17 +34,8 @@ try {
   page.on("request", req => { if (req.url().endsWith("selfie.tflite")) masks.push(req.url()); });
   page.on("console", m => { if (m.type() === "error") console.error(m.text().slice(0, 160)); });
   page.on("pageerror", e => errors.push(e.message));
-  await page.route("**/*", route => {
-    const url = new URL(route.request().url());
-    if (url.hostname !== "mushroom.test") return route.abort();
-    if (url.pathname === "/") return route.fulfill({
-      contentType: "text/html",
-      body: '<!doctype html><link rel="stylesheet" href="/assets/css/share-studio.css"><body>',
-    });
-    const path = "." + url.pathname;
-    return existsSync(path) ? route.fulfill({ path }) : route.fulfill({ status: 404 });
-  });
-  await page.goto("https://mushroom.test/");
+  await page.route("**/*", r => new URL(r.request().url()).origin === origin ? r.continue() : r.abort());
+  await page.goto(origin);
   await page.evaluate(async () => {
     window.tracks = [];
     window.cameraRecorded = false;
@@ -63,6 +72,7 @@ try {
   await state("ready");
   assert.equal(await page.getByLabel("Show webcam").count(), 0);
   assert.match(await page.locator(".msh-video [role=status]").innerText(), /Face tracking/);
+  assert.match(await page.locator(".msh-video [role=status]").innerText(), /noise reduction/);
   assert.equal(await page.getByLabel("3D mushroom").inputValue(), "arena");
   assert.equal(await page.evaluate(() => window.tracks.length), 2);
   await click("Record");
@@ -150,5 +160,6 @@ try {
   assert.deepEqual(errors, []);
   console.log("Share Brief recording, editing and device fallbacks passed");
 } finally {
+  server.close();
   await browser.close();
 }
