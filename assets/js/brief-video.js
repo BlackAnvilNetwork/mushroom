@@ -1,3 +1,4 @@
+import { createSpeechReader } from "./brief-speech.js";
 import { editTake } from "./brief-editor.js";
 import { createTracker } from "./brief-tracking.js";
 
@@ -74,8 +75,8 @@ export function openVideo({ el, panel, frame, card, back }) {
   backdrop.addColorStop(1, "rgba(9, 19, 33, 0)");
   const camera = el("video", { playsinline: true });
   camera.muted = true;
-  let session = 0, input, output, audio, filter, drawCamera, analyser, samples, presenter;
-  let raf, timer, recorder, tracker, closeEditor, started, level = 0, lastFrame = -Infinity;
+  let session = 0, input, output, audio, filter, drawCamera, readVoice, presenter;
+  let raf, timer, recorder, tracker, closeEditor, started, lastFrame = -Infinity;
   const button = (label, onClick) => el("button", { type: "button", class: "msh-btn", onClick }, label);
   const showCamera = el("input", { type: "checkbox", checked: true });
   const mic = el("input", { type: "checkbox", checked: true });
@@ -88,6 +89,10 @@ export function openVideo({ el, panel, frame, card, back }) {
     el("option", { value: "bramble" }, "Bramble"),
   ]);
   const status = el("span", { role: "status" });
+  const signal = el("span", { class: "msh-tracking" });
+  const meter = el("meter", { min: 0, max: 1, value: 0, "aria-label": "Speech activity" });
+  const feedback = el("div", { class: "msh-video-row" }, [signal, meter]);
+  let lastFeedback = -Infinity;
   const clock = el("strong", {}, "0:00 / 1:00");
   const record = button("Record", start);
   record.classList.add("msh-btn-gold");
@@ -97,7 +102,7 @@ export function openVideo({ el, panel, frame, card, back }) {
   const exit = button("Back to card", () => back());
   const settings = el("div", { class: "msh-video-row" }, [character, cameraLabel, micLabel, clock]);
   panel.replaceChildren(settings, editor, el("div", { class: "msh-video-row" }, [record, stop, download, retry, exit]),
-    status, el("small", {}, "Recorded on this device only. Check the cutout before recording. Download before closing."));
+    status, feedback, el("small", {}, "Recorded on this device only. Check the cutout before recording. Download before closing."));
   function state(name, message) {
     status.textContent = message;
     panel.dataset.state = name;
@@ -107,6 +112,7 @@ export function openVideo({ el, panel, frame, card, back }) {
     retry.hidden = !["done", "error"].includes(name);
     retry.textContent = name === "done" ? "Retake" : "Try again";
     settings.hidden = name === "done";
+    feedback.hidden = name !== "ready" && name !== "recording";
     exit.disabled = ["recording", "saving"].includes(name);
     mic.disabled = showCamera.disabled = name !== "ready";
     character.disabled = name !== "ready";
@@ -123,8 +129,7 @@ export function openVideo({ el, panel, frame, card, back }) {
     filter?.close();
     presenter?.dispose();
     presenter = null;
-    input = output = audio = filter = drawCamera = analyser = samples = null;
-    level = 0;
+    input = output = audio = filter = drawCamera = readVoice = null;
     lastFrame = -Infinity;
   }
   function reset() {
@@ -154,13 +159,15 @@ export function openVideo({ el, panel, frame, card, back }) {
       const visible = !!drawCamera && showCamera.checked;
       const lean = visible ? drawCamera(c, now) : 0;
       const face = tracker?.read(camera, now);
-      if (analyser && mic.checked) {
-        analyser.getByteTimeDomainData(samples);
-        let energy = 0;
-        for (const v of samples) energy += (v - 128) ** 2;
-        level = Math.max(level * .74, Math.min(1, Math.sqrt(energy / samples.length) / 13));
+      const voice = mic.checked ? readVoice(now) : null;
+      if (now - lastFeedback >= 90) {
+        lastFeedback = now;
+        const hint = face ? "Face detected" : tracker ? (voice ? "No face detected · following voice" : "Look toward the camera") : "";
+        if (signal.textContent !== hint) signal.textContent = hint;
+        meter.hidden = !voice;
+        meter.value = voice?.level || 0;
       }
-      presenter.draw(c, now, level, lean, face, !visible);
+      presenter.draw(c, now, voice, lean, face, !visible);
       if (recorder?.state === "recording") {
         const seconds = Math.min(60, Math.floor((performance.now() - started) / 1000));
         clock.textContent = (seconds === 60 ? "1:00" : "0:" + String(seconds).padStart(2, "0")) + " / 1:00";
@@ -190,7 +197,7 @@ export function openVideo({ el, panel, frame, card, back }) {
       state("loading", "Allow camera or microphone access to animate the mushroom.");
       // Ask separately so a missing or blocked camera never prevents voice recording.
       for (const constraints of [
-        { video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 24 } } },
+        { video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 30 } } },
         { audio: { echoCancellation: true, noiseSuppression: true } },
       ]) {
         const stream = await navigator.mediaDevices.getUserMedia(constraints).catch(() => null);
@@ -210,9 +217,8 @@ export function openVideo({ el, panel, frame, card, back }) {
       mic.checked = !!voice;
       if (voice) {
         audio = new AudioContext();
-        analyser = audio.createAnalyser();
-        analyser.fftSize = 512;
-        samples = new Uint8Array(analyser.fftSize);
+        const analyser = audio.createAnalyser();
+        readVoice = createSpeechReader(analyser, audio.sampleRate);
         audio.createMediaStreamSource(input).connect(analyser);
       }
       if (videoTrack) {
@@ -241,7 +247,6 @@ export function openVideo({ el, panel, frame, card, back }) {
       }
       mic.onchange = () => {
         voice.enabled = mic.checked;
-        level = 0;
         describe();
       };
       showCamera.onchange = describe;
@@ -267,10 +272,10 @@ export function openVideo({ el, panel, frame, card, back }) {
     const id = session;
     try {
       audio?.resume().catch(() => {});
-      output = canvas.captureStream(24);
+      output = canvas.captureStream(30);
       if (mic.checked) input.getAudioTracks().forEach(track => output.addTrack(track));
       const mimeType = ["video/webm;codecs=vp8,opus", "video/webm", "video/mp4"].find(t => MediaRecorder.isTypeSupported(t));
-      recorder = new MediaRecorder(output, mimeType ? { mimeType } : {});
+      recorder = new MediaRecorder(output, { ...(mimeType && { mimeType }), videoBitsPerSecond: 4_000_000 });
       const chunks = [];
       recorder.ondataavailable = e => { if (e.data.size && session === id) chunks.push(e.data); };
       recorder.onerror = () => { if (id === session) fail("Recording failed. Please retry."); };

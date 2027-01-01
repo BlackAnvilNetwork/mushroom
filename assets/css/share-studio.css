@@ -762,3 +762,6 @@
 .msh-trim output { text-align:right; font:13px monospace; color:#ffdf9c; }
 .msh-trim .msh-btn { padding:8px 10px; }
 .msh-trim .msh-video-row:first-child { font:600 12px monospace; color:#f4d397; }
+
+.msh-video .msh-tracking { font-size: 12px; color: #cadacf; }
+.msh-video meter { flex: 1; max-width: 170px; min-width: 70px; height: 13px; }

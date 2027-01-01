@@ -5061,6 +5061,13 @@ export function renderAttentionArenaSection({
       return;
     }
     if (!isStageVisible || document.hidden) return;
+    // The full-screen share dialog covers the battle. Leave GPU time for the
+    // video presenter and resume without simulating the time spent recording.
+    if (document.documentElement.classList.contains("msh-share-open")) {
+      lastTs = 0;
+      scheduleNextFrame();
+      return;
+    }
 
     if (!lastTs) lastTs = ts;
     const rawMs = Math.max(0, ts - lastTs);
