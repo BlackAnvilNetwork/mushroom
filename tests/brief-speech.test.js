@@ -23,3 +23,15 @@ test("closed lips take precedence over loud audio, but an open jaw works silentl
   assert(articulation(null, voice).round > 0);
   assert.equal(articulation(null, null).open, 0);
 });
+
+test("held camera aperture relaxes through a pause and reopens on the next syllable", () => {
+  const read = speechEnvelope();
+  const face = { mouth: .8, closure: 0, stretch: .7, round: .6, smile: .3 };
+  const pose = (t, db = -75) => articulation(face, read(db, t));
+  assert(pose(0, -33).open >= .8);
+  assert(pose(45).open >= .8);
+  assert(pose(100).open < .5);
+  assert.deepEqual(pose(170), { open: 0, round: 0, stretch: 0, smile: .3, hiss: 0 });
+  assert.equal(pose(500).open, 0);
+  assert(pose(533, -35).open >= .8);
+});

@@ -75,17 +75,54 @@ try {
   assert.match(await page.locator(".msh-video [role=status]").innerText(), /noise reduction/);
   assert.equal(await page.getByLabel("3D mushroom").inputValue(), "arena");
   assert.equal(await page.evaluate(() => window.tracks.length), 2);
+  const enhance = page.getByLabel("Enhance voice");
+  assert(await enhance.isChecked());
+  await enhance.uncheck();
+  await page.getByLabel("Microphone").uncheck();
+  assert(await enhance.isDisabled());
+  await page.getByLabel("Microphone").check();
+  await enhance.check();
   await click("Record");
+  const stalled = process.argv.includes("--stall");
+  assert(await page.getByLabel("Enhance voice").isChecked());
+  assert(await page.getByLabel("Enhance voice").isDisabled());
   const start = Date.now();
   const minute = process.argv.includes("--minute");
   if (!minute) {
-    await page.waitForTimeout(2500);
+    if (stalled) {
+      await page.waitForTimeout(950);
+      await page.evaluate(() => {
+        const end = performance.now() + 1650;
+        while (performance.now() < end) { /* simulate a blocked UI */ }
+      });
+    }
+    await page.waitForTimeout(stalled ? 1300 : 2500);
     await click("Stop");
   }
   await state("done");
   if (minute) assert(Math.abs(Date.now() - start - 60_000) < 3000);
   assert(await devicesOff());
   await page.getByLabel("Trim start").waitFor();
+  if (stalled) {
+    const result = await page.getByText("Download video").evaluate(async link => {
+      const lib = await import("/assets/vendor/mediabunny/mediabunny.min.mjs");
+      const input = new lib.Input({ formats: lib.ALL_FORMATS, source: new lib.BlobSource(await (await fetch(link.href)).blob()) });
+      const video = await input.getPrimaryVideoTrack();
+      const times = [];
+      for await (const p of new lib.EncodedPacketSink(video).packets()) times.push(p.timestamp);
+      times.sort((a, b) => a - b);
+      const gap = Math.max(...times.slice(1).map((t, i) => t - times[i]));
+      const frames = new Set();
+      const sink = new lib.CanvasSink(video);
+      for await (const { canvas } of sink.canvases(1.2, 2.3)) frames.add(canvas.toDataURL());
+      const audioEnd = await (await input.getPrimaryAudioTrack()).computeDuration();
+      input.dispose();
+      return { gap, frames: frames.size, audioEnd, videoEnd: times.at(-1) };
+    });
+    console.log("Stall recovery", result);
+    assert(result.gap < .18 && result.frames >= 20);
+    assert(result.audioEnd > 3.5 && Math.abs(result.audioEnd - result.videoEnd) < .2);
+  }
   const download = page.waitForEvent("download");
   await page.getByText("Download video").click();
   assert.equal(await (await download).failure(), null);
@@ -151,6 +188,7 @@ try {
   await click("Make Video");
   await state("ready");
   assert(await page.getByLabel("Microphone").isHidden());
+  assert(await page.getByLabel("Enhance voice").isHidden());
   assert.equal(await page.getByLabel("Show webcam").count(), 0);
   assert(await page.getByLabel("3D mushroom").isVisible());
   await page.evaluate(() => window.studio.closeShareStudio());

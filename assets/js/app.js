@@ -310,7 +310,13 @@ function isBattleArenaVisibleOnScreen() {
   return Boolean(stage && stage.isConnected);
 }
 
+// A live sweep can monopolize the UI thread for multiple video frames.
+// Keep receiving data and coalesce the expensive work until capture stops.
+const recordingBrief = () => !!document.querySelector('.msh-video[data-state="recording"]');
+let pendingRebuild = false;
 function rebuild() {
+  pendingRebuild = recordingBrief();
+  if (pendingRebuild) return;
   const merged = [];
   for (const list of state.bySource.values()) merged.push(...list);
   const rebuildNowMs = Date.now();
@@ -746,6 +752,10 @@ async function ensureWindowPack(stamp) {
 }
 
 function rerankLiveSignals() {
+  if (recordingBrief()) {
+    pendingRebuild = true;
+    return;
+  }
   if (!state.signals.length) return;
   const t0 = performance.now();
   const nowMs = Date.now();
@@ -765,6 +775,8 @@ function rerankLiveSignals() {
 }
 
 function tick() {
+  if (recordingBrief()) return;
+  if (pendingRebuild) rebuild();
   if (Date.now() >= nextMarketExpiry) {
     state.marketMatches.clear();
     state.marketTelemetryCache = null;
@@ -1181,6 +1193,10 @@ function maybeFlushSweepForEmptyArena() {
 }
 
 async function refreshStale() {
+  if (recordingBrief()) {
+    state.nextSweep = Date.now();
+    return;
+  }
   return runSweep(false);
 }
 

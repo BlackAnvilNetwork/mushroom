@@ -1,3 +1,5 @@
+import { voiceEnhancer } from "./brief-voice.js";
+import { repairVideo } from "./brief-repair.js";
 import { createSpeechReader } from "./brief-speech.js";
 import { editTake } from "./brief-editor.js";
 import { createTracker } from "./brief-tracking.js";
@@ -20,6 +22,9 @@ export function openVideo({ el, panel, frame, card, back }) {
   const button = (label, onClick) => el("button", { type: "button", class: "msh-btn", onClick }, label);
   const mic = el("input", { type: "checkbox", checked: true });
   const micLabel = el("label", {}, [mic, " Microphone"]);
+  const enhance = el("input", { type: "checkbox", checked: true });
+  const enhanceLabel = el("label", {}, [enhance, " Enhance voice"]);
+  let poses = [];
   const editor = el("div", { class: "msh-edit-host" });
   const character = el("select", { "aria-label": "3D mushroom" }, [
     el("option", { value: "arena" }, "Arena mushroom"),
@@ -38,7 +43,7 @@ export function openVideo({ el, panel, frame, card, back }) {
   const retry = button("Try again", () => prepare());
   const download = el("a", { class: "msh-btn msh-btn-gold" }, "Download video");
   const exit = button("Back to card", () => back());
-  const settings = el("div", { class: "msh-video-row" }, [character, micLabel, clock]);
+  const settings = el("div", { class: "msh-video-row" }, [character, micLabel, enhanceLabel, clock]);
   panel.replaceChildren(settings, editor, el("div", { class: "msh-video-row" }, [record, stop, download, retry, exit]),
     status, feedback, el("small", {}, "Your camera animates the mushroom locally. Webcam footage never appears in the video. Download before closing."));
   function state(name, message) {
@@ -53,9 +58,11 @@ export function openVideo({ el, panel, frame, card, back }) {
     feedback.hidden = name !== "ready" && name !== "recording";
     exit.disabled = ["recording", "saving"].includes(name);
     mic.disabled = name !== "ready";
+    enhance.disabled = mic.disabled || !mic.checked;
     character.disabled = name !== "ready";
   }
   function release() {
+    poses = [];
     clearTimeout(timer);
     cancelAnimationFrame(raf);
     stopTracks(input);
@@ -107,6 +114,7 @@ export function openVideo({ el, panel, frame, card, back }) {
       }
       presenter.draw(c, now, voice, face);
       if (recorder?.state === "recording") {
+        if (face) poses.push({ t: (now - started) / 1000, face });
         const seconds = Math.min(60, Math.floor((performance.now() - started) / 1000));
         clock.textContent = (seconds === 60 ? "1:00" : "0:" + String(seconds).padStart(2, "0")) + " / 1:00";
         if (seconds >= 60) return finish();
@@ -123,7 +131,7 @@ export function openVideo({ el, panel, frame, card, back }) {
     frame.replaceChildren(card);
     clock.textContent = "0:00 / 1:00";
     state("loading", "Setting up your preview…");
-    micLabel.hidden = true;
+    enhanceLabel.hidden = micLabel.hidden = true;
     const noDevices = () => back("Video needs a camera or microphone. You can still share this card.");
     if (!navigator.mediaDevices?.getUserMedia) {
       queueMicrotask(() => { if (id === session) noDevices(); });
@@ -151,7 +159,7 @@ export function openVideo({ el, panel, frame, card, back }) {
         else if (!recorder && !input.getTracks().some(t => t.readyState === "live")) noDevices();
         else if (!recorder) fail("A device disconnected. Try again with the remaining device.");
       };
-      micLabel.hidden = !voice;
+      enhanceLabel.hidden = micLabel.hidden = !voice;
       mic.checked = !!voice;
       if (voice) {
         try { audio = new AudioContext({ sampleRate: 48000 }); }
@@ -176,8 +184,12 @@ export function openVideo({ el, panel, frame, card, back }) {
         }
         const destination = context.createMediaStreamDestination();
         cleaned = destination.stream;
+        const effect = voiceEnhancer(context);
+        effect.enable(enhance.checked);
+        enhance.onchange = () => effect.enable(enhance.checked);
+        effect.output.connect(destination);
         const connectVoice = node => {
-          node.connect(destination);
+          node.connect(effect.input);
           node.connect(analyser);
         };
         const analyser = audio.createAnalyser();
@@ -212,6 +224,7 @@ export function openVideo({ el, panel, frame, card, back }) {
         status.textContent = motion + (mic.checked ? " · microphone on" + (denoiser ? " · noise reduction" : "") : " · silent video");
       }
       mic.onchange = () => {
+        enhance.disabled = !mic.checked;
         voice.enabled = mic.checked;
         describe();
       };
@@ -244,16 +257,32 @@ export function openVideo({ el, panel, frame, card, back }) {
       const chunks = [];
       recorder.ondataavailable = e => { if (e.data.size && session === id) chunks.push(e.data); };
       recorder.onerror = () => { if (id === session) fail("Recording failed. Please retry."); };
-      recorder.onstop = () => {
+      recorder.onstop = async () => {
         if (id !== session) return;
         const type = chunks[0]?.type || recorder.mimeType;
         recorder = null;
+        const motion = poses;
         release();
         if (!chunks.length) return fail("No frames recorded. Try a longer take.");
+        let blob = new Blob(chunks, { type });
+        state("saving", "Checking video · devices off");
+        let failed = false;
+        try {
+          blob = await repairVideo(blob, {
+            card, backdrop, motion, started, character: character.value,
+            cancelled: () => id !== session,
+            progress: n => { if (id === session) status.textContent = "Restoring motion · " + Math.round(n * 100) + "%"; },
+          });
+        } catch {
+          failed = true;
+        }
+        if (id !== session) return;
         state("done", "Preparing timeline · devices off");
         closeEditor = editTake({
-          el, frame, host: editor, status, download, blob: new Blob(chunks, { type }), hasAudio: mic.checked,
+          el, frame, host: editor, status, download, blob, hasAudio: mic.checked,
         });
+        if (failed) signal.textContent = "Couldn’t verify motion. Check the original for pauses before sharing.";
+        if (failed) { feedback.hidden = false; meter.hidden = true; }
         download.focus();
       };
       recorder.start(1000);
