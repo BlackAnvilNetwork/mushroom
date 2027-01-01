@@ -5,10 +5,10 @@ import { createRibbonCharacterInstance, optimizeRigForArena } from "./ribbon-eng
 import { buildPip, buildBramble, buildLetter, createPocketMaterials } from "./newsletter-outpost-3d.js";
 
 // Use the same meshes, face controls and idle animation as the Arena and Post Outpost.
-export function createPresenter(name) {
+export function createPresenter(name, pixels = 480) {
   const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
   const size = 480;
-  renderer.setSize(size, size, false);
+  renderer.setSize(pixels, pixels, false);
   const scene = new THREE.Scene();
   const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, .1, 12);
   camera.position.set(0, .08, 4);

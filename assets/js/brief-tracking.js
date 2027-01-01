@@ -63,7 +63,7 @@ export async function loadLandmarker() {
 }
 
 // One frame in flight. Dropping stale frames prevents a queue of delayed expressions.
-export async function createTracker() {
+export async function createTracker(fps = 30) {
   let worker, model, busy = false, closed = false, pose, received = -Infinity;
   let last = -Infinity, lastVideoTime = -1;
   if (typeof OffscreenCanvas !== "undefined" && typeof createImageBitmap === "function") {
@@ -104,8 +104,9 @@ export async function createTracker() {
     };
   }
   return {
+    get timestamp() { return received; },
     read(video, now) {
-      if (!busy && (worker || model) && now - last >= (worker ? 30 : 50) &&
+      if (!busy && (worker || model) && now - last >= Math.max(1000 / fps - 1, worker ? 30 : 50) &&
           video.readyState >= 2 && video.currentTime !== lastVideoTime) {
         const elapsed = now - last;
         last = now;

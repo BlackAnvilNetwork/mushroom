@@ -14,7 +14,7 @@ const server = createServer((req, res) => {
   const path = new URL(req.url, "http://localhost").pathname;
   if (path === "/") {
     res.setHeader("Content-Type", "text/html");
-    return res.end('<!doctype html><link rel="stylesheet" href="/assets/css/share-studio.css"><body>');
+    return res.end('<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/assets/css/share-studio.css"><body>');
   }
   if (!/^\/(assets|data)\/[\w./-]+$/.test(path) || path.includes("..") || !existsSync("." + path) || !statSync("." + path).isFile()) {
     res.writeHead(404);
@@ -27,7 +27,10 @@ const server = createServer((req, res) => {
 await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
 const origin = "http://127.0.0.1:" + server.address().port;
 try {
-  const page = await browser.newPage();
+  const mobile = process.argv.includes("--mobile");
+  const legacy = process.argv.includes("--legacy");
+  const page = await browser.newPage(mobile ? { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true } : {});
+  if (legacy) await page.addInitScript(() => { window.VideoEncoder = undefined; });
   page.setDefaultTimeout(25_000);
   const errors = [];
   const masks = [];
@@ -39,10 +42,12 @@ try {
   await page.evaluate(async () => {
     window.tracks = [];
     window.cameraRecorded = false;
+    window.capturedVideo = false;
     const Recorder = window.MediaRecorder;
     window.MediaRecorder = class extends Recorder {
       constructor(stream, options) {
         super(stream, options);
+        if (stream.getVideoTracks().length) window.capturedVideo = true;
         if (stream.getVideoTracks().some(track => window.tracks.includes(track))) window.cameraRecorded = true;
       }
     };
@@ -63,7 +68,7 @@ try {
   const click = name => page.getByRole("button", { name, exact: true }).click();
   const state = async expected => {
     await page.waitForFunction(v => [v, "error"].includes(document.querySelector(".msh-video").dataset.state),
-      expected, { timeout: expected === "done" ? 70_000 : 25_000 });
+      expected, { timeout: expected === "done" ? 300_000 : 25_000 });
     assert.equal(await page.locator(".msh-video").getAttribute("data-state"), expected,
       await page.locator(".msh-video [role=status]").innerText());
   };
@@ -82,6 +87,7 @@ try {
   assert(await enhance.isDisabled());
   await page.getByLabel("Microphone").check();
   await enhance.check();
+  if (!legacy) await page.getByLabel("Export quality").selectOption("72030");
   await click("Record");
   const stalled = process.argv.includes("--stall");
   assert(await page.getByLabel("Enhance voice").isChecked());
@@ -99,8 +105,11 @@ try {
     await page.waitForTimeout(stalled ? 1300 : 2500);
     await click("Stop");
   }
+  if (minute) {
+    await page.waitForFunction(() => document.querySelector(".msh-video").dataset.state !== "recording", null, { timeout: 65000 });
+    assert(Math.abs(Date.now() - start - 60_000) < 3000);
+  }
   await state("done");
-  if (minute) assert(Math.abs(Date.now() - start - 60_000) < 3000);
   assert(await devicesOff());
   await page.getByLabel("Trim start").waitFor();
   if (stalled) {
@@ -123,13 +132,14 @@ try {
     assert(result.gap < .18 && result.frames >= 20);
     assert(result.audioEnd > 3.5 && Math.abs(result.audioEnd - result.videoEnd) < .2);
   }
+  assert.equal(await page.evaluate(() => window.capturedVideo), legacy);
   const download = page.waitForEvent("download");
   await page.getByText("Download video").click();
   assert.equal(await (await download).failure(), null);
   await page.locator("video").evaluate(v => v.play());
   await page.waitForFunction(() => {
     const v = document.querySelector("video");
-    return v.currentTime > 0 && v.videoWidth === 1200 && v.videoHeight === 630 && v.webkitAudioDecodedByteCount > 0;
+    return v.currentTime > 0 && [1200, 1280].includes(v.videoWidth) && [630, 720].includes(v.videoHeight) && v.webkitAudioDecodedByteCount > 0;
   });
   const range = async (name, seconds) => page.getByLabel(name).evaluate((e, value) => {
     e.value = value;
@@ -162,6 +172,24 @@ try {
   await checkExport(true);
   await click("Reset edits");
   assert.equal(await page.getByLabel("Trim start").inputValue(), "0");
+  if (!legacy) {
+    await click("Trim quiet ends");
+    await page.getByLabel("Video layout").selectOption("portrait");
+    await page.getByLabel("3D mushroom").selectOption("pip");
+    await enhance.uncheck();
+    await click("Render again");
+    await click("Cancel render");
+    await state("done");
+    await click("Render again");
+    await state("done");
+    await page.getByLabel("Trim start").waitFor();
+    await page.waitForFunction(() => document.querySelector("video").videoHeight === 1280);
+    assert(await devicesOff());
+    if (mobile) assert(await page.locator(".msh-video").evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+    if (process.env.PREVIEW_DIR) await page.locator(".msh-share-canvas-frame").screenshot({
+      path: process.env.PREVIEW_DIR + "/portrait.png",
+    });
+  }
   await page.evaluate(() => { window.noCamera = true; });
   await click("Retake");
   await state("ready");
@@ -191,6 +219,25 @@ try {
   assert(await page.getByLabel("Enhance voice").isHidden());
   assert.equal(await page.getByLabel("Show webcam").count(), 0);
   assert(await page.getByLabel("3D mushroom").isVisible());
+  if (!legacy) {
+    await page.getByLabel("Video layout").selectOption("square");
+    await page.getByLabel("Export quality").selectOption("108060");
+    await click("Record");
+    await page.waitForTimeout(900);
+    await click("Stop");
+    await state("done");
+    await page.getByLabel("Trim start").waitFor();
+    await page.waitForFunction(() => document.querySelector("video").videoHeight === 1080);
+    assert(await page.getByLabel("Mute video").count() === 0);
+    const rate = await page.getByText("Download video").evaluate(async link => {
+      const lib = await import("/assets/vendor/mediabunny/mediabunny.min.mjs");
+      const input = new lib.Input({ formats: lib.ALL_FORMATS, source: new lib.BlobSource(await (await fetch(link.href)).blob()) });
+      const stats = await (await input.getPrimaryVideoTrack()).computePacketStats();
+      input.dispose();
+      return stats.averagePacketRate;
+    });
+    assert(Math.abs(rate - 60) < 2);
+  }
   await page.evaluate(() => window.studio.closeShareStudio());
   assert(await devicesOff());
   assert.equal(await page.evaluate(() => window.cameraRecorded), false);
