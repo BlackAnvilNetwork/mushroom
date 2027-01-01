@@ -1,0 +1,29 @@
+# Share Brief video production
+
+## Capture and privacy
+
+With a supported encoder, the preview is separate from the recording. The browser keeps a timestamped sequence of face controls and, when enabled, a noise-reduced microphone track. Silent takes use elapsed time. The tracker processes camera frames locally. No camera frames enter the recording, and no audio, pose data or video is uploaded. Closing the studio or starting a retake discards the performance. Download or share first.
+
+## Production
+
+1. Choose an encoder using the browser's actual video and audio capabilities. Prefer H.264 and AAC in MP4, then VP8 and Opus in WebM. Start touch and constrained devices at 720p30. Check preview cost before defaulting to 1080p on desktops.
+2. Release capture devices before rendering. Use the decoded microphone clock when available. Combine interpolated poses with short-window speech energy and spectral cues. Missing expressions are estimated. The voice switch applies EQ, compression, peak protection and active speech leveling separately from mouth motion.
+3. Generate frames sequentially and await encoder backpressure. Request a screen wake lock where available. Keep the tab visible. Try 720p30 if the higher preset fails. A cancelled render keeps the performance available in memory.
+4. Change the presenter, aspect ratio, voice enhancement or quality and choose Render again. Apply trims and mute to the new render. Share video appears when the browser accepts the generated file for native sharing.
+
+Without suitable encoders, record the live mushroom canvas instead. Motion repair depends on conversion support. Trimming without VideoEncoder plays the selection through a local recorder at normal speed. Keep the tab active for this step. This path cannot swap presenters after recording.
+
+## Verification
+
+Run these from the repository root with Chrome and playwright-core available.
+
+- `node --test tests/*.test.js tests/*.test.mjs tools/test-seo.mjs`
+- `node tools/test-brief-video.mjs --mobile --stall` uses a touch viewport, synthetic devices and a blocked UI thread.
+- `node tools/test-brief-video.mjs --legacy` removes VideoEncoder to exercise compatibility recording and trimming.
+- `node tools/test-brief-video.mjs --minute` checks the capture limit separately from rendering time.
+
+## Physical device plan
+
+Test iPhone and iPad Safari, Android Chrome and a lower-memory Android device over HTTPS. Record the selected format, time to render, battery impact and any tab reloads for a full minute. Verify playback in the native photos app after sharing. Compare a quiet sentence with enhancement on and off. Check lip closure, blinks, a fast head turn, camera denial, mic denial, rotation, switching tabs and cancelling a render. Confirm a second render can finish after cancellation.
+
+Future experiments should measure local captioning, phoneme recognition and stronger speech restoration separately on these devices before shipping additional model downloads.

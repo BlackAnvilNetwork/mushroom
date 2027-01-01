@@ -565,7 +565,7 @@ export async function openShareStudio(rawSignal, overrideCtx = {}) {
     el("span", { class: "msh-share-hint" }, "Paste directly into X, Discord, or Slack"),
   ]);
   const videoHeader = el("div", { class: "msh-share-sec-head" }, [
-    el("span", {}, "VIDEO BRIEF · 1200×630"),
+    el("span", {}, "VIDEO BRIEF"),
     el("span", { class: "msh-share-hint" }, "Local recording · 60 seconds max"),
   ]);
   const videoPanel = el("div", { class: "msh-video", hidden: true });
