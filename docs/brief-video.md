@@ -7,11 +7,11 @@ With a supported encoder, the preview is separate from the recording. The browse
 ## Production
 
 1. Choose an encoder using the browser's actual video and audio capabilities. Prefer H.264 and AAC in MP4, then VP8 and Opus in WebM. Start touch and constrained devices at 720p30. Check preview cost before defaulting to 1080p on desktops.
-2. Release capture devices before rendering. Use the decoded microphone clock when available. Combine interpolated poses with short-window speech energy and spectral cues. Missing expressions are estimated. The voice switch applies EQ, compression, peak protection and active speech leveling separately from mouth motion.
+2. Release capture devices before rendering. Use the decoded microphone clock when available. Combine interpolated poses with short-window speech energy and spectral cues. Missing expressions are estimated. Voice mode affects the soundtrack separately from mouth motion. Natural keeps the cleaned microphone sound. Studio (default) and Broadcast use different EQ and compression settings, adjust sibilance and quiet tails, and reduce isolated high sounds in pauses. The detector can mistake a short, high-pitched utterance for noise. Compare with Natural when a word sounds missing.
 3. Generate frames sequentially and await encoder backpressure. Request a screen wake lock where available. Keep the tab visible. Try 720p30 if the higher preset fails. A cancelled render keeps the performance available in memory.
-4. Change the presenter, aspect ratio, voice enhancement or quality and choose Render again. Apply trims and mute to the new render. Share video appears when the browser accepts the generated file for native sharing.
+4. Use Preview voice to listen to the selected time range with the current mode, even if the final video will be muted. Change the presenter, aspect ratio, voice mode or quality and choose Render again. Apply trims and mute to the new render. Share video appears when the browser accepts the generated file for native sharing.
 
-Without suitable encoders, record the live mushroom canvas instead. Motion repair depends on conversion support. Trimming without VideoEncoder plays the selection through a local recorder at normal speed. Keep the tab active for this step. This path cannot swap presenters after recording.
+Without suitable encoders, record the live mushroom canvas instead. Motion repair depends on conversion support. Trimming without VideoEncoder plays the selection through a local recorder at normal speed. Keep the tab active for this step. This path uses simplified live EQ and compression. Select the voice mode and presenter before recording.
 
 ## Verification
 

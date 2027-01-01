@@ -80,18 +80,18 @@ try {
   assert.match(await page.locator(".msh-video [role=status]").innerText(), /noise reduction/);
   assert.equal(await page.getByLabel("3D mushroom").inputValue(), "arena");
   assert.equal(await page.evaluate(() => window.tracks.length), 2);
-  const enhance = page.getByLabel("Enhance voice");
-  assert(await enhance.isChecked());
-  await enhance.uncheck();
+  const mode = page.getByLabel("Voice mode");
+  assert.equal(await mode.inputValue(), "studio");
+  await mode.selectOption("natural");
   await page.getByLabel("Microphone").uncheck();
-  assert(await enhance.isDisabled());
+  assert(await mode.isDisabled());
   await page.getByLabel("Microphone").check();
-  await enhance.check();
+  await mode.selectOption("studio");
   if (!legacy) await page.getByLabel("Export quality").selectOption("72030");
   await click("Record");
   const stalled = process.argv.includes("--stall");
-  assert(await page.getByLabel("Enhance voice").isChecked());
-  assert(await page.getByLabel("Enhance voice").isDisabled());
+  assert.equal(await mode.inputValue(), "studio");
+  assert(await page.getByLabel("Voice mode").isDisabled());
   const start = Date.now();
   const minute = process.argv.includes("--minute");
   if (!minute) {
@@ -176,7 +176,14 @@ try {
     await click("Trim quiet ends");
     await page.getByLabel("Video layout").selectOption("portrait");
     await page.getByLabel("3D mushroom").selectOption("pip");
-    await enhance.uncheck();
+    await mode.selectOption("broadcast");
+    await click("Preview voice");
+    await page.getByRole("button", { name: "Stop preview" }).waitFor();
+    assert(await page.getByText("Download video").isHidden());
+    await mode.selectOption("natural");
+    await click("Preview voice");
+    await click("Stop preview");
+    await mode.selectOption("broadcast");
     await click("Render again");
     await click("Cancel render");
     await state("done");
@@ -216,7 +223,7 @@ try {
   await click("Make Video");
   await state("ready");
   assert(await page.getByLabel("Microphone").isHidden());
-  assert(await page.getByLabel("Enhance voice").isHidden());
+  assert(await page.getByLabel("Voice mode").isHidden());
   assert.equal(await page.getByLabel("Show webcam").count(), 0);
   assert(await page.getByLabel("3D mushroom").isVisible());
   if (!legacy) {

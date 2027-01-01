@@ -25,9 +25,14 @@ export function voiceEnhancer(context) {
     return Math.abs(x) < .65 ? x : Math.sign(x) * (.65 + .3 * Math.tanh((Math.abs(x) - .65) / .3));
   });
   input.connect(direct).connect(output);
-  input.connect(band(260, -2)).connect(band(3100, 2.5)).connect(compressor)
+  const warmth = band(145, 1), clarity = band(2850, 1.4);
+  input.connect(warmth).connect(band(350, -2)).connect(clarity).connect(compressor)
     .connect(enhanced).connect(limiter).connect(output);
-  return { input, output, enable(on) {
+  return { input, output, enable(mode) {
+    const on = mode !== "natural";
+    warmth.gain.value = mode === "broadcast" ? 3 : 1;
+    clarity.gain.value = mode === "broadcast" ? 2.2 : 1.4;
+    compressor.ratio.value = mode === "broadcast" ? 3.5 : 2;
     direct.gain.value = on ? 0 : 1;
     enhanced.gain.value = on ? 1.45 : 0;
   } };

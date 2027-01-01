@@ -1,3 +1,4 @@
+import { mixedTrack } from "./brief-mix.js";
 import { produce, selectEncoder } from "./brief-export.js";
 import { decodeVoice } from "./brief-performance.js";
 import { voiceEnhancer } from "./brief-voice.js";
@@ -24,13 +25,52 @@ export function openVideo({ el, panel, frame, card, back }) {
   const button = (label, onClick) => el("button", { type: "button", class: "msh-btn", onClick }, label);
   const mic = el("input", { type: "checkbox", checked: true });
   const micLabel = el("label", {}, [mic, " Microphone"]);
-  const enhance = el("input", { type: "checkbox", checked: true });
-  const enhanceLabel = el("label", {}, [enhance, " Enhance voice"]);
   let poses = [], take, encoder, compatibility = false;
   const recording = () => panel.dataset.state === "recording";
   const compact = matchMedia("(pointer: coarse)").matches || navigator.hardwareConcurrency <= 4 || navigator.deviceMemory <= 4;
   const select = (name, values) => el("select", { "aria-label": name },
     values.map(([value, label]) => el("option", { value }, label)));
+  const mode = select("Voice mode", [["natural", "Natural"], ["studio", "Studio"], ["broadcast", "Broadcast"]]);
+  mode.value = "studio";
+  const modeLabel = el("label", {}, ["Voice ", mode]);
+  const listen = button("Preview voice", audition);
+  let playback, renderedMode, originalHidden;
+  function stopPreview() {
+    const context = playback;
+    playback = null;
+    context?.close().catch(() => {});
+    listen.textContent = "Preview voice";
+  }
+  async function audition() {
+    if (playback) return stopPreview();
+    const selected = take;
+    if (!selected?.audio) return;
+    frame.querySelector("video")?.pause();
+    try {
+      const context = playback = new AudioContext();
+      listen.textContent = "Stop preview";
+      await context.resume();
+      if (context !== playback) return;
+      const source = context.createBufferSource();
+      source.buffer = mixedTrack(selected.audio, mode.value);
+      source.connect(context.destination);
+      source.onended = () => { if (playback === context) stopPreview(); };
+      const start = selected.selection.start || 0;
+      source.start(0, start, (selected.selection.end ?? source.buffer.duration) - start);
+    } catch {
+      stopPreview();
+      status.textContent = "Couldn’t preview audio. Render to hear your changes.";
+    }
+  }
+  function changeMode() {
+    stopPreview();
+    if (!take || !closeEditor) return;
+    const dirty = mode.value !== renderedMode;
+    if (dirty && !editor.hidden) originalHidden = download.hidden;
+    editor.hidden = dirty;
+    download.hidden = dirty || originalHidden;
+    status.textContent = dirty ? "Preview the voice, then render again to update the video." : "Current video selected.";
+  }
   const layout = select("Video layout", [["landscape", "Landscape 16:9"], ["portrait", "Vertical 9:16"], ["square", "Square 1:1"]]);
   const quality = select("Export quality", [["72030", "720p · 30 fps"], ["108030", "1080p · 30 fps"], ["108060", "1080p · 60 fps"]]);
   const render = button("Render again", renderTake);
@@ -54,7 +94,7 @@ export function openVideo({ el, panel, frame, card, back }) {
   const retry = button("Try again", () => prepare());
   const download = el("a", { class: "msh-btn msh-btn-gold" }, "Download video");
   const exit = button("Back to card", () => back());
-  const settings = el("div", { class: "msh-video-row" }, [character, micLabel, enhanceLabel, layout, quality, render, clock]);
+  const settings = el("div", { class: "msh-video-row" }, [character, micLabel, modeLabel, listen, layout, quality, render, clock]);
   panel.replaceChildren(settings, editor, el("div", { class: "msh-video-row" }, [record, stop, cancel, download, retry, exit]),
     status, feedback, el("small", {}, "Your camera animates the mushroom locally. Webcam footage never appears in the video. Download before closing."));
   function state(name, message) {
@@ -69,15 +109,16 @@ export function openVideo({ el, panel, frame, card, back }) {
     const editing = !!take && (name === "done" || name === "error");
     settings.hidden = name === "done" && !take;
     render.hidden = !editing;
+    listen.hidden = !editing || !take.audio;
     micLabel.hidden = editing || !input?.getAudioTracks().length;
-    enhanceLabel.hidden = editing ? !take.audio : micLabel.hidden;
+    modeLabel.hidden = editing ? !take.audio : micLabel.hidden;
     clock.hidden = editing;
     layout.hidden = quality.hidden = !encoder;
     layout.disabled = quality.disabled = name !== "ready" && !editing;
     feedback.hidden = name !== "ready" && name !== "recording";
     exit.disabled = ["recording", "saving"].includes(name);
     mic.disabled = name !== "ready";
-    enhance.disabled = (mic.disabled && !editing) || !mic.checked;
+    mode.disabled = (mic.disabled && !editing) || !mic.checked;
     character.disabled = name !== "ready" && !editing;
   }
   function release() {
@@ -100,6 +141,7 @@ export function openVideo({ el, panel, frame, card, back }) {
   }
   function reset() {
     session++;
+    stopPreview();
     cancelRender = take = encoder = chunks = null;
     if (recorder?.state === "recording") recorder.stop();
     recorder = null;
@@ -150,10 +192,12 @@ export function openVideo({ el, panel, frame, card, back }) {
   async function prepare() {
     reset();
     const id = session;
+    mode.onchange = null;
     frame.replaceChildren(card);
     clock.textContent = "0:00 / 1:00";
     state("loading", "Setting up your preview…");
-    enhanceLabel.hidden = micLabel.hidden = true;
+    editor.hidden = false;
+    modeLabel.hidden = micLabel.hidden = true;
     const noDevices = () => back("Video needs a camera or microphone. You can still share this card.");
     if (!navigator.mediaDevices?.getUserMedia) {
       queueMicrotask(() => { if (id === session) noDevices(); });
@@ -181,7 +225,7 @@ export function openVideo({ el, panel, frame, card, back }) {
         else if (!recorder && !input.getTracks().some(t => t.readyState === "live")) noDevices();
         else if (!recorder) fail("A device disconnected. Try again with the remaining device.");
       };
-      enhanceLabel.hidden = micLabel.hidden = !voice;
+      modeLabel.hidden = micLabel.hidden = !voice;
       mic.checked = !!voice;
       quality.value = compact ? "72030" : "108030";
       encoder = compatibility ? null : await selectEncoder(!!voice, compact ? 720 : 1080).catch(() => null);
@@ -216,8 +260,8 @@ export function openVideo({ el, panel, frame, card, back }) {
         const destination = context.createMediaStreamDestination();
         cleaned = destination.stream;
         const effect = encoder ? null : voiceEnhancer(context);
-        effect?.enable(enhance.checked);
-        enhance.onchange = () => effect?.enable(enhance.checked);
+        effect?.enable(mode.value);
+        mode.onchange = () => effect?.enable(mode.value);
         effect?.output.connect(destination);
         const connectVoice = node => {
           node.connect(effect?.input || destination);
@@ -255,7 +299,7 @@ export function openVideo({ el, panel, frame, card, back }) {
         status.textContent = motion + (mic.checked ? " · microphone on" + (denoiser ? " · noise reduction" : "") : " · silent video") + (encoder ? "" : " · compatibility recording");
       }
       mic.onchange = () => {
-        enhance.disabled = !mic.checked;
+        mode.disabled = !mic.checked;
         voice.enabled = mic.checked;
         describe();
       };
@@ -364,30 +408,34 @@ export function openVideo({ el, panel, frame, card, back }) {
   }
   function show(blob) {
     closeEditor?.();
+    renderedMode = mode.value;
+    mode.onchange = changeMode;
     state("done", "Preparing timeline · devices off");
     closeEditor = editTake({
       el, frame, host: editor, status, download, blob, hasAudio: mic.checked, audio: take?.audio, selection: take?.selection,
     });
+    frame.querySelector("video")?.addEventListener("play", stopPreview);
     frame.scrollIntoView({ block: "nearest" });
     download.focus({ preventScroll: true });
   }
   async function renderTake() {
     const id = session;
     let aborted = false;
+    stopPreview();
     const wasHidden = download.hidden;
     const cancelled = () => aborted || id !== session;
     const restore = message => {
       cancelRender = null;
       state(closeEditor ? "done" : "error", message);
       if (closeEditor) download.hidden = wasHidden;
-      editor.hidden = false;
+      editor.hidden = !!closeEditor && mode.value !== renderedMode;
     };
     cancelRender = () => {
       aborted = true;
       restore("Render cancelled. Your performance is still here.");
     };
     const options = () => ({
-      character: character.value, layout: layout.value, enhance: enhance.checked,
+      character: character.value, layout: layout.value, mode: mode.value,
       lines: Number(quality.value.slice(0, -2)), fps: Number(quality.value.slice(-2)),
     });
     state("saving", "Rendering locally · keep this tab open");
@@ -412,7 +460,7 @@ export function openVideo({ el, panel, frame, card, back }) {
     } finally {
       if (!cancelled()) {
         cancelRender = null;
-        editor.hidden = false;
+        editor.hidden = !!closeEditor && mode.value !== renderedMode;
       }
     }
   }
