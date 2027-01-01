@@ -24,20 +24,26 @@ export function facePose(result, previous, aspect = 1, elapsed = 48) {
   const closure = unit(Math.max(pair("mouthPress") * 1.8, score("mouthClose"),
     gap == null ? 0 : 1 - gap / .014));
   const aperture = Math.max(jaw, gap == null ? 0 : unit((gap - .006) * 6.7));
-  const lid = side => unit((score("eyeBlink" + side) - .075) * 1.44 +
-    score("eyeSquint" + side) * .34 - score("eyeWide" + side) * .4);
-  const blinkL = smooth("blinkL", lid("Left"), 1, 13);
-  const blinkR = smooth("blinkR", lid("Right"), 1, 13);
+  // A tilted head or a downward glance can make just one eyelid score spike.
+  // Require agreement, with hysteresis to avoid flutter at the threshold.
+  const lids = Math.min(score("eyeBlinkLeft"), score("eyeBlinkRight"));
+  const blink = lids >= (previous?.blink ? .32 : .52);
+  const closureAmount = smooth("blinkL", blink ? 1 : 0, 1, blink ? 14 : 30);
+  const gaze = (key, value) => {
+    if (blink || closureAmount > .25) return previous?.[key] ?? 0;
+    const target = Math.sign(value) * Math.max(0, Math.abs(value) - .12);
+    return smooth(key, target, .75, 105);
+  };
   return {
     yaw: smooth("yaw", ((left.x + right.x) / 2 - nose.x) * aspect / span * 2, .58),
     pitch: smooth("pitch", ((nose.y - middle) / span - .43) * 1.25, .28),
     roll: smooth("roll", Math.atan2(dy, dx), .42),
     lift: smooth("lift", (.42 - middle) * .32, .065),
-    blink: blinkL + blinkR > 1.1, blinkL, blinkR,
-    gazeX: smooth("gazeX", (score("eyeLookInLeft") + score("eyeLookOutRight") -
-      score("eyeLookOutLeft") - score("eyeLookInRight")) * 1.3, 1, 36),
-    gazeY: smooth("gazeY", (pair("eyeLookUp") - pair("eyeLookDown")) * 2.6, 1, 36),
-    wide: smooth("wide", pair("eyeWide") * 1.8 + score("browInnerUp") * .45, 1),
+    blink, blinkL: closureAmount, blinkR: closureAmount,
+    gazeX: gaze("gazeX", score("eyeLookInLeft") + score("eyeLookOutRight") -
+      score("eyeLookOutLeft") - score("eyeLookInRight")),
+    gazeY: gaze("gazeY", (pair("eyeLookUp") - pair("eyeLookDown")) * 1.8),
+    wide: smooth("wide", pair("eyeWide") * .7, .55, 115),
     smile: smooth("smile", pair("mouthSmile") * 1.65 - pair("mouthFrown"), 1),
     round: smooth("round", Math.max(score("mouthFunnel"), score("mouthPucker")) * 1.75, 1, 22),
     stretch: smooth("stretch", pair("mouthStretch") * 2.4, 1, 24),

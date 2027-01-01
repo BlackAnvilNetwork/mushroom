@@ -15,7 +15,7 @@ export function openVideo({ el, panel, frame, card, back }) {
   backdrop.addColorStop(1, "rgba(9, 19, 33, 0)");
   const camera = el("video", { playsinline: true });
   camera.muted = true;
-  let session = 0, input, output, audio, readVoice, presenter;
+  let session = 0, input, output, audio, readVoice, presenter, denoiser, cleaned;
   let raf, timer, recorder, tracker, closeEditor, started, lastFrame = -Infinity;
   const button = (label, onClick) => el("button", { type: "button", class: "msh-btn", onClick }, label);
   const mic = el("input", { type: "checkbox", checked: true });
@@ -60,6 +60,9 @@ export function openVideo({ el, panel, frame, card, back }) {
     cancelAnimationFrame(raf);
     stopTracks(input);
     stopTracks(output);
+    stopTracks(cleaned);
+    denoiser?.port.postMessage("close");
+    cleaned = denoiser = null;
     camera.srcObject = null;
     audio?.close().catch(() => {});
     tracker?.close();
@@ -151,10 +154,44 @@ export function openVideo({ el, panel, frame, card, back }) {
       micLabel.hidden = !voice;
       mic.checked = !!voice;
       if (voice) {
-        audio = new AudioContext();
+        try { audio = new AudioContext({ sampleRate: 48000 }); }
+        catch { audio = new AudioContext(); }
+        const context = audio;
+        const source = context.createMediaStreamSource(input);
+        const highpass = context.createBiquadFilter();
+        highpass.type = "highpass";
+        highpass.frequency.value = 80;
+        source.connect(highpass);
+        if (context.sampleRate === 48000 && context.audioWorklet) {
+          try {
+            await context.audioWorklet.addModule(new URL("./brief-denoise.js", import.meta.url));
+            if (id !== session) return;
+            denoiser = new AudioWorkletNode(context, "brief-denoise", {
+              channelCount: 1, channelCountMode: "explicit", outputChannelCount: [1],
+            });
+          } catch {
+            // Retain the browser's noise suppression and rumble filter.
+          }
+          if (id !== session) return;
+        }
+        const destination = context.createMediaStreamDestination();
+        cleaned = destination.stream;
+        const connectVoice = node => {
+          node.connect(destination);
+          node.connect(analyser);
+        };
         const analyser = audio.createAnalyser();
         readVoice = createSpeechReader(analyser, audio.sampleRate);
-        audio.createMediaStreamSource(input).connect(analyser);
+        if (denoiser) {
+          highpass.connect(denoiser);
+          denoiser.onprocessorerror = () => {
+            if (id !== session) return;
+            denoiser.disconnect();
+            denoiser = null;
+            connectVoice(highpass);
+          };
+        }
+        connectVoice(denoiser || highpass);
       }
       if (videoTrack) {
         state("loading", "Setting up face tracking on this device…");
@@ -172,7 +209,7 @@ export function openVideo({ el, panel, frame, card, back }) {
       }
       function describe() {
         const motion = tracker ? "Face tracking" : mic.checked ? "Voice animation" : "Idle animation";
-        status.textContent = motion + (mic.checked ? " · microphone on" : " · silent video");
+        status.textContent = motion + (mic.checked ? " · microphone on" + (denoiser ? " · noise reduction" : "") : " · silent video");
       }
       mic.onchange = () => {
         voice.enabled = mic.checked;
@@ -201,7 +238,7 @@ export function openVideo({ el, panel, frame, card, back }) {
     try {
       audio?.resume().catch(() => {});
       output = canvas.captureStream(30);
-      if (mic.checked) input.getAudioTracks().forEach(track => output.addTrack(track));
+      if (mic.checked) cleaned.getAudioTracks().forEach(track => output.addTrack(track));
       const mimeType = ["video/webm;codecs=vp8,opus", "video/webm", "video/mp4"].find(t => MediaRecorder.isTypeSupported(t));
       recorder = new MediaRecorder(output, { ...(mimeType && { mimeType }), videoBitsPerSecond: 4_000_000 });
       const chunks = [];
