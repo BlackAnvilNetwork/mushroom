@@ -1,0 +1,37 @@
+/* Script and queue share the studio pane, including the compact phone view. */
+.msh-script-actions, .msh-script-setup, .msh-lineup-head {
+  display:flex; align-items:center; justify-content:space-between; gap:8px;
+}
+.msh-script-actions { margin-bottom:10px; }
+.msh-script-actions .msh-btn { flex:1; padding:8px 4px; font-size:13px; }
+.msh-script-actions .msh-btn:first-child { color:var(--gold); background:#eeb75c12; border-color:#eeb75c66; }
+.msh-studio .msh-prompt .msh-script-time { font-variant-numeric:tabular-nums; text-align:right; }
+.msh-studio .msh-prompt .is-long { color:#ffb099; }
+.msh-studio .msh-prompt textarea:read-only { resize:none; border-color:#79dbb057; }
+.msh-studio .msh-prompt textarea { overflow-anchor:none; }
+.msh-lineup-count { font-size:14px; font-weight:600; }
+.msh-studio .msh-lineup-head .msh-queue-toggle {
+  border:1px solid #eeb75c55; border-radius:10px; color:var(--gold);
+  font-size:12px; min-height:40px; padding-inline:10px;
+}
+.msh-lineup-empty { color:var(--soft); margin:18px 0 0; padding:16px; border:1px dashed #ffffff30; border-radius:12px; }
+.msh-lineup { padding:0; margin:14px 0 0; list-style:none; }
+.msh-lineup li {
+  display:grid; align-items:center; grid-template-columns:minmax(0,1fr) repeat(3,40px);
+  padding:6px 0; border-top:1px solid var(--line);
+}
+.msh-lineup button {
+  min-height:44px; display:flex; align-items:center; cursor:pointer;
+  color:#eff4ed; background:transparent; border:0; border-radius:8px;
+}
+.msh-lineup .msh-open-story { gap:8px; padding:6px 8px 6px 0; text-align:left; font:500 14px/1.4 system-ui,sans-serif; }
+.msh-open-story span:last-child { display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; }
+.msh-position { color:var(--gold); font:12px monospace; }
+.msh-lineup .msh-story-action { justify-content:center; color:var(--soft); }
+.msh-lineup button:hover:enabled { color:var(--gold); background:#ffffff0a; }
+.msh-lineup .msh-remove:hover:enabled { color:#ffac9d; }
+.msh-lineup button:disabled { cursor:default; opacity:.25; }
+.msh-queue-announcement { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+@media (pointer:coarse) {
+  .msh-lineup li { grid-template-columns:minmax(0,1fr) repeat(3,44px); }
+}

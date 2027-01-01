@@ -26,6 +26,7 @@ export const CSS_SOURCES = [
   "assets/css/visual-intelligence.css",
   "assets/css/combat-lab.css",
   "assets/css/share-studio.css",
+  "assets/css/studio-tools.css",
   "assets/css/site-theme.css",
 ];
 

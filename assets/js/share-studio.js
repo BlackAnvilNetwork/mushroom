@@ -1,3 +1,4 @@
+import { queueButton } from "./studio-tools.js";
 import { decodePointer } from "./pointer-codec.js";
 /**
  * Mushroom Share Studio & Deep-Link Article Spotlight
@@ -197,7 +198,106 @@ export function createShareButton(signalOrGetter, { compact = false, label = "Sh
       compact ? null : el("span", { class: "msh-share-lbl" }, label),
     ],
   );
-  return btn;
+  if (!signalOrGetter || typeof signalOrGetter === "function") return btn;
+  return el("span", { class: "msh-story-tools" }, [btn, studioActions(signalOrGetter, compact)]);
+}
+
+const videoIcon = '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="5" width="14" height="14" rx="3"/><path d="m16 10 6-4v12l-6-4z"/><circle cx="7" cy="10" r="1.5" fill="currentColor" stroke="none"/></svg>';
+
+export function studioActions(story, compact = false, ctx = {}) {
+  const label = "Make video · " + story.title;
+  const video = el("button", {
+    type: "button", class: "msh-launch", "aria-label": label, title: label,
+    onClick: event => {
+      event.stopPropagation();
+      event.preventDefault();
+      openVideoStudio(story, ctx);
+    },
+    onKeydown: event => event.stopPropagation(),
+  }, [el("span", { html: videoIcon }), compact ? null : el("span", {}, "Make Video")]);
+  return el("span", { class: "msh-studio-actions" }, [video, queueButton(el, story)]);
+}
+
+export async function openVideoStudio(raw, context = {}, fromShare = false) {
+  const story = normalizeSignalInput(raw);
+  if (!story) return;
+  ++shareStudioOpenSeq;
+  const origin = activeModal ? lastFocusBeforeModal : document.activeElement;
+  if (activeModal) closeShareStudio();
+  lastFocusBeforeModal = origin;
+  const ctx = getCtx(context);
+  const options = {
+    marketMatch: ctx.marketMatch || story.pmMatch || story.marketMatch || ctx.getMarketMatch?.(story),
+    rankObj: ctx.rankObj || story._rank || story.rank,
+  };
+  const card = renderShareCardCanvas(story, options);
+  card.className = "msh-share-canvas";
+  const frame = el("div", { class: "msh-share-canvas-frame" }, card);
+  const panel = el("div", { class: "msh-video" }, "Opening Studio…");
+  const leave = () => !["recording", "saving", "done"].includes(panel.dataset.state)
+    || window.confirm("Leave this take? Download the video first if you want to keep it.");
+  const close = () => { if (leave()) closeShareStudio(); };
+  const dialog = el("div", {
+    class: "msh-studio", role: "dialog", "aria-modal": "true", "aria-label": "Mushroom Studio", tabindex: "-1",
+    onKeydown: e => {
+      e.stopPropagation();
+      if (e.key !== "Tab") return;
+      const focusable = [...dialog.querySelectorAll("button, a[href], summary, textarea, input, select, video")]
+        .filter(node => !node.disabled && node.getClientRects().length);
+      const first = focusable[0], last = focusable.at(-1);
+      if (e.shiftKey && [dialog, first].includes(document.activeElement)) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+    },
+  }, [
+    el("header", {}, [
+      el("span", { class: "msh-studio-brand" }, [
+        el("img", { src: new URL("../img/ui/brand-crest.webp", import.meta.url).href, alt: "" }),
+        "Mushroom Studio",
+      ]),
+      el("span", { class: "msh-private", title: "Video is rendered on this device" }, "On device"),
+      el("button", { type: "button", class: "msh-share-close", "aria-label": "Close Mushroom Studio", onClick: close }, "✕"),
+    ]),
+    el("div", { class: "msh-studio-main" }, panel),
+  ]);
+  const backdrop = el("div", { class: "msh-share-backdrop msh-studio-bg" }, dialog);
+  // The record button loses focus when Stop replaces it. Catch Escape even
+  // when focus falls back to body, before shortcuts in the underlying page.
+  const escape = event => {
+    if (event.key !== "Escape" || activeModal !== backdrop) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    close();
+  };
+  document.addEventListener("keydown", escape, true);
+  backdrop.addEventListener("studio-close", () => document.removeEventListener("keydown", escape, true), { once: true });
+  activeModal = backdrop;
+  document.documentElement.classList.add("msh-share-open");
+  document.body.append(backdrop);
+  requestAnimationFrame(() => backdrop.classList.add("is-open"));
+  dialog.focus();
+  const back = async message => {
+    if (!message && !leave()) return;
+    closeShareStudio();
+    if (fromShare || message) {
+      await openShareStudio(story, context);
+      if (message) activeModal?.querySelector(".msh-share-hint")?.replaceChildren(message);
+    }
+  };
+  try {
+    const [{ openVideo }] = await Promise.all([
+      import("./brief-video.js"), preloadShareCardFrame().catch(() => null),
+    ]);
+    if (activeModal !== backdrop) return;
+    renderShareCardCanvas(story, { ...options, canvas: card });
+    const dispose = openVideo({ el, panel, frame, card, story, back, fromShare, go: target => {
+      if (!leave()) return false;
+      openVideoStudio(target);
+      return true;
+    } });
+    backdrop.addEventListener("studio-close", dispose, { once: true });
+  } catch {
+    if (activeModal === backdrop) back("Studio couldn’t load. You can still share the card.");
+  }
 }
 
 export function isShareStudioOpen() {
@@ -564,42 +664,9 @@ export async function openShareStudio(rawSignal, overrideCtx = {}) {
     el("span", {}, "EDITORIAL SHARE CARD · 1200×630 PNG"),
     el("span", { class: "msh-share-hint" }, "Paste directly into X, Discord, or Slack"),
   ]);
-  const videoHeader = el("div", { class: "msh-share-sec-head" }, [
-    el("span", {}, "VIDEO BRIEF"),
-    el("span", { class: "msh-share-hint" }, "Local recording · 60 seconds max"),
-  ]);
-  const videoPanel = el("div", { class: "msh-video", hidden: true });
-  let recorder;
   const makeVideo = el("button", {
     type: "button", class: "msh-btn msh-btn-gold",
-    onClick: async () => {
-      makeVideo.disabled = true;
-      try {
-        const { openVideo } = await import("./brief-video.js");
-        if (activeModal !== backdrop) return;
-        imageActions.hidden = true;
-        imageHeader.replaceWith(videoHeader);
-        videoPanel.hidden = false;
-        recorder = openVideo({ el, frame, card: previewCanvas, panel: videoPanel, back: (message) => {
-          recorder?.();
-          recorder = null;
-          frame.replaceChildren(previewCanvas);
-          videoHeader.replaceWith(imageHeader);
-          videoPanel.hidden = true;
-          imageActions.hidden = false;
-          makeVideo.focus();
-          if (message) showToast(message);
-        } });
-      } catch {
-        imageActions.hidden = false;
-        videoHeader.replaceWith(imageHeader);
-        videoPanel.hidden = true;
-        frame.replaceChildren(previewCanvas);
-        showToast("Video tools could not load. Please try again.", "error");
-      } finally {
-        makeVideo.disabled = false;
-      }
-    },
+    onClick: () => openVideoStudio(signal, overrideCtx, true),
   }, "Make Video");
   const imageActions = el("div", { class: "msh-share-card-actions" }, [copyImgBtn, downloadImgBtn, makeVideo]);
 
@@ -641,7 +708,7 @@ export async function openShareStudio(rawSignal, overrideCtx = {}) {
         // Left column: 1200x630 Editorial Card Preview + Image Copy/Download
         el("section", { class: "msh-share-preview-col" }, [
           imageHeader,
-          frame, imageActions, videoPanel,
+          frame, imageActions,
           el("div", { class: "msh-url-box" }, [
             el("label", { class: "msh-url-label" }, [
               el("span", {}, "CANONICAL SHARE LINK"),
@@ -680,7 +747,6 @@ export async function openShareStudio(rawSignal, overrideCtx = {}) {
     [dialog],
   );
 
-  backdrop.addEventListener("studio-close", () => recorder?.(), { once: true });
   document.body.appendChild(backdrop);
   document.documentElement.classList.add("msh-share-open");
   activeModal = backdrop;
@@ -880,6 +946,7 @@ export function openArticleSpotlight(rawSignal, overrideCtx = {}) {
         ),
 
         el("div", { class: "msh-spot-actions" }, [
+          !signal._isLoading ? studioActions(signal, false, ctx) : null,
           !signal._isLoading
             ? el(
                 "button",
