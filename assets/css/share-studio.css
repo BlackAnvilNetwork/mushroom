@@ -755,3 +755,10 @@
 .msh-video[data-state=error] [role=status], .msh-video[data-state=recording] strong { color:#ff9d8b; }
 .msh-video[data-state=recording] .msh-btn:not(:disabled) { background:#a62f27; }
 .msh-video :disabled { opacity:.55; cursor:default; }
+.msh-edit-host:empty { display:none; }
+.msh-trim { display:grid; gap:10px; min-width:0; border:1px solid #94764577; border-radius:10px; padding:12px; margin:0; background:#0c140f; }
+.msh-trim > label { display:grid; grid-template-columns:38px minmax(35px,1fr) 65px; align-items:center; gap:10px; }
+.msh-trim input[type=range] { width:100%; margin:0; cursor:pointer; }
+.msh-trim output { text-align:right; font:13px monospace; color:#ffdf9c; }
+.msh-trim .msh-btn { padding:8px 10px; }
+.msh-trim .msh-video-row:first-child { font:600 12px monospace; color:#f4d397; }

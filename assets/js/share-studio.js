@@ -580,7 +580,7 @@ export async function openShareStudio(rawSignal, overrideCtx = {}) {
         imageActions.hidden = true;
         imageHeader.replaceWith(videoHeader);
         videoPanel.hidden = false;
-        recorder = openVideo({ el, frame, card: previewCanvas, panel: videoPanel, back: () => {
+        recorder = openVideo({ el, frame, card: previewCanvas, panel: videoPanel, back: (message) => {
           recorder?.();
           recorder = null;
           frame.replaceChildren(previewCanvas);
@@ -588,6 +588,7 @@ export async function openShareStudio(rawSignal, overrideCtx = {}) {
           videoPanel.hidden = true;
           imageActions.hidden = false;
           makeVideo.focus();
+          if (message) showToast(message);
         } });
       } catch {
         imageActions.hidden = false;

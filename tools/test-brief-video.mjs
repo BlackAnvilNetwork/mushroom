@@ -12,6 +12,7 @@ try {
   const page = await browser.newPage();
   page.setDefaultTimeout(25_000);
   const errors = [];
+  page.on("console", m => { if (m.type() === "error") console.error(m.text().slice(0, 160)); });
   page.on("pageerror", e => errors.push(e.message));
   await page.route("**/*", route => {
     const url = new URL(route.request().url());
@@ -28,7 +29,7 @@ try {
     window.tracks = [];
     const capture = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
     navigator.mediaDevices.getUserMedia = async options => {
-      if (window.deny) throw new Error("Permission denied");
+      if (window.deny || (window.noCamera && options.video) || (window.noMic && options.audio)) throw new Error("Permission denied");
       const stream = await capture(options);
       window.tracks.push(...stream.getTracks());
       return stream;
@@ -50,7 +51,8 @@ try {
   const devicesOff = () => page.evaluate(() => window.tracks.every(t => t.readyState === "ended"));
   await click("Make Video");
   await state("ready");
-  assert.equal(await page.getByLabel("Presenter").inputValue(), "both");
+  assert(await page.getByLabel("Show webcam").isChecked());
+  assert.match(await page.locator(".msh-video [role=status]").innerText(), /Face tracking/);
   assert.equal(await page.getByLabel("3D mushroom").inputValue(), "arena");
   assert.equal(await page.evaluate(() => window.tracks.length), 2);
   await click("Record");
@@ -63,6 +65,7 @@ try {
   await state("done");
   if (minute) assert(Math.abs(Date.now() - start - 60_000) < 3000);
   assert(await devicesOff());
+  await page.getByLabel("Trim start").waitFor();
   const download = page.waitForEvent("download");
   await page.getByText("Download video").click();
   assert.equal(await (await download).failure(), null);
@@ -71,12 +74,42 @@ try {
     const v = document.querySelector("video");
     return v.currentTime > 0 && v.videoWidth === 1200 && v.videoHeight === 630 && v.webkitAudioDecodedByteCount > 0;
   });
-  await page.evaluate(() => { window.deny = true; });
+  const range = async (name, seconds) => page.getByLabel(name).evaluate((e, value) => {
+    e.value = value;
+    e.dispatchEvent(new Event("input", { bubbles: true }));
+  }, seconds);
+  await range("Trim start", .4);
+  await range("Trim end", 1.8);
+  if (process.env.PREVIEW_DIR) await page.locator(".msh-share-preview-col").screenshot({
+    path: process.env.PREVIEW_DIR + "/editor.png",
+  });
+  await click("Play selection");
+  await page.waitForFunction(() => document.querySelector("video").currentTime > .6);
+  const checkExport = async muted => {
+    await click("Apply edits");
+    await page.getByText("Download video").waitFor();
+    const metadata = await page.getByText("Download video").evaluate(async link => {
+      const { Input, BlobSource, ALL_FORMATS } = await import("/assets/vendor/mediabunny/mediabunny.min.mjs");
+      const input = new Input({ formats: ALL_FORMATS, source: new BlobSource(await (await fetch(link.href)).blob()) });
+      const data = [await input.computeDuration(), !!(await input.getPrimaryAudioTrack()), !!(await input.getPrimaryVideoTrack())];
+      input.dispose();
+      return data;
+    });
+    console.log("Export duration, audio, video", metadata);
+    assert(Math.abs(metadata[0] - 1.4) < .16);
+    assert.equal(metadata[1], !muted);
+    assert(metadata[2]);
+  };
+  await checkExport(false);
+  await page.getByLabel("Mute video").check();
+  await checkExport(true);
+  await click("Reset edits");
+  assert.equal(await page.getByLabel("Trim start").inputValue(), "0");
+  await page.evaluate(() => { window.noCamera = true; });
   await click("Retake");
-  await state("error");
-  await page.getByLabel("Presenter").selectOption("avatar");
-  await page.getByLabel("Microphone").uncheck();
   await state("ready");
+  assert(await page.getByLabel("Show webcam").isHidden());
+  assert(await page.getByLabel("Microphone").isChecked());
   for (const name of ["arena", "pip", "bramble"]) {
     await page.getByLabel("3D mushroom").selectOption(name);
     await page.waitForTimeout(500);
@@ -86,20 +119,24 @@ try {
     });
   }
   await click("Record");
-  await page.waitForTimeout(1200);
+  await page.waitForTimeout(1400);
   await click("Stop");
   await state("done");
-  await click("Back to card");
-  await page.evaluate(() => { window.deny = false; });
+  await page.getByLabel("Trim start").waitFor();
+  await page.evaluate(() => { window.deny = true; });
+  await click("Retake");
+  await page.getByText("Make Video", { exact: true }).waitFor();
+  assert(await devicesOff());
+  await page.evaluate(() => { window.noCamera = window.deny = false; window.noMic = true; });
   await click("Make Video");
   await state("ready");
-  await page.getByLabel("Presenter").selectOption("camera");
-  await state("ready");
-  assert(await page.getByLabel("3D mushroom").isHidden());
+  assert(await page.getByLabel("Microphone").isHidden());
+  await page.getByLabel("Show webcam").uncheck();
+  assert(await page.getByLabel("3D mushroom").isVisible());
   await page.evaluate(() => window.studio.closeShareStudio());
   assert(await devicesOff());
   assert.deepEqual(errors, []);
-  console.log("Share Brief video recording passed", minute ? "(60-second auto-stop)" : "(manual stop)");
+  console.log("Share Brief recording, editing and device fallbacks passed");
 } finally {
   await browser.close();
 }

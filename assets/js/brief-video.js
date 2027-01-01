@@ -1,3 +1,6 @@
+import { editTake } from "./brief-editor.js";
+import { createTracker } from "./brief-tracking.js";
+
 const LIMIT = 60_000;
 const stopTracks = stream => stream?.getTracks().forEach(track => track.stop());
 
@@ -72,14 +75,13 @@ export function openVideo({ el, panel, frame, card, back }) {
   const camera = el("video", { playsinline: true });
   camera.muted = true;
   let session = 0, input, output, audio, filter, drawCamera, analyser, samples, presenter;
-  let raf, timer, recorder, url, started, level = 0, lastFrame = -Infinity;
+  let raf, timer, recorder, tracker, closeEditor, started, level = 0, lastFrame = -Infinity;
   const button = (label, onClick) => el("button", { type: "button", class: "msh-btn", onClick }, label);
-  const mode = el("select", { "aria-label": "Presenter" }, [
-    el("option", { value: "both" }, "Webcam + mushroom"),
-    el("option", { value: "avatar" }, "Mushroom only"),
-    el("option", { value: "camera" }, "Webcam only"),
-  ]);
+  const showCamera = el("input", { type: "checkbox", checked: true });
   const mic = el("input", { type: "checkbox", checked: true });
+  const cameraLabel = el("label", {}, [showCamera, " Show webcam"]);
+  const micLabel = el("label", {}, [mic, " Microphone"]);
+  const editor = el("div", { class: "msh-edit-host" });
   const character = el("select", { "aria-label": "3D mushroom" }, [
     el("option", { value: "arena" }, "Arena mushroom"),
     el("option", { value: "pip" }, "Pip"),
@@ -92,9 +94,9 @@ export function openVideo({ el, panel, frame, card, back }) {
   const stop = button("Stop", finish);
   const retry = button("Try again", () => prepare());
   const download = el("a", { class: "msh-btn msh-btn-gold" }, "Download video");
-  const exit = button("Back to card", back);
-  const settings = el("div", { class: "msh-video-row" }, [mode, character, el("label", {}, [mic, " Microphone"]), clock]);
-  panel.replaceChildren(settings, el("div", { class: "msh-video-row" }, [record, stop, download, retry, exit]),
+  const exit = button("Back to card", () => back());
+  const settings = el("div", { class: "msh-video-row" }, [character, cameraLabel, micLabel, clock]);
+  panel.replaceChildren(settings, editor, el("div", { class: "msh-video-row" }, [record, stop, download, retry, exit]),
     status, el("small", {}, "Recorded on this device only. Check the cutout before recording. Download before closing."));
   function state(name, message) {
     status.textContent = message;
@@ -105,7 +107,8 @@ export function openVideo({ el, panel, frame, card, back }) {
     retry.hidden = !["done", "error"].includes(name);
     retry.textContent = name === "done" ? "Retake" : "Try again";
     settings.hidden = name === "done";
-    mode.disabled = mic.disabled = exit.disabled = ["recording", "saving"].includes(name);
+    exit.disabled = ["recording", "saving"].includes(name);
+    mic.disabled = showCamera.disabled = name !== "ready";
     character.disabled = name !== "ready";
   }
   function release() {
@@ -115,6 +118,8 @@ export function openVideo({ el, panel, frame, card, back }) {
     stopTracks(output);
     camera.srcObject = null;
     audio?.close().catch(() => {});
+    tracker?.close();
+    tracker = null;
     filter?.close();
     presenter?.dispose();
     presenter = null;
@@ -127,8 +132,8 @@ export function openVideo({ el, panel, frame, card, back }) {
     if (recorder?.state === "recording") recorder.stop();
     recorder = null;
     release();
-    if (url) URL.revokeObjectURL(url);
-    url = null;
+    closeEditor?.();
+    closeEditor = null;
     download.removeAttribute("href");
   }
   function fail(message) {
@@ -146,14 +151,16 @@ export function openVideo({ el, panel, frame, card, back }) {
       c.drawImage(card, 0, 0);
       c.fillStyle = backdrop;
       c.fillRect(725, 95, 475, 535);
-      const lean = drawCamera?.(c, now) || 0;
-      if (analyser) {
+      const visible = !!drawCamera && showCamera.checked;
+      const lean = visible ? drawCamera(c, now) : 0;
+      const face = tracker?.read(camera, now);
+      if (analyser && mic.checked) {
         analyser.getByteTimeDomainData(samples);
         let energy = 0;
         for (const v of samples) energy += (v - 128) ** 2;
         level = Math.max(level * .74, Math.min(1, Math.sqrt(energy / samples.length) / 13));
       }
-      presenter?.draw(c, now, level, lean);
+      presenter.draw(c, now, level, lean, face, !visible);
       if (recorder?.state === "recording") {
         const seconds = Math.min(60, Math.floor((performance.now() - started) / 1000));
         clock.textContent = (seconds === 60 ? "1:00" : "0:" + String(seconds).padStart(2, "0")) + " / 1:00";
@@ -162,7 +169,7 @@ export function openVideo({ el, panel, frame, card, back }) {
       raf = requestAnimationFrame(draw);
     } catch {
       if (recorder?.state === "recording") finish();
-      else fail("Preview interrupted. Check WebGL or try another presenter mode.");
+      else fail("Preview interrupted. Check your browser’s 3D settings and try again.");
     }
   }
   async function prepare() {
@@ -171,67 +178,89 @@ export function openVideo({ el, panel, frame, card, back }) {
     frame.replaceChildren(card);
     clock.textContent = "0:00 / 1:00";
     state("loading", "Setting up your preview…");
+    cameraLabel.hidden = micLabel.hidden = true;
+    const noDevices = () => back("Video needs a camera or microphone. You can still share this card.");
+    if (!navigator.mediaDevices?.getUserMedia) {
+      queueMicrotask(() => { if (id === session) noDevices(); });
+      return;
+    }
     if (!window.MediaRecorder || !canvas.captureStream) return fail("Video recording needs a browser with MediaRecorder and canvas capture.");
-    const webcam = mode.value !== "avatar";
-    character.hidden = mode.value === "camera";
-    if ((webcam || mic.checked) && !navigator.mediaDevices?.getUserMedia)
-      return fail("Camera and microphone need HTTPS and browser permission. You can also use Mushroom only with the microphone off.");
     try {
       input = new MediaStream();
-      if (webcam || mic.checked) {
-        state("loading", "Allow access in your browser, or change the presenter and microphone settings.");
-        const stream = await navigator.mediaDevices.getUserMedia({
-          video: webcam && { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 24 } },
-          audio: mic.checked && { echoCancellation: true, noiseSuppression: true },
-        });
+      state("loading", "Allow camera or microphone access to animate the mushroom.");
+      // Ask separately so a missing or blocked camera never prevents voice recording.
+      for (const constraints of [
+        { video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 24 } } },
+        { audio: { echoCancellation: true, noiseSuppression: true } },
+      ]) {
+        const stream = await navigator.mediaDevices.getUserMedia(constraints).catch(() => null);
         if (id !== session) return stopTracks(stream);
-        input = stream;
-        for (const track of stream.getTracks()) track.onended = () => {
-          if (id !== session) return;
-          if (recorder?.state === "recording") finish();
-          else if (!recorder) fail("A device disconnected. Check your camera and microphone.");
-        };
+        for (const track of stream?.getTracks() || []) input.addTrack(track);
       }
-      if (mic.checked) {
+      if (!input.getTracks().length) return noDevices();
+      const [videoTrack] = input.getVideoTracks();
+      const [voice] = input.getAudioTracks();
+      for (const track of input.getTracks()) track.onended = () => {
+        if (id !== session) return;
+        if (recorder?.state === "recording") finish();
+        else if (!recorder && !input.getTracks().some(t => t.readyState === "live")) noDevices();
+        else if (!recorder) fail("A device disconnected. Try again with the remaining device.");
+      };
+      micLabel.hidden = !voice;
+      mic.checked = !!voice;
+      if (voice) {
         audio = new AudioContext();
         analyser = audio.createAnalyser();
         analyser.fftSize = 512;
         samples = new Uint8Array(analyser.fftSize);
         audio.createMediaStreamSource(input).connect(analyser);
       }
-      if (webcam) {
-        state("loading", "Loading background removal on this device…");
+      if (videoTrack) {
+        state("loading", "Setting up face tracking and background removal on this device…");
         camera.srcObject = input;
         await camera.play();
         if (id !== session) return;
-        const model = await createFilter();
-        if (id !== session) return model.close();
+        const faceModel = await createTracker().catch(() => null);
+        if (id !== session) return faceModel?.close();
+        tracker = faceModel;
+        const model = await createFilter().catch(() => null);
+        if (id !== session) return model?.close();
         filter = model;
-        drawCamera = cutout(camera, filter);
-      }
-      if (!character.hidden) {
-        state("loading", "Loading the 3D mushroom…");
-        const { createPresenter } = await import("./brief-mushroom.js");
-        if (id !== session) return;
-        try {
-          presenter = createPresenter(character.value, !webcam);
-          character.onchange = () => {
-            presenter.dispose();
-            presenter = null;
-            try { presenter = createPresenter(character.value, !webcam); }
-            catch { fail("3D needs WebGL. Try Webcam only."); }
-          };
-        } catch {
-          return fail("3D needs WebGL. Try Webcam only.");
+        if (filter) drawCamera = cutout(camera, filter);
+        if (!tracker && !filter) {
+          videoTrack.stop();
+          if (!voice) return fail("Couldn’t start camera effects. Please try again.");
         }
       }
+      showCamera.checked = !!drawCamera;
+      cameraLabel.hidden = !drawCamera;
+      function describe() {
+        const motion = tracker ? "Face tracking" : mic.checked ? "Voice animation" : showCamera.checked ? "Body motion" : "Idle animation";
+        const source = showCamera.checked ? "webcam visible" : tracker ? "webcam hidden" : "mushroom only";
+        status.textContent = motion + " · " + source + (mic.checked ? " · microphone on" : " · silent video");
+      }
+      mic.onchange = () => {
+        voice.enabled = mic.checked;
+        level = 0;
+        describe();
+      };
+      showCamera.onchange = describe;
+      state("loading", "Loading the 3D mushroom…");
+      const { createPresenter } = await import("./brief-mushroom.js");
+      if (id !== session) return;
+      presenter = createPresenter(character.value);
+      character.onchange = () => {
+        presenter.dispose();
+        presenter = null;
+        try { presenter = createPresenter(character.value); }
+        catch { fail("Couldn’t load the 3D mushroom. Please check WebGL."); }
+      };
       frame.replaceChildren(canvas);
-      state("ready", mic.checked ? "Preview · microphone on" : "Preview · no audio");
+      state("ready", "");
+      describe();
       draw(performance.now());
     } catch {
-      if (id !== session) return;
-      fail(filter || camera.srcObject ? "Background removal unavailable. Try Mushroom only." :
-        "Device access unavailable. Check permissions, choose Mushroom only or turn off the microphone.");
+      if (id === session) fail("Couldn’t start the 3D preview. Check your devices and WebGL settings.");
     }
   }
   function start() {
@@ -239,7 +268,7 @@ export function openVideo({ el, panel, frame, card, back }) {
     try {
       audio?.resume().catch(() => {});
       output = canvas.captureStream(24);
-      input.getAudioTracks().forEach(track => output.addTrack(track));
+      if (mic.checked) input.getAudioTracks().forEach(track => output.addTrack(track));
       const mimeType = ["video/webm;codecs=vp8,opus", "video/webm", "video/mp4"].find(t => MediaRecorder.isTypeSupported(t));
       recorder = new MediaRecorder(output, mimeType ? { mimeType } : {});
       const chunks = [];
@@ -251,11 +280,10 @@ export function openVideo({ el, panel, frame, card, back }) {
         recorder = null;
         release();
         if (!chunks.length) return fail("No frames recorded. Try a longer take.");
-        url = URL.createObjectURL(new Blob(chunks, { type }));
-        download.href = url;
-        download.download = "mushroom-brief-" + Date.now() + (type.includes("mp4") ? ".mp4" : ".webm");
-        frame.replaceChildren(el("video", { class: "msh-share-canvas", controls: true, playsinline: true, src: url }));
-        state("done", "Take ready · devices off");
+        state("done", "Preparing timeline · devices off");
+        closeEditor = editTake({
+          el, frame, host: editor, status, download, blob: new Blob(chunks, { type }), hasAudio: mic.checked,
+        });
         download.focus();
       };
       recorder.start(1000);
@@ -284,8 +312,7 @@ export function openVideo({ el, panel, frame, card, back }) {
   }
   document.addEventListener("visibilitychange", visibility);
   window.addEventListener("pagehide", dispose);
-  mode.onchange = mic.onchange = prepare;
   prepare();
-  mode.focus();
+  exit.focus();
   return dispose;
 }
